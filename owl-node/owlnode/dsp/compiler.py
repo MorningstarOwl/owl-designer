@@ -63,13 +63,14 @@ class Desired:
         self.rtsp_video = {}         # RTSP blocks with video: block id -> {url, path, latency_ms, codec, label} (MediaMTX)
         self.raw_patches = {}        # receiver id -> {block, path, label, latency_ms, wire}: IS-05 patch with our own SDP
         self.rx_latency = {}         # owl AES67 receiver id -> playout latency (ms) the design sets (else the node's own)
+        self.streams = {}            # Stream out blocks (engine stream): block id -> {path, port, label} (HTTP on the hub)
 
     def share(self, host, design_name):
         return self.shares.setdefault(host, new_share(host, design_name))
 
     def summary(self):
         return {"procs": sorted(self.procs), "links": self.links, "patches": self.patches, "alloc": self.alloc, "tx_alloc": self.tx_alloc,
-                "taps": self.taps, "warnings": self.warnings, "wires": self.wire_impl, "moves": self.moves,
+                "taps": self.taps, "warnings": self.warnings, "wires": self.wire_impl, "moves": self.moves, "streams": self.streams,
                 "shares": {h: {"blocks": sorted(s["blocks"]), "links": len(s["links"]), "taps": sorted(s["taps"])} for h, s in self.shares.items()}}
 
 
@@ -188,6 +189,24 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 d.rtsp_video[bid] = {"url": url, "path": f"owl-cam-{bid}", "latency_ms": int(ctx.params.get("latency_ms") or 200),
                                      "codec": ctx.params.get("video_codec") or "auto", "label": ctx.label}
             d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), False) for pid in nm if conf]
+            continue
+        if bt.engine == "stream":
+            if host != hub:
+                d.errors.append(f"block {bid}: a Stream out block runs on the hub only")
+                continue
+            path = B.stream_path(ctx.params.get("path"), bid)
+            port = int(ctx.params.get("port") or 8370)
+            if path is None:
+                d.errors.append(f"block {bid} ({ctx.label}): the stream name may hold only letters, digits, - and _")
+                continue
+            clash = next((o for o, v in d.streams.items() if v["port"] == port), None)
+            if clash:
+                d.errors.append(f"block {bid} ({ctx.label}): port {port} is already the port of Stream out {clash}")
+                continue
+            d.streams[bid] = {"path": path, "port": port, "label": ctx.label}
+            d.procs[bid] = bt.render_conf(ctx)
+            d.block_nodes[bid] = bt.node_names(ctx)
+            d.block_outputs[bid] = []
             continue
         if host == hub:
             if bt.engine == "pipewire":

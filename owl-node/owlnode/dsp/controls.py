@@ -13,7 +13,7 @@ ptp.offset_ns, registry.nodes (read-only).
 
 Everything that changes a value goes through Controls.set(): the designer (HTTP/WebSocket), MQTT, presets. The Bus
 fans each change out to every subscriber (WebSocket sessions, the MQTT bridge)."""
-import queue, threading, time
+import json, queue, threading, time, urllib.request
 
 from . import blocks as B
 from .deploy import DeployError
@@ -231,6 +231,26 @@ class Controls:
                 "registry.nodes": len(nodes), "registry.error": self.inv.error or "", "dsp.repairs": self.dep.repairs,
                 "health.ok": h["ok"], "health.issues": [i["text"] for i in h["issues"]]}
 
+    def streams(self):
+        """The deployed design's Stream out blocks: block id -> {label, path, port}."""
+        return dict(getattr(self.dep.desired, "streams", None) or {}) if getattr(self.dep, "desired", None) else {}
+
+    def stream_values(self):
+        """Each Stream out block's own /status (listeners, buffer, underruns), read from its process on this host.
+        ok False when the process does not answer (not started yet, restarting)."""
+        out = {}
+        for bid, v in self.streams().items():
+            r = {"label": v["label"], "path": v["path"], "port": v["port"], "ok": False, "listeners": None}
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{v['port']}/status", timeout=1.0) as f:
+                    st = json.loads(f.read())
+                r.update(ok=True, listeners=int(st.get("listeners") or 0), buffered_ms=st.get("buffered_ms"),
+                         underruns=st.get("underruns"), dropped_ms=st.get("dropped_ms"), uptime_s=st.get("uptime_s"))
+            except (OSError, ValueError):
+                pass
+            out[bid] = r
+        return out
+
     def listing(self):
         c = self.refresh()
         d = self.dep.design or {}
@@ -238,7 +258,7 @@ class Controls:
                 "controls": [self._live(x) for x in list(c["by_key"].values()) + list(c["presets"].values()) + list(c.get("voice", {}).values())],
                 "meters": list(c["meters"].values()), "meter_values": self.meter_values(),
                 "presets": d.get("presets") or [], "panels": d.get("panels") or [], "aliases": c["aliases"],
-                "system": self.system_values(), "last_preset": self.last_preset,
+                "system": self.system_values(), "last_preset": self.last_preset, "streams": self.streams(),
                 "voice": self.voice.status() if self.voice is not None else None}
 
     def snapshot_event(self):

@@ -42,6 +42,19 @@ context.modules = [
 """
 
 
+STREAM_PATH_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def stream_path(path, bid):
+    """A Stream out block's URL name: the `path` param, or the block id when it is empty. None when it is not valid
+    (the compiler reports it); the .wav suffix is optional in the param."""
+    p = str(path or "").strip()
+    if p.lower().endswith(".wav"):
+        p = p[:-4]
+    p = p or bid
+    return p if STREAM_PATH_RE.fullmatch(p) else None
+
+
 def positions(n):
     return {1: "[ MONO ]", 2: "[ FL FR ]"}.get(n, "[ " + " ".join(f"AUX{i}" for i in range(n)) + " ]")
 
@@ -367,6 +380,12 @@ class BlockType:
             argv = [sys.executable, "-u", "-m", "owlnode.dsp.rtsp_audio", "--url", str(p["url"]).strip(),
                     "--node", f"owl-{ctx.id}-audio", "--desc", f"{ctx.label}: audio", "--block", ctx.id,
                     "--latency", str(int(p.get("latency_ms") or 200))]
+            return CMD_PREFIX + json.dumps(argv)
+        if self.engine == "stream":
+            p = ctx.params
+            argv = [sys.executable, "-u", "-m", "owlnode.dsp.stream_out", "--node", f"owl-{ctx.id}",
+                    "--desc", f"{ctx.label}: in", "--block", ctx.id, "--path", stream_path(p.get("path"), ctx.id),
+                    "--port", str(int(p.get("port") or 8370)), "--buffer-ms", str(int(p.get("buffer_ms") or 80))]
             return CMD_PREFIX + json.dumps(argv)
         if self.engine != "pipewire":
             return ""

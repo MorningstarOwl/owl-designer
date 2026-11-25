@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+- **Stream out block** (new group *Outputs*, hub only): whatever is wired into it is served from the hub as an endless
+  WAV stream over HTTP, `http://<hub>:<port>/<name>.wav` (48 kHz, 16-bit, stereo; port 8370 by default). It is for
+  players that are not owl-nodes and pull a URL: an ESPHome speaker such as the Home Assistant Connect AUX-2 or a
+  Voice PE, a Home Assistant media player, VLC. Silence fills the stream when nothing plays, so a player told to play
+  the URL keeps it open instead of going idle. `GET :<port>/status` reports listeners, buffer and underruns. The input
+  is a PipeWire pipe-tunnel sink (`owl-<id>`) in the block's own process (`owlnode.dsp.stream_out`), drained all the
+  time and paced by the wall clock, so a slow listener never holds up the graph. Players buffer what they pull (an
+  ESPHome speaker about a second): for a room of its own, not for lip-sync or rooms that must play in step.
+- Each Stream out block is also a Home Assistant sensor, `<label> listeners` (buffer and underruns in its
+  attributes): an automation can re-play the stream on a player that still reports "playing" but stopped pulling it
+  (a Wi-Fi drop).
+
 ## 0.12.1
 - **The first live control after a start is no longer lost.** The long-lived `pw-cli` behind live controls starts on
   the first one, and PipeWire tells it about the graph's nodes only after it has started reading commands: a preset

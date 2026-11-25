@@ -239,6 +239,9 @@ function ProcNode({ data, selected }) {
       : proc ? (proc.running ? h("span", { className: "badge b-ok" }, `pulling${proc.restarts ? ` · ${proc.restarts} restarts` : ""}`) : h("span", { className: "badge b-bad" }, "down"))
       : h("span", { className: "badge b-none" }, "not deployed");
   }
+  if (t.engine === "stream") badge = !run ? h("span", { className: "badge b-none" }, "HTTP stream")
+    : proc ? (proc.running ? h("span", { className: "badge b-ok" }, `serving${proc.restarts ? ` · ${proc.restarts} restarts` : ""}`) : h("span", { className: "badge b-bad" }, "down"))
+    : h("span", { className: "badge b-none" }, "not deployed");
   if (t.engine === "voice") {
     const v = data.voice;
     badge = !v ? h("span", { className: "badge b-none" }, "voice off")
@@ -252,12 +255,16 @@ function ProcNode({ data, selected }) {
     const v = (b.params || {})[k] ?? s.default; return `${s.label || k}: ${typeof v === "boolean" ? (v ? "on" : "off") : v}`; }).join(" · ");
   return h("div", { className: `node proc ${t.engine === "voice" ? "voice" : ""} ${selected ? "selected" : ""}` },
     h("div", { className: "hd" }, h("b", null, b.label || t.label), badge, h("span", { className: "host" }, t.type + (b.host ? " @ " + b.host : ""))),
-    h("div", { className: "sub" }, t.engine === "rtsp" ? rtspSummary(b.params || {}) : t.engine === "voice" ? (data.voice && data.voice.block === b.id ? `hears ${data.voice.mic_node || "nothing"} · replies into ${data.voice.reply_node || "the default speaker"}` : "Home Assistant voice satellite") : (summary || t.description)),
+    h("div", { className: "sub" }, t.engine === "rtsp" ? rtspSummary(b.params || {}) : t.engine === "stream" ? streamSummary(b) : t.engine === "voice" ? (data.voice && data.voice.block === b.id ? `hears ${data.voice.mic_node || "nothing"} · replies into ${data.voice.reply_node || "the default speaker"}` : "Home Assistant voice satellite") : (summary || t.description)),
     h("div", { className: "ports" }, rows));
 }
 
 // an RTSP URL without its credentials or token path: what the canvas may show
 const rtspHost = (url) => { const m = /^(\w+):\/\/(?:[^@/]*@)?([^/]+)/.exec(String(url || "")); return m ? `${m[1]}://${m[2]}` : ""; };
+const streamSummary = (b) => {
+  const p = b.params || {}, name = String(p.path || "").trim().replace(/\.wav$/i, "") || b.id;
+  return `http://<hub>:${p.port || 8370}/${name}.wav`;
+};
 const rtspSummary = (p) => [rtspHost(p.url) || "no URL yet", p.audio === false ? null : "audio", p.video === false ? null : "video"].filter(Boolean).join(" · ");
 
 function portsOf(t, params) {
@@ -1276,7 +1283,7 @@ function ListenRow({ b, ports, probe, startProbe }) {
     })));
 }
 
-const HUB_ONLY_ENGINES = new Set(["voice", "rtsp"]);      // block engines that cannot run on a satellite
+const HUB_ONLY_ENGINES = new Set(["voice", "rtsp", "stream"]);      // block engines that cannot run on a satellite
 const HUB_ONLY = { has: (engine, t) => HUB_ONLY_ENGINES.has(engine) || !!(t && t.hub_only) };
 
 function TextParam({ value, secret, onChange }) {

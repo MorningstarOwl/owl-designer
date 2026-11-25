@@ -272,6 +272,7 @@ For Dante:
 | Metering | **Meter** | RMS and peak, shown in Run mode, Panels and HA |
 | Test | **Test Tone** | sine generator |
 | Devices | **XVF3800 mic array** | ReSpeaker USB array, appears when plugged in |
+| Outputs | **Stream out** | its input as an endless WAV stream over HTTP (`http://<hub>:8370/<name>.wav`) for players that pull a URL: an ESPHome speaker (Connect AUX-2, Voice PE), a Home Assistant media player |
 
 Each block type is a YAML file in [`owl-node/dsp/blocks/`](owl-node/dsp/blocks/): a PipeWire filter-chain or module
 configuration with its ports, parameters and live controls. Adding a LADSPA plugin is about 25 lines.
@@ -328,7 +329,7 @@ machine's are different (they show greyed until re-wired), and in Home Assistant
 | 10700/tcp | voice satellite (hub) | 5004/udp, 239.69.x.x | AES67 audio (multicast) |
 | 8889/tcp, 8189/udp | browser previews (WebRTC) | 8890/udp | SRT (video, camera relay) |
 | PTP | layer 2 (Ethernet); with `--ptp-udp` also 319–320/udp | 1883/tcp | MQTT (to your broker) |
-| 9875/udp, 239.255.255.255 | SAP stream announcements | | |
+| 9875/udp, 239.255.255.255 | SAP stream announcements | 8370/tcp | Stream out blocks (hub; one port per block) |
 
 ## Troubleshooting
 
