@@ -40,6 +40,13 @@ Audible cue. A wake-word detection plays two short ascending blips (90 ms + 110 
 the ducker's sidechain, i.e. the same sink as a reply, so it ducks the music and comes out of the speakers the reply
 comes out of; it is 0.2 s and fires the moment HA sends `detection`, before the user has to speak. OWL_VOICE_CUE=0
 silences it, OWL_VOICE_CUE_VOLUME (0.45) and OWL_VOICE_CUE_HZ (660) tune it. PTT is deliberately silent.
+
+Thinking cue. A slow conversation agent (an LLM loading cold took 13-15 s) left the room in silence after the wake cue,
+so people said the wake word again, and that new run cancelled the answer still on its way. Now, when the command has
+ended and HA has sent no reply (synthesize / audio) or error THINK_DELAY_S (3 s) after the end of speech, the satellite
+plays two soft equal-pitch pulses ("still working") into the same sink as a reply, and repeats them every
+THINK_REPEAT_S (4 s) up to THINK_MAX times, until the reply starts or the run ends. It plays for PTT and wake-word runs
+alike. OWL_VOICE_THINK=0 turns it off; OWL_VOICE_THINK_DELAY_S / _REPEAT_S / _VOLUME (0.30) / _HZ (523) tune it.
 """
 import collections, json, os, socket, struct, subprocess, threading, time
 
@@ -85,6 +92,13 @@ CUE_ON = (os.environ.get("OWL_VOICE_CUE") or "1").lower() not in ("0", "false", 
 CUE_VOLUME = float(os.environ.get("OWL_VOICE_CUE_VOLUME") or 0.45)
 CUE_HZ = float(os.environ.get("OWL_VOICE_CUE_HZ") or 660.0)
 CUE_RATE = 48000
+# Thinking cue (see the module docstring): soft pulses while HA works on a reply that has not started yet.
+THINK_ON = (os.environ.get("OWL_VOICE_THINK") or "1").lower() not in ("0", "false", "no", "off")
+THINK_DELAY_S = float(os.environ.get("OWL_VOICE_THINK_DELAY_S") or 3.0)    # after the end of speech
+THINK_REPEAT_S = float(os.environ.get("OWL_VOICE_THINK_REPEAT_S") or 4.0)
+THINK_MAX = 8                 # 3 + 7 x 4 = 31 s of cues at most, well inside RUN_TIMEOUT_S
+THINK_VOLUME = float(os.environ.get("OWL_VOICE_THINK_VOLUME") or 0.30)
+THINK_HZ = float(os.environ.get("OWL_VOICE_THINK_HZ") or 523.0)
 WAKE_ENGINE = (os.environ.get("OWL_VOICE_WAKE_ENGINE") or "local").lower()   # local (on this box) | ha (HA's wake stage)
 WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      # openWakeWord's default, as HA's add-on
 WAKE_REFRACTORY_S = 2.0
@@ -110,6 +124,21 @@ def cue_pcm(rate=CUE_RATE, hz=CUE_HZ):
             s = 0.75 * math.sin(2 * math.pi * f * i / rate) + 0.25 * math.sin(4 * math.pi * f * i / rate)
             out += struct.pack("<h", int(32767 * 0.6 * env * s))
         out += b"\x00\x00" * int(rate * 0.02)      # 20 ms between the blips
+    return bytes(out)
+
+
+def think_pcm(rate=CUE_RATE, hz=THINK_HZ):
+    """The thinking cue as raw s16 mono PCM: two soft pulses at the SAME pitch (the wake cue rises, so they are told
+    apart), with slow fades so it reads as a gentle "still working" rather than an alert."""
+    import math
+    out = bytearray()
+    for _ in range(2):
+        n, fade = int(rate * 0.075), max(1, int(rate * 0.02))
+        for i in range(n):
+            env = min(1.0, i / fade, (n - 1 - i) / fade)
+            s = 0.8 * math.sin(2 * math.pi * hz * i / rate) + 0.2 * math.sin(4 * math.pi * hz * i / rate)
+            out += struct.pack("<h", int(32767 * 0.6 * env * s))
+        out += b"\x00\x00" * int(rate * 0.09)      # 90 ms between the pulses
     return bytes(out)
 
 
@@ -754,6 +783,7 @@ class Voice(threading.Thread):
         log(f"Wyoming satellite {self.name!r} on :{self.port} (PTT only; mic {self.mic_node() or 'none yet'}, reply -> {self.reply_node() or 'none yet'})")
         self._advertise()
         threading.Thread(target=self._watchdog, daemon=True).start()
+        threading.Thread(target=self._thinker, daemon=True, name="voice-think").start()
         while not self._halt.is_set():
             try:
                 conn, addr = self.srv.accept()
@@ -957,14 +987,46 @@ class Voice(threading.Thread):
     # ------------------------------------------------------------------ reply playback (into the ducker's sidechain)
     def _chime(self):
         """Audible cue on wake-word detection, in its own thread so the Wyoming reader never blocks on it."""
-        if not CUE_ON:
+        if CUE_ON:
+            self._play_cue(cue_pcm(), CUE_VOLUME, "wake")
+
+    def _thinker(self):
+        """The thinking cue: while a run waits for HA's reply (state processing, the command over, no synthesize /
+        reply audio / error yet), play think_pcm() THINK_DELAY_S after the end of speech and every THINK_REPEAT_S
+        after that, at most THINK_MAX times. A new run (new timings) starts the count again."""
+        if not THINK_ON:
             return
-        pcm, target = cue_pcm(), self.reply_node()
+        pcm, run_key, count = think_pcm(), None, 0
+        while not self._halt.is_set():
+            time.sleep(0.25)
+            with self.lock:
+                st, tm, t0 = self.state, dict(self.timings), self.run_started or 0
+            ends = [tm[k] for k in ("mic_closed", "voice_stopped", "transcript") if tm.get(k) and tm[k] >= t0]
+            if st != "processing" or not ends:
+                continue
+            t_end = min(ends)
+            if any((tm.get(k) or 0) >= t_end for k in ("synthesize", "reply_audio", "error")):
+                continue
+            key = (t0, tm.get("detection"), tm.get("ptt"))
+            if key != run_key:
+                run_key, count = key, 0
+            if count >= THINK_MAX or time.time() < t_end + THINK_DELAY_S + count * THINK_REPEAT_S:
+                continue
+            count += 1
+            if count == 1:
+                with self.lock:
+                    if self.timings.get("mic_closed") == tm.get("mic_closed"):
+                        self.timings["thinking"] = time.time()
+            self._play_cue(pcm, THINK_VOLUME, f"thinking ({count}, {time.time() - t_end:.1f} s after speech)")
+
+    def _play_cue(self, pcm, volume, what):
+        """Play a short cue into the reply sink, in its own thread."""
+        target = self.reply_node()
 
         def run():
             cmd = ["pw-play", "--raw", "--rate", str(CUE_RATE), "--channels", "1", "--format", "s16",
-                   "--volume", f"{CUE_VOLUME:.2f}",
-                   "-P", '{ node.name = "owl-voice-cue" node.description = "owl voice wake cue" '
+                   "--volume", f"{volume:.2f}",
+                   "-P", '{ node.name = "owl-voice-cue" node.description = "owl voice cue" '
                          'media.role = Notification }']
             if target:
                 cmd += ["--target", target]
@@ -974,7 +1036,7 @@ class Voice(threading.Thread):
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      start_new_session=True)
                 p.communicate(pcm, timeout=5)
-                log(f"wake cue played ({len(pcm) / (CUE_RATE * 2):.2f} s at {CUE_VOLUME:.2f} into "
+                log(f"{what} cue played ({len(pcm) / (CUE_RATE * 2):.2f} s at {volume:.2f} into "
                     f"{target or 'the default sink'})")
             except Exception as e:
                 try:
@@ -982,7 +1044,7 @@ class Voice(threading.Thread):
                         p.kill()
                 except Exception:
                     pass
-                log(f"wake cue failed: {e}")
+                log(f"{what} cue failed: {e}")
 
         threading.Thread(target=run, daemon=True, name="voice-cue").start()
 

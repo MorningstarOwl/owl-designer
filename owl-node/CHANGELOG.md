@@ -15,6 +15,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 - Each Stream out block is also a Home Assistant sensor, `<label> listeners` (buffer and underruns in its
   attributes): an automation can re-play the stream on a player that still reports "playing" but stopped pulling it
   (a Wi-Fi drop).
+- **Voice: a thinking cue.** A slow conversation agent (an LLM loading cold took 13-15 s) left the room silent after
+  the wake beep, so people said the wake word again, and that new run cancelled the answer still on its way. When the
+  command is over and Home Assistant has sent no reply or error 3 s after the end of speech, the satellite now plays
+  two soft equal-pitch pulses into the reply sink and repeats them every 4 s (at most 8 times) until the reply starts.
+  `OWL_VOICE_THINK=0` turns it off; `OWL_VOICE_THINK_DELAY_S`, `_REPEAT_S`, `_VOLUME` and `_HZ` tune it.
 
 ## 0.12.1
 - **The first live control after a start is no longer lost.** The long-lived `pw-cli` behind live controls starts on
