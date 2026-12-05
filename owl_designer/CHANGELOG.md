@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+- Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.
+- The voice assistant no longer cuts off long answers about 8 seconds in (Home Assistant dropped the satellite's link
+  while a reply played). The engine's changelog has the details.
+
 ## 0.14.0
 - Needs the hub (owl-node) 0.14.0. **Update the hub first, then the nodes**; the engine's changelog has the details of
   this security release.

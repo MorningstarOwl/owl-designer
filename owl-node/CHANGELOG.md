@@ -4,6 +4,7 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## 0.14.1
+Only the hub changes (its voice satellite); nodes can stay on 0.14.0.
 - **Voice: long answers are no longer cut off.** Home Assistant sends a reply's audio faster than it plays, and the
   satellite fed it to the speaker on the same thread that answers Home Assistant's pings. Once a reply ran past
   about 8 s, HA heard nothing for 5 s, dropped the link and reconnected, and the reconnect killed the reply mid-sentence
