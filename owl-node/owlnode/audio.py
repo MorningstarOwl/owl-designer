@@ -10,9 +10,9 @@ through the mounted socket, so the streams are ordinary host devices and nothing
 WirePlumber config. Receivers: sess.latency.msec 6 (N1), adaptive playout by default (see config.ts_direct), and every AES67 stream
 pins the PTP graph to 128 frames (N1: 64 frames caused deadline misses on the Pi 5).
 """
-import hashlib, json, os, signal, stat, subprocess, sys, time
+import hashlib, ipaddress, json, os, signal, stat, subprocess, sys, time
 
-from . import config
+from . import config, sdp
 from .config import read_json
 
 PW_DIR = os.path.join(config.RUN_DIR, "pw")
@@ -105,6 +105,19 @@ def has_ptp_mgmt():
         return False
 
 
+def tx_dscp(dest):
+    """DSCP for a sender: AES67's AF41 (34) to a multicast group, best effort (0) to a unicast address. The hub sends
+    unicast only to receivers on Wi-Fi, and the house access point drops AF41 on the way to a Wi-Fi client: on
+    2026-12-04 Sleepy-Owl received 0 of 1000 AF41 test packets and 1000 of 1000 unmarked ones, so the bedroom heard
+    no voice replies. OWL_TX_DSCP_UNICAST overrides the unicast value."""
+    try:
+        if ipaddress.ip_address(dest).is_multicast:
+            return 34
+    except ValueError:
+        return 34
+    return int(os.environ.get("OWL_TX_DSCP_UNICAST") or 0)
+
+
 def tx_conf(n, s, tp):
     names = {1: '[ "M" ]', 2: '[ "L", "R" ]'}.get(s["channels"], "[ " + ", ".join(f'"{i + 1}"' for i in range(s["channels"])) + " ]")
     return f"""# owl-node sender {s['key']} of {n.name} (generated; do not edit)
@@ -116,6 +129,7 @@ def tx_conf(n, s, tp):
             destination.port = {int(tp.get('destination_port') or s['port'])}
             net.mtu = {config.TX_MTU}
             net.ttl = {n.ttl}
+            net.dscp = {tx_dscp(tp.get('destination_ip') or s['group'])}
             net.loop = {str(n.loopback).lower()}
             sess.min-ptime = 1
             sess.max-ptime = 1
@@ -151,7 +165,9 @@ def tx_conf(n, s, tp):
 
 
 def rx_conf(n, r, a, latency_ms=None):
-    """latency_ms: the designer's setting for this receiver (agent x-owl/v1/receivers), else node.yaml's."""
+    """latency_ms: the designer's setting for this receiver (agent x-owl/v1/receivers), else node.yaml's.
+    A unicast stream (the hub aims a sender at a Wi-Fi node: Wi-Fi drops most multicast) listens on 0.0.0.0, because
+    PipeWire 1.6's rtp-source connect()s a unicast source.ip as the peer, so its own address would refuse every packet."""
     tp = a["transport_params"][0]
     f = a.get("format") or {}
     enc = f.get("encoding") or "L24"
@@ -161,7 +177,7 @@ def rx_conf(n, r, a, latency_ms=None):
 {COMMON}    {{ name = libpipewire-module-rtp-source
         args = {{
             local.ifname = {esc(n.media_if)}
-            source.ip = {esc(tp['multicast_ip'])}
+            source.ip = {esc(tp['multicast_ip'] if sdp.is_multicast(tp['multicast_ip']) else "0.0.0.0")}
             source.port = {int(tp.get('destination_port') or 5004)}
             sess.latency.msec = {latency_ms if latency_ms is not None else r['latency_ms']:g}
             sess.ts-direct = {str(TS_DIRECT[0]).lower()}

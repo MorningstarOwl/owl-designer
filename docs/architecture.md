@@ -142,9 +142,11 @@ describes its expected behaviour (tone in, level out) for those checks.
 
 **Satellite `dsp` role** (`--roles agent,audio,dsp`; compose profile `dsp`; the same service as the hub's, in
 satellite mode when the node has no `hub` role). It is a PipeWire *executor*, not a designer: the hub's `dsp` compiles
-the design, splits off each satellite's **share** (the block processes placed on that host, the links between its own
-PipeWire nodes, its meter taps, the live control values) and pushes it (`PUT /api/dsp/share`); the satellite applies it
-against its own daemon (PipeWire 1.2 on pinode; the blocks are `pipewire -c` clients, like the audio role's), persists
+the design, splits off each satellite's **share** (the blocks placed on that host, the links between its own PipeWire
+nodes, its meter taps, the live control values) and pushes it (`PUT /api/dsp/share`, with the house key: 0.14,
+`owlnode/dsp/auth.py`); the satellite renders each block's process itself, from the share's block types and parameters
+and its own block files (it never takes a config or a command line from the network), and applies it against its own
+daemon (PipeWire 1.2 on pinode; the blocks are `pipewire -c` clients, like the audio role's), persists
 it in `/var/lib/owl-node/dsp-share.json`, restores it by itself after a restart, and reports its graph
 (`GET /api/dsp/graph`, for the hub's inventory), the state of every share link and its meters (`GET /api/dsp/status`).
 The hub finds satellites through the registry (every non-hub owl-node is probed on :8362), polls them at 2 Hz (live

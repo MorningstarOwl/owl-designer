@@ -3,6 +3,86 @@
 The engine (the `owl-node` image, `install.sh`, the designer pages). The Home Assistant add-on has its own:
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
+## 0.14.0
+The security foundation (roadmap phase 1a, [docs/improvement-plan.md](../docs/improvement-plan.md)). **Update the hub
+first, then the nodes**: a node of 0.14 cannot be paired by an older hub.
+- **Nodes take no code or config from the network.** A share carries block types, labels and parameters; the node
+  renders each block's process from its own block files and ignores the configs and `#!owl-cmd` command lines hubs
+  sent (any device on the LAN could run a command on a node through `PUT :8362/api/dsp/share`). A block type the node
+  does not know is refused ("update it to the hub's version"); block ids, and control names that reach pw-cli's
+  command line, are checked.
+- **Nodes are paired with a pairing code**, printed at the end of `install.sh` (`install.sh --pairing-code` shows it
+  again), and from then on take their share, live controls, the injector and the hub backup only with the hub's house
+  key. A node paired before 0.14 trusts only its hub's address until the upgraded hub hands it the key (by itself,
+  within 30 s). Only nodes added in the designer get the key, shares and backups; a node merely found in the NMOS
+  registry, where anything can register, is shown but not used.
+- **A request guard on every HTTP server** (designer, engine, nodes, Stream out): a Host allow-list stops DNS rebinding
+  (addresses, single-label and local names pass; another name needs `install.sh --allowed-host NAME`); writes and
+  WebSocket upgrades from a browser must be same-origin, so a web page someone in the house opens can no longer deploy,
+  clear, inject noise or listen through the probe; request bodies are capped (8 MB, sounds 25 MB), WebSocket frames
+  too (1 MB). curl, Home Assistant's `rest_command` and other clients that are not browsers work as before.
+- **Senders aimed unicast (at a Wi-Fi receiver) are no longer marked DSCP AF41**; multicast keeps AF41
+  (`OWL_TX_DSCP_UNICAST` overrides). The house access point dropped every AF41 packet on the way to a Wi-Fi client, so
+  Sleepy-Owl received nothing from the hub and the bedroom never heard a voice reply.
+- **A repeated wake word no longer cancels the answer in flight**: the on-device detector is ignored while a run waits
+  for Home Assistant (until the reply, an error or the 45 s run timeout) and reset afterwards. Before, saying the wake
+  word again right after the command started a second run; HA cancelled the first mid-transcription and the second
+  could hang.
+- **Templates escape the design's strings**: a block label or an App Input name can no longer write PipeWire config,
+  and `${...}` in them is not expanded. App Input names are checked (letters, digits, `.`, `_`, `-`).
+- **The voice satellite answers only Home Assistant**: the first address that runs it is pinned (`install.sh
+  --voice-allow IP` adds others; the voice block's inspector forgets it while HA is offline), and other connections may
+  only describe and ping (audio sent on any connection used to be played through the house).
+- **Secrets at rest**: state files are written owner-only (older ones are tightened at start) and `.env` is the
+  user's, 0600. A node hands the hub backup it keeps only to its hub or to its own pairing code
+  (`install.sh --hub --restore-from <node>` asks for it, or `--restore-code`); `GET /api/dsp/backup` carries no key.
+- `install.sh`: a re-run keeps the MQTT URL (without `--mqtt` it used to turn the Home Assistant entities off).
+- Not yet: a login for the designer on the LAN (phase 1b). Until then a device on the LAN can still change the design
+  through the hub's API.
+- **One voice assistant per room.** A design may hold several Voice assistant blocks, each its own Wyoming
+  satellite in Home Assistant on its own port (the block's new *Wyoming port*; 10700 stays the hub's original
+  assistant, whose controls, HA entities and wake-word switch do not change). Another room's assistant gets
+  `voice.<block id>.*` controls and entities, its own wake-word switch (kept in the hub backup), its own mDNS name
+  (`owl-dsp-<hub>-<block id>`) and an *Area* for its HA device. A room whose mic is on a node: put that room's AEC
+  on the hub and wire the node's mic and speaker feed into it.
+- **`install.sh --wifi`** accepts a Wi-Fi media interface when no cable is up (refused otherwise). There is no PTP
+  over the air: the node runs on the system clock and its AES67 streams can drift and drop out, which suits a
+  room's microphone and voice assistant, not music in step with other rooms (roadmap phase 5).
+- **AES67 to a Wi-Fi node goes unicast.** Wi-Fi sends multicast at its lowest rate with no retries: the hub's 1 ms
+  packets reached sleepy-owl with ~95% of them gone, so the bedroom assistant's replies were a crackle. When a
+  design's only receiver of an owl sender is on a Wi-Fi node, the hub now aims that sender at the node (IS-05
+  `destination_ip`, one port per receiver from 5004) and re-patches the receiver; it goes back to multicast when that
+  stops being so. A sender that also feeds other receivers stays multicast, with a warning. Nodes report their link
+  (`wifi`/`wired`) and each sender's own group in `/x-owl/v1/status`; a unicast receiver listens on 0.0.0.0 (PipeWire
+  1.6 connects a unicast `source.ip` as the peer) and is not watched by the packet monitor (it would take the
+  packets). Give the wire into a Wi-Fi node a latency of 100-200 ms.
+- **Stale transport files are re-patched.** A receiver patched to the right sender but holding an old SDP (the
+  sender's node changed address, as sleepy-owl did moving from its cable to Wi-Fi, or the sender was re-aimed) is
+  re-patched on deploy and within 15 s by reconcile, so its packet counters stop reading 0.
+- `install.sh --wifi` turns Wi-Fi power saving off (NetworkManager `wifi.powersave = 2`, and `iw` right away): a
+  sleeping station gets its frames only at the next beacon.
+- **A node brings its network back by itself.** sleepy-owl was rebooted while being moved and came up off the Wi-Fi;
+  nothing on it noticed, and the bedroom's wake word and audio were gone until a cable went in. `install.sh` now runs
+  `owl-node-netwatch` on every node (not the hub): when neither the paired hub nor the default gateway answers, it
+  reconnects the media interface after 2 minutes (Wi-Fi: radio off and on), restarts NetworkManager after 5, and
+  reboots after 15, at most twice in a row without the network coming back in between (then it keeps reconnecting).
+  A hub that is down while the gateway answers changes nothing. What it saw and did: `/run/owl-node/netwatch.json`
+  and `journalctl -u owl-node-netwatch`.
+- **The journal survives a reboot** (`/etc/systemd/journald.conf.d/60-owl-node.conf`: `Storage=persistent`, 64 MB at
+  most): Raspberry Pi OS keeps it in RAM only, so a node that came back broken could not say why.
+- **The hub follows a node to its new address.** A node added by address was polled at that address for good: one
+  that came back from a move with another DHCP lease kept its wires down until it was added again by hand. When a node
+  of the book is silent for 30 s and the registry shows it at another address, the hub asks the machine there to prove
+  it holds the house key (`GET /api/dsp/status?challenge=<nonce>`: HMAC over the nonce and the address the request
+  reached, so the key itself never goes to an address the registry merely claims, and a relay cannot borrow the real
+  node's answer), and moves the book entry when it does. Needs this version on the node.
+- **Health names a missing sound card.** A wire waiting for a hardware device (`alsa_*`) on a machine that is up, for
+  over a minute, is a `device` issue (the designer, Home Assistant's problem sensor, `owl_health_issues{kind="device"}`):
+  sleepy-owl's TV receiver came back from the move unplugged while health said all was well. Apps such as squeezelite
+  come and go by design and are not counted.
+- `/metrics`: `owl_health_issues` carries its `kind` label again; the kind went into the metric's `# TYPE` line
+  (`# TYPE owl_health_issues ptp`), which Prometheus refuses.
+
 ## 0.13.0
 - **Stream out block** (new group *Outputs*, hub only): whatever is wired into it is served from the hub as an endless
   WAV stream over HTTP, `http://<hub>:<port>/<name>.wav` (48 kHz, 16-bit, stereo; port 8370 by default). It is for

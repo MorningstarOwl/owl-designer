@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0
+- Needs the hub (owl-node) 0.14.0. **Update the hub first, then the nodes**; the engine's changelog has the details of
+  this security release.
+- The designer refuses what other web pages send it (cross-site writes and WebSockets, DNS rebinding). Home Assistant's
+  sidebar works as before; on the optional LAN port, open the designer by address or local name.
+- **Nodes ▸ Add** asks for the node's pairing code (printed at the end of `install.sh` on that machine;
+  `install.sh --pairing-code` shows it again), and the Nodes list says whether each node holds this hub's key.
+- The voice assistant's inspector shows the Home Assistant address it answers, and can forget it while HA is offline.
+- A node that comes back at another address (a new DHCP lease, cable to Wi-Fi) is followed there once it proves it
+  holds this hub's key: no more adding it again by hand.
+- Health (and the Home Assistant problem sensor) names a sound card a wire waits for that is missing on a machine that
+  is up, such as a USB receiver left unplugged after a move.
+
 ## 0.13.0
 - **Stream out block** (new group *Outputs*, hub only): whatever is wired into it is served from the hub as an endless
   WAV stream over HTTP, `http://<hub>:<port>/<name>.wav` (48 kHz, 16-bit, stereo; port 8370 by default). It is for

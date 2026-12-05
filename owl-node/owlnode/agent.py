@@ -53,10 +53,38 @@ def channel_list(n):
     return [{"label": f"Channel {i + 1}", "symbol": f"U{i + 1:02d}"} for i in range(n)]
 
 
+def media_link(ifname, sys_net="/sys/class/net"):
+    """'wifi' or 'wired': the hub aims a sender unicast at a receiver on Wi-Fi (multicast is sent there at the lowest
+    rate with no retries: an AES67 stream arrives with ~95% of its packets gone)."""
+    return "wifi" if ifname and os.path.isdir(os.path.join(sys_net, ifname, "wireless")) else "wired"
+
+
+OWN_ADDRESS = (("senders", "source_ip"), ("receivers", "interface_ip"),
+               ("video_senders", "source_ip"), ("video_receivers", "interface_ip"))
+
+
+def rehome(saved, ip, log=print):
+    """A sender's source_ip and a receiver's interface_ip are this node's own address: after the node moved (a new
+    --media-if such as install.sh --wifi, a DHCP change) state.json still named the old one, so the sender sent nothing
+    and the receiver joined its group on no interface (sleepy-owl, 2026-12-01: cable to Wi-Fi). Point them at the node's
+    current media address. -> the number of fields moved."""
+    moved = 0
+    for kind, field in OWN_ADDRESS:
+        for key, st in (saved.get(kind) or {}).items():
+            for tp in (st or {}).get("transport_params") or []:
+                if isinstance(tp, dict) and tp.get(field) not in (None, "", "auto", ip):
+                    log(f"{kind} {key}: {field} {tp[field]} is not this node's address now: {ip}")
+                    tp[field] = ip
+                    moved += 1
+    return moved
+
+
 class Agent:
     def __init__(self, node):
         self.n = node
         saved = read_json(config.STATE, {}) or {}
+        if node.ip and node.ip != "0.0.0.0":         # an address we have: never rewrite to "no address"
+            rehome(saved, node.ip, log)
         self.eps = {}
         # one lock for every endpoint of this node: activation -> on_activate -> persist() reads all endpoints, so
         # per-endpoint locks deadlocked two concurrent activations (see connection.Endpoint)
@@ -323,7 +351,8 @@ class Agent:
             if ep.kind != "receiver" or ep.transport != "rtp" or ep.video:   # the AES67 wire monitor: audio only
                 continue
             a, tp = ep.active, ep.active["transport_params"][0]
-            if a["master_enable"] and tp.get("rtp_enabled") and tp.get("multicast_ip"):
+            # a unicast stream is not watched: a second socket on its port would take packets from PipeWire's
+            if a["master_enable"] and tp.get("rtp_enabled") and sdp.is_multicast(tp.get("multicast_ip")):
                 fmt = {}
                 if (a.get("transport_file") or {}).get("data"):
                     try:
@@ -514,6 +543,9 @@ class Agent:
                            "process": (audio.get("receivers") or {}).get(r["key"])}
         tx = {s["id"]: {"key": s["key"], "node": s["node"], "master_enable": self.eps[s["id"]].active["master_enable"],
                         "group": self.eps[s["id"]].active["transport_params"][0].get("destination_ip"),
+                        "multicast_group": s["group"],
+                        "source_ip": self.eps[s["id"]].active["transport_params"][0].get("source_ip"),
+                        "port": self.eps[s["id"]].active["transport_params"][0].get("destination_port"),
                         "process": (audio.get("senders") or {}).get(s["key"])} for s in self.n.senders}
         video = {}
         for role in ("enc", "dec"):
@@ -543,7 +575,7 @@ class Agent:
                             "transport": a["transport_params"][0], "display": r["display"],
                             "process": ((video.get("dec") or {}).get("streams") or {}).get(r["key"])}
         return {"node_id": self.n.node_id, "name": self.n.name, "label": self.n.label, "area": self.n.area,
-                "roles": self.n.roles,
+                "roles": self.n.roles, "ip": self.n.ip, "link": media_link(self.n.media_if),
                 "version": VERSION, "time": time.time(), "registered": self.registered, "registry": self.registry,
                 "ptp": self.ptp(), "clock": self.clock, "audio": {k: audio.get(k) for k in ("time", "stale", "base", "pipewire", "host_pipewire", "ts_direct")},
                 "senders": tx, "receivers": rx,

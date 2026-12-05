@@ -16,7 +16,7 @@ fans each change out to every subscriber (WebSocket sessions, the MQTT bridge)."
 import json, queue, threading, time, urllib.request
 
 from . import blocks as B
-from .deploy import DeployError
+from .deploy import DeployError, log
 
 FADE_STEP_S = 0.01          # 10 ms steps: a step is a line to the long-lived pw-cli (pw.PwCtl), so smooth is cheap
 
@@ -63,6 +63,7 @@ class Controls:
         self.last_preset = None
         self.version = 0                   # bumps when the set of controls changes (design deployed/edited)
         self.voice = None                  # D3: the PTT voice satellite (voice.py), set by the server in hub mode
+        self.voices = None                 # 0.14: voice.VoiceSet (the original satellite + one per other room's block)
         self._design_sig = None
         self.health = None                 # health.Health, set by the server (hub mode)
         self.sounds = None                 # sounds.Library and sounds.Player, set by the server (hub mode)
@@ -79,9 +80,30 @@ class Controls:
                 self.bus.publish({"type": "control", "key": c["key"], "name": c["name"], "value": c["value"],
                                   "source": info.get("source", "api")})
         else:
+            if self.voices is not None:         # each room's voice assistant up (or down) before the controls are rebuilt
+                try:
+                    self.voices.sync(notify=False)
+                except Exception as e:
+                    log(f"voice sync: {type(e).__name__}: {e}")
             self.refresh(force=True)
             self.bus.publish({"type": "design", "name": (self.dep.design or {}).get("name"), "kind": kind,
                               "version": self.version})
+
+    def voices_changed(self):
+        """VoiceSet.on_change: a room's satellite came or went outside a deploy (a retry after its port was taken)."""
+        self._on_deployer_change("voices")
+
+    def satellites(self):
+        """The voice satellites behind voice controls: the VoiceSet's, else the single one (tests, older servers)."""
+        if self.voices is not None:
+            return self.voices.all()
+        return [self.voice] if self.voice is not None else []
+
+    def _voice_of(self, c):
+        """The satellite a voice control belongs to."""
+        if self.voices is not None:
+            return self.voices.get(c.get("satellite"))
+        return self.voice if c.get("satellite") is None else None
 
     def refresh(self, force=False):
         with self.lock:
@@ -107,6 +129,8 @@ class Controls:
                     base = f"{base}_{B.slug(b['id'])}"          # two blocks with the same label
                 names_seen[base] = b["id"]
                 for pid, spec in bt.params.items():
+                    if bt.engine == "voice":
+                        break                            # its port and area are setup, not controls (voice.* are)
                     if spec.get("secret") or spec.get("type") == "text":
                         continue                         # an RTSP URL (credentials): never a control or an HA entity
                     key = f"{b['id']}.{pid}"
@@ -154,20 +178,27 @@ class Controls:
             for m in meters.values():
                 by_name.setdefault(m["name"], m)
             vc = {}
-            if self.voice is not None:         # D3: push-to-talk voice (no block: the satellite lives in the dsp role)
-                for key, label, typ, live, help_ in (
-                        ("voice.ptt", "Push to talk", "trigger", True, "Opens the AEC's clean mic to Assist until the utterance ends"),
-                        ("voice.ptt_hold", "Talk (hold)", "bool", True, "Mic open while on; off closes it"),
-                        ("voice.wake_word", "Wake word", "bool", True, "Listens for the wake word on this device (voice.wake_model); only the command after it goes to HA; persists across restarts; MIC LIVE while on"),
-                        ("voice.wake_model", "Wake word model", "select", True, "The word the device listens for: openWakeWord's built-in models plus custom <name>.tflite in /var/lib/owl-node/wake-models"),
-                        ("voice.state", "Voice state", "text", False, "idle, listening, processing, responding"),
-                        ("voice.mic_live", "Mic live", "bool", False, "True only inside a PTT window"),
-                        ("voice.last_text", "Heard", "text", False, ""), ("voice.last_reply", "Reply", "text", False, ""),
-                        ("voice.ha", "Assist link", "text", False, "Home Assistant's Wyoming connection")):
-                    vc[key] = {"key": key, "name": key, "label": label, "type": typ, "kind": "voice", "live": live, "block": "voice",
-                               "block_label": "Voice", "field": key.split(".", 1)[1], "help": help_, "readonly": not live}
+            sats = self.satellites()
+            if sats:                           # D3: push-to-talk voice; 0.14: one set per room's satellite
                 from .voice import available_wake_models
-                vc["voice.wake_model"]["options"] = available_wake_models()
+                models = available_wake_models()
+            for v in sats:
+                room = v.block_id is not None
+                for field, label, typ, live, help_ in (
+                        ("ptt", "Push to talk", "trigger", True, "Opens the AEC's clean mic to Assist until the utterance ends"),
+                        ("ptt_hold", "Talk (hold)", "bool", True, "Mic open while on; off closes it"),
+                        ("wake_word", "Wake word", "bool", True, "Listens for the wake word on this device (its wake_model); only the command after it goes to HA; persists across restarts; MIC LIVE while on"),
+                        ("wake_model", "Wake word model", "select", True, "The word the device listens for: openWakeWord's built-in models plus custom <name>.tflite in /var/lib/owl-node/wake-models"),
+                        ("state", "Voice state", "text", False, "idle, listening, processing, responding"),
+                        ("mic_live", "Mic live", "bool", False, "True only inside a PTT window"),
+                        ("last_text", "Heard", "text", False, ""), ("last_reply", "Reply", "text", False, ""),
+                        ("ha", "Assist link", "text", False, "Home Assistant's Wyoming connection")):
+                    key = f"{v.prefix}.{field}"
+                    vc[key] = {"key": key, "name": key, "label": f"{v.label or v.block_id}: {label}" if room else label,
+                               "type": typ, "kind": "voice", "live": live, "block": v.block_id if room else "voice",
+                               "block_label": v.label or v.block_id if room else "Voice", "field": field,
+                               "satellite": v.block_id, "help": help_, "readonly": not live}
+                vc[f"{v.prefix}.wake_model"]["options"] = models
             aliases = dict((self.dep.state.get("aliases") or {}))
             self._cache = {"by_key": by_key, "by_name": by_name, "meters": meters, "presets": pc, "voice": vc, "aliases": aliases}
             return self._cache
@@ -184,8 +215,8 @@ class Controls:
                 return dict(c, value=bt.coerce(b.get("params")).get(c["param"]))
         elif c["kind"] == "preset" and c["type"] == "select":
             return dict(c, value=self.last_preset)
-        elif c["kind"] == "voice" and self.voice is not None:
-            st = self.voice.status()
+        elif c["kind"] == "voice" and self._voice_of(c) is not None:
+            st = self._voice_of(c).status()
             f = c["field"]
             return dict(c, value=st.get("hold") if f == "ptt_hold" else st.get("wake") if f == "wake_word" else None if f == "ptt" else st.get(f))
         return dict(c)
@@ -259,7 +290,8 @@ class Controls:
                 "meters": list(c["meters"].values()), "meter_values": self.meter_values(),
                 "presets": d.get("presets") or [], "panels": d.get("panels") or [], "aliases": c["aliases"],
                 "system": self.system_values(), "last_preset": self.last_preset, "streams": self.streams(),
-                "voice": self.voice.status() if self.voice is not None else None}
+                "voice": self.voice.status() if self.voice is not None else None,
+                "voices": [v.status() for v in self.satellites()]}
 
     def snapshot_event(self):
         return dict(self.listing(), type="hello")
@@ -290,15 +322,18 @@ class Controls:
             except SoundError as e:
                 raise DeployError(str(e))
         if c["kind"] == "voice":
+            v = self._voice_of(c)
+            if v is None:
+                raise DeployError(f"{c['name']}: that voice assistant is not running")
             try:
                 if c["field"] == "ptt":
-                    return dict(self.voice.ptt(source=source), key=c["key"], name=c["name"])
+                    return dict(v.ptt(source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt_hold":
-                    return dict(self.voice.ptt_hold(B.truthy(value), source=source), key=c["key"], name=c["name"])
+                    return dict(v.ptt_hold(B.truthy(value), source=source), key=c["key"], name=c["name"])
                 if c["field"] == "wake_word":
-                    return dict(self.voice.set_wake(B.truthy(value), source=source), key=c["key"], name=c["name"])
+                    return dict(v.set_wake(B.truthy(value), source=source), key=c["key"], name=c["name"])
                 if c["field"] == "wake_model":
-                    return dict(self.voice.set_wake_model(value, source=source), key=c["key"], name=c["name"])
+                    return dict(v.set_wake_model(value, source=source), key=c["key"], name=c["name"])
             except RuntimeError as e:
                 raise DeployError(str(e))
             raise DeployError(f"{c['name']} is read-only")

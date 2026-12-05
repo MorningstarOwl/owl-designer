@@ -24,6 +24,8 @@ Home Assistant automation that re-plays the URL when the player goes idle covers
 import argparse, ctypes, json, os, queue, signal, stat, struct, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .. import websec
+
 RATE, CH, WIDTH = 48000, 2, 2
 FRAME = CH * WIDTH                         # bytes per sample frame
 TICK_S = 0.02
@@ -132,7 +134,9 @@ def run_clock(stream, stop):
 def make_server(stream, path, port, host="0.0.0.0"):
     url_path = "/" + path + ".wav"
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(websec.Guard, BaseHTTPRequestHandler):
+        # websec.Guard: players fetch by address or local name; a public name in Host is DNS rebinding (a web page
+        # reading the house's audio), refused
         protocol_version = "HTTP/1.0"      # no keep-alive: the body ends when the connection does
 
         def log_message(self, fmt, *args):

@@ -67,6 +67,18 @@ def fmt(v):
     return str(v)
 
 
+CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def spa_str(s):
+    """A string from the design (a label, a text parameter) as it may stand inside a quoted SPA-JSON string of a block's
+    config: backslashes and quotes escaped, control characters made spaces, braces made parentheses. Braces matter as
+    much as quotes: render() expands until nothing changes, so `${...}` inside a value would be read as a template
+    expression. Template-made strings (ids, `pos.` channel positions, select options) contain none of these."""
+    s = CTRL_RE.sub(" ", str(s))
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("{", "(").replace("}", ")")
+
+
 def truthy(v):
     if isinstance(v, str):
         return v.strip().lower() not in ("", "0", "false", "no", "off", "null", "none")
@@ -111,7 +123,8 @@ class Ctx:
 
     def expand(self, expr):
         if ":" not in expr:
-            return fmt(self.value(expr))
+            v = self.value(expr)
+            return spa_str(v) if isinstance(v, str) else fmt(v)
         fn, rest = expr.split(":", 1)
         if fn == "lin":
             return fmt(round(10 ** (self.num(rest) / 20), 6))
@@ -321,6 +334,8 @@ class BlockType:
                         v = spec.get("default")
                 else:
                     v = str(v)
+                    if v and spec.get("pattern") and not re.fullmatch(spec["pattern"], v):
+                        v = spec.get("default")         # never into a template; the compiler reports it (invalid_params)
             except (TypeError, ValueError):
                 v = spec.get("default")
             if t in ("int", "number"):
@@ -329,6 +344,17 @@ class BlockType:
                 if "max" in spec:
                     v = min(spec["max"], v)
             out[k] = v
+        return out
+
+    def invalid_params(self, params):
+        """[message] for text parameters that do not match their `pattern` (coerce() puts the default in their place)."""
+        out = []
+        for k, v in (params or {}).items():
+            spec = self.params.get(k)
+            if not spec or spec.get("type", "number") in ("bool", "int", "number", "select") or not spec.get("pattern"):
+                continue
+            if v not in (None, "") and not re.fullmatch(spec["pattern"], str(v)):
+                out.append(f"{spec.get('label', k)} {str(v)!r}: {spec.get('pattern_help') or 'not allowed here'}")
         return out
 
     def _channels(self, spec, params):

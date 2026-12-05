@@ -303,8 +303,8 @@ class Bridge(threading.Thread):
                 self._pub(f"{self.base}/control/{c['key']}/state", self.fmt(c, c["value"]), retain=True)
         if lst["last_preset"]:
             self._pub(f"{self.base}/preset/state", lst["last_preset"], retain=True)
-        if lst.get("voice"):
-            self.publish_voice(lst["voice"])
+        for st in lst.get("voices") or ([lst["voice"]] if lst.get("voice") else []):   # 0.14: one per room's satellite
+            self.publish_voice(st)
         self._last_meter, self._last_sys, self._last_stream = {}, {}, {}
         self.publish_meters(lst["meter_values"])
         self.publish_system(lst["system"], force=True)
@@ -318,17 +318,18 @@ class Bridge(threading.Thread):
         return "" if v is None else str(v)
 
     def publish_voice(self, st):
+        p = st.get("prefix") or "voice"           # voice (the original satellite) or voice.<block> (another room's)
         for f in ("state", "last_text", "last_reply", "ha"):
             v = str(st.get(f) or ("" if f != "state" else "idle"))
-            self._pub(f"{self.base}/control/voice.{f}/state", ha_state_text(v), retain=True)
+            self._pub(f"{self.base}/control/{p}.{f}/state", ha_state_text(v), retain=True)
             if f in VOICE_TEXTS:
-                self._pub(f"{self.base}/control/voice.{f}/attributes",
+                self._pub(f"{self.base}/control/{p}.{f}/attributes",
                           json.dumps({"text": v, "length": len(v), "truncated": len(v) > HA_STATE_MAX}), retain=True)
-        self._pub(f"{self.base}/control/voice.mic_live/state", "ON" if st.get("mic_live") else "OFF", retain=True)
-        self._pub(f"{self.base}/control/voice.ptt_hold/state", "ON" if st.get("hold") else "OFF", retain=True)
-        self._pub(f"{self.base}/control/voice.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
+        self._pub(f"{self.base}/control/{p}.mic_live/state", "ON" if st.get("mic_live") else "OFF", retain=True)
+        self._pub(f"{self.base}/control/{p}.ptt_hold/state", "ON" if st.get("hold") else "OFF", retain=True)
+        self._pub(f"{self.base}/control/{p}.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
         if st.get("wake_model"):
-            self._pub(f"{self.base}/control/voice.wake_model/state", str(st["wake_model"]), retain=True)
+            self._pub(f"{self.base}/control/{p}.wake_model/state", str(st["wake_model"]), retain=True)
 
     def publish_meters(self, values):
         # changed by >= 0.5 dB, or not sent for 45 s: the sensors carry expire_after 120 s, so a silent meter must keep

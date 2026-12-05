@@ -9,7 +9,7 @@ FROM ${BUILD_FROM}
 LABEL org.opencontainers.image.source="https://github.com/MorningstarOwl/owl-designer" \
       org.opencontainers.image.description="Owl Designer Home Assistant add-on (designer web UI; the engine runs elsewhere)" \
       org.opencontainers.image.licenses="MIT"
-COPY owl-node/owlnode/__init__.py owl-node/owlnode/__main__.py owl-node/owlnode/controller.py /app/owlnode/
+COPY owl-node/owlnode/__init__.py owl-node/owlnode/__main__.py owl-node/owlnode/controller.py owl-node/owlnode/websec.py /app/owlnode/
 COPY owl-node/owlnode/web /app/owlnode/web
 COPY owl_designer/run.py /run.py
 WORKDIR /app

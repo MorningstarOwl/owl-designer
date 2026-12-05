@@ -242,11 +242,12 @@ function ProcNode({ data, selected }) {
   if (t.engine === "stream") badge = !run ? h("span", { className: "badge b-none" }, "HTTP stream")
     : proc ? (proc.running ? h("span", { className: "badge b-ok" }, `serving${proc.restarts ? ` · ${proc.restarts} restarts` : ""}`) : h("span", { className: "badge b-bad" }, "down"))
     : h("span", { className: "badge b-none" }, "not deployed");
+  const vb = t.engine === "voice" ? voiceOf(data.voice, data.voices, b.id) : null;
   if (t.engine === "voice") {
-    const v = data.voice;
-    badge = !v ? h("span", { className: "badge b-none" }, "voice off")
-      : v.ha !== "connected" ? h("span", { className: "badge b-bad", title: "Home Assistant is not connected to the Wyoming satellite" }, "HA not connected")
-      : v.block !== b.id ? h("span", { className: "badge b-warn", title: "Deploy to make the assistant use these wires" }, "not deployed")
+    const v = vb;
+    badge = !data.voice ? h("span", { className: "badge b-none" }, "voice off")
+      : !v ? h("span", { className: "badge b-warn", title: "Deploy to start this assistant with these wires" }, "not deployed")
+      : v.ha !== "connected" ? h("span", { className: "badge b-bad", title: `Home Assistant is not connected to the Wyoming satellite (port ${v.port})` }, "HA not connected")
       : !v.mic_node ? h("span", { className: "badge b-bad" }, "no mic wired")
       : v.wake ? h("span", { className: "badge b-ok", title: `wake word: ${v.wake_word || "set in HA"}` }, v.state === "wake" ? "listening for wake word" : v.state)
       : h("span", { className: "badge b-warn" }, "push-to-talk only");
@@ -255,7 +256,7 @@ function ProcNode({ data, selected }) {
     const v = (b.params || {})[k] ?? s.default; return `${s.label || k}: ${typeof v === "boolean" ? (v ? "on" : "off") : v}`; }).join(" · ");
   return h("div", { className: `node proc ${t.engine === "voice" ? "voice" : ""} ${selected ? "selected" : ""}` },
     h("div", { className: "hd" }, h("b", null, b.label || t.label), badge, h("span", { className: "host" }, t.type + (b.host ? " @ " + b.host : ""))),
-    h("div", { className: "sub" }, t.engine === "rtsp" ? rtspSummary(b.params || {}) : t.engine === "stream" ? streamSummary(b) : t.engine === "voice" ? (data.voice && data.voice.block === b.id ? `hears ${data.voice.mic_node || "nothing"} · replies into ${data.voice.reply_node || "the default speaker"}` : "Home Assistant voice satellite") : (summary || t.description)),
+    h("div", { className: "sub" }, t.engine === "rtsp" ? rtspSummary(b.params || {}) : t.engine === "stream" ? streamSummary(b) : t.engine === "voice" ? (vb ? `hears ${vb.mic_node || "nothing"} · replies into ${vb.reply_node || "the default speaker"}` : "Home Assistant voice satellite") : (summary || t.description)),
     h("div", { className: "ports" }, rows));
 }
 
@@ -603,7 +604,7 @@ function App() {
       const meters = {};
       for (const p of (b.kind === "proc" ? portsOf(types[b.type], b.params).inputs.concat(portsOf(types[b.type], b.params).outputs) : b.inputs.concat(b.outputs))) meters[p.id] = meterFor(b, p);
       return sized({ id: b.id, type: b.kind === "proc" ? "proc" : "device", position: pos, deletable: !run && (b.kind === "proc" || !b.wired), draggable: !run,
-               data: { block: b, type: types[b.type], run, meters, hub: inv && inv.hub, proc: status && status.procs && status.procs[b.id], voice: status && status.voice,
+               data: { block: b, type: types[b.type], run, meters, hub: inv && inv.hub, proc: status && status.procs && status.procs[b.id], voice: status && status.voice, voices: status && status.voices,
                        probed: probe && probe.block === b.id && probe.state !== "error" && probe.state !== "stopped" ? probe.port : null },
                className: (probe && probe.block === b.id && probe.state === "playing" ? "probed" : "") + (trace && !trace.B.has(b.id) ? " dim" : ""),
                selected: selNodes.includes(b.id) });
@@ -1194,7 +1195,7 @@ function App() {
         selNodes.length > 1 && h("div", { className: "insp" }, h("h3", null, `${selNodes.length} selected`),
           h("p", { className: "help" }, "Drag one to move them all. The bar above the canvas lines them up, spreads them out, puts a box around them or duplicates them. Delete removes the processing blocks among them; Ctrl+C copies them.")),
         selAnnot && h(AnnotInfo, { a: selAnnot, kind: selAnnot.id.startsWith("box:") ? "box" : "note", run, set: (k, v) => setAnnot(selAnnot.id, k, v), remove: () => { update((d) => removeIds(d, [selAnnot.id])); setSel(null); } }),
-        selBlock && selBlock.kind === "proc" && h(Inspector, { b: selBlock, t: types[selBlock.type], run, deployed: !!deployedName, voice: status && status.voice, sounds, say, setParam, setLabel, setHost, hub: inv.hub, sats: Object.values(inv.satellites || {}), liveSet, proc: status && status.procs && status.procs[selBlock.id],
+        selBlock && selBlock.kind === "proc" && h(Inspector, { b: selBlock, t: types[selBlock.type], run, deployed: !!deployedName, voice: status && status.voice, voices: status && status.voices, sounds, say, setParam, setLabel, setHost, hub: inv.hub, sats: Object.values(inv.satellites || {}), liveSet, proc: status && status.procs && status.procs[selBlock.id],
           remove: () => { update((d) => removeIds(d, [selBlock.id])); setSel(null); } }),
         selBlock && !run && h(SignalPick, { inputs: portsFor(selBlock).inputs, named: namedSignals.filter((n) => n.from.split("|")[0] !== selBlock.id), connect: (n, pid) => connectSignal(n, `${selBlock.id}|${pid}`) }),
         selBlock && selBlock.kind === "device" && !selBlock.wired && !run && h("div", { className: "insp" }, h("button", { className: "btn", onClick: () => { update((d) => removeIds(d, [selBlock.id])); setSel(null); }, title: "Back to the Devices list on the left; it stays available" }, "Take off the canvas")),
@@ -1232,9 +1233,20 @@ function EngineDown({ err }) {
 }
 
 // ------------------------------------------------------------------ E1: nodes added by address
+// 0.14: what a node says about its pairing (auth.py): only nodes added here, with their pairing code, run blocks
+const nodeAuth = (n) => {
+  if (!n.ok) return null;
+  if (!n.added) return "found in the registry: add it with its pairing code to use it";
+  if (n.auth == null) return "owl-node older than 0.14: update it (it accepts calls from anyone)";
+  if (n.auth === "legacy") return "paired before 0.14: handing it this hub's key…";
+  if (n.auth === "unpaired") return "not paired: add it again with its pairing code";
+  return n.key_ok === false ? "holds another hub's key: add it again with its pairing code" : "paired · key ok";
+};
+
 function NodesPanel({ hub, onChange }) {
   const [list, setList] = useState(null);
   const [addr, setAddr] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const load = useCallback(async () => { try { setList(await api("GET", "api/dsp/nodes")); } catch (e) {} }, []);
@@ -1243,9 +1255,9 @@ function NodesPanel({ hub, onChange }) {
     if (!addr.trim()) return;
     setBusy(true); setMsg(null);
     try {
-      const r = await api("POST", "api/dsp/nodes", { address: addr.trim() });
+      const r = await api("POST", "api/dsp/nodes", { address: addr.trim(), code: code.trim() || undefined });
       setMsg({ ok: true, text: `Added ${r.label || r.host} (owl-node ${r.version || "?"}).` + (r.paired ? " Paired: it registers with this hub." : r.pair_error ? ` Not paired: ${r.pair_error}` : "") + " Its inputs and outputs appear on the canvas in a few seconds." });
-      setAddr(""); load(); onChange && onChange(r.host);
+      setAddr(""); setCode(""); load(); onChange && onChange(r.host);
     } catch (e) { setMsg({ ok: false, text: e.message }); }
     setBusy(false);
   };
@@ -1258,16 +1270,19 @@ function NodesPanel({ hub, onChange }) {
   const nodes = (list && list.nodes) || [];
   return h("div", { className: "nodes" },
     h("div", { className: "addrow" },
-      h("input", { type: "text", value: addr, placeholder: "node address, e.g. 192.0.2.20", onChange: (e) => setAddr(e.target.value), onKeyDown: (e) => { if (e.key === "Enter") add(); }, disabled: busy }),
+      h("input", { type: "text", value: addr, placeholder: "node address, e.g. 192.0.2.20", onChange: (e) => setAddr(e.target.value), onKeyDown: (e) => { if (e.key === "Enter") add(); }, disabled: busy })),
+    h("div", { className: "addrow" },
+      h("input", { type: "text", value: code, placeholder: "pairing code, e.g. K7QF-2M9X", autoComplete: "off", spellCheck: false, onChange: (e) => setCode(e.target.value.toUpperCase()), onKeyDown: (e) => { if (e.key === "Enter") add(); }, disabled: busy }),
       h("button", { className: "btn", onClick: add, disabled: busy || !addr.trim() }, busy ? "…" : "Add")),
-    msg ? h("div", { className: `msg ${msg.ok ? "ok" : "err"}` }, msg.text) : h("div", { className: "msg", style: { color: "var(--muted)" } }, "IP or IP:port of a machine running owl-node with the dsp role (port 8362 by default)."),
+    msg ? h("div", { className: `msg ${msg.ok ? "ok" : "err"}` }, msg.text) : h("div", { className: "msg", style: { color: "var(--muted)" } }, "IP or IP:port of a machine running owl-node with the dsp role (port 8362 by default), and the pairing code owl-node/install.sh printed on it."),
     nodes.map((n) => h("div", { key: n.host, className: "nd" },
       h("div", { className: "t" }, h("span", { className: `dot ${n.ok ? "ok" : n.seen ? "bad" : ""}`, title: n.ok ? "answering" : n.error || "not answering yet" }),
         h("b", { title: n.url }, n.label), n.added ? h("button", { className: "x", title: "Remove from this hub", onClick: () => remove(n) }, "×") : h("button", { className: "x", title: "Found in the registry; remove hides it", onClick: () => remove(n) }, "×")),
       h("div", { className: "s" }, [n.url.replace(/^http:\/\//, ""), n.version ? `owl-node ${n.version}` : null, n.ok ? `${n.devices} device${n.devices === 1 ? "" : "s"}` : !n.seen && n.from_registry ? "registered, but no dsp role answers: install it there to see its devices" : /refused/i.test(n.error || "") ? "not answering (owl-node stopped?)" : (n.error || "not answering")].filter(Boolean).join(" · ")),
       h("div", { className: "s" }, [n.paired ? `paired with ${n.paired.hub_name || "a hub"}` : n.from_registry ? "registered (node.yaml)" : "not registered: wires to it cannot carry audio yet",
         n.transport && (n.transport.senders || n.transport.receivers) ? `AES67 ${n.transport.senders || 0} TX / ${n.transport.receivers || 0} RX` : null,
-        n.design_blocks ? `${n.design_blocks} block(s) in the design` : null].filter(Boolean).join(" · ")))),
+        n.design_blocks ? `${n.design_blocks} block(s) in the design` : null].filter(Boolean).join(" · ")),
+      nodeAuth(n) ? h("div", { className: "s", style: { color: n.auth === "key" && n.key_ok !== false && n.added ? "var(--muted)" : "var(--warn, #e0a030)" } }, nodeAuth(n)) : null)),
     list && !nodes.length ? h("div", { className: "msg", style: { color: "var(--muted)" } }, "No nodes yet.") : null);
 }
 
@@ -1325,21 +1340,40 @@ function RtspPreview({ b, deployed }) {
     h("p", { className: "help" }, "Wire the video output to a node's video receiver to show the camera there. A browser shows H.265 cameras only where it can decode H.265."));
 }
 
-function VoiceInfo({ b, voice: v }) {
-  if (!v) return h("p", { className: "help" }, "The voice satellite is not running in the dsp role (OWL_VOICE off?).");
-  const mine = v.block === b.id;
+// 0.14: one Wyoming satellite per Voice assistant block; status.voices lists them (block = the design block each is bound to)
+function voiceOf(voice, voices, bid) {
+  const vs = voices || (voice ? [voice] : []);
+  return vs.find((x) => x.block === bid) || null;
+}
+
+function VoiceInfo({ b, voice: primary, voices }) {
+  const [note, setNote] = useState(null);
+  if (!primary) return h("p", { className: "help" }, "The voice satellite is not running in the dsp role (OWL_VOICE off?).");
+  const bound = voiceOf(primary, voices, b.id);
+  const v = bound || primary;
+  const mine = !!bound;
+  const port = (b.params && b.params.port) || 10700;
+  const forget = async () => {
+    if (!confirm(`Forget Home Assistant's address ${v.ha_ip}? The next Home Assistant that connects is trusted instead.`)) return;
+    try { await api("POST", "api/dsp/voice/forget", { block: b.id }); setNote("Forgotten: the next Home Assistant to connect is pinned."); }
+    catch (e) { setNote(e.message); }
+  };
   return h("div", { className: "kv", style: { marginTop: 10 } },
     h("h3", null, "Voice assistant now"),
-    mine ? null : h("p", { className: "chip warn", style: { whiteSpace: "normal" } }, v.wired_by === "guess" ? "The running design has no Voice assistant block, so the assistant guesses its mic. Deploy this design to make these wires the real ones." : "Deploy to make the assistant use these wires."),
+    mine ? null : h("p", { className: "chip warn", style: { whiteSpace: "normal" } }, v.wired_by === "guess" ? "The running design has no Voice assistant block, so the assistant guesses its mic. Deploy this design to make these wires the real ones." : `Deploy to start this assistant (Wyoming on port ${port}) with these wires.`),
+    mine ? h("div", null, h("b", null, "Wyoming: "), `port ${v.port}${v.satellite ? ` · in HA as “${v.name}”` : ""}`) : null,
     h("div", null, h("b", null, "Hears: "), v.mic_node || "nothing (wire a source into listen)"), h("div", null, h("b", null, "Replies into: "), v.reply_node || "the default speaker"),
     h("div", null, h("b", null, "Home Assistant: "), v.ha, v.ha_peer ? ` (${v.ha_peer})` : ""),
+    v.ha_ip ? h("div", null, h("b", null, "Answers only: "), [v.ha_ip, ...(v.ha_allow || [])].join(", "),
+      v.ha !== "connected" ? h("button", { className: "btn", style: { marginLeft: 8, padding: "1px 8px", fontSize: 12 }, title: "Home Assistant moved to another address", onClick: forget }, "Forget") : null) : null,
+    note ? h("div", { className: "help" }, note) : null,
     h("div", null, h("b", null, "Wake word: "), v.wake ? `on (“${v.wake_word || "chosen in HA"}”, ${v.wake_detections || 0} detections)` : "off (push-to-talk only)"),
     v.last_text ? h("div", null, h("b", null, "Last heard: "), v.last_text) : null,
     v.last_error ? h("div", { style: { color: "var(--bad)" } }, h("b", null, "Last error: "), v.last_error) : null,
-    h("p", { className: "help" }, "The wake word and the pipeline are chosen in Home Assistant (Settings → Voice assistants). Push to talk and the wake-word switch are on the Panels page and in HA."));
+    h("p", { className: "help" }, "The wake word and the pipeline are chosen in Home Assistant (Settings → Voice assistants). Push to talk and the wake-word switch are on the Panels page and in HA. Another room's assistant: a second Voice assistant block with its own Wyoming port (add it in HA by the hub's address and that port)."));
 }
 
-function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, sounds, say }) {
+function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say }) {
   const trigger = (action) => api("POST", "api/dsp/controls/set", { key: `${b.id}.${action}` }).catch((e) => say && say(e.message, true));
   return h("div", { className: "insp" },
     h("h3", null, `${t.label} · ${b.id}`),
@@ -1372,7 +1406,7 @@ function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats
     (t.triggers || []).length ? h("p", { className: "help" }, `Also Panels buttons, Home Assistant buttons and the API: ${t.triggers.map((tr) => `${b.id}.${tr.id}`).join(", ")}.`) : null,
     t.engine !== "voice" && h("h3", null, "Control names"),
     t.engine !== "voice" && h("p", { className: "names" }, "Named controls (API, Panels, HA): ", Object.keys(t.params || {}).filter((k) => !(t.params[k].secret || t.params[k].type === "text")).map((k, i) => h(React.Fragment, { key: k }, i ? ", " : "", h("code", null, `${slug(b.label || t.label)}.${k}`))), t.engine === "meter" ? [", ", h("code", { key: "m" }, `${slug(b.label || t.label)}.level`)] : (t.outputs || []).filter((p) => (p.media || "audio") === "audio").map((p) => [", ", h("code", { key: p.id }, `${slug(b.label || t.label)}.${p.id}.level`)]), ". Stable key: ", h("code", null, b.id + ".<param>"), " (what panels, presets and HA use, so renaming the block is safe)."),
-    t.engine === "voice" && h(VoiceInfo, { b, voice }),
+    t.engine === "voice" && h(VoiceInfo, { b, voice, voices }),
     t.engine === "rtsp" && h(RtspPreview, { b, deployed }),
     t.engine === "pipewire" && h("p", { className: "help" }, "PipeWire nodes: " + (proc && proc.nodes ? Object.entries(proc.nodes).map(([n, ok]) => `${n}${ok ? "" : " (missing)"}`).join(", ") : Object.values(t.nodes || {}).map((n) => n.replace("${id}", b.id).replace(/\$\{[^}]*\}/g, "…")).join(", ") || "owl-" + b.id + "-*")),
     !run && h("button", { className: "btn danger", onClick: remove, style: { marginTop: 12 } }, "Delete block"));
@@ -1521,7 +1555,7 @@ function useLive(enabled) {
         else if (m.type === "control") { const p = pend.current[m.key]; if (p && Date.now() - p < 500 && m.source === "ws") return; setSt((s) => ({ ...s, values: { ...s.values, [m.key]: m.value } })); }
         else if (m.type === "meters") setSt((s) => ({ ...s, meters: m.values || {}, detail: m.detail || {} }));
         else if (m.type === "preset") setSt((s) => ({ ...s, lastPreset: m.name }));
-        else if (m.type === "voice") setSt((s) => ({ ...s, values: { ...s.values, "voice.state": m.state, "voice.mic_live": m.mic_live, "voice.last_text": m.last_text, "voice.last_reply": m.last_reply, "voice.ha": m.ha, "voice.ptt_hold": m.hold, "voice.wake_word": m.wake } }));
+        else if (m.type === "voice") { const p = m.prefix || "voice"; setSt((s) => ({ ...s, values: { ...s.values, [`${p}.state`]: m.state, [`${p}.mic_live`]: m.mic_live, [`${p}.last_text`]: m.last_text, [`${p}.last_reply`]: m.last_reply, [`${p}.ha`]: m.ha, [`${p}.ptt_hold`]: m.hold, [`${p}.wake_word`]: m.wake } })); }
         else if (m.type === "design") { try { ws.send(JSON.stringify({ type: "list" })); } catch (e) {} }
       };
     };
@@ -1600,7 +1634,7 @@ function Widget({ item, c, live, edit, onCfg, editing, onPatch, onRemove, dragPr
   else if (w === "button") body = [h("div", { key: "l", className: "wl" }, h("span", null, label)), h("button", { key: "b", className: c.kind === "preset" && live.lastPreset && c.label === `Recall ${live.lastPreset}` ? "on" : "", disabled: edit, onClick: () => live.set(c.key, true) }, item.button_label || c.label)];
   else if (w === "meter") {
     body = h(PageMeter, { label, lvl: live.meters[c.key], d: live.detail[c.key] || {} });
-  } else body = [h("div", { key: "l", className: "wl" }, h("span", null, label), h("span", { className: "wv" + (c.key === "voice.mic_live" && v ? " miclive" : ""), style: c.key === "voice.mic_live" && v ? { color: "#fff", background: "#c62828", padding: "2px 8px", borderRadius: 99 } : undefined }, c.key === "voice.mic_live" ? (v ? "MIC LIVE" : "mic off") : fmtVal(c, v)))];
+  } else body = [h("div", { key: "l", className: "wl" }, h("span", null, label), h("span", { className: "wv" + (/^voice(\..+)?\.mic_live$/.test(c.key) && v ? " miclive" : ""), style: /^voice(\..+)?\.mic_live$/.test(c.key) && v ? { color: "#fff", background: "#c62828", padding: "2px 8px", borderRadius: 99 } : undefined }, c.key === "voice.mic_live" ? (v ? "MIC LIVE" : "mic off") : fmtVal(c, v)))];
   const cfg = editing && c && h("div", { className: "cfg" },
     "Label", h("input", { type: "text", value: item.label || "", placeholder: `${c.block_label || ""} ${c.label}`.trim(), onChange: (e) => onPatch({ label: e.target.value }) }),
     "Widget", h("select", { value: w, onChange: (e) => onPatch({ widget: e.target.value }) }, (c.kind === "meter" ? ["meter"] : c.type === "bool" ? ["toggle"] : c.type === "select" ? ["select"] : c.type === "trigger" ? ["button"] : ["fader", "text"]).map((o) => h("option", { key: o, value: o }, o))),

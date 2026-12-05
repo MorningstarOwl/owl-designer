@@ -4,8 +4,13 @@
 #           The satellite records it with pw-record --target <that node> while the mic is live (wake word or PTT).
 #   reply   where its spoken answers and the wake cue play: wire it to the ducker's "sidechain" so the music dips,
 #           or straight to a speaker.
-# Hub only, at most one per design. A design without this block falls back to the old guess (the first block output
-# named owl-*-clean and the first owl-*-sc), and the Deploy dialog says so.
+# Hub only. One per room (0.14): each Voice assistant block is its own Wyoming satellite in Home Assistant, on its own
+# TCP port. The one on port 10700 (OWL_VOICE_PORT) is the hub's original satellite: its controls are voice.*, its HA
+# device and wake-word switch are the ones it always had. Another block on, say, 10701 gets voice.<block id>.*, an HA
+# device of its own (owl-dsp-<hub>-<block id> in Wyoming's discovery) and its own wake-word switch. For a room whose
+# mic is on another machine, put that room's AEC on the hub and wire the mic (and the room's reference, e.g. its TV)
+# into it across the network: 'listen' and 'reply' are hub nodes. A design without any of these blocks falls back to
+# the old guess (the first block output named owl-*-clean and the first owl-*-sc), and the Deploy dialog says so.
 type: assist
 label: Voice assistant
 group: Voice
@@ -15,6 +20,10 @@ inputs:
   - {id: listen, label: "listen (clean mic)", channels: 1}
 outputs:
   - {id: reply, label: "reply (spoken answers)", channels: 1}
-params: {}
+params:
+  port: {label: Wyoming port, type: int, default: 10700, min: 1024, max: 65535,
+         help: "The TCP port Home Assistant's Wyoming integration connects to. 10700 is the hub's original assistant; give each other room's assistant its own (10701, 10702, ...) and add it in HA by the hub's address and this port, or from Discovered."}
+  area: {label: Area, type: text, default: "",
+         help: "The Home Assistant area this assistant's device lands in (e.g. Master Bedroom). Empty = the hub's own area."}
 restart_on: []
 nodes: {}

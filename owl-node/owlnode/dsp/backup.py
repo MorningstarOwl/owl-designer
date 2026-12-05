@@ -1,7 +1,7 @@
 """The hub's backup, kept on every paired node, so a dead hub is replaced in minutes instead of rebuilt by hand.
 
 What a hub holds that exists nowhere else: the deployed design (with its panels and presets), the one before it
-(Rollback), the canvas draft, the nodes added by address, the voice assistant's wake-word switch and the MQTT broker
+(Rollback), the canvas draft, the nodes added by address, each voice assistant's wake-word switch and the MQTT broker
 settings. The hub's dsp role pushes that bundle to the dsp role of every satellite it talks to whenever it changes
 (PUT /api/dsp/hub-backup there; /var/lib/owl-node/hub-backup.json). A new hub restores it (POST /api/dsp/restore, or
 `install.sh --hub --restore-from <node address or file>`): the files are written back, references to the old hub's own
@@ -10,11 +10,17 @@ the new machine lacks stay pending, greyed on the canvas, until they are re-wire
 
 Not in it: the MQTT password (the bundle travels to other machines; set it again with --mqtt), the deployer's runtime
 ownership records (rebuilt by the first deploy) and anything a node keeps itself (its patches, its share of the design).
+
+The house key (auth.py) is in the bundles pushed to the nodes, which hold it anyway, so a hub restored from a node's
+copy keeps every pairing; it is never in GET /api/dsp/backup. A hub restored from a downloaded bundle keeps its own key,
+and its nodes are paired again with their pairing codes. Nodes keep the bundle owner-only and hand it out only to the
+key or to their own pairing code.
 """
-import hashlib, json, os, time
+import hashlib, json, os, re, time
 
 from .. import VERSION, config
 from ..config import atomic_write, read_json
+from . import auth
 
 HUB_BACKUP = os.path.join(config.STATE_DIR, "hub-backup.json")      # on a satellite: the latest bundle of its hub
 FORMAT = 1
@@ -28,11 +34,29 @@ def _files():
             "voice": os.path.join(d, "dsp-voice.json"), "mqtt": os.path.join(d, "mqtt.json")}
 
 
-def make(hub_name):
-    """The current bundle (None entries: files the hub does not have)."""
+ROOM_VOICE = re.compile(r"dsp-voice-([A-Za-z0-9_-]{1,40})\.json")
+
+
+def _room_voices():
+    """0.14: the wake-word switch of each other room's voice assistant: its block id (voice.safe_id) -> its file."""
+    d = config.STATE_DIR
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return {}
+    return {m.group(1): os.path.join(d, n) for n in sorted(names) for m in [ROOM_VOICE.fullmatch(n)] if m}
+
+
+def make(hub_name, with_key=False):
+    """The current bundle (None entries: files the hub does not have). with_key: for the nodes, which hold the key."""
     data = {k: read_json(p, None) for k, p in _files().items()}
+    rooms = {k: read_json(p, None) for k, p in _room_voices().items()}
+    if rooms:
+        data["voices"] = {k: v for k, v in rooms.items() if v is not None}
     if isinstance(data.get("mqtt"), dict):
         data["mqtt"] = {k: v for k, v in data["mqtt"].items() if k != "password"}
+    if with_key:
+        data["house_key"] = auth.house_key()
     return {"format": FORMAT, "hub": hub_name, "owl_node": VERSION, "made_at": time.time(), "data": data}
 
 
@@ -90,6 +114,15 @@ def restore(bundle, hub_name):
             v = dict(v, nodes=[n for n in v.get("nodes") or [] if n.get("host") != hub_name])  # this machine was a node
         atomic_write(path, v)
         written.append(k)
+    rooms = data.get("voices")
+    if isinstance(rooms, dict):                         # other rooms' assistants: only names a block id can have
+        for k, v in rooms.items():
+            if isinstance(k, str) and isinstance(v, dict) and ROOM_VOICE.fullmatch(f"dsp-voice-{k}.json"):
+                atomic_write(os.path.join(config.STATE_DIR, f"dsp-voice-{k}.json"), v)
+                written.append(f"voice {k}")
+    if data.get("house_key"):
+        auth.set_house_key(data["house_key"])          # the nodes hold this key: they keep accepting this hub
+        written.append("house_key")
     return {"from_hub": old, "made_at": bundle.get("made_at"), "owl_node": bundle.get("owl_node"), "restored": written,
             "renamed": bool(old and old != hub_name)}
 

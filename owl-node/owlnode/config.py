@@ -102,10 +102,12 @@ def phc_index(ifname):
     return None
 
 
-def atomic_write(path, data):
+def atomic_write(path, data, mode=0o600):
     """Write-then-rename that survives a power cut: the data is fsync'd before the rename and the directory after it.
     Without the fsyncs a cut (a Pi on an SD card) could leave an empty state.json / dsp-design.json, which read_json
-    then silently treats as "nothing saved"."""
+    then silently treats as "nothing saved".
+    Owner-only by default: state files hold designs (RTSP passwords), the hub backup, pairing records and keys, and
+    every reader (the containers, the host user's tools) runs as the same user."""
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-")
@@ -114,7 +116,7 @@ def atomic_write(path, data):
             f.write(data if isinstance(data, str) else json.dumps(data, indent=1, sort_keys=True))
             f.flush()
             os.fsync(f.fileno())
-        os.chmod(tmp, 0o644)
+        os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         try:

@@ -5,13 +5,15 @@
                                satellite; the hub's video senders too, its audio ones being transport)
 Block ids are stable across refreshes: pw:<host>:<node.name> and nmos:<node name>; port ids: in/out/monitor for
 PipeWire nodes, tx:<sender uuid> / rx:<receiver uuid> for NMOS."""
-import time
+import secrets, threading, time
 
-from . import pw
-from .satellite import SatClient
+from . import auth, pw
+from .satellite import SatClient, http
 from ..config import slug
 
 DSP_PORT = 8362
+MOVE_AFTER_S = 30          # a book node silent this long at its address, registered at another: try that one
+MOVE_RETRY_S = 60
 
 SHOW_CLASSES = {"Audio/Sink": "sink", "Audio/Source": "source", "Audio/Duplex": "duplex",
                 "Stream/Output/Audio": "app-out", "Stream/Input/Audio": "app-in", "Audio/Source/Virtual": "source",
@@ -161,6 +163,7 @@ class Inventory:
         self.book = None                # E1: NodeBook (nodes added by address in the designer), set by the server
         self.node_transport = {}        # host -> {senders: [...], receivers: [...]} (audio, with PipeWire node tags)
         self.sap = None                 # sap.Directory of announced third-party AES67 streams, set by the server
+        self._follow_tried = {}         # host -> when the hub last asked a moved node to prove itself
 
     def refresh(self, max_age=1.5):
         if time.time() - self.time < max_age and self.graph is not None:
@@ -236,32 +239,72 @@ class Inventory:
     def _find_satellites(self):
         """One SatClient per registered owl-node that is not the hub: it probes :8362 (dsp role) and keeps polling.
         `self.sats` holds only the ones that have answered as a satellite dsp at least once. E1: plus every node added
-        by address (the book); a node removed in the designer is ignored here even while it stays registered."""
+        by address (the book); a node removed in the designer is ignored here even while it stays registered.
+        Only book nodes are `trusted` (house key, shares, backups): anything can register in the NMOS registry."""
         book = self.book
+        book_urls = {}
         if book is not None:
             for e in book.entries():
+                book_urls[e["host"]] = e["url"]
                 c = self._probes.get(e["host"])
                 if c is not None and c.url != e["url"]:            # re-added at another address
                     self.drop_satellite(e["host"])
                     c = None
                 if c is None:
-                    c = self._probes[e["host"]] = SatClient(e["host"], e["url"])
+                    c = self._probes[e["host"]] = SatClient(e["host"], e["url"], trusted=True)
                     c.start()
+                c.trusted = True              # added in the designer (a node found in the registry first, too)
         for n in self.nmos.get("nodes", []):
             st = (self.nmos.get("status") or {}).get(n["id"])
             if not st or n["id"] == self.cfg.node_id:
                 continue
             name = st.get("name")
             host = ((n.get("api") or {}).get("endpoints") or [{}])[0].get("host")
+            port = (st.get("dsp") or {}).get("port") or DSP_PORT
+            if name and host and book is not None and name in book_urls:
+                self._follow_moved(name, host, port, book_urls[name])
             if not name or not host or name in self._probes or (book is not None and book.is_removed(name)):
                 continue
-            port = (st.get("dsp") or {}).get("port") or DSP_PORT
             c = self._probes[name] = SatClient(name, f"http://{host}:{port}")
             c.start()
         for name, c in self._probes.items():
             if c.seen and name not in self.sats:
                 self.sats[name] = c
                 print(time.strftime("%H:%M:%S"), f"dsp: satellite dsp role found on {name} ({c.url}, owl-node {c.version})", flush=True)
+
+    def _follow_moved(self, name, host, port, book_url):
+        """A node added by address answers no more there, and the registry shows it at another address (it re-registers
+        from wherever it is now): when the machine there proves it holds this hub's key (auth.py), point the book at
+        it. Without this the hub kept polling the old address, and the node's wires stayed down, until someone added
+        it again by hand. In a thread: the probe takes up to 3 s."""
+        url = f"http://{host}:{port}"
+        now = time.time()
+        c = self._probes.get(name)
+        if url == book_url.rstrip("/") or c is None or c.ok:
+            return
+        if now - max(c.last_ok or 0, getattr(c, "started_at", 0)) < MOVE_AFTER_S:
+            return
+        if now - self._follow_tried.get(name, 0) < MOVE_RETRY_S:
+            return
+        self._follow_tried[name] = now
+        threading.Thread(target=self._try_follow, args=(name, host, url, book_url), daemon=True, name=f"follow-{name}").start()
+
+    def _try_follow(self, name, host, url, old):
+        nonce = secrets.token_hex(16)
+        try:
+            code, st = http("GET", f"{url}/api/dsp/status?challenge={nonce}", timeout=3)
+        except Exception as e:
+            _log(f"dsp: node {name} is registered at {host} now, but its dsp role does not answer there ({type(e).__name__})")
+            return
+        if code != 200 or not isinstance(st, dict) or st.get("mode") != "satellite" or st.get("host") != name:
+            return
+        if st.get("challenge") != nonce or not auth.move_proof_ok(nonce, host, st.get("proof")):
+            _log(f"dsp: node {name} is registered at {host} now, but the machine there cannot prove it is the node paired "
+                 f"here (an owl-node too old to answer, or another machine): Nodes -> Add {host} to take it")
+            return
+        if self.book is not None and self.book.move(name, url):
+            _log(f"dsp: node {name} moved: {old} -> {url} (it proved it holds this hub's key)")
+            self.time = 0
 
     def drop_satellite(self, host):
         """Forget a satellite (removed in the designer): stop polling it; its devices leave the canvas."""
@@ -362,3 +405,7 @@ def summarize_status(st):
     return {"version": st.get("version"), "registered": st.get("registered"), "roles": st.get("roles"),
             "ptp": {"state": p.get("port_state"), "offset_ns": p.get("offset_ns"), "stale": p.get("stale")},
             "clock": (st.get("clock") or {}).get("ref_type"), "receivers": rx, "senders": tx}
+
+
+def _log(msg):
+    print(time.strftime("%H:%M:%S"), msg, flush=True)

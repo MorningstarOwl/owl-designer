@@ -37,18 +37,24 @@ D2, named controls:
 D3, satellites (a node without the hub role runs this server in satellite mode: the PipeWire executor of its share,
 see satellite.py; the hub's dsp finds it on :8362 through the registry):
   GET  /api/dsp/graph               this host's PipeWire graph for the hub's inventory
-  GET  /api/dsp/share               PUT /api/dsp/share {share}      POST /api/dsp/control {set, procs}   POST /api/dsp/clear
-  GET  /api/dsp/status              {mode: satellite, share, procs, wires, taps, events}
+  GET  /api/dsp/share               PUT /api/dsp/share {share}      POST /api/dsp/control {set, params}   POST /api/dsp/clear
+  GET  /api/dsp/status              {mode: satellite, share, procs, wires, taps, events, auth, key_id}
   GET  /api/dsp/hub-backup          PUT /api/dsp/hub-backup {bundle}: the latest backup of the hub (for a replacement hub)
+  PUT  /api/dsp/pair                {registry, hub, hub_name, key, code?}   DELETE /api/dsp/pair
+  0.14: everything here but healthz, status, graph, palette and the injector list needs the house key (auth.py); pairing
+  needs the node's pairing code (or the key it holds); the hub backup can also be fetched with the pairing code
+  (X-Owl-Pairing-Code), for `install.sh --hub --restore-from <node>`.
+Every request on both sides passes websec.Guard first (Host allow-list, same-origin writes and WebSockets).
 """
 import json, os, signal, sys, threading, time, urllib.error
 from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-from .. import VERSION, config
+from .. import VERSION, config, websec
 from ..config import atomic_write, read_json
 from ..controller import Controller
+from . import auth
 from . import blocks as B
 from .controls import Controls
 from .deploy import DESIGN, DRAFT, DeployError, Deployer
@@ -56,7 +62,7 @@ from .inventory import Inventory
 from .meters import Taps
 from .mqtt import Bridge
 from .satellite import ShareDeployer, graph_objects
-from .voice import Voice
+from .voice import VoiceSet
 from .ws import Session
 from .nodes import NodeBook, NodeError
 from . import probe as P
@@ -65,6 +71,7 @@ from . import backup as BK
 from . import health as HL
 from . import inject as INJ
 from . import sounds as SND
+from .satellite import NOT_PAIRED, http_error
 from .satellite import http as sat_http
 
 
@@ -72,8 +79,13 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), "dsp:", *a, flush=True)
 
 
-class SatHandler(BaseHTTPRequestHandler):
-    """Satellite mode: the executor's API (no designer, no controls, no MQTT)."""
+UNAUTHORIZED = ("this node takes that only from the hub it is paired with (house key): add it in the hub's designer "
+                "with its pairing code")
+
+
+class SatHandler(websec.Guard, BaseHTTPRequestHandler):
+    """Satellite mode: the executor's API (no designer, no controls, no MQTT). See the module docstring for what needs
+    the house key."""
     sd = None
     injector = INJ.Injector(log=lambda *a: log(*a))
     server_version = "owl-node-dsp/" + VERSION
@@ -92,8 +104,13 @@ class SatHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+        return websec.read_json(self)
+
+    def _authorized(self):
+        if auth.authorized(self):
+            return True
+        log(f"refused {self.command} {urlsplit(self.path).path} from {self.client_address[0]}: not the paired hub")
+        return False
 
     def do_GET(self):
         p = urlsplit(self.path).path
@@ -101,16 +118,23 @@ class SatHandler(BaseHTTPRequestHandler):
             if p == "/healthz":
                 return self._send(200, {"ok": True, "version": VERSION, "mode": "satellite"})
             if p == "/api/dsp/status":
-                return self._send(200, dict(self.sd.status(), **self._identity()))
+                return self._send(200, dict(self.sd.status(), **self._identity(), **self._move_proof()))
             if p == "/api/dsp/graph":
                 return self._send(200, {"host": self.sd.cfg.name, "time": time.time(), "objects": graph_objects()})
-            if p == "/api/dsp/share":
-                return self._send(200, {"share": self.sd.share, "applied_at": self.sd.applied_at, "error": self.sd.error})
             if p == "/api/dsp/palette":
                 return self._send(200, {"types": sorted(B.load())})
             if p == "/api/dsp/inject":
                 return self._send(200, {"injections": self.injector.active()})
+            if p == "/api/dsp/share":
+                if not self._authorized():
+                    return self._send(401, {"ok": False, "error": UNAUTHORIZED})
+                return self._send(200, {"share": self.sd.share, "applied_at": self.sd.applied_at, "error": self.sd.error})
             if p == "/api/dsp/hub-backup":
+                # the hub, or whoever stands at this node with its pairing code (install.sh --hub --restore-from <node>)
+                code = self.headers.get("X-Owl-Pairing-Code")
+                if not (code and auth.code_ok(code)) and not self._authorized():
+                    return self._send(401, {"ok": False, "error": "give this node's pairing code (X-Owl-Pairing-Code): "
+                                                                  "owl-node/install.sh --pairing-code shows it there"})
                 b = BK.stored()
                 return self._send(200, b) if b else self._send(404, {"error": "no hub backup stored here yet"})
         except Exception as e:
@@ -118,13 +142,30 @@ class SatHandler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found (satellite dsp role)"})
 
     def _identity(self):
-        """Who this node is and which hub it is paired with (E1: a hub adds nodes by address)."""
+        """Who this node is, which hub it is paired with (E1: a hub adds nodes by address) and with which key (its
+        fingerprint: the hub sees whether this node holds its key, never the key)."""
         c = self.sd.cfg
+        rec = auth.pairing()
         return {"label": getattr(c, "label", None) or c.name, "area": getattr(c, "area", None), "roles": list(c.roles),
-                "paired": read_json(config.HUB_FILE, None), "registries": list(c.registries)}
+                "paired": auth.public_pairing(rec), "auth": auth.state(rec), "key_id": auth.key_id((rec or {}).get("key")),
+                "registries": list(c.registries)}
+
+    def _move_proof(self):
+        """?challenge=<nonce>: the hub asks whether the node the registry shows at a new address is the one it paired
+        (auth.py: a node that moved). The proof covers the address this request reached, so it cannot be relayed."""
+        nonce = (parse_qs(urlsplit(self.path).query).get("challenge") or [None])[0]
+        if not nonce:
+            return {}
+        proof = auth.node_move_proof(nonce, self.connection.getsockname()[0])
+        return {"challenge": nonce, "proof": proof} if proof else {}
 
     def do_DELETE(self):
         p = urlsplit(self.path).path
+        code = self.headers.get("X-Owl-Pairing-Code")
+        if p == "/api/dsp/pair" and code and auth.code_ok(code):
+            pass                                    # unpairing at the node itself, with its code
+        elif p.startswith(("/api/dsp/inject/", "/api/dsp/pair")) and not self._authorized():
+            return self._send(401, {"ok": False, "error": UNAUTHORIZED})
         if p.startswith("/api/dsp/inject/"):
             try:
                 return self._send(200, self.injector.stop(p[len("/api/dsp/inject/"):]))
@@ -139,22 +180,36 @@ class SatHandler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "host": self.sd.cfg.name})
         self._send(404, {"error": "not found"})
 
+    def _pair(self, b):
+        reg = str(b.get("registry") or "").rstrip("/")
+        if not reg.startswith(("http://", "https://")):
+            raise ValueError("registry must be the hub's registry URL (http://<hub>:8010)")
+        key = b.get("key")
+        if not isinstance(key, str) or not auth.KEY_RE.match(key):
+            raise ValueError("the hub sent no house key: update the hub to owl-node 0.14 or later first")
+        why = auth.may_pair(self, b)
+        if why:
+            log(f"refused a pairing from {self.client_address[0]}: {why}")
+            return self._send(401 if "code" in why else 403, {"ok": False, "error": why})
+        rec = {"registry": reg, "hub": b.get("hub"), "hub_name": b.get("hub_name"), "paired_at": time.time(), "key": key}
+        atomic_write(config.HUB_FILE, rec)
+        log(f"paired with hub {rec['hub_name'] or rec['hub']} (registry {reg}, key {auth.key_id(key)}, from {self.client_address[0]})")
+        return self._send(200, dict({"ok": True, "host": self.sd.cfg.name, "version": VERSION}, **self._identity()))
+
     def do_PUT(self):
         p = urlsplit(self.path).path
         try:
             b = self._body()
             if p == "/api/dsp/pair":
-                reg = str(b.get("registry") or "").rstrip("/")
-                if not reg.startswith(("http://", "https://")):
-                    raise ValueError("registry must be the hub's registry URL (http://<hub>:8010)")
-                rec = {"registry": reg, "hub": b.get("hub"), "hub_name": b.get("hub_name"), "paired_at": time.time()}
-                atomic_write(config.HUB_FILE, rec)
-                log(f"paired with hub {rec['hub_name'] or rec['hub']} (registry {reg})")
-                return self._send(200, dict({"ok": True, "host": self.sd.cfg.name, "version": VERSION}, **self._identity()))
+                return self._pair(b)
+            if p in ("/api/dsp/share", "/api/dsp/hub-backup") and not self._authorized():
+                return self._send(401, {"ok": False, "error": UNAUTHORIZED})
             if p == "/api/dsp/share":
                 return self._send(200, self.sd.apply(b.get("share") if "share" in b else b))
             if p == "/api/dsp/hub-backup":
                 return self._send(200, BK.store(b))
+        except websec.BodyError as e:
+            return self._send(e.code, {"ok": False, "error": str(e)})
         except (KeyError, ValueError, TypeError) as e:
             return self._send(400, {"ok": False, "error": f"bad request: {e}"})
         except Exception as e:
@@ -165,8 +220,11 @@ class SatHandler(BaseHTTPRequestHandler):
         p = urlsplit(self.path).path
         try:
             b = self._body()
+            if (p in ("/api/dsp/control", "/api/dsp/inject", "/api/dsp/clear") or p.startswith("/api/dsp/inject/")) \
+                    and not self._authorized():
+                return self._send(401, {"ok": False, "error": UNAUTHORIZED})
             if p == "/api/dsp/control":
-                return self._send(200, self.sd.control(b.get("set") or [], b.get("procs") or {}))
+                return self._send(200, self.sd.control(b.get("set") or [], b.get("params") or {}, b.get("procs") or {}))
             if p == "/api/dsp/inject":                  # the hub resolved the canvas port to this node's PipeWire node
                 return self._send(200, self.injector.start(b["node"], b.get("ports"), b.get("label"), b.get("kind") or "white",
                                                            b.get("level_db", INJ.DEFAULT_DB), b.get("freq_hz") or 1000, b.get("duration_s") or 30))
@@ -174,14 +232,18 @@ class SatHandler(BaseHTTPRequestHandler):
                 return self._send(200, self.injector.set_level(p[len("/api/dsp/inject/"):], b["level_db"]))
             if p == "/api/dsp/clear":
                 return self._send(200, self.sd.clear())
+        except websec.BodyError as e:
+            return self._send(e.code, {"ok": False, "error": str(e)})
         except INJ.InjectError as e:
             return self._send(400, {"ok": False, "error": str(e)})
+        except (KeyError, ValueError, TypeError) as e:
+            return self._send(400, {"ok": False, "error": f"bad request: {e}"})
         except Exception as e:
             return self._send(409, {"ok": False, "error": f"{type(e).__name__}: {e}"})
         self._send(404, {"error": "not found"})
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(websec.Guard, BaseHTTPRequestHandler):
     book = None
     registry = None
     dep = None
@@ -211,8 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+        return websec.read_json(self)
 
     def do_GET(self):
         p = urlsplit(self.path).path
@@ -239,6 +300,7 @@ class Handler(BaseHTTPRequestHandler):
                 st = self.dep.status()
                 st["mqtt"] = self.mqtt.status() if self.mqtt else {"enabled": False}
                 st["voice"] = self.ctl.voice.status() if self.ctl.voice else None
+                st["voices"] = [v.status() for v in self.ctl.satellites()]     # 0.14: one per room's assistant
                 st["probes"] = P.active()
                 st["sap"] = self.sap.status() if self.sap else {"enabled": False}
                 st["backup"] = {"pushed": BACKUP_PUSHED}
@@ -293,7 +355,11 @@ class Handler(BaseHTTPRequestHandler):
                 # MediaMTX's API is on the hub's loopback: the remote designer (HA add-on) reads preview state here
                 return self._send(200, {"previews": self.dep.ctl.previews()})
             if p == "/api/dsp/voice":
-                return self._send(200, self.ctl.voice.status() if self.ctl.voice else {"enabled": False})
+                blk = (parse_qs(urlsplit(self.path).query).get("block") or [None])[0]   # ?block=<id>: that room's
+                v = self.ctl.voices.by_block(blk) if (blk and self.ctl.voices) else self.ctl.voice
+                if blk and v is None:
+                    return self._send(404, {"error": f"no voice assistant for block {blk!r}"})
+                return self._send(200, v.status() if v else {"enabled": False})
         except Exception as e:
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         self._send(404, {"error": "not found"})
@@ -319,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith("/api/dsp/controls/"):
                 return self._send(200, self.ctl.set(unquote(p[len("/api/dsp/controls/"):]), b.get("value"), fade_s=float(b.get("fade_s") or 0),
                                                     source=b.get("source") or "api"))
+        except websec.BodyError as e:
+            return self._send(e.code, {"ok": False, "error": str(e)})
         except DeployError as e:
             return self._send(409, {"ok": False, "error": str(e)})
         except (KeyError, ValueError, TypeError) as e:
@@ -358,6 +426,7 @@ class Handler(BaseHTTPRequestHandler):
             if b.get("host"):
                 design_hosts[b["host"]] = design_hosts.get(b["host"], 0) + 1
         out = []
+        mine = auth.key_id(auth.house_key())
         for host in sorted(set(added) | set(inv._probes)):
             c = inv._probes.get(host)
             st = (c.status if c else None) or {}
@@ -365,6 +434,9 @@ class Handler(BaseHTTPRequestHandler):
             out.append({"host": host, "label": st.get("label") or (added.get(host) or {}).get("label") or host,
                         "url": (c.url if c else (added.get(host) or {}).get("url")), "added": host in added, "from_registry": host in registered,
                         "ok": bool(c and c.ok), "seen": bool(c and c.seen), "error": c.error if c else None,
+                        # 0.14: auth = unpaired | legacy (paired before 0.14, the key is on its way) | key; key_ok: it
+                        # holds this hub's key (False: a hub reinstalled without its backup: pair it again with its code)
+                        "auth": st.get("auth"), "key_ok": (st.get("key_id") == mine) if st.get("auth") == "key" else None,
                         "version": c.version if c else None, "paired": st.get("paired"), "area": st.get("area"),
                         "devices": pw_n, "design_blocks": design_hosts.get(host, 0),
                         "transport": {k: len(v) for k, v in (inv.node_transport.get(host) or {}).items()}})
@@ -378,11 +450,11 @@ class Handler(BaseHTTPRequestHandler):
                               "version": self.ctl.version})
 
     def _sound_upload(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > SND.MAX_FILE:
-            self.close_connection = True                 # the body is not read
-            return self._send(413, {"ok": False, "error": f"at most {SND.MAX_FILE // 2**20} MB per sound"})
-        data = self.rfile.read(n) if n else b""
+        try:
+            data = websec.read_body(self, SND.MAX_FILE)  # over the limit: the body is not read, the connection closes
+        except websec.BodyError as e:
+            msg = f"at most {SND.MAX_FILE // 2**20} MB per sound" if e.code == 413 else str(e)
+            return self._send(e.code, {"ok": False, "error": msg})
         name = (parse_qs(urlsplit(self.path).query).get("name") or ["sound"])[0]
         try:
             r = self.sounds.add(name, data)
@@ -434,10 +506,13 @@ class Handler(BaseHTTPRequestHandler):
             c = self.inv.sats.get(t["host"])
             if not c or not c.ok:
                 raise INJ.InjectError(f"{t['label']} is on {t['host']}, which does not answer now")
+            if not c.trusted:
+                raise INJ.InjectError(f"{t['host']}: {NOT_PAIRED}")
             try:
-                code, r = sat_http("POST", f"{c.url}/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]), timeout=10)
+                code, r = sat_http("POST", f"{c.url}/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]),
+                                   timeout=10, token=c.key())
             except urllib.error.HTTPError as e:
-                raise INJ.InjectError(f"{t['host']}: {json.loads(e.read() or b'{}').get('error') or e}")
+                raise INJ.InjectError(f"{t['host']}: {http_error(e)}")
             except Exception as e:
                 raise INJ.InjectError(f"{t['host']}: {e} (owl-node there older than 0.11?)")
             hid = f"{t['host']}:{r['id']}"
@@ -449,10 +524,12 @@ class Handler(BaseHTTPRequestHandler):
     def _inject_remote_call(self, hid, method, body=None):
         host, rid = Handler.inject_remote[hid]
         c = self.inv.sats.get(host)
+        if c is None:
+            raise INJ.InjectError(f"{host} is no longer a node of this hub")
         try:
-            code, r = sat_http(method, f"{c.url}/api/dsp/inject/{rid}", body, timeout=5)
+            code, r = sat_http(method, f"{c.url}/api/dsp/inject/{rid}", body, timeout=5, token=c.key())
         except urllib.error.HTTPError as e:
-            raise INJ.InjectError(json.loads(e.read() or b"{}").get("error") or str(e))
+            raise INJ.InjectError(http_error(e))
         except Exception as e:
             raise INJ.InjectError(f"{host}: {e}")
         if method == "DELETE":
@@ -542,7 +619,8 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/dsp/nodes":
                 try:
                     me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", self.dep.cfg.name}
-                    r = self.book.add(b.get("address") or b.get("url"), self.dep.cfg.name, self._registry_url(), self._hub_url(), me)
+                    r = self.book.add(b.get("address") or b.get("url"), self.dep.cfg.name, self._registry_url(), self._hub_url(), me,
+                                      code=(str(b.get("code")).strip() or None) if b.get("code") is not None else None)
                 except NodeError as e:
                     return self._send(400, {"ok": False, "error": str(e)})
                 self.inv.time = 0
@@ -594,6 +672,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, self.ctl.recall(b.get("preset") or b.get("name") or b.get("id"), fade_s=b.get("fade_s"), source=b.get("source") or "api"))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
+            if p == "/api/dsp/voice/forget":
+                blk = b.get("block")                     # 0.14: the Voice assistant block whose satellite forgets
+                v = self.ctl.voices.by_block(blk) if (blk and self.ctl.voices) else self.ctl.voice
+                if not v:
+                    return self._send(404, {"ok": False, "error": "the voice satellite is not running (OWL_VOICE off?)" if not blk
+                                            else f"no voice assistant for block {blk!r}"})
+                try:
+                    return self._send(200, v.forget_ha())
+                except ValueError as e:
+                    return self._send(409, {"ok": False, "error": str(e)})
+        except websec.BodyError as e:
+            return self._send(e.code, {"ok": False, "error": str(e)})
         except (KeyError, ValueError, TypeError) as e:
             return self._send(400, {"error": f"bad request: {e}"})
         except Exception as e:
@@ -610,6 +700,8 @@ def main():
     if not reg:
         sys.exit("dsp needs registry: in node.yaml (the hub's own) or OWL_REGISTRY")
     port = int(os.environ.get("OWL_DSP_PORT") or (cfg.raw.get("dsp") or {}).get("port", 8362))
+    auth.tighten()
+    log(f"house key {auth.key_id(auth.house_key())} (nodes added in the designer get it)")
     types = B.load()
     ctl = Controller(reg)
     inv = Inventory(cfg, ctl)
@@ -632,8 +724,10 @@ def main():
     mqtt = Bridge(controls, cfg, controller_port=int(os.environ.get("OWL_CONTROLLER_PORT", "8361")))
     voice = None
     if os.environ.get("OWL_VOICE", "on") not in ("off", "0", "no"):
-        voice = Voice(cfg, dep, controls.bus)
-        controls.voice = voice
+        voice = VoiceSet(cfg, dep, controls.bus)       # the original satellite + one per other room's Voice assistant
+        controls.voice, controls.voices = voice.primary, voice
+        voice.on_change = controls.voices_changed
+        voice.sync(notify=False)                        # the restored design's rooms, before the first listing
         controls.refresh(force=True)
     Handler.dep, Handler.inv, Handler.types, Handler.ctl, Handler.mqtt = dep, inv, types, controls, mqtt
     Handler.book, Handler.registry = inv.book, reg
@@ -682,18 +776,27 @@ BACKUP_PUSHED = {}       # satellite host -> {digest, at, error}: GET /api/dsp/s
 
 
 def push_backups(cfg, inv, stopping, every=30):
-    """Keep the hub's backup on every satellite dsp role it talks to (sent when it changed or the satellite lacks it)."""
+    """Keep the hub's backup on every node added in the designer (sent when it changed or the node lacks it), and hand
+    the house key to nodes paired before 0.14. Nodes merely found in the registry get neither."""
     while not stopping:
         try:
-            bundle = BK.make(cfg.name)
-            dig = BK.digest(bundle)
+            if inv.book is not None:
+                inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
+            # the key only to nodes of 0.14 or later (they report `auth`, keep the bundle 0600 and hand it out only to the
+            # key or their pairing code); an older node stores it world-readable and serves it to anyone
+            bundles = {True: BK.make(cfg.name, with_key=True), False: BK.make(cfg.name)}
+            digests = {k: BK.digest(b) for k, b in bundles.items()}
             for host, c in list(inv.sats.items()):
-                if not c.ok or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
+                keeps_it_safe = "auth" in (c.status or {})
+                dig = digests[keeps_it_safe]
+                if not c.ok or not c.trusted or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
                     continue
                 try:
-                    code, r = sat_http("PUT", f"{c.url}/api/dsp/hub-backup", bundle, timeout=5)
+                    code, r = sat_http("PUT", f"{c.url}/api/dsp/hub-backup", bundles[keeps_it_safe], timeout=5, token=c.key())
                     BACKUP_PUSHED[host] = {"digest": dig if code == 200 else None, "at": time.time(),
                                            "error": None if code == 200 else f"HTTP {code} (owl-node there older than 0.8?)"}
+                except urllib.error.HTTPError as e:
+                    BACKUP_PUSHED[host] = {"digest": None, "at": time.time(), "error": http_error(e)}
                 except Exception as e:
                     BACKUP_PUSHED[host] = {"digest": None, "at": time.time(), "error": f"{type(e).__name__}: {e}"}
         except Exception as e:
@@ -706,6 +809,10 @@ def push_backups(cfg, inv, stopping, every=30):
 
 def satellite_main(cfg):
     port = int(os.environ.get("OWL_DSP_PORT") or (cfg.raw.get("dsp") or {}).get("port", 8362))
+    auth.tighten()
+    auth.pairing_code()                            # install.sh shows it; the hub's designer asks for it
+    log(f"pairing: {auth.state()}" + (f" with hub {(auth.pairing() or {}).get('hub_name')}" if auth.pairing() else
+                                      f" (the pairing code is in {os.path.join(config.STATE_DIR, 'pairing-code')}; install.sh shows it)"))
     taps = Taps()
     sd = ShareDeployer(cfg, taps)
     SatHandler.sd = sd

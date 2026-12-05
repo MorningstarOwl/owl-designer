@@ -20,12 +20,18 @@ Share format (built by the compiler, see compiler.Desired.shares; `digest` ident
   {design, host, blocks: {id: {type, label, params}}, procs: {id: conf}, block_nodes: {id: [node names]},
    links: [{src: {node, monitor, ports}, dst: {node, ports}, wire}], taps: {name: {node, monitor, ports, channels, ...}},
    controls: [[node, control, value]], digest}
-"""
-import hashlib, json, os, threading, time, urllib.error, urllib.request
 
-from .. import config
+A node takes no code or config from the network (roadmap phase 1a): it renders every block's process itself, from
+`blocks` and its own block types, and ignores `procs` (the hub still sends them for nodes older than 0.14). The share,
+live controls, clear, the injector and the hub backup need the house key (auth.py); the hub sends it only to nodes
+added in the designer (`SatClient.trusted`), never to nodes it merely found in the registry.
+"""
+import hashlib, json, math, os, re, threading, time, urllib.error, urllib.request
+
+from .. import VERSION, config
 from ..config import atomic_write, read_json
-from . import pw
+from . import auth, pw
+from . import blocks as B
 
 SHARE = os.path.join(config.STATE_DIR, "dsp-share.json")
 PW_DIR = os.path.join(config.RUN_DIR, "dsp")
@@ -71,24 +77,58 @@ def graph_objects(timeout=10):
     return objs
 
 
+CTL_BAD = re.compile(r'["\\{}\[\]\x00-\x1f\x7f]')
+
+
+def checked_control(c):
+    """[node, control, value] from the network, checked before it reaches pw-cli's command line (a quote or a newline
+    in a name would write a command of its own there)."""
+    if not isinstance(c, (list, tuple)) or len(c) != 3:
+        raise ValueError(f"a control is [node, control, value], not {c!r}")
+    node, ctl, val = c
+    if not isinstance(node, str) or not isinstance(ctl, str) or not node or not ctl or len(node) > 200 or len(ctl) > 100 \
+            or CTL_BAD.search(node) or CTL_BAD.search(ctl):
+        raise ValueError(f"bad control name {node!r} / {ctl!r}")
+    v = float(val) if not isinstance(val, bool) else (1.0 if val else 0.0)
+    if not math.isfinite(v):
+        raise ValueError(f"bad control value {val!r}")
+    return [node, ctl, v]
+
+
 # ====================================================================== hub side
-def http(method, url, body=None, timeout=3):
+def http(method, url, body=None, timeout=3, token=None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"} if data else {})
+    headers = {"Content-Type": "application/json"} if data else {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.status, json.loads(r.read() or b"null")
+
+
+def http_error(e):
+    """What a node said in its error answer (urllib raises HTTPError for 4xx/5xx)."""
+    try:
+        return (json.loads(e.read() or b"{}") or {}).get("error") or f"HTTP {e.code}"
+    except ValueError:
+        return f"HTTP {e.code}"
+
+
+NOT_PAIRED = "not paired with this hub: add it in Nodes with its pairing code"
 
 
 class SatClient(threading.Thread):
     """The hub's view of one satellite dsp role. Polls its status (meters, wire states, share digest) and graph; the
     deployer pushes shares and live controls through it. `ok` = answered within the last few seconds."""
 
-    def __init__(self, host, url):
+    def __init__(self, host, url, trusted=False):
         super().__init__(daemon=True, name=f"sat-{host}")
         self.host, self.url = host, url.rstrip("/")
         self.status, self.graph, self.graph_time = None, None, 0
         self.ok, self.error, self.last_ok, self.seen = False, None, 0, False
+        self.started_at = time.time()   # inventory: how long an address has gone unanswered
         self.version = None
+        self.trusted = trusted          # added in the designer (NodeBook): gets the house key, shares and backups
         self._halt = threading.Event()
         self.lock = threading.Lock()
 
@@ -120,20 +160,35 @@ class SatClient(threading.Thread):
     def stop(self):
         self._halt.set()
 
+    def key(self):
+        """The house key for this node's protected endpoints; None for a node not added in the designer."""
+        return auth.house_key() if self.trusted else None
+
     def put_share(self, share, timeout=30):
+        if not self.trusted:
+            return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            code, r = http("PUT", f"{self.url}/api/dsp/share", {"share": share}, timeout=timeout)
+            code, r = http("PUT", f"{self.url}/api/dsp/share", {"share": share}, timeout=timeout, token=self.key())
             if code == 200 and r.get("ok"):
                 self.poke()
                 return True, r
             return False, (r.get("error") if isinstance(r, dict) else str(r)) or f"HTTP {code}"
+        except urllib.error.HTTPError as e:
+            return False, f"{self.host}: {http_error(e)}"
         except Exception as e:
             return False, f"{self.host} unreachable: {type(e).__name__}: {str(e)[:80]}"
 
-    def control(self, sets, procs=None):
+    def control(self, sets, procs=None, params=None):
+        """Live values on the node: `sets` go to PipeWire; `params` ({block: params}) let the node re-render the block's
+        restart config itself. `procs` (rendered configs) is only for nodes older than 0.14, which still use them."""
+        if not self.trusted:
+            return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            code, r = http("POST", f"{self.url}/api/dsp/control", {"set": sets, "procs": procs or {}}, timeout=5)
+            code, r = http("POST", f"{self.url}/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}},
+                           timeout=5, token=self.key())
             return code == 200 and r.get("ok"), r
+        except urllib.error.HTTPError as e:
+            return False, f"{self.host}: {http_error(e)}"
         except Exception as e:
             return False, f"{self.host} unreachable: {type(e).__name__}"
 
@@ -154,7 +209,7 @@ class SatClient(threading.Thread):
         st = self.status or {}
         return {"host": self.host, "url": self.url, "ok": self.ok, "error": self.error, "version": self.version,
                 "share": st.get("share"), "pipewire": st.get("pipewire"), "procs": len(st.get("procs") or {}),
-                "last_ok": self.last_ok}
+                "last_ok": self.last_ok, "trusted": self.trusted, "auth": st.get("auth"), "key_id": st.get("key_id")}
 
 
 # ====================================================================== satellite side
@@ -172,8 +227,10 @@ class ShareDeployer:
         self.share.setdefault("digest", share_digest(self.share))
         self.applied_at, self.error, self.events, self.repairs = None, None, [], 0
         self.last_graph_error = None
+        self.types = B.load()
+        self._warned_procs = False
         os.makedirs(PW_DIR, exist_ok=True)
-        if self.share.get("procs") or self.share.get("links") or self.share.get("taps"):
+        if self.share.get("blocks") or self.share.get("procs") or self.share.get("links") or self.share.get("taps"):
             try:
                 self.apply(self.share, restore=True)
             except Exception as e:
@@ -196,12 +253,42 @@ class ShareDeployer:
             want[name] = ch
         return want
 
+    def render(self, blocks):
+        """{block id: process config}, rendered HERE from this node's own block types: the hub sends block types,
+        labels and parameters, never configs or command lines."""
+        procs = {}
+        for bid, spec in (blocks or {}).items():
+            if not isinstance(bid, str) or not B.ID_RE.match(bid):
+                raise ValueError(f"block id {bid!r} must match {B.ID_RE.pattern}")
+            if not isinstance(spec, dict):
+                raise ValueError(f"block {bid}: expected {{type, label, params}}")
+            bt = self.types.get(spec.get("type"))
+            if bt is None:
+                raise ValueError(f"block {bid}: type {spec.get('type')!r} is unknown to owl-node {VERSION} on {self.cfg.name} "
+                                 "(update it to the hub's version)")
+            if bt.engine == "meter":
+                continue                       # a meter is a tap of the share (`taps`), not a process
+            if bt.engine != "pipewire":
+                raise ValueError(f"block {bid}: a {bt.label} does not run on a node")
+            procs[bid] = bt.render_conf(bt.ctx(bid, spec.get("label"), spec.get("params")))
+        return procs
+
+    def checked(self, share):
+        """A share from the hub (or the saved one) with its processes rendered here and its controls checked."""
+        share = dict(share)
+        share["host"] = self.cfg.name
+        share["procs"] = self.render(share.get("blocks"))
+        share["controls"] = [checked_control(c) for c in share.get("controls") or []]
+        for bid in share.get("block_nodes") or {}:
+            if bid not in (share.get("blocks") or {}):
+                raise ValueError(f"block_nodes names a block that is not in the share: {bid!r}")
+        share["digest"] = share_digest(share)
+        return share
+
     def apply(self, share, restore=False):
         with self.lock:
             t0 = time.time()
-            share = dict(share)
-            share["host"] = self.cfg.name
-            share["digest"] = share_digest(share)
+            share = self.checked(share)
             self.ops.start_procs(share.get("procs") or {})
             g, missing = self.ops.wait_nodes([n for bid in (share.get("procs") or {}) for n in (share.get("block_nodes") or {}).get(bid, [])])
             if missing and not restore:
@@ -235,17 +322,32 @@ class ShareDeployer:
         with self.lock:
             atomic_write(SHARE, self.share)
 
-    def control(self, sets, procs):
+    def control(self, sets, params=None, procs=None):
+        """Live values: `sets` straight to PipeWire; `params` ({block: params}) re-render the block's config here so a
+        crash restart or a reboot comes back with them. `procs` (configs an older hub sends) are ignored."""
+        sets = [checked_control(c) for c in sets or []]
+        rendered = {}
+        for bid, p in (params or {}).items():
+            spec = (self.share.get("blocks") or {}).get(bid)
+            if spec is not None:
+                spec = dict(spec, params=p if isinstance(p, dict) else {})
+                rendered[bid] = (spec, self.render({bid: spec}).get(bid))
+        if procs and not params and not self._warned_procs:
+            self._warned_procs = True
+            self.event("ignored process configs from the hub (an owl-node older than 0.14 there): update the hub")
         # live: straight to PipeWire (cached node ids, the long-lived pw-cli), not behind the reconcile's lock
-        done = self.ops.send_controls([tuple(x) for x in sets or []])
+        done = self.ops.send_controls([tuple(x) for x in sets])
         with self.lock:
             # the running process record and the saved share follow the live values (no restart; a crash restart or
             # a reboot comes back with them)
-            for bid, conf in (procs or {}).items():
+            for bid, (spec, conf) in rendered.items():
+                self.share.setdefault("blocks", {})[bid] = spec
+                if conf is None:
+                    continue
                 if bid in self.procs:
                     self.procs[bid].conf = conf
                 self.share.setdefault("procs", {})[bid] = conf
-            for node, ctl, val in sets or []:
+            for node, ctl, val in sets:
                 cs = self.share.setdefault("controls", [])
                 cs[:] = [c for c in cs if not (c[0] == node and c[1] == ctl)] + [[node, ctl, val]]
             self.share["digest"] = share_digest(self.share)
