@@ -47,8 +47,16 @@ ended and HA has sent no reply (synthesize / audio) or error THINK_DELAY_S (3 s)
 plays two soft equal-pitch pulses ("still working") into the same sink as a reply, and repeats them every
 THINK_REPEAT_S (4 s) up to THINK_MAX times, until the reply starts or the run ends. It plays for PTT and wake-word runs
 alike. OWL_VOICE_THINK=0 turns it off; OWL_VOICE_THINK_DELAY_S / _REPEAT_S / _VOLUME (0.30) / _HZ (523) tune it.
+
+Reply playback never holds up the link. HA sends the reply audio faster than it plays, and the thread that reads HA's
+events used to write it into pw-play itself: once the pipe held ~1.5 s, every write waited for the speaker, and then
+the end of the reply was waited out too. HA heard no pong for 5 s, dropped the link and reconnected, and the
+reconnect killed the reply (2026-12-04/05, bedroom: every reply over ~8 s cut 7-8 s in). Now each reply is a _Reply
+with its own thread and queue: the reader only queues audio, so pings are answered throughout. A reconnect or a lost
+link lets what has arrived play out (only an explicit wake-off or stop silences it), and the run timeout leaves a
+reply alone while its audio is arriving or playing.
 """
-import collections, json, os, re, socket, struct, subprocess, threading, time
+import collections, json, os, queue, re, socket, struct, subprocess, threading, time
 
 from .. import config
 from ..config import atomic_write, read_json
@@ -57,6 +65,9 @@ MIC_RATE, MIC_CH, MIC_WIDTH = 16000, 1, 2
 CHUNK = 1024 * MIC_CH * MIC_WIDTH          # 64 ms of 16 kHz mono
 MAX_LISTEN_S = 12.0
 RUN_TIMEOUT_S = 45.0
+REPLY_STALL_S = 20.0           # a reply whose audio stops arriving (no audio-stop) for this long no longer holds off
+                               # the run timeout
+REPLY_GIVE_UP_S = 60.0         # ... and after this long its thread stops waiting and plays out what it has
 # Sending to HA (an incident: HA busy with add-on installs stopped reading for >10 s; the old synchronous
 # sendall under SO_SNDTIMEO raised BlockingIOError (= EAGAIN, the send timeout expiring), and the link was "killed"
 # without really closing it, so HA kept a half-dead link it was happy with and never reconnected). Now every
@@ -348,6 +359,121 @@ class _Link:
         return True
 
 
+class _Reply:
+    """One reply or announcement from HA, played by its own pw-play from its own thread.
+
+    The Wyoming reader only calls feed() (queue a chunk), end() (audio-stop, or the link it came on is gone: what has
+    arrived is all there is) and kill(); none of them ever waits on the speaker. The thread starts pw-play (once
+    `after`, a reply still playing out, is done: two never talk over each other), writes the queue into it, closes
+    it at the end of the stream, waits for the playout (bounded by the audio's length + 5 s) and calls done(self)."""
+
+    def __init__(self, cmd, bytes_per_s, link=None, announce=False, after=None, done=None, spawn=None):
+        self.cmd, self.rate, self.link, self.announce = cmd, float(bytes_per_s or 44100), link, announce
+        self.bytes, self.written = 0, 0
+        self.ended = self.killed = False
+        self.error = None
+        self.started = self.last_in = time.time()
+        self.p = None
+        self._q = queue.Queue()
+        self._lock = threading.Lock()
+        self._after, self._done, self._spawn = after, done, spawn or subprocess.Popen
+        self.thread = threading.Thread(target=self._run, daemon=True, name="voice-reply")
+        self.thread.start()
+
+    def secs(self):
+        """Seconds of audio received so far."""
+        return self.bytes / self.rate
+
+    def feed(self, payload):
+        with self._lock:
+            if not payload or self.ended:
+                return False
+            self.bytes += len(payload)
+            self.last_in = time.time()
+        self._q.put(payload)
+        return True
+
+    def end(self):
+        with self._lock:
+            if self.ended:
+                return False
+            self.ended = True
+        self._q.put(None)
+        return True
+
+    def kill(self):
+        with self._lock:
+            if self.killed:
+                return False
+            self.killed = self.ended = True
+            p = self.p
+        self._q.put(None)
+        if p is not None:
+            try:
+                p.kill()
+            except Exception:
+                pass
+        return True
+
+    def playing(self):
+        return not self.killed and self.thread.is_alive()
+
+    def _run(self):
+        p = None
+        try:
+            prev, self._after = self._after, None
+            if prev is not None:
+                prev.thread.join(prev.secs() + 10)
+            if self.killed:
+                return
+            p = self._spawn(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+            with self._lock:
+                self.p, killed = p, self.killed
+            if killed:
+                p.kill()
+            while True:
+                try:
+                    chunk = self._q.get(timeout=REPLY_GIVE_UP_S)
+                except queue.Empty:
+                    self.end()
+                    self.error = f"no audio and no audio-stop for {REPLY_GIVE_UP_S:.0f} s"
+                    break
+                if chunk is None or self.killed:
+                    break
+                try:
+                    p.stdin.write(chunk)           # waits for the speaker when the pipe is full: only this thread does
+                    p.stdin.flush()
+                except (OSError, ValueError) as e:  # BrokenPipeError: the player is gone (killed, or it failed)
+                    if not self.killed:
+                        self.error = f"the player stopped taking audio ({type(e).__name__})"
+                    break
+                self.written += len(chunk)
+            try:
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
+            try:
+                p.wait(2 if self.killed else self.secs() + 5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                if not self.killed:
+                    self.error = "the player did not finish in time"
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+            if p is not None:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+        finally:
+            if self._done:
+                try:
+                    self._done(self)
+                except Exception as e:
+                    log(f"reply done: {type(e).__name__}: {e}")
+
+
 class Voice(threading.Thread):
     """One Wyoming satellite. block=None: the hub's original one (PRIMARY_PORT, controls voice.*, dsp-voice.json, mDNS
     owl-dsp-<hub>), bound to the design's Voice assistant block on its port, or guessing its wires in a design without
@@ -528,7 +654,10 @@ class Voice(threading.Thread):
                 self._phase = None
                 self._off_reason, self._off_at = source, time.time()
                 self._stop_listening("wake word mode off")
-                self._abort_play()
+                if source == "HA disconnected":
+                    self._release_play(source)         # what has arrived plays out (a reconnect is no reason to cut it)
+                else:
+                    self._abort_play(f"wake word mode off: {source}")
                 self._set(state="idle")
                 if not source.startswith("time limit") and source not in ("HA disconnected", "paused by HA", "mic ended", "no mic in the design"):
                     self._remember(False)              # an explicit off; a disconnect or pause keeps the wish
@@ -958,6 +1087,7 @@ class Voice(threading.Thread):
                 self._log(f"link {peer}: {type(e).__name__}: {e}")
         finally:
             link.close("closed")
+            self._release_play(f"its link {peer} closed", link=link)
             with self.lock:
                 self._links.discard(link)
                 mine = self._link is link
@@ -977,7 +1107,7 @@ class Voice(threading.Thread):
                     if self.wake:
                         self.set_wake(False, source="HA disconnected")
                     self._stop_listening("HA disconnected")
-                    self._abort_play()
+                    self._release_play("HA disconnected")
                 with self.lock:
                     replaced = self._link is not None
                     if not replaced:
@@ -1023,6 +1153,7 @@ class Voice(threading.Thread):
         elif typ == "pause-satellite":
             if self.wake:
                 self.set_wake(False, source="paused by HA")
+            self._abort_play("paused by HA")
             self._set(ha_enabled=False, state="idle")
         elif typ == "ping":
             self._send("pong", data or None, link=link)
@@ -1063,7 +1194,7 @@ class Voice(threading.Thread):
         elif typ == "audio-start":
             # audio with no synthesize before it in this run = an announcement / started conversation from HA's side
             self._announce = not self.timings.get("synthesize") or (self.timings.get("played") or 0) > self.timings["synthesize"]
-            self._start_play(data)
+            self._start_play(data, link)
         elif typ == "audio-chunk":
             self._play_chunk(payload)
         elif typ == "audio-stop":
@@ -1150,8 +1281,13 @@ class Voice(threading.Thread):
 
         threading.Thread(target=run, daemon=True, name="voice-cue").start()
 
-    def _start_play(self, fmt):
-        self._abort_play()
+    def _start_play(self, fmt, link=None):
+        """audio-start: a new _Reply. One still arriving is abandoned (HA gave up on that stream, as before); one that
+        is complete and still playing out finishes first."""
+        prev = self._play
+        if prev is not None and not prev.ended:
+            self._abort_play("a new reply started")
+            prev = None
         target = self.reply_node()
         rate, width, ch = int(fmt.get("rate") or 22050), int(fmt.get("width") or 2), int(fmt.get("channels") or 1)
         f = {1: "s8", 2: "s16", 4: "s32"}.get(width, "s16")
@@ -1163,50 +1299,71 @@ class Voice(threading.Thread):
             cmd += ["--target", target]
         cmd.append("-")
         self.timings["reply_audio"] = time.time()
-        self._play = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        self._play_bytes, self._play_rate = 0, rate * width * ch
+        self._play = _Reply(cmd, rate * width * ch, link=link, announce=bool(getattr(self, "_announce", False)),
+                            after=prev if prev is not None and prev.playing() else None, done=self._reply_done,
+                            spawn=getattr(self, "_spawn", None))
         self._set(state="responding")
 
     def _play_chunk(self, payload):
-        p = self._play
-        if p and p.stdin and payload:
-            try:
-                p.stdin.write(payload)
-                self._play_bytes += len(payload)
-            except (BrokenPipeError, OSError):
-                pass
+        r = self._play
+        if r is not None:
+            r.feed(payload)                        # queued: the reader never waits on the speaker
 
     def _finish_play(self):
-        p, self._play = self._play, None
-        if not p:
+        """audio-stop: that is the whole reply. Its thread plays it out, then _reply_done reports `played`."""
+        r = self._play
+        if r is not None:
+            r.end()
+
+    def _reply_done(self, r):
+        """A reply's thread has finished: played out (send `played` on the link it came on, if HA still holds it),
+        failed, or killed (_abort_play already logged why)."""
+        with self.lock:
+            current = self._play is r
+            if current:
+                self._play = None
+            same_link = r.link is None or self._link is r.link
+        if r.killed:
             return
-        try:
-            p.stdin.close()
-        except Exception:
-            pass
-        secs = self._play_bytes / float(self._play_rate or 44100)
-        try:
-            p.wait(secs + 5)
-        except subprocess.TimeoutExpired:
-            p.kill()
         self.timings["played"] = time.time()
-        try:
-            self._send("played")
-        except Exception:
-            pass
-        self._set(state="wake" if self.wake else "idle")
-        self._log(f"{'announcement' if getattr(self, '_announce', False) else 'reply'} played ({secs:.1f} s of audio into {self.reply_node() or 'the default sink'})")
-        if self.wake and (getattr(self, "_announce", False) or REARM_AFTER_REPLY):
+        if same_link:
+            try:
+                self._send("played", link=r.link)
+            except Exception:
+                pass
+        if current and self.state == "responding":
+            self._set(state="wake" if self.wake else "idle")
+        self._log(f"{'announcement' if r.announce else 'reply'} played ({r.secs():.1f} s of audio into "
+                  f"{self.reply_node() or 'the default sink'})" + (f"; {r.error}" if r.error else "")
+                  + ("" if same_link else "; HA reconnected meanwhile, so no 'played' on the new link"))
+        if same_link and self.wake and (r.announce or REARM_AFTER_REPLY):
             # only announcements/cancellations: HA restores its own wake stage after a normal reply
             self._rearm_wake("after playback")
 
-    def _abort_play(self):
-        p, self._play = self._play, None
-        if p:
-            try:
-                p.kill()
-            except Exception:
-                pass
+    def _abort_play(self, why="stopped"):
+        """Silence the reply now (an explicit wake-off, a pause, the run timeout, a newer stream, stopping)."""
+        with self.lock:
+            r, self._play = self._play, None
+        if r is not None and r.kill():
+            self._log(f"{'announcement' if r.announce else 'reply'} stopped ({why}) {time.time() - r.started:.1f} s "
+                      f"after it started ({r.secs():.1f} s of audio received)")
+
+    def _release_play(self, why, link=None):
+        """No more of the reply will arrive (the link it came on is gone, or HA reconnected): play what has arrived
+        instead of cutting it off. With `link`, only a reply that came on that link."""
+        r = self._play
+        if r is None or (link is not None and r.link is not link):
+            return
+        if r.end():
+            self._log(f"{'announcement' if r.announce else 'reply'} cut off by HA ({why}): playing the "
+                      f"{r.secs():.1f} s that arrived")
+
+    def _reply_busy(self, now=None):
+        """A reply is arriving (audio within REPLY_STALL_S) or playing out: the run timeout must leave it alone."""
+        r = self._play
+        if r is None or r.killed:
+            return False
+        return r.ended or (now or time.time()) - r.last_in < REPLY_STALL_S
 
     def _watchdog(self):
         """A run that gets no reply ends after RUN_TIMEOUT_S; a listening window never outlives max_listen_s."""
@@ -1221,12 +1378,14 @@ class Voice(threading.Thread):
                                                        # re-arm restarts HA's wake stage and drops audio in flight, so rarely
             elif rec is not None and not self.wake and time.time() > self._listen_until:
                 self._stop_listening("max listen time")
-            elif st in ("processing", "responding") and not self.wake and t0 and time.time() - t0 > RUN_TIMEOUT_S:
-                self._abort_play()
+            elif (st in ("processing", "responding") and not self.wake and t0 and time.time() - t0 > RUN_TIMEOUT_S
+                  and not self._reply_busy()):
+                self._abort_play("run timed out")
                 self._set(state="idle", last_error=self.last_error or "no reply from the pipeline in time")
                 self._log("run timed out")
-            elif st in ("listening", "processing", "responding") and self.wake and self.timings.get("detection") and time.time() - self.timings["detection"] > RUN_TIMEOUT_S:
-                self._abort_play()
+            elif (st in ("listening", "processing", "responding") and self.wake and self.timings.get("detection")
+                  and time.time() - self.timings["detection"] > RUN_TIMEOUT_S and not self._reply_busy()):
+                self._abort_play("wake-word run timed out")
                 self._set(state="wake", last_error=self.last_error or "no reply from the pipeline in time")
                 self._log("wake-word run timed out, back to listening for the wake word")
             # Safety net for the HA reconnect race: the switch is on and a control link is up and enabled, but wake
@@ -1281,7 +1440,7 @@ class Voice(threading.Thread):
     def stop(self):
         self._halt.set()
         self._stop_listening("stopping")
-        self._abort_play()
+        self._abort_play("satellite stopping")
         for link in list(self._links):
             try:
                 link.close("satellite stopping")

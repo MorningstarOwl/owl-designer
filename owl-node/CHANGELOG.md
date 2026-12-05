@@ -3,6 +3,15 @@
 The engine (the `owl-node` image, `install.sh`, the designer pages). The Home Assistant add-on has its own:
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
+## 0.14.1
+- **Voice: long answers are no longer cut off.** Home Assistant sends a reply's audio faster than it plays, and the
+  satellite fed it to the speaker on the same thread that answers Home Assistant's pings. Once a reply ran past
+  about 8 s, HA heard nothing for 5 s, dropped the link and reconnected, and the reconnect killed the reply mid-sentence
+  (the bedroom, 2026-12-04/05: every LLM answer longer than that was cut 7-8 s in). Each reply now plays from its own
+  thread, so pings are answered throughout. If the link does drop, what has arrived still plays out; only switching
+  the wake word off, pausing the satellite in HA or a newer reply silences it. The 45 s run timeout no longer cuts
+  a reply that is arriving or playing.
+
 ## 0.14.0
 The security foundation (roadmap phase 1a, [docs/improvement-plan.md](../docs/improvement-plan.md)). **Update the hub
 first, then the nodes**: a node of 0.14 cannot be paired by an older hub.
