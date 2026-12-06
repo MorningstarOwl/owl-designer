@@ -56,6 +56,7 @@ services:
       - ${OWL_PTP_DEV:-/dev/null}:${OWL_PTP_DEV:-/dev/null}   # the NIC's PHC (/dev/ptpN), read by the PTP driver node
     environment:
       PIPEWIRE_RUNTIME_DIR: /run/owl-host-user
+      OWL_STALL_HEAL: ${OWL_STALL_HEAL:-1}     # 0: report a stream stuck in the PipeWire graph, do not restart it
 
   # N3 video tier 1. Not real-time (GStreamer's own threads); one vpipe process per stream inside each container.
   video-enc:

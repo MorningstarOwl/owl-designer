@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.2
+- Needs the hub (owl-node) 0.14.2; update the Wi-Fi nodes too for the receiving side.
+- **Needs attention** now also says when an AES67 stream is stuck in PipeWire (`stalled`: it says "running" but sends
+  nothing, like the bedroom's voice replies on 2026-12-05) and when a unicast stream to a Wi-Fi node gets nothing
+  (`silent`). A stuck stream is restarted on its own after 30 s. The engine's changelog has the details.
+
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.
 - The voice assistant no longer cuts off long answers about 8 seconds in (Home Assistant dropped the satellite's link

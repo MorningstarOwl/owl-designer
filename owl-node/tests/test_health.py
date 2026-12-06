@@ -110,6 +110,99 @@ class Metrics(unittest.TestCase):
         self.assertIn('owl_health_issues{kind="device"} 0', text)
 
 
+def bedroom(stalled=True, no_packets=True, graph=True, tx_enabled=True):
+    """2026-12-05, 19:45: the hub (livingroom) sends the bedroom's voice replies unicast to Sleepy-Owl, a Wi-Fi node.
+    Its sender stalled in the hub's PipeWire graph ("running", no error, ERR +375/s, nothing sent); Sleepy-Owl's
+    unicast receiver, which no wire monitor watches, got nothing. Before graphstat, every check here said ok."""
+    g1 = {"err": 52_500, "err_per_s": 375.0, "stalled": stalled, "stalled_s": 140, "wait": "---", "state": "R", "time": 1}
+    g2 = {"err": 0, "err_per_s": 0.0, "stalled": False, "stalled_s": 0, "wait": "5.8us", "state": "R", "time": 1}
+    hub = {"name": "livingroom", "label": "Living room", "registered": True, "clock": {"ref_type": "internal"},
+           "senders": {"tx-1": {"key": "tx1", "master_enable": tx_enabled, "group": "192.168.1.195", "port": 5004,
+                                "multicast_group": "239.69.1.10",
+                                "process": dict({"running": True, "heals": 0}, **({"graph": g1} if graph else {}))},
+                       "tx-2": {"key": "tx2", "master_enable": True, "group": "239.69.1.11", "port": 5004,
+                                "multicast_group": "239.69.1.11",
+                                "process": dict({"running": True, "heals": 0}, **({"graph": g2} if graph else {}))}},
+           "receivers": {}}
+    rx = {"running": True}
+    if graph:
+        rx.update(graph=dict(g2), no_packets=no_packets, rtp_receiving=True, igmp_fail_lines=4)
+    so = {"name": "sleepy-owl", "label": "Sleepy-Owl", "registered": True, "clock": {"ref_type": "internal"},
+          "link": "wifi", "senders": {},
+          "receivers": {"rx-so": {"key": "rx1", "master_enable": True, "sender_id": "tx-1", "latency_ms": 40,
+                                  "transport": {"multicast_ip": "192.168.1.195", "destination_port": 5004},
+                                  "wire": None, "process": rx}}}
+    inv = SimpleNamespace(nmos={"nodes": [{"id": "n-hub", "label": "Living room"}, {"id": "n-so", "label": "Sleepy-Owl"}],
+                                "devices": [{"id": "d-hub", "node_id": "n-hub"}, {"id": "d-so", "node_id": "n-so"}],
+                                "status": {"n-hub": hub, "n-so": so}},
+                          error=None, sats={},
+                          senders={"tx-1": {"id": "tx-1", "label": "Living room TX", "device_id": "d-hub"},
+                                   "tx-2": {"id": "tx-2", "label": "Living room TX 2", "device_id": "d-hub"}},
+                          receivers={"rx-so": {"id": "rx-so", "label": "Sleepy-Owl RX", "device_id": "d-so"}})
+    dep = SimpleNamespace(design={"name": "house"}, design_error=None, procs={}, repairs=0, ops=None)
+    return dep, inv
+
+
+class StalledUnicast(unittest.TestCase):
+    def test_the_blind_spot_of_2026_12_05_was_green(self):
+        dep, inv = bedroom(graph=False)                  # a 0.14.1 hub and node: no graph report, no PipeWire view
+        self.assertTrue(HL.Health(dep, inv).check()["ok"])
+
+    def test_a_stalled_hub_sender_and_its_silent_wifi_receiver(self):
+        dep, inv = bedroom()
+        r = HL.Health(dep, inv).check()
+        self.assertEqual(sorted((i["kind"], i["where"]) for i in r["issues"]),
+                         [("silent", "Sleepy-Owl"), ("stalled", "Living room")])
+        st = next(i["text"] for i in r["issues"] if i["kind"] == "stalled")
+        self.assertEqual(st, "Living room tx1: stalled in its PipeWire graph for 140 s (ERR +375/s, WAIT ---; PipeWire "
+                             "still calls it running), so it sends nothing to 192.168.1.195 (unicast)")
+        si = next(i["text"] for i in r["issues"] if i["kind"] == "silent")
+        self.assertEqual(si, "Sleepy-Owl rx1: patched but no packets arrive (unicast from Living room TX; its PipeWire "
+                             "receives nothing)")
+
+    def test_each_side_alone_and_a_parked_sender(self):
+        dep, inv = bedroom(no_packets=False)          # an older Sleepy-Owl: the hub's own view still says it
+        self.assertEqual([i["kind"] for i in HL.Health(dep, inv).check()["issues"]], ["stalled"])
+        dep, inv = bedroom(stalled=False)             # the sender is fine, the Wi-Fi drops it (AF41, 2026-12-04)
+        self.assertEqual([i["kind"] for i in HL.Health(dep, inv).check()["issues"]], ["silent"])
+        dep, inv = bedroom(no_packets=False, tx_enabled=False)
+        self.assertTrue(HL.Health(dep, inv).check()["ok"])
+
+    def test_metrics_and_the_home_assistant_sensor(self):
+        dep, inv = bedroom()
+        h = HL.Health(dep, inv)
+        text = HL.metrics(dep, inv, None, h, "0.14.2")
+        for line in ('owl_health_issues{kind="stalled"} 1', 'owl_health_issues{kind="silent"} 1', "owl_health_ok 0",
+                     'owl_tx_stalled{node="livingroom",sender="tx1"} 1', 'owl_tx_stalled{node="livingroom",sender="tx2"} 0',
+                     'owl_tx_unicast{node="livingroom",sender="tx1"} 1', 'owl_tx_unicast{node="livingroom",sender="tx2"} 0',
+                     'owl_tx_graph_errors_total{node="livingroom",sender="tx1"} 52500',
+                     'owl_tx_stall_heals_total{node="livingroom",sender="tx1"} 0',
+                     'owl_rx_pipewire_no_packets{node="sleepy-owl",receiver="rx1"} 1',
+                     "# TYPE owl_tx_graph_errors_total counter"):
+            self.assertIn(line, text)
+        from owlnode.dsp import controls as C, mqtt as M
+        ctl = SimpleNamespace(dep=SimpleNamespace(design=dep.design, design_error=None, state={}, repairs=0), inv=inv,
+                              cfg=SimpleNamespace(node_id="n-hub"), health=h)
+        s = C.Controls.system_values(ctl)
+        pubs = {}
+        br = SimpleNamespace(_last_sys={}, base="owl/hub", _pub=lambda t, v, retain=False: pubs.__setitem__(t, v))
+        M.Bridge.publish_system(br, s)
+        self.assertEqual(pubs["owl/hub/system/health/state"], "ON")       # the "Needs attention" problem sensor
+        attrs = pubs["owl/hub/system/health/attributes"]
+        self.assertEqual(attrs["count"], 2)
+        self.assertTrue(any("stalled in its PipeWire graph" in t for t in attrs["issues"]), attrs)
+
+    def test_the_designer_shows_the_wire_quiet(self):
+        from owlnode.dsp import deploy as D
+        dep = D.Deployer.__new__(D.Deployer)
+        _, dep.inv = bedroom()
+        self.assertEqual(dep._wire_quiet("rx-so", "tx-1"), "sender tx1 is stalled in its PipeWire graph: it sends nothing")
+        _, dep.inv = bedroom(stalled=False)
+        self.assertEqual(dep._wire_quiet("rx-so", "tx-1"), "patched, no packets arriving (its PipeWire receives nothing)")
+        _, dep.inv = bedroom(stalled=False, no_packets=False)
+        self.assertIsNone(dep._wire_quiet("rx-so", "tx-1"))
+
+
 class History(unittest.TestCase):
     def test_keeps_the_last_n_and_reads_back(self):
         from owlnode.dsp import deploy as D

@@ -303,8 +303,14 @@ configuration with its ports, parameters and live controls. Adding a LADSPA plug
   attributes list what is wrong: a node whose PTP is not locked, packet loss on a receiver in the last minute, a
   patched receiver that gets no packets, a block that restarted in the last 10 minutes, a node that does not answer,
   a design that does not apply. Build a notification automation on it.
+- **Stalled streams** (0.14.2): an AES67 sender or receiver that PipeWire still calls "running" but that no longer
+  processes (its `pw-top` ERR count keeps rising) is a `stalled` issue; a unicast stream to a Wi-Fi node, which no
+  packet counter can watch, is `silent` when the receiving node's PipeWire says nothing arrives (about 40 s in).
+  After 30 s stalled, the node restarts that one stream's process (at most every 10 minutes, logged as
+  "self-heal"); `OWL_STALL_HEAL=0` in the node's `.env` turns that off and keeps only the report.
 - **Prometheus / Grafana:** `http://<hub>:8362/metrics` (PTP lock and offset per node, packets and losses per
-  receiver, block restarts, meter levels, the same health issues by kind).
+  receiver, block restarts, meter levels, the same health issues by kind; per sender `owl_tx_stalled`,
+  `owl_tx_graph_errors_total`, `owl_tx_stall_heals_total`; per receiver `owl_rx_pipewire_no_packets`).
 - **API:** `GET :8362/api/dsp/health` returns the issues as JSON.
 
 ## If the hub fails

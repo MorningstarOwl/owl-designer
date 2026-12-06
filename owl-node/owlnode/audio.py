@@ -9,15 +9,25 @@ The processes are the image's own `pipewire` binary (PipeWire 1.6 on both arches
 through the mounted socket, so the streams are ordinary host devices and nothing touches the host's PipeWire or
 WirePlumber config. Receivers: sess.latency.msec 6 (N1), adaptive playout by default (see config.ts_direct), and every AES67 stream
 pins the PTP graph to 128 frames (N1: 64 frames caused deadline misses on the Pi 5).
-"""
-import hashlib, ipaddress, json, os, signal, stat, subprocess, sys, time
 
-from . import config, sdp
+Stalled streams (graphstat.py): every 5 s pw-top says how often the graph found each of our nodes unfinished (ERR). A
+stream whose ERR keeps rising is reported (audio.json -> the agent's status -> the hub's health), and after HEAL_AFTER_S
+its process alone is restarted, as a re-patch would (at most once per HEAL_EVERY_S; OWL_STALL_HEAL=0 turns that off).
+Receivers also report when PipeWire says no packets arrive (their rtp-source's log and rtp.receiving).
+"""
+import hashlib, ipaddress, json, os, signal, stat, subprocess, sys, threading, time
+
+from . import config, graphstat, sdp
 from .config import read_json
 
 PW_DIR = os.path.join(config.RUN_DIR, "pw")
 TS_DIRECT = [False]   # decided once at start (host daemon version), see main()
 RTP = {}   # node.name -> what PipeWire really sends (payload type, ts-offset, refclk): the SDP must match it
+RECEIVING = {}   # node.name -> its rtp.receiving property (rtp-source nodes), from the last pw-dump
+DRIVER = "PTP0-Driver"
+HEAL = os.environ.get("OWL_STALL_HEAL", "1").lower() not in ("0", "false", "no", "off")
+HEAL_AFTER_S = 30     # stalled this long (graphstat.Trend), its process is restarted...
+HEAL_EVERY_S = 600    # ...at most this often; a stream that stays stalled stays a health issue
 
 
 def log(*a):
@@ -64,7 +74,7 @@ context.objects = [
     {{ factory = spa-node-factory
         args = {{
             factory.name    = support.node.driver
-            node.name       = PTP0-Driver
+            node.name       = {DRIVER}
             node.group      = pipewire.ptp0
             priority.driver = 100000
             {clock}
@@ -206,10 +216,15 @@ def rx_conf(n, r, a, latency_ms=None):
 
 
 class Proc:
-    def __init__(self, name, conf):
+    def __init__(self, name, conf, node=None, watch_log=False):
+        """node: the PipeWire node.name it makes (for pw-top); watch_log: read its log for graphstat.NoPackets (an
+        rtp-source)."""
         self.name, self.conf, self.p, self.since, self.restarts, self.next_try = name, conf, None, None, 0, 0
         self.total_restarts = 0             # never reset (restarts is the backoff counter): metrics, health
         self.path = os.path.join(PW_DIR, f"{name}.conf")
+        self.node, self.watch_log = node, watch_log
+        self.trend, self.graph, self.nopk = graphstat.Trend(), None, None
+        self.heals, self.last_heal = 0, 0.0
 
     @property
     def digest(self):
@@ -221,9 +236,45 @@ class Proc:
     def start(self):
         config.atomic_write(self.path, self.conf)
         log(f"start {self.name} ({self.digest})")
-        self.p = subprocess.Popen(["pipewire", "-c", self.path], stdout=sys.stdout, stderr=sys.stderr,
-                                  start_new_session=True)
+        self.trend, self.graph = graphstat.Trend(), None      # a new node: its ERR starts at 0
+        if not self.watch_log:
+            self.p = subprocess.Popen(["pipewire", "-c", self.path], stdout=sys.stdout, stderr=sys.stderr,
+                                      start_new_session=True)
+        else:
+            self.nopk = graphstat.NoPackets()
+            self.p = subprocess.Popen(["pipewire", "-c", self.path], stdout=sys.stdout, stderr=subprocess.PIPE,
+                                      start_new_session=True)
+            threading.Thread(target=self._log, args=(self.p.stderr, self.nopk), daemon=True,
+                             name=f"log-{self.name}").start()
         self.since = time.time()
+
+    @staticmethod
+    def _log(pipe, nopk):
+        """Pass the process's log on (to ours) and let NoPackets read it; until the process closes it."""
+        for raw in iter(pipe.readline, b""):
+            line = raw.decode(errors="replace")
+            try:
+                sys.stderr.write(line)
+                sys.stderr.flush()
+            except Exception:
+                pass
+            nopk.line(line)
+        pipe.close()
+
+    def sample(self, ts, top):
+        """The latest pw-top sample (its time, {node name: ...}) -> self.graph, the stall trend."""
+        g = (top or {}).get(self.node) if ts else None
+        if ts and self.running():
+            self.trend.feed(ts, g and g.get("err"))
+        self.graph = dict(self.trend.info(), wait=g.get("wait"), state=g.get("state"), time=ts) if g and self.running() else None
+
+    def heal(self, why):
+        """Restart this stream's process only (what a re-patch does): the other streams and the PTP driver go on."""
+        self.heals += 1
+        self.last_heal = time.time()
+        log(f"{self.name}: {why}; restarting just this stream (self-heal {self.heals})")
+        self.stop()
+        self.start()
 
     def stop(self):
         if self.p and self.p.poll() is None:
@@ -252,10 +303,29 @@ class Proc:
             self.start()
 
     def info(self):
-        return {"running": self.running(), "pid": self.p.pid if self.running() else None,
-                "up_s": round(time.time() - self.since) if self.running() else 0, "restarts": self.restarts,
-                "total_restarts": self.total_restarts,
-                "conf": self.digest}
+        d = {"running": self.running(), "pid": self.p.pid if self.running() else None,
+             "up_s": round(time.time() - self.since) if self.running() else 0, "restarts": self.restarts,
+             "total_restarts": self.total_restarts,
+             "conf": self.digest, "heals": self.heals, "graph": self.graph}
+        if self.nopk is not None and self.running():
+            d.update(self.nopk.info())
+        return d
+
+
+def heal_stalled(procs, base, now=None):
+    """Restart the stream processes stalled for HEAL_AFTER_S (graphstat.Trend), each at most every HEAL_EVERY_S. Not
+    while the PTP driver itself is stalled: then the whole graph is, and restarting streams would not help."""
+    now = time.time() if now is None else now
+    if not HEAL or base.trend.stalled:
+        return []
+    healed = []
+    for p in procs.values():
+        g = p.graph or {}
+        if p.running() and p.trend.stalled and g.get("stalled_s", 0) >= HEAL_AFTER_S and now - p.last_heal >= HEAL_EVERY_S:
+            p.heal(f"stalled in the PipeWire graph for {g['stalled_s']} s (ERR +{g.get('err_per_s')}/s, "
+                   f"WAIT {g.get('wait')}): it sends or plays nothing")
+            healed.append(p.name)
+    return healed
 
 
 def pw_nodes():
@@ -266,10 +336,13 @@ def pw_nodes():
     except Exception:
         return None, {}
     nodes, ports = {}, {}
+    RECEIVING.clear()
     for o in objs:
         if o.get("type") == "PipeWire:Interface:Node":
             props = (o.get("info") or {}).get("props") or {}
             nodes[props.get("node.name")] = o["id"]
+            if props.get("rtp.receiving") is not None:
+                RECEIVING[props.get("node.name")] = props["rtp.receiving"] in (True, "true")
             if props.get("rtp.ssrc") is not None:
                 RTP[props.get("node.name")] = {k: props.get("rtp." + k) for k in
                                                 ("payload", "ssrc", "ts-offset", "ts-refclk", "destination.ip")}
@@ -310,9 +383,12 @@ def main():
     TS_DIRECT[0] = {"true": True, "false": False}.get(n.ts_direct, bool(n.phc_if) and same)
     log(f"host PipeWire daemon {host or '?'}; receivers use {'timestamp-direct' if TS_DIRECT[0] else 'adaptive'} playout"
         f" (ts_direct: {n.ts_direct})")
-    base = Proc("base", base_conf(n))
+    base = Proc("base", base_conf(n), node=DRIVER)
     procs = {}
     stopping = []
+    sampler = graphstat.Sampler()
+    sampler.start()
+    log(f"stalled streams: reported; self-heal {'after ' + str(HEAL_AFTER_S) + ' s' if HEAL else 'off (OWL_STALL_HEAL)'}")
 
     def stop(*_):
         stopping.append(1)
@@ -332,10 +408,11 @@ def main():
         if sig != last_sig or time.time() - last_read > 5:
             last_sig, last_read = sig, time.time()
             st = read_json(config.STATE, {}) or {}
-        want = {}
+        want, node_of = {}, {}
         for s in n.senders:
             a = (st.get("senders") or {}).get(s["key"]) or {"master_enable": True, "transport_params": [{}]}
             tp = a["transport_params"][0]
+            node_of[f"tx-{s['key']}"] = s["node"]
             if a.get("master_enable", True) and tp.get("rtp_enabled", True):
                 want[f"tx-{s['key']}"] = tx_conf(n, s, tp)
         for r in n.receivers:
@@ -343,6 +420,7 @@ def main():
             if not a:
                 continue
             tp = a["transport_params"][0]
+            node_of[f"rx-{r['key']}"] = r["node"]
             if a.get("master_enable") and tp.get("rtp_enabled") and tp.get("multicast_ip"):
                 want[f"rx-{r['key']}"] = rx_conf(n, r, a, (st.get("receiver_latency") or {}).get(r["key"]))
         for name in list(procs):
@@ -351,7 +429,7 @@ def main():
         if base.running() and time.time() - base.since > 1.0:
             for name, conf in want.items():
                 if name not in procs:
-                    procs[name] = Proc(name, conf)
+                    procs[name] = Proc(name, conf, node=node_of.get(name), watch_log=name.startswith("rx-"))
                 procs[name].check()
         if time.time() - last_dump > 5:
             last_dump = time.time()
@@ -363,6 +441,12 @@ def main():
             for s in n.senders:
                 if s.get("link_from") and f"tx-{s['key']}" in procs:
                     ensure_links(s["link_from"], s["node"], nodes, ports)
+            ts, top = sampler.last
+            for p in [base, *procs.values()]:
+                p.sample(ts, top)
+                if p.nopk is not None:
+                    p.nopk.receiving = RECEIVING.get(p.node)
+            heal_stalled(procs, base)
             status = {"time": time.time(), "pipewire": ver, "host_pipewire": host, "ts_direct": TS_DIRECT[0], "base": dict(base.info(), driver_present="PTP0-Driver" in nodes),
                       "senders": {s["key"]: dict(procs[f"tx-{s['key']}"].info(), node_present=s["node"] in nodes,
                                                  rtp=RTP.get(s["node"]))

@@ -423,6 +423,7 @@ put 0644 "$OPT/registry-container-config" < "$HERE/registry-container-config"
 if [ ${#ALLOWED_HOSTS[@]} -gt 0 ]; then AH=$(IFS=,; echo "${ALLOWED_HOSTS[*]}"); else AH=$(envget OWL_ALLOWED_HOSTS); fi
 if [ ${#VOICE_ALLOW[@]} -gt 0 ]; then VA=$(IFS=,; echo "${VOICE_ALLOW[*]}"); else VA=$(envget OWL_VOICE_ALLOW); fi
 AO=$(envget OWL_ALLOWED_ORIGINS)
+SH=$(envget OWL_STALL_HEAL)          # 0: a stalled AES67 stream is reported, not restarted (README: Monitoring)
 # 0600 and the user's: it holds the MQTT password, and the user runs docker compose with it
 put 0600 "$OPT/.env" "$UIDN:$GIDN" <<EOF
 # owl-node $NAME (install.sh)
@@ -437,6 +438,7 @@ OWL_VIDEO_GID=$(gid video || echo 65534)
 OWL_ALLOWED_HOSTS=$AH
 OWL_ALLOWED_ORIGINS=$AO
 OWL_VOICE_ALLOW=$VA
+OWL_STALL_HEAL=${SH:-1}
 EOF
 put 0644 "$TMPF" <<EOF
 # owl-node run-time status (audio.json from the audio container, ptp.json from owl-node-ptpstat)

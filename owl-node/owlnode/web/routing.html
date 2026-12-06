@@ -203,9 +203,10 @@ function grid(txs, rxs, kind, nodeById, flows) {
       const sub = r.subscription || {};
       let line;
       if (kind === "audio") {
-        const st = ns?.receivers?.[r.id], w = st?.wire;
-        line = sub.active && w ? wireText(w) : sub.active ? "patched" : "not patched";
-        r._quiet = sub.active && w && !(w.pkts_per_s > 0);
+        // a unicast stream has no wire monitor (w): its PipeWire says when nothing arrives (process.no_packets)
+        const st = ns?.receivers?.[r.id], w = st?.wire, nopk = st?.process?.no_packets;
+        line = sub.active && w ? wireText(w) : sub.active ? (nopk ? "patched · no packets (PipeWire)" : "patched") : "not patched";
+        r._quiet = sub.active && ((w && !(w.pkts_per_s > 0)) || !!nopk);
       } else {
         const st = ns?.video?.receivers?.[r.id];
         line = sub.active ? (st ? vstat(st) : "patched") : "not patched";
