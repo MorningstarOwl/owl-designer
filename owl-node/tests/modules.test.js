@@ -1,0 +1,62 @@
+// Owl Designer's page code (owlnode/web/designer.js and the modules in designer/) under node: every module is reached
+// from designer.js, each one loads, and every import names a module and an export that exist (a browser refuses the
+// whole page otherwise). The files are copied to a temporary folder marked "type": "module", so that any node with
+// import() reads them as modules.
+"use strict";
+const assert = require("assert");
+const fs = require("fs"), os = require("os"), path = require("path");
+const { pathToFileURL } = require("url");
+
+const web = path.join(__dirname, "../owlnode/web");
+const files = ["designer.js", ...fs.readdirSync(path.join(web, "designer")).filter((f) => f.endsWith(".js")).map((f) => "designer/" + f)];
+
+// every module is reached from designer.js (one left out would be served and never run)
+const reached = new Set();
+const follow = (f) => {
+  if (reached.has(f)) return;
+  reached.add(f);
+  const src = fs.readFileSync(path.join(web, f), "utf8");
+  for (const m of src.matchAll(/^import\b[^;]*?from\s+"(\.[^"]+)";/gm)) {
+    const to = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1]));
+    assert.ok(files.includes(to), `${f} imports ${m[1]}, which is not a module of the page`);
+    follow(to);
+  }
+};
+follow("designer.js");
+assert.deepStrictEqual([...reached].sort(), [...files].sort(), "every module is imported from designer.js");
+
+// what designer.html's plain scripts leave on window: the canvas helpers as they are; React, React DOM and React Flow
+// as stand-ins (nothing renders here)
+const stub = () => new Proxy(function () {}, {
+  get: (t, k) => (typeof k === "symbol" || k === "default" || k === "then" ? undefined : stub()),
+  apply: () => stub(),
+});
+let rendered = 0;
+Object.assign(globalThis, {
+  window: globalThis,
+  document: { getElementById: (id) => ({ id }) },
+  React: stub(),
+  ReactFlow: stub(),
+  ReactDOM: { createRoot: (el) => ({ render: () => { assert.strictEqual(el.id, "app"); rendered++; } }) },
+  OwlWires: require(path.join(web, "wires.js")),
+  OwlDevices: require(path.join(web, "devices.js")),
+  OwlCards: require(path.join(web, "cards.js")),
+});
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
+(async () => {
+  try {
+    fs.mkdirSync(path.join(tmp, "designer"));
+    fs.writeFileSync(path.join(tmp, "package.json"), '{"type": "module"}\n');
+    for (const f of files) fs.copyFileSync(path.join(web, f), path.join(tmp, f));
+    await import(pathToFileURL(path.join(tmp, "designer.js")).href);
+    assert.strictEqual(rendered, 1, "designer.js mounts the page once");
+    const app = await import(pathToFileURL(path.join(tmp, "designer/app.js")).href);
+    assert.strictEqual(typeof app.App, "function");
+    const lib = await import(pathToFileURL(path.join(tmp, "designer/lib.js")).href);
+    assert.strictEqual(lib.OwlCards, globalThis.OwlCards);
+    console.log(`ok: ${files.length} modules`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

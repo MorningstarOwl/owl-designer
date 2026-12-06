@@ -77,6 +77,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   the view switches and the design's name, latency, export, history and sounds; events open from 🔔 with a count of
   new ones. The toolbar fits in one row from 1,024 px wide. Ids, control keys and PipeWire node names moved to the
   inspector's *Advanced* section.
+- **The designer's code is in modules.** `designer.js` was one 2,450-line file; the page's code is now native ES
+  modules in `web/designer/` (the canvas, the inspector, the Devices list, the menus, the Panels tab, the probe, Check
+  design, the API), which the browser loads as they are: still no build step. The page looks and works as before.
+  A proxy in front of the designer must pass `/designer/*.js` too (Home Assistant's ingress does).
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

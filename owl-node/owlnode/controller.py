@@ -350,6 +350,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             return self._static(p[1:], cache=True)
         if p in ("/designer.js", "/designer.css", "/wires.js", "/devices.js", "/cards.js"):          # the designer page's code and styles (not cached: they change)
             return self._static(p[1:])
+        if p.startswith("/designer/") and p.endswith(".js") and p.count("/") == 2:      # its modules (designer/*.js), not cached either
+            return self._static(p[1:])
         if p.startswith("/api/dsp/"):
             return self._proxy("GET")
         if p == "/api/graph":
