@@ -81,6 +81,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   modules in `web/designer/` (the canvas, the inspector, the Devices list, the menus, the Panels tab, the probe, Check
   design, the API), which the browser loads as they are: still no build step. The page looks and works as before.
   A proxy in front of the designer must pass `/designer/*.js` too (Home Assistant's ingress does).
+- **The design history keeps the newest deploy.** Two deploys in one millisecond (a failed deploy and its
+  automatic rollback), or a deploy after the clock stepped back, could be named before the kept entries, and
+  pruning to the last 20 then deleted the new one at once: History showed the previous deploy as the newest. A new
+  entry is now always named after every kept one.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

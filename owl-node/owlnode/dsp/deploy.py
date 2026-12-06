@@ -1174,9 +1174,13 @@ class Deployer:
         """Keep a copy of a deployed design (the designer's History loads one back onto the canvas)."""
         try:
             os.makedirs(HISTORY, exist_ok=True)
+            # The id sorts after every kept entry, also for two in one millisecond (a failed deploy's automatic
+            # rollback) or after the clock stepped back: the pruning below keeps the oldest-named out, never this one.
             ms = int(time.time() * 1000)
-            while any(f.startswith(f"{ms}-") for f in os.listdir(HISTORY)):
-                ms += 1                       # two in one millisecond (a failed deploy's automatic rollback): unique
+            for f in os.listdir(HISTORY):
+                head = f.split("-", 1)[0]
+                if f.endswith(".json") and head.isdigit():
+                    ms = max(ms, int(head) + 1)
             hid = f"{ms}-{reason}"
             atomic_write(os.path.join(HISTORY, hid + ".json"), {"id": hid, "reason": reason, "deployed_at": time.time(),
                                                                  "design": design})

@@ -12,6 +12,7 @@
     left-over layout, blocks on top of each other and devices gone for 30 days, each with a Fix button.
   - A strip under the toolbar names any machine that is not answering, not paired, without PTP lock or on another
     version than the hub.
+- History no longer drops the newest deploy when two land in one millisecond (a failed deploy and its rollback).
 
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.

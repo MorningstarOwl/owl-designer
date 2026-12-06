@@ -129,6 +129,29 @@ class History(unittest.TestCase):
         finally:
             D.HISTORY, D.HISTORY_KEEP = saved
 
+    def test_a_new_entry_is_kept_when_the_clock_has_not_moved_on(self):
+        # Five deploys in one millisecond, then two after the clock stepped back a second: each new one is kept and
+        # the oldest go. (The id used to be the first free millisecond from now, which could name the new entry
+        # before the kept ones, and pruning then deleted it straight away.)
+        from unittest import mock
+        from owlnode.dsp import deploy as D
+        d = tempfile.mkdtemp(prefix="owl-hist-")
+        saved = D.HISTORY, D.HISTORY_KEEP
+        D.HISTORY, D.HISTORY_KEEP = d, 3
+        try:
+            dep = D.Deployer.__new__(D.Deployer)
+            dep.event = lambda m: None
+            with mock.patch.object(D.time, "time", return_value=1796578923.0):
+                for i in range(5):
+                    dep._remember({"name": f"d{i}", "blocks": [], "wires": []}, "deploy")
+            self.assertEqual([x["name"] for x in dep.history()], ["d4", "d3", "d2"])
+            with mock.patch.object(D.time, "time", return_value=1796578922.0):
+                for i in (5, 6):
+                    dep._remember({"name": f"d{i}", "blocks": [], "wires": []}, "rollback")
+            self.assertEqual([x["name"] for x in dep.history()], ["d6", "d5", "d4"])
+        finally:
+            D.HISTORY, D.HISTORY_KEEP = saved
+
 
 if __name__ == "__main__":
     unittest.main()
