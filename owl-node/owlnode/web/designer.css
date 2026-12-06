@@ -25,6 +25,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .btn:hover { background: var(--hover); } .btn:disabled { opacity: .5; cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.danger { color: var(--bad); }
+.btn.warn { color: var(--warn); border-color: var(--warn); }
 .btn.primary.danger-fill { background: var(--bad); border-color: var(--bad); }
 .main { position: absolute; top: var(--toph, 49px); bottom: 0; left: 0; right: 0; display: flex; }
 .side { width: 260px; background: var(--panel); border-right: 1px solid var(--line); overflow: auto; padding: 10px; flex: none; }
@@ -242,3 +243,10 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
   .pan .pages h3 { display: none; } .pagebtn { width: auto; white-space: nowrap; }
   .pan .ctls { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 42%; }
 }
+
+/* Check design: one line per finding, its fix on the right */
+.modal ul.checks { list-style: none; padding: 0; margin: 4px 0 0; }
+.checks li { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
+.checks li:first-child { border-top: 0; }
+.checks li span { flex: 1; min-width: 0; }
+.checks .btn { flex: none; padding: 3px 9px; }

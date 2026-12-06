@@ -62,6 +62,106 @@ const uniqueWires = (d) => {
   return [nd, renames];
 };
 
+// ------------------------------------------------------------------ Check design
+// What in a design is broken or left over, each with a fix that edits the draft like any other edit (Ctrl+Z undoes it,
+// Deploy puts it in the room). Shown by the Check button and in Deploy….
+// The controls a design has (controls.py): every block parameter (not secret, not text), trigger and audio output meter
+// (a Meter block's own .level), its presets, the voice fields of the hub's and each room's satellite, and the system values
+const SYSTEM_KEYS = ["design.name", "design.state", "ptp.state", "ptp.offset_ns", "registry.nodes"];
+const VOICE_FIELDS = new Set(["ptt", "ptt_hold", "wake_word", "wake_model", "state", "mic_live", "last_text", "last_reply", "ha"]);
+const controlKeys = (d, types) => {
+  const keys = new Set(SYSTEM_KEYS);
+  for (const b of d.blocks || []) {
+    const t = types[b.type]; if (!t) continue;
+    if (t.engine !== "voice") for (const [pid, spec] of Object.entries(t.params || {})) if (!(spec.secret || spec.type === "text")) keys.add(`${b.id}.${pid}`);
+    for (const tr of t.triggers || []) keys.add(`${b.id}.${tr.id}`);
+    if (t.engine === "meter") keys.add(`${b.id}.level`);
+    else if (t.engine !== "voice") for (const p of t.outputs || []) if ((p.media || "audio") === "audio") keys.add(`${b.id}.${p.id}.level`);
+  }
+  if ((d.presets || []).length) { keys.add("presets.recall"); for (const p of d.presets) keys.add(`preset.${slug(p.name)}.recall`); }
+  return keys;
+};
+const hasControl = (k, keys, d) => {
+  if (keys.has(k)) return true;
+  const m = /^voice\.(?:([^.]+)\.)?([a-z_]+)$/.exec(k);               // voice.<field> (the hub), voice.<block>.<field> (a room)
+  return !!m && VOICE_FIELDS.has(m[2]) && (!m[1] || (d.blocks || []).some((b) => b.id === m[1]));
+};
+// -> [{id, text, fix (the button), apply(design) -> design}]. ctx: types; inv (inventory); nodes (api/dsp/nodes, or
+// null); geo ([{id, x, y, w, h}] of every block on the canvas, or null when not all are measured); name(id); remove
+// (removeIds); now (s)
+function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
+  const out = [], blocks = d.blocks || [], wires = d.wires || [], cv = d.canvas || {};
+  const n_ = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+  const end = (ref) => ref.split("|")[0];
+  const present = new Set(((inv && inv.blocks) || []).map((b) => b.id));       // the devices of the house now
+  // an id used twice
+  const [, rn] = uniqueWires(d);
+  if (rn.length) out.push({ id: "dup-wires", text: `Two wires share the id ${rn.map(([o]) => o).join(", ")}: the canvas draws them as one and deleting one deletes both`,
+    fix: "Rename the second", apply: (x) => uniqueWires(x)[0] });
+  const bseen = new Set(), bdup = new Set();
+  for (const b of blocks) { if (bseen.has(b.id)) bdup.add(b.id); bseen.add(b.id); }
+  if (bdup.size) out.push({ id: "dup-blocks", text: `Two blocks share the id ${[...bdup].join(", ")}: its wires and controls go to the first`,
+    fix: "Rename the second", apply: (x) => { const taken = new Set(x.blocks.map((b) => b.id)), s = new Set();
+      return { ...x, blocks: x.blocks.map((b) => { if (!s.has(b.id)) { s.add(b.id); return b; } const id = newId(b.type, taken); taken.add(id); return { ...b, id }; }) }; } });
+  // a processing block with no wire does nothing (an RTSP camera serves its video without one)
+  const touched = new Set(); for (const w of wires) { touched.add(end(w.from)); touched.add(end(w.to)); }
+  const itemsOf = (x, pred) => (x.panels || []).reduce((n, p) => n + (p.items || []).filter((it) => pred(it.key || "")).length, 0);
+  const forget = (x, id) => { const lay = { ...(x.layout || {}) }; delete lay[id]; return { ...x, layout: lay }; };
+  const dropItems = (x, pred) => ({ ...x, panels: (x.panels || []).map((p) => ({ ...p, items: (p.items || []).filter((it) => !pred(it.key || "")) })) });
+  for (const b of blocks) {
+    const t = types[b.type];
+    if (!t || touched.has(b.id) || t.engine === "rtsp") continue;
+    const mine = (k) => k.startsWith(b.id + "."), np = itemsOf(d, mine);
+    out.push({ id: "unwired:" + b.id, text: `${name(b.id)} (${t.label}) has no wires: it does nothing`,
+      fix: np ? `Remove it and its ${n_(np, "panel item")}` : "Remove it", apply: (x) => forget(dropItems(remove(x, [b.id]), mine), b.id) });
+  }
+  // a panel item whose control the design does not have (its block was removed): an empty widget on the phone
+  const keys = controlKeys(d, types);
+  for (const p of Object.keys(types).length ? d.panels || [] : []) {
+    const dead = (p.items || []).filter((it) => !hasControl(it.key || "", keys, d));
+    if (!dead.length) continue;
+    const gone = new Set(dead.map((it) => it.id));
+    out.push({ id: "panel:" + p.id, text: `Panel “${p.name || p.id}” shows ${dead.length === 1 ? "a control" : dead.length + " controls"} this design does not have: ${dead.map((it) => it.key).join(", ")}`,
+      fix: dead.length === 1 ? "Remove it" : "Remove them", apply: (x) => ({ ...x, panels: (x.panels || []).map((q) => (q.id === p.id ? { ...q, items: (q.items || []).filter((it) => !gone.has(it.id)) } : q)) }) });
+  }
+  // where something that is gone sat: not a block, box or note of the design, not a device of the house, not wired or put
+  // on the canvas. A machine of the house that is not answering is not gone: its devices keep their places.
+  if (inv) {
+    const keep = new Set([...blocks.map((b) => b.id), ...(cv.boxes || []).map((b) => b.id), ...(cv.notes || []).map((b) => b.id), ...touched, ...Object.keys(cv.shown || {})]);
+    const up = new Set((inv.blocks || []).map((b) => b.host));
+    const known = new Set([inv.hub, ...((nodes && nodes.nodes) || []).filter((n) => n.added).map((n) => n.host)]);
+    const down = (id) => { const host = id.includes(":") ? id.split(":")[1] : null; return !!host && !up.has(host) && (!nodes || known.has(host)); };
+    const stale = Object.keys(d.layout || {}).filter((id) => !keep.has(id) && !present.has(id) && !down(id));
+    const by = {}; for (const id of stale) { const k = id.includes(":") ? `on ${id.split(":")[1]}` : "blocks"; (by[k] = by[k] || []).push(id); }
+    if (stale.length) out.push({ id: "layout", text: `${n_(stale.length, "layout entry", "layout entries")} for things no longer in the design or the house (${Object.entries(by).map(([k, ids]) => k === "blocks" ? `${n_(ids.length, "block")}: ${ids.join(", ")}` : `${ids.length} ${k}`).join("; ")})`,
+      detail: stale.join("\n"), fix: "Forget them", apply: (x) => { const lay = { ...(x.layout || {}) }; for (const id of stale) delete lay[id]; return { ...x, layout: lay }; } });
+  }
+  // blocks on top of each other (wires.js separate: the later one moves below, clear of every block)
+  if (geo) {
+    const moves = OwlWires.separate(geo.filter((q) => !bdup.has(q.id))), ids = Object.keys(moves);   // (a repeated id: renamed first)
+    const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    if (ids.length) out.push({ id: "overlap", text: ids.map((id) => { const me = geo.find((q) => q.id === id), o = geo.find((q) => q.id !== id && over(me, q)); return `${name(id)} sits on top of ${o ? name(o.id) : "another block"}`; }).join("; "),
+      fix: ids.length === 1 ? "Move it free" : "Move them free", apply: (x) => ({ ...x, layout: { ...(x.layout || {}), ...moves } }) });
+  }
+  // a device not seen for 30 days (design.devices[id].seen, kept while it is on the canvas): its wires wait for nothing
+  for (const [id, o] of Object.entries(d.devices || {})) {
+    const at = o && o.seen && o.seen.at;
+    if (!at || present.has(id) || now - at < 30 * 86400) continue;
+    const nw = wires.filter((w) => end(w.from) === id || end(w.to) === id).length;
+    const app = /^app-/.test(o.seen.class || "");                     // an app's stream exists only while it plays
+    out.push({ id: "gone:" + id, text: `${o.label || o.seen.label || id} on ${o.seen.host || id.split(":")[1] || "?"} ${app ? "has not played" : "not seen"} since ${new Date(at * 1000).toLocaleDateString()}${nw ? `: ${n_(nw, "wire")} wait${nw === 1 ? "s" : ""} for it` : ""}`,
+      fix: nw ? `Remove it and its ${nw === 1 ? "wire" : "wires"}` : "Forget it",
+      apply: (x) => { const y = forget(remove(x, [id]), id), devs = { ...(y.devices || {}) }; delete devs[id]; return { ...y, devices: devs }; } });
+  }
+  return out;
+}
+
+function CheckList({ items, onFix, run }) {
+  if (!items.length) return h("p", { className: "help" }, "Nothing to fix: no id is used twice, every processing block is wired, every panel item has its control, no layout is left over, no block sits on another and no device has been gone for 30 days.");
+  return h("ul", { className: "checks" }, items.map((it) => h("li", { key: it.id }, h("span", { title: it.detail || undefined }, it.text),
+    h("button", { className: "btn", disabled: run, title: run ? "Switch to Design to fix it" : "Changes the draft (Ctrl+Z undoes it); Deploy puts it in the room", onClick: () => onFix(it) }, it.fix))));
+}
+
 // ------------------------------------------------------------------ the listening probe
 // The dsp role streams raw s16le stereo PCM of one point of the graph over a WebSocket (/api/dsp/probe, probe.py). The
 // page is plain http on the LAN, where AudioWorklet is not available (secure contexts only), so the PCM is played as
@@ -428,6 +528,9 @@ function App() {
   const [guides, setGuides] = useState([]);             // lines a dragged block snapped to
   const [find, setFind] = useState(null);               // Ctrl+F: {q, i}
   const [plan, setPlan] = useState(null);               // the diff modal
+  const [checkOpen, setCheckOpen] = useState(false);    // the Check design list
+  const [replan, setReplan] = useState(0);              // bump = plan again (a fix changed the draft under Deploy…)
+  const [nodesList, setNodesList] = useState(null);     // api/dsp/nodes: the machines of the house (Check design, status strip)
   const [toasts, setToasts] = useState([]);            // messages at the bottom; several can show at once
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);             // phone: "palette" | "inspector"
@@ -502,6 +605,10 @@ function App() {
   // inventory 3 s; status 1 s in Run, 3 s otherwise
   useEffect(() => {
     let t; const f = async () => { try { setInv(await api("GET", "api/dsp/inventory")); setErr(null); } catch (e) { setErr("inventory: " + e.message); } t = setTimeout(f, 3000); };
+    f(); return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    let t; const f = async () => { try { setNodesList(await api("GET", "api/dsp/nodes")); } catch (e) {} t = setTimeout(f, 10000); };
     f(); return () => clearTimeout(t);
   }, []);
   useEffect(() => {
@@ -793,15 +900,22 @@ function App() {
   // before it is moved below, clear of every block (wires.js separate). Like auto-placed blocks it is not an edit of its
   // own: the new place is saved with the next one. Organize tidies the whole canvas.
   const stackChecked = useRef(null);                    // the open (flowKey) whose blocks were checked
-  const unstack = () => {
-    if (stackChecked.current === flowKey || !blocks.length) return;
-    const st = rfStore.getState().nodeInternals, ns = [];
+  // where every block on the canvas is (as this render places it: React Flow's own copy lags a render behind a move)
+  // and how big it is, or null while one is not measured
+  const measured = () => {
+    const st = rfStore.getState().nodeInternals, ns = [], lay = (design && design.layout) || {};
     for (const b of blocks) {
       const n = st.get(b.id), d = dims.current[b.id];
-      if (!n || !d || !d.width) return;                // not all measured yet: the next measurement tries again
-      const p = positions[b.id] || n.position;
+      if (!n || !d || !d.width) return null;
+      const p = positions[b.id] || lay[b.id] || n.position;
       ns.push({ id: b.id, x: p.x, y: p.y, w: d.width, h: d.height });
     }
+    return ns;
+  };
+  const unstack = () => {
+    if (stackChecked.current === flowKey || !blocks.length) return;
+    const ns = measured();
+    if (!ns) return;                                    // not all measured yet: the next measurement tries again
     stackChecked.current = flowKey;
     const moves = OwlWires.separate(ns);
     if (!Object.keys(moves).length) return;
@@ -1043,6 +1157,7 @@ function App() {
     } catch (e) { say(e.message, true); }
     setBusy(false);
   };
+  useEffect(() => { if (replan) doPlan(); }, [replan]);
   const doDeploy = async (allowMissing) => {
     setBusy(true); setPlan(null);
     try {
@@ -1199,6 +1314,9 @@ function App() {
   const namedSignals = []; for (const w of design.wires || []) if (w.id in signals && !namedSignals.some((n) => n.from === w.from && n.name === signals[w.id])) namedSignals.push({ from: w.from, name: signals[w.id] });
   const selWire = sel && sel.kind === "edge" ? (design.wires || []).find((w) => w.id === sel.id) : null;
   const changes = deployed ? designDiff(design, deployed) : [];
+  const blockName = (id) => { const b = blocks.find((x) => x.id === id); return (b && (b.label || (types[b.type] || {}).label)) || id; };
+  const checks = checkDesign(design, { types, inv, nodes: nodesList, geo: mode === "design" || mode === "run" ? measured() : null, name: blockName, remove: removeIds, now: inv.time || Date.now() / 1000 });
+  const fixCheck = (it) => { update((d) => it.apply(d)); say(`${it.fix}: done in the draft. Ctrl+Z undoes it.`); if (plan) setReplan((n) => n + 1); };
   const changesChip = deployedName ? h("span", { className: "chip ok", title: "The design running in the room now" }, `running: ${deployedName}`) : h("span", { className: "chip warn" }, "nothing deployed");
   const draftChip = deployed && (changes.length
     ? h("span", { className: "chip warn", title: "Not deployed yet:\n" + changes.join("\n") }, `draft: ${changes.length} change${changes.length === 1 ? "" : "s"} not deployed`)
@@ -1235,6 +1353,8 @@ function App() {
       (mode === "design" || mode === "run") && h("button", { className: "btn", onClick: organize, title: "Tidy the canvas: signal flows left to right, wires run straight where they can, the blocks of a box stay together. Changes only where things sit, not the design. Ctrl+Z puts it back." }, "Organize"),
       (mode === "design" || mode === "run") && h("button", { className: "btn", disabled: busy, onClick: () => { if (!changes.length || confirm(`Discard ${changes.length} undeployed change(s) and show the running design?\n\n${changes.join("\n")}`)) resetToDeployed(); }, title: "Discard the draft, show what is running" }, "Reset"),
       (mode === "design" || mode === "run") && h("button", { className: "btn", disabled: busy || !(status && status.has_prev), onClick: doRollback }, "Rollback"),
+      (mode === "design" || mode === "run") && h("button", { className: `btn ${checks.length ? "warn" : ""}`, onClick: () => setCheckOpen(true),
+        title: checks.length ? checks.map((c) => "• " + c.text).join("\n") : "Check design: ids used twice, unwired blocks, panel items without a control, left-over layout, blocks on top of each other, devices gone for 30 days" }, checks.length ? `Check (${checks.length})` : "Check"),
       (mode === "design" || mode === "run") && h("button", { className: "btn primary", disabled: busy, onClick: doPlan }, "Deploy…")),
     noticeBar,
     h("div", { className: "main", style: noticeBar ? { top: "calc(var(--toph, 49px) + 56px)" } : null },
@@ -1316,7 +1436,11 @@ function App() {
       mode === "routing" && h("div", { className: "page", style: { padding: 0 } }, h("iframe", { src: "routing", title: "Routing" })),
       probe && h(ProbePanel, { probe, player: playerRef.current, onStop: () => playerRef.current.stop() }),
       inject && h(InjectPanel, { inject, setInject, raised: !!probe, say })),
-    plan && h(PlanModal, { plan, designChanges: changes, onClose: () => setPlan(null), onApply: () => doDeploy(plan.allowMissing), busy }),
+    plan && h(PlanModal, { plan, designChanges: changes, onClose: () => setPlan(null), onApply: () => doDeploy(plan.allowMissing), busy, checks, onFix: fixCheck, run }),
+    checkOpen && h("div", { className: "modal-bg", onClick: () => setCheckOpen(false) }, h("div", { className: "modal", onClick: (e) => e.stopPropagation() },
+      h("h2", null, checks.length ? `Check design: ${checks.length} thing${checks.length === 1 ? "" : "s"} to fix` : "Check design"),
+      h(CheckList, { items: checks, onFix: fixCheck, run }),
+      h("div", { className: "acts" }, h("button", { className: "btn", onClick: () => setCheckOpen(false) }, "Close")))),
     toasts.length > 0 && h("div", { className: "toasts" }, toasts.map((t) => h("div", { key: t.id, className: `toast ${t.err ? "err" : ""}` }, t.msg))),
     dragProbe && h("div", { className: `probe-ghost ${dragProbe.target ? "" : "none"}`, style: { left: dragProbe.x, top: dragProbe.y } },
       dragProbe.tool === "inject" ? "🔊 " + (dragProbe.label || "drop on an input") : "🎧 " + (dragProbe.label || "drop on a port")));
@@ -1602,10 +1726,14 @@ function WireInfo({ w, blocks, st, plan, run, remove, setMove, setLatency, desig
     !run && h("button", { className: "btn danger", onClick: remove, style: { marginTop: 12 } }, "Delete wire"));
 }
 
-function PlanModal({ plan, onClose, onApply, busy, designChanges }) {
+function PlanModal({ plan, onClose, onApply, busy, designChanges, checks, onFix, run }) {
   const sec = (title, items, cls) => (items && items.length ? [h("h4", { key: "h" + title }, title), h("ul", { key: "u" + title }, items.map((x, i) => h("li", { key: i, className: cls }, x)))] : null);
+  // Check design: what is broken or left over in the draft, fixed here (the plan is made again after a fix)
+  const check = checks && checks.length ? h("div", { className: "impact warn" }, h("b", null, `Check design: ${checks.length} thing${checks.length === 1 ? "" : "s"} to fix`), h(CheckList, { items: checks, onFix, run }))
+    : checks ? h("p", { className: "help" }, "Check design: nothing to fix.") : null;
   if (!plan.ok) return h("div", { className: "modal-bg", onClick: onClose }, h("div", { className: "modal", onClick: (e) => e.stopPropagation() },
     h("h2", null, "The design does not compile"), h("ul", null, plan.errors.map((e, i) => h("li", { key: i, className: "rm" }, e))),
+    check,
     h("div", { className: "acts" }, h("button", { className: "btn", onClick: onClose }, "Close"))));
   const d = plan.diff;
   const im = plan.impact || {};
@@ -1621,6 +1749,7 @@ function PlanModal({ plan, onClose, onApply, busy, designChanges }) {
       : im.removed_blocks && im.removed_blocks.length ? h("div", { className: "impact warn" }, `Removes ${im.removed_blocks.map((x) => x.label).join(", ")}${im.lost_controls ? ` (${im.lost_controls} Home Assistant entities / controls go with them)` : ""}.`) : null,
     vw.length ? h("div", { className: `impact ${voiceBad.length ? "bad" : "warn"}` }, h("b", null, "Voice assistant"), h("ul", null, vw.map((w, i) => h("li", { key: i }, w)))) : null,
     im.voice && im.voice.mic_after && !vw.length ? h("p", { className: "help" }, `Voice assistant: hears ${im.voice.mic_after}, replies into ${im.voice.reply_after || "the default speaker"}.`) : null,
+    check,
     plan.allowMissing ? h("div", { className: "chip warn", style: { display: "block", whiteSpace: "normal", padding: 8, margin: "6px 0" } }, "Some devices are absent right now (an app's stream only exists while it plays; a satellite may be down). Their wires stay pending and are wired within 5 s of the device appearing: ", h("ul", null, plan.absent.map((e, i) => h("li", { key: i }, e.replace(/^wire \w+ /, ""))))) : null,
     plan.warnings && plan.warnings.length ? h("ul", null, plan.warnings.map((w, i) => h("li", { key: i, style: { color: "var(--warn)" } }, w))) : null,
     sec("Start block processes", d.procs.start, "add"), sec("Restart (params changed)", d.procs.restart, "add"), sec("Stop block processes", d.procs.stop, "rm"),

@@ -29,6 +29,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   edit or deploy, never by itself), and draws an absent one with those ports, the name given in the designer, and
   dashed wires. Ports its wires use are drawn even for a device not seen since. An app stream says **idle: appears
   when it plays**, hardware **missing**.
+- **Check design.** A **Check** button in the designer's toolbar (with a count when it finds something) and a section
+  in **Deploy…** list what in the draft is broken or left over: an id two wires or two blocks share, a processing
+  block with no wire, a panel item whose control the design does not have (its block was removed), layout entries of
+  things no longer in the design or the house (a machine that is only down keeps its places), blocks on top of each
+  other, and a device not seen for 30 days (an app stream: not played) whose wires wait for nothing. Each has a
+  **Fix** button that edits the draft like any edit (Ctrl+Z undoes it, Deploy puts it in the room); in Deploy… the
+  plan is made again after a fix.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.
