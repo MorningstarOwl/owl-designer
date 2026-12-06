@@ -339,3 +339,28 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 @media (max-width: 800px) { .top { flex-wrap: wrap; overflow: visible; } .pop { width: calc(100vw - 16px) !important; left: 8px !important; right: auto !important; } }
 .top .chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 @media (max-width: 1279px) { .top .chip { max-width: 140px; } }
+/* machine cards: one per machine; what is inside runs there (cards.js) */
+.react-flow__node-card { pointer-events: all; }
+.mcard { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 45%, transparent); position: relative; }
+.mcard.hub { border-color: color-mix(in srgb, var(--hub) 45%, var(--line)); }
+.mcard.lv-warn { border-left: 4px solid var(--warn); } .mcard.lv-bad { border-left: 4px solid var(--bad); }
+.mcard.drop-ok { outline: 2px dashed var(--accent); outline-offset: 3px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.mcard.drop-no { outline: 2px dashed var(--bad); outline-offset: 3px; background: color-mix(in srgb, var(--bad) 8%, transparent); }
+.mcard-hd { display: flex; align-items: center; gap: 7px; padding: 10px 14px 0; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.mcard-hd b { font-size: 15px; font-weight: 650; }
+.mcard-hd .caret { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 2px; width: 16px; }
+.mcard-hd .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.mcard-hd .dot.ok { background: var(--ok); } .mcard-hd .dot.warn { background: var(--warn); } .mcard-hd .dot.bad { background: var(--bad); }
+.mcard-hd .hubtag { font-size: 10px; padding: 0 6px; border-radius: 99px; background: var(--hub); color: #fff; }
+.mcard-hd .area { color: var(--muted); }
+.mcard-hd .st { font-size: 10px; padding: 0 6px; border-radius: 99px; background: var(--hover); color: var(--muted); }
+.mcard-hd .st.ok { background: var(--ok-bg); color: var(--ok); } .mcard-hd .st.warn { background: var(--warn-bg); color: var(--warn); } .mcard-hd .st.bad { background: var(--bad-bg); color: var(--bad); }
+.mcard-hd .folded-n { color: var(--muted); font-style: italic; }
+.mcard-empty { color: var(--muted); font-size: 12px; padding: 12px 16px; }
+.mcard-why { position: absolute; left: 14px; bottom: 8px; font-size: 12px; color: var(--bad); background: var(--panel); padding: 2px 8px; border-radius: 6px; }
+.mcard .card-port { opacity: 0; top: 24px; pointer-events: none; }
+.mcard.folded .card-port { opacity: .8; width: 8px; height: 8px; background: var(--muted); border: 0; }
+.react-flow__edge.folded .react-flow__edge-path { stroke-dasharray: 2 4; }
+.react-flow__minimap-node.mm-card { fill: var(--line); opacity: .35; }
+.port .sum { font-size: 11px; font-weight: 700; color: var(--accent); margin-right: 3px; cursor: help; }
+.sumnote b { color: var(--accent); }

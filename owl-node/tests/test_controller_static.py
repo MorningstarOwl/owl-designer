@@ -38,6 +38,10 @@ class Static(unittest.TestCase):
         ct, js = self.get("/devices.js")
         self.assertEqual(ct, "application/javascript")
         self.assertIn("function lookalike", js)
+        self.assertIn('src="cards.js"', html)
+        ct, js = self.get("/cards.js")
+        self.assertEqual(ct, "application/javascript")
+        self.assertIn("function layoutCard", js)
 
     def test_nothing_outside_the_web_folder(self):
         for p in ("/vendor/../../controller.py", "/vendor/%2e%2e/%2e%2e/controller.py", "/controller.py"):

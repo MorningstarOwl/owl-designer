@@ -87,7 +87,8 @@ const hasControl = (k, keys, d) => {
   return !!m && VOICE_FIELDS.has(m[2]) && (!m[1] || (d.blocks || []).some((b) => b.id === m[1]));
 };
 // -> [{id, text, fix (the button), apply(design) -> design}]. ctx: types; inv (inventory); nodes (api/dsp/nodes, or
-// null); geo ([{id, x, y, w, h}] of every block on the canvas, or null when not all are measured); name(id); remove
+// null); geo ([{id, card, x, y, w, h}] of every block on the canvas, in its card, or null when not all are measured);
+// name(id); remove
 // (removeIds); now (s)
 function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
   const out = [], blocks = d.blocks || [], wires = d.wires || [], cv = d.canvas || {};
@@ -129,6 +130,8 @@ function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
   if (inv) {
     const keep = new Set([...blocks.map((b) => b.id), ...(cv.boxes || []).map((b) => b.id), ...(cv.notes || []).map((b) => b.id), ...touched, ...Object.keys(cv.shown || {})]);
     const up = new Set((inv.blocks || []).map((b) => b.host));
+    // a machine's card (cards.js): the hub's, one per machine of the house, and one per machine a block runs on
+    for (const host of [inv.hub, ...up, ...blocks.map((b) => b.host)]) if (host) keep.add(OwlCards.id(host));
     const known = new Set([inv.hub, ...((nodes && nodes.nodes) || []).filter((n) => n.added).map((n) => n.host)]);
     const down = (id) => { const host = id.includes(":") ? id.split(":")[1] : null; return !!host && !up.has(host) && (!nodes || known.has(host)); };
     const stale = Object.keys(d.layout || {}).filter((id) => !keep.has(id) && !present.has(id) && !down(id));
@@ -138,8 +141,10 @@ function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
   }
   // blocks on top of each other (wires.js separate: the later one moves below, clear of every block)
   if (geo) {
-    const moves = OwlWires.separate(geo.filter((q) => !bdup.has(q.id))), ids = Object.keys(moves);   // (a repeated id: renamed first)
-    const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const byCard = {}; for (const q of geo) if (!bdup.has(q.id)) (byCard[q.card] = byCard[q.card] || []).push(q);   // (a repeated id: renamed first)
+    const moves = {}; for (const g of Object.values(byCard)) Object.assign(moves, OwlWires.separate(g));            // places are in the card
+    const ids = Object.keys(moves);
+    const over = (a, b) => a.card === b.card && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     if (ids.length) out.push({ id: "overlap", text: ids.map((id) => { const me = geo.find((q) => q.id === id), o = geo.find((q) => q.id !== id && over(me, q)); return `${name(id)} sits on top of ${o ? name(o.id) : "another block"}`; }).join("; "),
       fix: ids.length === 1 ? "Move it free" : "Move them free", apply: (x) => ({ ...x, layout: { ...(x.layout || {}), ...moves } }) });
   }
@@ -357,7 +362,7 @@ function Meter({ stats, ch }) {
     h("span", { className: "meter" }, h("i", { className: cls, style: { width: pct + "%" } })), " ", fmtDb(v));
 }
 
-function PortRow({ p, dir, run, stat, probed }) {
+function PortRow({ p, dir, run, stat, probed, sum }) {
   const isIn = dir === "in";
   const video = p.media === "video";
   let extra = null;
@@ -366,10 +371,12 @@ function PortRow({ p, dir, run, stat, probed }) {
     else if (stat && stat.kind === "nmos") extra = h("span", { className: "m", title: JSON.stringify(stat.s) }, stat.text);
   }
   const lbl = h("span", { className: "lbl", title: `${p.label}${p.channels ? ` · ${p.channels} ch` : ""}${p.media_type ? " · " + p.media_type : ""}` }, p.label);
+  // an input that takes two or more wires adds them up (PipeWire mixes what is linked to one port)
+  const sig = isIn && sum > 1 ? h("span", { key: "sum", className: "sum", title: `${sum} wires come in here: their signals are added together` }, "Σ") : null;
   return h("div", { className: `port ${dir}${probed ? " probed" : ""}`, "data-port": p.id },
     h(Handle, { type: isIn ? "target" : "source", position: isIn ? Position.Left : Position.Right, id: p.id,
       className: video ? "video" : "", "data-media": p.media }),
-    isIn ? [lbl, extra] : [extra, lbl]);
+    isIn ? [sig, lbl, extra] : [extra, lbl]);
 }
 
 function DeviceNode({ data, selected }) {
@@ -386,7 +393,7 @@ function DeviceNode({ data, selected }) {
   if (b.absent) badge = h("span", { className: `badge ${b.absent === "missing" ? "b-bad" : "b-none"}`, title: b.seenAt ? `last seen ${new Date(b.seenAt * 1000).toLocaleString()}` : "not seen since this designer remembers devices" }, b.absent);
   // an NMOS node without "show network transport": its video ports and what a wire uses, not its audio transport
   const keep = (p) => !data.ports || p.media === "video" || data.ports.has(p.id);
-  const ins = b.inputs.filter(keep).map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id }));
+  const ins = b.inputs.filter(keep).map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id, sum: (data.sums || {})[p.id] }));
   const outs = b.outputs.filter(keep).map((p) => h(PortRow, { key: p.id, p, dir: "out", run, stat: meters[p.id], probed: data.probed === p.id }));
   const rows = [];
   const n = Math.max(ins.length, outs.length);
@@ -400,7 +407,7 @@ function DeviceNode({ data, selected }) {
 function ProcNode({ data, selected }) {
   const { block: b, type: t, run, meters, proc } = data;
   const ports = portsOf(t, b.params);
-  const ins = ports.inputs.map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id }));
+  const ins = ports.inputs.map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id, sum: (data.sums || {})[p.id] }));
   const outs = ports.outputs.map((p) => h(PortRow, { key: p.id, p, dir: "out", run, stat: meters[p.id], probed: data.probed === p.id }));
   const rows = [];
   const n = Math.max(ins.length, outs.length);
@@ -502,7 +509,29 @@ function Guides({ guides }) {                 // the lines a dragged block snaps
   return h("div", { className: "guides" }, guides.map((g_, i) => (g_.h != null ? h("i", { key: i, className: "gh", style: { top: g_.h * zoom + y } }) : h("i", { key: i, className: "gv", style: { left: g_.v * zoom + x } }))));
 }
 
-const nodeTypes = { device: DeviceNode, proc: ProcNode, box: BoxNode, note: NoteNode };
+// ------------------------------------------------------------------ machine cards
+// One card per machine (cards.js): its header says which machine and how it is; the blocks inside are its devices and
+// the processing blocks that run on it. A folded card shows only its inputs and outputs; wires to what it folds away
+// end at its edge (the two handles).
+function CardNode({ data }) {
+  const { card: c, run, onFold, drop } = data, m = c.m, st = m ? m.status : { level: "ok", chips: [] };
+  const n = c.members.filter((b) => b.kind === "proc").length;
+  return h("div", { className: `mcard${c.hub ? " hub" : ""}${c.folded ? " folded" : ""}${drop ? " drop-" + drop : ""} lv-${st.level}` },
+    h(Handle, { type: "target", position: Position.Left, id: "in", className: "card-port", isConnectable: false }),
+    h(Handle, { type: "source", position: Position.Right, id: "out", className: "card-port", isConnectable: false }),
+    h("div", { className: "mcard-hd" },
+      h("button", { className: "caret nodrag", title: c.folded ? "Unfold: show the blocks that run here" : "Fold: only its inputs and outputs", onClick: onFold }, c.folded ? "▸" : "▾"),
+      h("span", { className: `dot ${st.level}` }),
+      h("b", { title: c.host }, c.label),
+      c.hub ? h("span", { className: "hubtag" }, "hub") : null,
+      m && m.area ? h("span", { className: "area" }, m.area) : null,
+      st.chips.map((x, i) => h("span", { key: i, className: `st ${x.level}`, title: x.title || "" }, x.text)),
+      c.folded && n ? h("span", { className: "folded-n" }, `${n} block${n === 1 ? "" : "s"} folded`) : null),
+    !c.members.length ? h("div", { className: "mcard-empty" }, run ? "Nothing on the canvas" : c.canRun ? "Drag a block in to run it on this machine" : "Nothing on the canvas") : null,
+    drop === "no" && data.why ? h("div", { className: "mcard-why" }, data.why) : null);
+}
+
+const nodeTypes = { device: DeviceNode, proc: ProcNode, box: BoxNode, note: NoteNode, card: CardNode };
 
 // ------------------------------------------------------------------ wires
 // Every wire is routed by wires.js: right angles, around the blocks, parallel wires in lanes. The routes of all wires
@@ -518,7 +547,7 @@ let routeMemo = { nodes: null, edges: null, sig: "", routes: new Map() };
 const routesOf = (s) => {
   if (routeMemo.nodes === s.nodeInternals && routeMemo.edges === s.edges) return routeMemo.routes;
   const ns = [], geo = {};
-  for (const n of s.nodeInternals.values()) if (n.width && n.height && !n.hidden && n.type !== "box" && n.type !== "note") { const g_ = blockGeometry(n); geo[n.id] = g_; ns.push(g_); }
+  for (const n of s.nodeInternals.values()) if (n.width && n.height && !n.hidden && n.type !== "box" && n.type !== "note") { const g_ = blockGeometry(n); geo[n.id] = g_; if (n.type !== "card") ns.push(g_); }
   const es = [];
   for (const e of s.edges) {
     if (e.data && e.data.signal != null) continue;           // drawn as two name tags, not routed
@@ -597,7 +626,6 @@ function App() {
   const [book, setBook] = useState(null);               // the Nodes list (api/dsp/nodes): machines added by address
   const loadBook = useCallback(() => api("GET", "api/dsp/nodes").then(setBook, () => {}), []);
   useEffect(() => { loadBook(); const t = setInterval(loadBook, 4000); return () => clearInterval(t); }, [loadBook]);
-  const [focusHost, setFocusHost] = useState(null);     // a node just added: frame its devices too
   const [probe, setProbe] = useState(null);             // {block, port, state, label, note, error}
   const [dragProbe, setDragProbe] = useState(null);     // {x, y, target, label, tool} while 🎧 or 🔊 is being dragged
   const [inject, setInject] = useState(null);           // {block, port, label, state: setup|playing|ended|error, id, ...}
@@ -786,6 +814,7 @@ function App() {
       g.sub = `${g.sub} · ${nb.label} looks like it`;
     }
     off.sort((a, b) => (a.host || "").localeCompare(b.host || "") || (a.label || "").localeCompare(b.label || ""));
+    for (const b of out.concat(off)) b.card = b.host || inv.hub;        // its machine card: where it runs (a device: its machine)
     return [out, off];
   }, [inv, design, types, view.hidden, view.transport, view.transportHosts]);
   // every device on the canvas that is present now is remembered as it looks (name, class, ports) in
@@ -857,13 +886,116 @@ function App() {
   const portUse = useMemo(() => {                       // block id -> the port ids wires of the design use
     const u = {}; for (const w of (design && design.wires) || []) for (const r of [w.from, w.to]) { const [b_, p_] = r.split("|"); (u[b_] = u[b_] || new Set()).add(p_); } return u;
   }, [design]);
+  const fanIn = useMemo(() => {                          // block id -> {input port id: how many wires come in}
+    const f = {}; for (const w of (design && design.wires) || []) { const [b_, p_] = w.to.split("|"); (f[b_] = f[b_] || {})[p_] = ((f[b_] || {})[p_] || 0) + 1; } return f;
+  }, [design]);
+
+  // ---- machine cards (cards.js): a block's card is the machine it runs on; its place is kept relative to its card
+  // (design.layout[id]), the card's as design.layout["card:<host>"]; design.canvas.cards says the layout is by card
+  const [dimsTick, setDimsTick] = useState(0);          // a block was measured anew: its card fits around it again
+  const tickT = useRef(null);
+  const dragging = useRef(new Set());                   // blocks being dragged: their card keeps its size meanwhile
+  const [dropCard, setDropCard] = useState(null);       // the card a dragged block would move to: {host, ok, why}
+  const cardMode = !!(design && design.canvas && design.canvas.cards);
+  const folded = view.folded || {};
+  const cardList = useMemo(() => {
+    if (!inv) return [];
+    const mm = Object.fromEntries(machines.map((m) => [m.host, m])), sats = inv.satellites || {}, by = new Map();
+    const add = (host) => { if (!by.has(host)) by.set(host, { host, members: [] }); return by.get(host); };
+    add(inv.hub);
+    for (const h_ of Object.keys(sats)) add(h_);                      // a machine with a dsp role: blocks can be moved to it
+    for (const b of blocks) add(b.card).members.push(b);
+    return [...by.values()].map((c) => ({ ...c, id: OwlCards.id(c.host), hub: c.host === inv.hub, m: mm[c.host] || null, label: (mm[c.host] && mm[c.host].label) || c.host,
+      folded: !!folded[c.host], canRun: c.host === inv.hub || !!sats[c.host] }));
+  }, [blocks, inv, machines, view.folded]);
+  const foldedAway = useMemo(() => new Set(cardList.filter((c) => c.folded).flatMap((c) => c.members.filter((b) => b.kind === "proc").map((b) => b.id))), [cardList]);
+  // which column of its card a block belongs in: what makes signal on the left, what takes it on the right
+  const sideOfBlock = (b) => {
+    if (b.kind === "proc") return "mid";
+    if (b.source === "nmos") {
+      const keep = (p) => transportOn(b.host) || p.media === "video" || (portUse[b.id] || new Set()).has(p.id);
+      const o = b.outputs.filter(keep).length, i = b.inputs.filter(keep).length;
+      return o && !i ? "in" : i && !o ? "out" : "mid";
+    }
+    const sd = OwlDevices.sideOf(b);
+    return sd === "both" ? "mid" : sd;
+  };
+  const EST = { device: { w: 220, h: 96 }, proc: { w: 250, h: 120 } };
+  const sizeOf = (b) => { const d = dims.current[b.id]; return d && d.width ? { w: d.width, h: d.height } : EST[b.kind === "proc" ? "proc" : "device"]; };
+  // what React Flow measured: size and where the ports are (a folded card's blocks are not drawn: their usual size)
+  const measured = (b) => {
+    const n = rfStore.getState().nodeInternals.get(b.id);
+    if (!n || !n.width) return { ...sizeOf(b), ports: {} };
+    const g_ = blockGeometry(n); return { w: g_.w, h: g_.h, ports: Object.fromEntries(Object.entries(g_.ports).map(([k, q]) => [k, q.y])) };
+  };
+  // the whole canvas by card: each card's blocks (inputs left, processing in the middle, outputs right), then the cards
+  // placed so the wires between them are short. geoFor(b) -> {w, h, ports}; groupOf(b): the box it stays together with
+  const layoutByCard = (geoFor, groupOf) => {
+    const sg = (design.canvas || {}).signals || {}, byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
+    const ws = (design.wires || []).filter((w) => !(w.id in sg)).map((w) => { const [s_, sp] = w.from.split("|"), [t_, tp] = w.to.split("|"); return { s: s_, sp, t: t_, tp }; })
+      .filter((e) => byId[e.s] && byId[e.t]);
+    const geo = {}; for (const b of blocks) geo[b.id] = geoFor(b);
+    const rel = {}, size = {};
+    for (const c of cardList) {
+      const ns = c.members.map((b) => ({ id: b.id, w: geo[b.id].w, h: geo[b.id].h, side: sideOfBlock(b), kind: b.kind, host: b.card, label: b.label || "", group: groupOf ? groupOf(b) : null, ports: geo[b.id].ports }));
+      const pos = OwlCards.layoutCard(ns, ws.filter((e) => byId[e.s].card === c.host && byId[e.t].card === c.host),
+        ws.filter((e) => byId[e.t].card === c.host && byId[e.s].card !== c.host));
+      Object.assign(rel, pos);
+      size[c.host] = OwlCards.fit(ns.map((n) => ({ ...pos[n.id], w: n.w, h: n.h })));
+    }
+    const py = (g_, k, id) => (g_.ports[k + ":" + id] != null ? g_.ports[k + ":" + id] : g_.h / 2);
+    const links = ws.filter((e) => byId[e.s].card !== byId[e.t].card).map((e) => ({ s: byId[e.s].card, sx: rel[e.s].x + geo[e.s].w, sy: rel[e.s].y + py(geo[e.s], "s", e.sp),
+      t: byId[e.t].card, tx: rel[e.t].x, ty: rel[e.t].y + py(geo[e.t], "t", e.tp) }));
+    const cp = OwlCards.place(cardList.map((c) => ({ host: c.host, label: c.label, hub: c.hub, ...size[c.host] })), links);
+    const lay = { ...rel }; for (const c of cardList) lay[c.id] = cp[c.host];
+    return { layout: lay, rel, cardPos: cp };
+  };
+  // a design laid out before cards (its places are absolute): drawn by card at once with the sizes known so far, and laid
+  // out properly when its blocks are measured (migrate, below)
+  const provisional = useMemo(() => (design && inv && !cardMode ? layoutByCard((b) => ({ ...sizeOf(b), ports: {} })).layout : null), [design, inv, cardMode, cardList, dimsTick]);
+  const geom = useMemo(() => {
+    if (!design || !inv) return null;
+    const L = cardMode ? (design.layout || {}) : provisional;
+    const rel = {}, cardSize = {};
+    for (const c of cardList) {
+      if (c.folded) {                                   // only its inputs and outputs, one under the other
+        const cp = OwlCards.compact(c.members.filter((b) => b.kind !== "proc").map((b) => ({ id: b.id, ...sizeOf(b), side: sideOfBlock(b), label: b.label || "" })));
+        for (const b of c.members) rel[b.id] = cp.pos[b.id] || L[b.id] || { x: OwlCards.C.pad, y: OwlCards.C.head };
+        cardSize[c.host] = { w: cp.w, h: cp.h };
+        continue;
+      }
+      const rects = [], fresh = [];
+      for (const b of c.members) {
+        const q = positions[b.id] || L[b.id];
+        if (!q) { fresh.push(b); continue; }
+        rel[b.id] = q;
+        rects.push({ ...(dragging.current.has(b.id) && L[b.id] ? L[b.id] : q), ...sizeOf(b) });     // a block being dragged does not stretch it
+      }
+      for (const b of fresh) {      // never placed (a device just put on the canvas, a block added by hand): a free spot, saved with the next edit
+        const sz = sizeOf(b), q = OwlCards.freeSpot(rects, sz.w, sz.h, sideOfBlock(b));
+        rel[b.id] = q; rects.push({ ...q, ...sz });
+        if (cardMode && design.layout) design.layout[b.id] = q;
+      }
+      cardSize[c.host] = OwlCards.fit(rects);
+    }
+    const stored = {}; for (const c of cardList) { const q = L[c.id]; if (q) stored[c.host] = q; }
+    return { rel, cardSize, cardPos: OwlCards.stack(cardList.map((c) => ({ host: c.host, ...cardSize[c.host] })), stored) };
+  }, [design, inv, cardMode, provisional, cardList, positions, dimsTick, portUse, view.transport, view.transportHosts]);
+  const geomRef = useRef(null); geomRef.current = geom;
+  const cardAt = (x, y) => {
+    const g_ = geomRef.current; if (!g_) return null;
+    return cardList.find((c) => { const q = g_.cardPos[c.host], z = g_.cardSize[c.host]; return q && z && x >= q.x && x <= q.x + z.w && y >= q.y && y <= q.y + z.h; }) || null;
+  };
+  const cardLabel = (host) => (cardList.find((c) => c.host === host) || { label: host }).label;
+  // why a block cannot move to card c (null: it can)
+  const refuse = (b, c) => (b.kind !== "proc" ? `${b.label || "A device"} is a device of ${cardLabel(b.card)}: it stays in that machine's card`
+    : OwlCards.hubOnly(types[b.type]) ? `${b.label || (types[b.type] || {}).label || b.id} runs only on the hub`
+    : !c.canRun ? `${c.label} has no dsp role: blocks cannot run there` : null);
+  const setFold = (host, v) => setView("folded", { ...(viewRef.current.folded || {}), [host]: v });
+
   const nodes = useMemo(() => {
-    const counts = {};
+    if (!geom) return [];
     const layout = (design && design.layout) || {};
-    // auto-placed blocks never land on a position another block already holds (a remembered layout position and a
-    // fresh auto-placement in the same column used to stack two blocks exactly on top of each other)
-    const taken = blocks.map((b) => positions[b.id] || layout[b.id]).filter(Boolean);
-    const free = (p) => { let q = { ...p }; while (taken.some((t) => Math.abs(t.x - q.x) < 160 && Math.abs(t.y - q.y) < 120)) q = { x: q.x, y: q.y + 150 }; taken.push(q); return q; };
     const cv = (design && design.canvas) || {};
     const annots = [];
     const sized = (n) => { const d = dims.current[n.id]; if (d) { n.width = d.width; n.height = d.height; } return n; };
@@ -871,19 +1003,25 @@ function App() {
       draggable: !run, deletable: !run, dragHandle: ".cbox-hd", selected: selNodes.includes(bx.id), data: { title: bx.title, color: bx.color, run } });
     for (const nt of cv.notes || []) annots.push({ id: nt.id, type: "note", position: positions[nt.id] || layout[nt.id] || { x: 0, y: 0 }, style: { width: nt.w, height: nt.h },
       draggable: !run, deletable: !run, selected: selNodes.includes(nt.id), data: { text: nt.text, color: nt.color, run } });
-    return annots.map(sized).concat(blocks.map((b, i) => {
-      const pos = positions[b.id] || layout[b.id] || free(autoPlace(b, i, counts, inv.hub));
-      if (!layout[b.id] && !positions[b.id]) layout[b.id] = pos;
+    const cards = cardList.map((c) => {
+      const dz = dropCard && dropCard.host === c.host ? dropCard : null;
+      return sized({ id: c.id, type: "card", position: geom.cardPos[c.host], style: { width: geom.cardSize[c.host].w, height: geom.cardSize[c.host].h }, zIndex: -2,
+        draggable: false, selectable: false, deletable: false, focusable: false,
+        data: { card: c, run, onFold: () => setFold(c.host, !c.folded), drop: dz ? (dz.ok ? "ok" : "no") : null, why: dz && dz.why } });
+    });
+    // children come after their card (React Flow wants a parent before what it holds)
+    return cards.concat(annots.map(sized), blocks.map((b) => {
       const meters = {};
       for (const p of (b.kind === "proc" ? portsOf(types[b.type], b.params).inputs.concat(portsOf(types[b.type], b.params).outputs) : b.inputs.concat(b.outputs))) meters[p.id] = meterFor(b, p);
-      return sized({ id: b.id, type: b.kind === "proc" ? "proc" : "device", position: pos, deletable: !run && (b.kind === "proc" || !b.wired), draggable: !run,
+      return sized({ id: b.id, type: b.kind === "proc" ? "proc" : "device", parentNode: OwlCards.id(b.card), position: geom.rel[b.id], hidden: foldedAway.has(b.id),
+               deletable: !run && (b.kind === "proc" || !b.wired), draggable: !run && !folded[b.card],
                data: { block: b, type: types[b.type], run, meters, hub: inv && inv.hub, proc: status && status.procs && status.procs[b.id], voice: status && status.voice, voices: status && status.voices,
-                       ports: b.source === "nmos" && !transportOn(b.host) ? portUse[b.id] || new Set() : null,
+                       ports: b.source === "nmos" && !transportOn(b.host) ? portUse[b.id] || new Set() : null, sums: fanIn[b.id],
                        probed: probe && probe.block === b.id && probe.state !== "error" && probe.state !== "stopped" ? probe.port : null },
                className: (probe && probe.block === b.id && probe.state === "playing" ? "probed" : "") + (trace && !trace.B.has(b.id) ? " dim" : ""),
                selected: selNodes.includes(b.id) });
     }));
-  }, [blocks, positions, design, run, meterFor, types, status, selNodes, inv, probe, trace, portUse, view.transport, view.transportHosts]);
+  }, [geom, cardList, foldedAway, dropCard, blocks, positions, design, run, meterFor, types, status, selNodes, inv, probe, trace, portUse, fanIn, view.transport, view.transportHosts]);
 
   const edges = useMemo(() => {
     if (!design) return [];
@@ -897,6 +1035,8 @@ function App() {
       const [sb, sp] = w.from.split("|"), [tb, tp] = w.to.split("|");
       const st = ws[w.id];
       const sblk = blocks.find((b) => b.id === sb), tblk = blocks.find((b) => b.id === tb);
+      const sf = foldedAway.has(sb), tf = foldedAway.has(tb);
+      if ((sf || tf) && sblk && tblk && sblk.card === tblk.card) return null;
       const absent = !!((sblk && sblk.absent) || (tblk && tblk.absent));      // an end that is not there now: dashed
       const media = sblk && sblk.kind === "proc" && types[sblk.type] ? ((portsOf(types[sblk.type], sblk.params).outputs.find((p) => p.id === sp) || {}).media || "audio")
         : /^tx:/.test(sp) ? ((sblk || { outputs: [] }).outputs.find((p) => p.id === sp) || {}).media : "audio";
@@ -908,10 +1048,11 @@ function App() {
       else if (run && st && st.state !== "ok") label = st.detail[0];
       else if (absent && !run) label = (sblk && sblk.absent === "idle") || (tblk && tblk.absent === "idle") ? "waits for the stream" : "waits for the device";
       else if (w.move) label = "moved";
-      return { id: w.id, type: "wire", zIndex: hl ? 1 : 0, source: sb, sourceHandle: sp, target: tb, targetHandle: tp, className: cls, label, labelStyle: { fontSize: 10, fill: "var(--muted)" }, labelBgStyle: { fill: "var(--panel)" },
+      return { id: w.id, type: "wire", zIndex: hl ? 1 : 0, source: sf ? OwlCards.id(sblk.card) : sb, sourceHandle: sf ? "out" : sp, target: tf ? OwlCards.id(tblk.card) : tb, targetHandle: tf ? "in" : tp,
+               className: cls + (sf || tf ? " folded" : ""), label, labelStyle: { fontSize: 10, fill: "var(--muted)" }, labelBgStyle: { fill: "var(--panel)" },
                data: w.id in signals ? { signal: signals[w.id] || "" } : undefined, style: col ? { stroke: col } : undefined,
                selected: selEdge === w.id, markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, ...(col ? { color: col } : {}) } };
-    });
+    }).filter(Boolean);
     // links on the hub made by others (WirePlumber, apps), read-only
     const have = new Set(out.map((e) => `${e.source}|${e.sourceHandle}>${e.target}|${e.targetHandle}`));
     const byNode = {}; for (const b of blocks) if (b.node) byNode[b.node] = b;
@@ -924,7 +1065,7 @@ function App() {
       out.push({ id: "ext:" + key, type: "wire", source: sb.id, sourceHandle: sp, target: tb.id, targetHandle: "in", className: "ext" + (trace ? " dim" : ""), deletable: false, selectable: true, label: "existing link", labelStyle: { fontSize: 10, fill: "var(--muted)" }, labelBgStyle: { fill: "var(--panel)" } });
     }
     return out;
-  }, [design, status, run, sel, selEdge, blocks, inv, types, trace, view.color]);
+  }, [design, status, run, sel, selEdge, blocks, inv, types, trace, view.color, foldedAway]);
 
   // ---- editing
   const setCanvas = (fn) => update((d) => ({ ...d, canvas: fn(d.canvas || {}) }));
@@ -935,6 +1076,43 @@ function App() {
     if (Object.keys(got).length) update((d) => ({ ...d, layout: { ...(d.layout || {}), ...got } }));
     const np = { ...p }; for (const id of ids) delete np[id]; return np;
   });
+  // a block dragged over another machine's card: that card says whether it can go there
+  const overCard = (id, pos) => {
+    const g_ = geomRef.current, b = blocks.find((x) => x.id === id);
+    if (!g_ || !b || !g_.cardPos[b.card]) return;
+    const own = g_.cardPos[b.card], sz = sizeOf(b), c = cardAt(own.x + pos.x + sz.w / 2, own.y + pos.y + sz.h / 2);
+    const why = c && c.host !== b.card ? refuse(b, c) : null, next = c && c.host !== b.card ? { host: c.host, ok: !why, why } : null;
+    setDropCard((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+  };
+  // a block let go: dropped into another machine's card it runs there now (a change of the design, which Deploy… shows);
+  // hub-only blocks and devices go back. In its own card it stays where it was put; past the card's left or top edge,
+  // everything in the card moves along (the card grows that way)
+  const dropBlock = (id) => setPositions((p) => {
+    const pos = p[id], np = { ...p }; delete np[id];
+    if (!pos) return np;
+    const g_ = geomRef.current, b = blocks.find((x) => x.id === id);
+    if (!g_ || !b || !g_.cardPos[b.card]) { update((d) => ({ ...d, layout: { ...(d.layout || {}), [id]: pos } })); return np; }
+    const own = g_.cardPos[b.card], sz = sizeOf(b), abs = { x: own.x + pos.x, y: own.y + pos.y };
+    const c = cardAt(abs.x + sz.w / 2, abs.y + sz.h / 2);
+    if (c && c.host !== b.card) {
+      const why = refuse(b, c);
+      if (why) { say(why, true); return np; }
+      const tp = g_.cardPos[c.host], rp = { x: Math.max(OwlCards.C.pad, Math.round(abs.x - tp.x)), y: Math.max(OwlCards.C.head, Math.round(abs.y - tp.y)) };
+      update((d) => ({ ...d, blocks: d.blocks.map((x) => (x.id === id ? (c.hub ? (({ host, ...rest }) => rest)(x) : { ...x, host: c.host }) : x)), layout: { ...(d.layout || {}), [id]: rp } }));
+      say(`${b.label || (types[b.type] || {}).label || id} now runs on ${c.label}: Deploy… shows the change`);
+      return np;
+    }
+    const mates = (cardList.find((x) => x.host === b.card) || { members: [] }).members;
+    const o = OwlCards.overflow(mates.map((m) => ({ ...(m.id === id ? pos : g_.rel[m.id] || pos), ...sizeOf(m) })));
+    if (!o.dx && !o.dy) { update((d) => ({ ...d, layout: { ...(d.layout || {}), [id]: pos } })); return np; }
+    update((d) => {
+      const lay = { ...(d.layout || {}) }, cid = OwlCards.id(b.card), cp = lay[cid] || own;
+      for (const m of mates) { const q = m.id === id ? pos : lay[m.id] || g_.rel[m.id]; if (q) lay[m.id] = { x: q.x + o.dx, y: q.y + o.dy }; }
+      lay[cid] = { x: cp.x - o.dx, y: cp.y - o.dy };
+      return { ...d, layout: lay };
+    });
+    return np;
+  });
   // a box takes along what sits in it: blocks and notes whose middle is inside, boxes that are wholly inside
   const boxDrag = useRef(null);
   const boxMembers = (id) => {
@@ -942,7 +1120,8 @@ function App() {
     for (const n of st.values()) {
       if (n.id === id || n.selected || !n.width) continue;
       const q = n.positionAbsolute || n.position, cx = q.x + n.width / 2, cy = q.y + n.height / 2;
-      if (n.type === "box" ? (q.x >= p.x && q.y >= p.y && q.x + n.width <= p.x + bx.width && q.y + n.height <= p.y + bx.height) : (cx > p.x && cx < p.x + bx.width && cy > p.y && cy < p.y + bx.height)) members.push({ id: n.id, x: q.x, y: q.y });
+      if (n.type === "card") continue;
+      if (n.type === "box" ? (q.x >= p.x && q.y >= p.y && q.x + n.width <= p.x + bx.width && q.y + n.height <= p.y + bx.height) : (cx > p.x && cx < p.x + bx.width && cy > p.y && cy < p.y + bx.height)) members.push({ id: n.id, x: n.position.x, y: n.position.y });
     }
     return { id, x: p.x, y: p.y, members };
   };
@@ -950,6 +1129,8 @@ function App() {
   const snapDrag = (id, pos) => {
     const st = rfStore.getState().nodeInternals, me = st.get(id), T = 6;
     if (!me || !me.width) return { pos, guides: [] };
+    const par = me.parentNode && st.get(me.parentNode), off = par ? par.positionAbsolute || par.position : { x: 0, y: 0 };
+    const rel = pos; pos = { x: rel.x + off.x, y: rel.y + off.y };
     const g = blockGeometry(me), gs = [];
     let x = pos.x, y = pos.y, best = null;
     for (const w of (designRef.current && designRef.current.wires) || []) {
@@ -964,13 +1145,13 @@ function App() {
     if (best) { y = best.y; gs.push({ h: best.line }); }
     let bx = null;
     for (const o of st.values()) {
-      if (o.id === id || !o.width || o.type === "box" || o.type === "note") continue;
+      if (o.id === id || !o.width || o.type === "box" || o.type === "note" || o.type === "card" || o.hidden) continue;
       const q = o.positionAbsolute || o.position;
       if (!best && Math.abs(q.y - pos.y) < T && !gs.length) { y = q.y; gs.push({ h: q.y }); }
       for (const [mine, theirs, line] of [[pos.x, q.x, q.x], [pos.x + me.width, q.x + o.width, q.x + o.width]]) { const d = Math.abs(mine - theirs); if (d < T && (!bx || d < bx.d)) bx = { d, x: pos.x + theirs - mine, line }; }
     }
     if (bx) { x = bx.x; gs.push({ v: bx.line }); }
-    return { pos: { x, y }, guides: gs };
+    return { pos: { x: x - off.x, y: y - off.y }, guides: gs };
   };
   const removeIds = (d, ids) => {
     const gone = new Set(ids), cv = d.canvas || {};
@@ -988,39 +1169,48 @@ function App() {
   // before it is moved below, clear of every block (wires.js separate). Like auto-placed blocks it is not an edit of its
   // own: the new place is saved with the next one. Organize tidies the whole canvas.
   const stackChecked = useRef(null);                    // the open (flowKey) whose blocks were checked
-  // where every block on the canvas is (as this render places it: React Flow's own copy lags a render behind a move)
-  // and how big it is, or null while one is not measured
-  const measured = () => {
+  // where every block on the canvas is in its card (as this render places it: React Flow's own copy lags a render behind
+  // a move) and how big it is, or null while one is not measured. A folded card's blocks are left out.
+  const placed = () => {
     const st = rfStore.getState().nodeInternals, ns = [], lay = (design && design.layout) || {};
     for (const b of blocks) {
+      if (folded[b.card]) continue;
       const n = st.get(b.id), d = dims.current[b.id];
       if (!n || !d || !d.width) return null;
       const p = positions[b.id] || lay[b.id] || n.position;
-      ns.push({ id: b.id, x: p.x, y: p.y, w: d.width, h: d.height });
+      ns.push({ id: b.id, card: b.card, x: p.x, y: p.y, w: d.width, h: d.height });
     }
     return ns;
   };
   const unstack = () => {
-    if (stackChecked.current === flowKey || !blocks.length) return;
-    const ns = measured();
+    if (!cardMode || stackChecked.current === flowKey || !blocks.length) return;
+    const ns = placed();
     if (!ns) return;                                    // not all measured yet: the next measurement tries again
+    const byCard = {}; for (const q of ns) (byCard[q.card] = byCard[q.card] || []).push(q);
     stackChecked.current = flowKey;
-    const moves = OwlWires.separate(ns);
+    const moves = {}; for (const group of Object.values(byCard)) Object.assign(moves, OwlWires.separate(group));
     if (!Object.keys(moves).length) return;
     setDesign((d) => (d ? { ...d, layout: { ...(d.layout || {}), ...moves } } : d));
     const name = (id) => { const b = blocks.find((x) => x.id === id); return (b && (b.label || (types[b.type] || {}).label)) || id; };
     const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    say(Object.keys(moves).map((id) => { const me = ns.find((q) => q.id === id), o = ns.find((q) => q.id !== id && over(me, q));
+    say(Object.keys(moves).map((id) => { const me = ns.find((q) => q.id === id), o = ns.find((q) => q.id !== id && q.card === me.card && over(me, q));
       return `${name(id)} sat on top of ${o ? name(o.id) : "another block"}: moved below it`; }).join("; ") + ". Organize tidies the whole canvas.");
   };
   const nodesChange = useRef(null);
   nodesChange.current = (changes) => {
     const moving = changes.filter((c) => c.type === "position" && c.dragging).length, gone = [];
     for (const c of changes) {
-      if (c.type === "dimensions" && c.dimensions) dims.current[c.id] = c.dimensions;
+      if (c.type === "dimensions" && c.dimensions) {
+        const o = dims.current[c.id], d = c.dimensions;
+        dims.current[c.id] = d;
+        // a block that changed size: its card fits around it again (cards and annotations do not count: no loop)
+        if (!c.id.startsWith("card:") && !isAnnot(c.id) && (!o || Math.abs(o.width - d.width) > 0.5 || Math.abs(o.height - d.height) > 0.5) && !tickT.current)
+          tickT.current = requestAnimationFrame(() => { tickT.current = null; setDimsTick((t) => t + 1); });
+      }
       if (c.type === "position" && c.position) {
         let pos = c.position;
         if (c.dragging && moving === 1 && !isAnnot(c.id) && viewRef.current.snap) { const s_ = snapDrag(c.id, pos); pos = s_.pos; setGuides(s_.guides); }
+        if (c.dragging && !isAnnot(c.id)) { dragging.current.add(c.id); overCard(c.id, pos); }
         const move = { [c.id]: pos };
         if (c.dragging && c.id.startsWith("box:")) {
           if (!boxDrag.current || boxDrag.current.id !== c.id) boxDrag.current = boxMembers(c.id);
@@ -1032,7 +1222,8 @@ function App() {
       if (c.type === "position" && c.dragging === false) {
         setGuides([]);
         const bd = boxDrag.current && boxDrag.current.id === c.id ? boxDrag.current : null;
-        commit([c.id, ...(bd ? bd.members.map((m) => m.id) : [])]);
+        if (!isAnnot(c.id)) { dragging.current.delete(c.id); setDropCard(null); dropBlock(c.id); }
+        else commit([c.id, ...(bd ? bd.members.map((m) => m.id) : [])]);
         if (bd) boxDrag.current = null;
       }
       if (c.type === "dimensions" && c.resizing !== undefined && isAnnot(c.id)) {          // a box or a note being resized
@@ -1076,56 +1267,85 @@ function App() {
     const r = el.getBoundingClientRect(), k = ((design.blocks || []).length + Object.keys((design.canvas || {}).shown || {}).length + ((design.canvas || {}).notes || []).length) % 5;
     const at = rf.project({ x: r.width / 2 - 110 + k * 24, y: r.height / 3 + k * 24 });
     // ... and not on top of a block that is already there: down until there is room
-    const busy = [...rfStore.getState().nodeInternals.values()].filter((n) => n.width && n.type !== "box");
-    for (let i = 0; i < 30 && busy.some((n) => at.x < n.position.x + n.width + 20 && at.x + 240 > n.position.x - 20 && at.y < n.position.y + n.height + 20 && at.y + 110 > n.position.y - 20); i++) at.y += 40;
+    const busy = [...rfStore.getState().nodeInternals.values()].filter((n) => n.width && n.type !== "box" && n.type !== "card" && !n.hidden).map((n) => ({ ...(n.positionAbsolute || n.position), w: n.width, h: n.height }));
+    for (let i = 0; i < 30 && busy.some((n) => at.x < n.x + n.w + 20 && at.x + 240 > n.x - 20 && at.y < n.y + n.h + 20 && at.y + 110 > n.y - 20); i++) at.y += 40;
     return at;
   };
   const addBlock = (t, where) => {
-    const at = where || viewCentre();
+    const at = where || viewCentre(), g_ = geomRef.current, under = at && cardAt(at.x + 120, at.y + 40);
+    let card = under || cardList.find((c) => c.hub);
+    if (card && !card.hub && (OwlCards.hubOnly(t) || !card.canRun)) {
+      say(OwlCards.hubOnly(t) ? `${t.label} runs only on the hub: it is in the hub's card` : `${card.label} has no dsp role: the block runs on the hub`);
+      card = cardList.find((c) => c.hub);
+    }
+    const cp = card && g_ && g_.cardPos[card.host];
+    const rects = card ? card.members.map((m) => ({ ...(g_.rel[m.id] || { x: 0, y: 0 }), ...sizeOf(m) })) : [];
+    const rp = card === under && cp ? { x: Math.max(OwlCards.C.pad, Math.round(at.x - cp.x)), y: Math.max(OwlCards.C.head, Math.round(at.y - cp.y)) } : OwlCards.freeSpot(rects, 250, 120, "mid");
     update((d) => {
       const id = newId(t.type, new Set(d.blocks.map((b) => b.id)));
-      const layout = { ...(d.layout || {}) };
-      layout[id] = at || { x: 420 + (d.blocks.length % 2) * 40, y: 60 + d.blocks.length * 160 };
-      return { ...d, blocks: [...d.blocks, { id, type: t.type, label: t.label, params: { ...t.defaults } }], layout };
+      const host = card && !card.hub ? { host: card.host } : {};
+      return { ...d, blocks: [...d.blocks, { id, type: t.type, label: t.label, ...host, params: { ...t.defaults } }], layout: { ...(d.layout || {}), [id]: rp } };
     });
     setSheet(null);
   };
   const setParam = (bid, k, v) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === bid ? { ...b, params: { ...(b.params || {}), [k]: v } } : b)) }));
   const setLabel = (bid, v) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === bid ? { ...b, label: v } : b)) }));
   // D3: a processing block runs on the hub (no host key) or on a satellite with a dsp role
-  const setHost = (bid, v) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === bid ? (v && v !== inv.hub ? { ...b, host: v } : (({ host, ...rest }) => rest)(b)) : b)) }));
+  const setHost = (bid, v) => {
+    const host = v || inv.hub, c = cardList.find((x) => x.host === host), b = blocks.find((x) => x.id === bid), g_ = geomRef.current;
+    const spot = c && b && g_ ? OwlCards.freeSpot(c.members.filter((m) => m.id !== bid).map((m) => ({ ...(g_.rel[m.id] || { x: 0, y: 0 }), ...sizeOf(m) })), sizeOf(b).w, sizeOf(b).h, "mid") : null;
+    update((d) => ({ ...d, blocks: d.blocks.map((x) => (x.id === bid ? (host !== inv.hub ? { ...x, host } : (({ host: _h, ...rest }) => rest)(x)) : x)), layout: spot ? { ...(d.layout || {}), [bid]: spot } : d.layout }));
+  };
   const liveSet = async (bid, k, v) => {
     setParam(bid, k, v);
     if (deployedName) { try { const r = await api("POST", "api/dsp/control", { block: bid, param: k, value: v }); if (!r.live) say(`${bid} restarted with ${k} = ${v}`); } catch (e) { say("control: " + e.message, true); } }
   };
 
-  // ---- Organize: wires.js works out a tidy left-to-right arrangement from the blocks' measured sizes and ports
-  const frame = () => setTimeout(() => rf.fitView({ padding: 0.12, duration: 350, nodes: [...usedIds].map((id) => ({ id })) }), 80);
-  const organize = () => {
+  // ---- Organize: each machine's card laid out on its own (inputs left, processing in the middle, outputs right: wires.js
+  // organize lines the processing up), then the cards placed so the wires between them are short (cards.js)
+  const frame = () => setTimeout(() => rf.fitView({ padding: 0.06, duration: 350, nodes: cardList.map((c) => ({ id: c.id })) }), 80);
+  // the new layout as an edit of the design: absOf(b) says where a block is now on the canvas, which decides the box it is in
+  const byCard = (absOf) => {
     const lay = design.layout || {}, cv = design.canvas || {};
     const boxes = (cv.boxes || []).map((bx) => ({ ...bx, ...(lay[bx.id] || { x: 0, y: 0 }) })).sort((a, b) => a.w * a.h - b.w * b.h);
     const within = (q, cx, cy) => cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h;
-    const ns = blocks.map((b) => {
-      const g_ = geoOf(b.id) || { x: 0, y: 0, w: 240, h: 120, ports: {} };
-      const bx = boxes.find((q) => within(q, g_.x + g_.w / 2, g_.y + g_.h / 2));       // the smallest box it sits in
-      return { id: b.id, x: g_.x, y: g_.y, w: g_.w, h: g_.h, kind: b.kind, host: b.host || "", label: b.label || "", group: bx ? bx.id : null,
-               ports: Object.fromEntries(Object.entries(g_.ports).map(([k, p]) => [k, p.y])) };
-    });
-    // wires shown as signal names do not pull blocks together: that is what they are for
-    const next = OwlWires.organize(ns, edges.filter((e) => !(e.data && e.data.signal != null)).map((e) => ({ s: e.source, sp: e.sourceHandle, t: e.target, tp: e.targetHandle })));
-    const P = OwlWires.BOX, sizes = {};
-    for (const bx of boxes) {                 // a box follows its blocks and fits around them; its notes come along
-      const ms = ns.filter((n) => n.group === bx.id);
+    const inBox = {}, cardsOf = {};
+    for (const b of blocks) { const a = absOf(b); const bx = a && boxes.find((q) => within(q, a.x + a.w / 2, a.y + a.h / 2)); if (bx) { inBox[b.id] = bx.id; (cardsOf[bx.id] = cardsOf[bx.id] || new Set()).add(b.card); } }
+    // a box keeps its blocks together when they are all in one card; a box across machines stays where it is
+    const group = (b) => (inBox[b.id] && cardsOf[inBox[b.id]].size === 1 ? inBox[b.id] : null);
+    const r = layoutByCard(measured, group), next = { ...r.layout }, sizes = {}, P = OwlWires.BOX;
+    for (const bx of boxes) {
+      const ms = blocks.filter((b) => group(b) === bx.id);
       if (!ms.length) continue;
-      const x0 = Math.min(...ms.map((n) => next[n.id].x)) - P.side, y0 = Math.min(...ms.map((n) => next[n.id].y)) - P.top;
-      const x1 = Math.max(...ms.map((n) => next[n.id].x + n.w)) + P.side, y1 = Math.max(...ms.map((n) => next[n.id].y + n.h)) + P.bottom;
-      for (const nt of cv.notes || []) { const p = lay[nt.id]; if (p && !next[nt.id] && within(bx, p.x + nt.w / 2, p.y + nt.h / 2)) next[nt.id] = { x: p.x + x0 - bx.x, y: p.y + y0 - bx.y }; }
+      const abs = ms.map((b) => { const z = measured(b), cp = r.cardPos[b.card], q = r.rel[b.id]; return { x: cp.x + q.x, y: cp.y + q.y, w: z.w, h: z.h }; });
+      const x0 = Math.min(...abs.map((q) => q.x)) - P.side, y0 = Math.min(...abs.map((q) => q.y)) - P.top, x1 = Math.max(...abs.map((q) => q.x + q.w)) + P.side, y1 = Math.max(...abs.map((q) => q.y + q.h)) + P.bottom;
+      for (const nt of cv.notes || []) { const q = lay[nt.id]; if (q && !next[nt.id] && within(bx, q.x + nt.w / 2, q.y + nt.h / 2)) next[nt.id] = { x: q.x + x0 - bx.x, y: q.y + y0 - bx.y }; }
       next[bx.id] = { x: x0, y: y0 }; sizes[bx.id] = { w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
     }
+    return (d) => ({ ...d, layout: { ...(d.layout || {}), ...next }, canvas: { ...(d.canvas || {}), cards: 1, ...(d.canvas && d.canvas.boxes ? { boxes: d.canvas.boxes.map((bx) => (sizes[bx.id] ? { ...bx, ...sizes[bx.id] } : bx)) } : {}) } });
+  };
+  const organize = () => {
+    const now = (b) => { const z = geoOf(b.id); return z ? { x: z.x, y: z.y, w: z.w, h: z.h } : null; };
+    const fn = byCard(now);
     setPositions({});
-    update((d) => ({ ...d, layout: { ...(d.layout || {}), ...next }, ...(d.canvas ? { canvas: { ...d.canvas, boxes: (d.canvas.boxes || []).map((bx) => (sizes[bx.id] ? { ...bx, ...sizes[bx.id] } : bx)) } } : {}) }));
+    update(fn);
     frame();
   };
+  // a design laid out before cards (absolute places): the first time it is open and measured it is laid out by card,
+  // once. Like an auto-placed block that is no edit of its own: no undo step, and it is saved with the next edit or deploy.
+  const migrated = useRef(null);
+  useEffect(() => {
+    if (!design || !inv || cardMode || !blocks.length || migrated.current === design) return;
+    const st = rfStore.getState().nodeInternals;
+    for (const b of blocks) if (!foldedAway.has(b.id)) { const n = st.get(b.id); if (!n || !n.width) return; }
+    migrated.current = design;
+    const old = design.layout || {};
+    const fn = byCard((b) => { const q = old[b.id], z = measured(b); return q ? { x: q.x, y: q.y, w: z.w, h: z.h } : null; });
+    setDesign((d) => (d && !(d.canvas || {}).cards ? fn(d) : d));
+    setPositions({});
+    say("Laid out by machine: each block sits in the card of the machine it runs on. Only places changed (saved with your next edit); Organize tidies again.");
+    frame();
+  }, [dimsTick, cardMode, blocks, design]);
   // ---- undo / redo
   const stepHistory = (from, to) => {
     const H = hist.current, cur = designRef.current;
@@ -1150,7 +1370,14 @@ function App() {
   };
   const setAnnot = (id, k, v) => setCanvas((cv) => ({ ...cv, boxes: (cv.boxes || []).map((b) => (b.id === id ? { ...b, [k]: v } : b)), notes: (cv.notes || []).map((b) => (b.id === id ? { ...b, [k]: v } : b)) }));
   const showDevice = (id, where) => {
-    const at = where || viewCentre();
+    const b = drawer.find((x) => x.id === id) || blocks.find((x) => x.id === id), g_ = geomRef.current;
+    const c = b && cardList.find((x) => x.host === b.card), cp = c && g_ && g_.cardPos[c.host];
+    let at = null;
+    if (b && c && cp) {
+      const sz = sizeOf(b), rects = c.members.filter((m) => m.id !== id).map((m) => ({ ...(g_.rel[m.id] || { x: 0, y: 0 }), ...sizeOf(m) }));
+      const inside = where && cardAt(where.x + sz.w / 2, where.y + sz.h / 2) === c;
+      at = inside ? { x: Math.max(OwlCards.C.pad, Math.round(where.x - cp.x)), y: Math.max(OwlCards.C.head, Math.round(where.y - cp.y)) } : OwlCards.freeSpot(rects, sz.w, sz.h, sideOfBlock(b));
+    }
     update((d) => ({ ...d, layout: at ? { ...(d.layout || {}), [id]: at } : d.layout, canvas: { ...(d.canvas || {}), shown: { ...((d.canvas || {}).shown || {}), [id]: true } } }));
     setSel({ kind: "node", id }); setSheet(null);
   };
@@ -1183,6 +1410,8 @@ function App() {
       const sorted = ns.slice().sort((a, b) => (X ? a.x - b.x : a.y - b.y)), used = ns.reduce((a, n) => a + (X ? n.w : n.h), 0), gap = Math.max(12, (hi - lo - used) / (ns.length - 1));
       let at = lo; for (const n of sorted) { next[n.id] = X ? { x: at, y: n.y } : { x: n.x, y: at }; at += (X ? n.w : n.h) + gap; }
     } else for (const n of ns) next[n.id] = how === "left" ? { x: lo, y: n.y } : how === "right" ? { x: hi - n.w, y: n.y } : how === "top" ? { x: n.x, y: lo } : { x: n.x, y: hi - n.h };
+    const st = rfStore.getState().nodeInternals;
+    for (const id of Object.keys(next)) { const n = st.get(id), par = n && n.parentNode && st.get(n.parentNode), o = par ? par.positionAbsolute || par.position : null; if (o) next[id] = { x: next[id].x - o.x, y: next[id].y - o.y }; }
     setPositions({}); update((d) => ({ ...d, layout: { ...(d.layout || {}), ...next } }));
   };
   const clip = useRef(null);
@@ -1416,7 +1645,7 @@ function App() {
   const selWire = sel && sel.kind === "edge" ? (design.wires || []).find((w) => w.id === sel.id) : null;
   const changes = deployed ? designDiff(design, deployed) : [];
   const blockName = (id) => { const b = blocks.find((x) => x.id === id); return (b && (b.label || (types[b.type] || {}).label)) || id; };
-  const checks = checkDesign(design, { types, inv, nodes: nodesList, geo: mode === "design" || mode === "run" ? measured() : null, name: blockName, remove: removeIds, now: inv.time || Date.now() / 1000 });
+  const checks = checkDesign(design, { types, inv, nodes: nodesList, geo: mode === "design" || mode === "run" ? placed() : null, name: blockName, remove: removeIds, now: inv.time || Date.now() / 1000 });
   const fixCheck = (it) => { update((d) => it.apply(d)); say(`${it.fix}: done in the draft. Ctrl+Z undoes it.`); if (plan) setReplan((n) => n + 1); };
   // one status chip: what runs, whether the canvas differs from it, and whether values are live
   const liveTitle = live.connected ? "WebSocket to the dsp role: live values" : "no WebSocket: values poll";
@@ -1425,7 +1654,6 @@ function App() {
     : h("span", { className: "chip ok", title: `Running: ${deployedName}. The canvas shows exactly what is running. ${liveTitle}` }, h("i", { className: `ld${live.connected ? " on" : ""}` }), h("span", { className: "ct" }, `${deployedName} · `), "deployed");
   const events = (status && status.events) || [];
   const seenEv = Number(lsGet("owl.eventsSeen") || 0), newEv = events.filter((e) => e.time > seenEv).length;
-  const usedIds = new Set(blocks.filter((b) => b.kind === "proc" || (focusHost && b.host === focusHost) || (design.wires || []).some((w) => w.from.split("|")[0] === b.id || w.to.split("|")[0] === b.id)).map((b) => b.id).concat((cv.boxes || []).map((b) => b.id), (cv.notes || []).map((b) => b.id)));
   const onCanvas = new Set(blocks.map((b) => b.id));
   // the Devices list: click frames it on the canvas (and selects it)
   const focusIds = (ids) => {
@@ -1486,10 +1714,10 @@ function App() {
       cm && h("button", { className: "btn primary", disabled: busy, onClick: doPlan }, "Deploy…")),
     strip, noticeBar,
     pop && pop.name === "block" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-blocks" }, h(BlockPopover, { palette, run, add: (t) => addBlock(t), addBox, addNote: () => addNote(), dragFrom, close: closePop })),
-    pop && pop.name === "view" && h(Pop, { anchor: pop.anchor, onClose: closePop }, h(ViewMenu, { view, setView, nHidden: drawer.filter((b) => b.offReason === "hidden").length })),
+    pop && pop.name === "view" && h(Pop, { anchor: pop.anchor, onClose: closePop }, h(ViewMenu, { view, setView, nHidden: drawer.filter((b) => b.offReason === "hidden").length, hosts: cardList.map((c) => c.host) })),
     pop && pop.name === "design" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-design" }, h(DesignMenu, { design, update, run, exportDesign, importDesign, openFromHistory, deployedAt: deployedAtRef.current, sounds, loadSounds, say })),
     pop && pop.name === "events" && h(Pop, { anchor: pop.anchor, onClose: closePop, align: "right", className: "pop-events" }, h(EventsList, { events })),
-    pop && pop.name === "add" && h(AddDeviceDialog, { preset: pop.preset, onClose: closePop, onAdded: (r) => { loadBook(); setFocusHost(r.host); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
+    pop && pop.name === "add" && h(AddDeviceDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
     h("div", { className: "main", style: noticeBar || stripH ? { top: `calc(var(--toph, 49px) + ${stripH + (noticeBar ? 56 : 0)}px)` } : null },
       cm && h("div", { className: `side${sheet === "palette" ? "" : " hidden"}` },
         h(DevicesPanel, { machines, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt: adoptDevice,
@@ -1507,7 +1735,8 @@ function App() {
           h("span", null, find.q.trim() ? `${findHits.length} found` : "Enter: next"),
           h("button", { className: "btn", onClick: () => setFind(null) }, "✕")),
         h(Flow, { key: flowKey, nodes, edges, nodeTypes, edgeTypes, connectionLineType: "smoothstep", onNodesChange, onEdgesChange, onConnect, isValidConnection, fitView: true,
-                  fitViewOptions: { padding: 0.15, nodes: usedIds.size ? [...usedIds].map((id) => ({ id })) : undefined },
+                  fitViewOptions: { padding: 0.06, nodes: cardList.length ? cardList.map((c) => ({ id: c.id })) : undefined },
+                  onNodeClick: (e, n) => { if (n.type === "card") setSel(null); },
                   minZoom: 0.2, maxZoom: 2, nodesConnectable: !run, elementsSelectable: true, deleteKeyCode: run ? null : ["Backspace", "Delete"],
                   onPaneClick: () => { setSel(null); setSheet(null); }, proOptions: { hideAttribution: true }, connectionRadius: 24 },
           h(Background, { gap: 24, size: 1 }), h(Controls, { showInteractive: false }), h(Guides, { guides }),
@@ -1518,16 +1747,16 @@ function App() {
         selNodes.length > 1 && h("div", { className: "insp" }, h("h3", null, `${selNodes.length} selected`),
           h("p", { className: "help" }, "Drag one to move them all. The bar above the canvas lines them up, spreads them out, puts a box around them or duplicates them. Delete removes the processing blocks among them; Ctrl+C copies them.")),
         selAnnot && h(AnnotInfo, { a: selAnnot, kind: selAnnot.id.startsWith("box:") ? "box" : "note", run, set: (k, v) => setAnnot(selAnnot.id, k, v), remove: () => { update((d) => removeIds(d, [selAnnot.id])); setSel(null); } }),
-        selBlock && selBlock.kind === "proc" && h(Inspector, { b: selBlock, t: types[selBlock.type], run, deployed: !!deployedName, voice: status && status.voice, voices: status && status.voices, sounds, say, setParam, setLabel, setHost, hub: inv.hub, sats: Object.values(inv.satellites || {}), liveSet, proc: status && status.procs && status.procs[selBlock.id],
+        selBlock && selBlock.kind === "proc" && h(Inspector, { b: selBlock, t: types[selBlock.type], run, deployed: !!deployedName, voice: status && status.voice, voices: status && status.voices, sounds, say, setParam, setLabel, setHost, hub: inv.hub, sats: Object.values(inv.satellites || {}), liveSet, proc: status && status.procs && status.procs[selBlock.id], sums: fanIn[selBlock.id],
           remove: () => { update((d) => removeIds(d, [selBlock.id])); setSel(null); } }),
         selBlock && !run && h(SignalPick, { inputs: portsFor(selBlock).inputs, named: namedSignals.filter((n) => n.from.split("|")[0] !== selBlock.id), connect: (n, pid) => connectSignal(n, `${selBlock.id}|${pid}`) }),
         selBlock && selBlock.kind === "device" && !selBlock.wired && !run && h("div", { className: "insp" }, h("button", { className: "btn", onClick: () => { update((d) => removeIds(d, [selBlock.id])); setSel(null); }, title: "Back to the Devices list on the left; it stays available" }, "Take off the canvas")),
         selBlock && h(ListenRow, { b: selBlock, ports: portsFor(selBlock), probe, startProbe }),
-        selBlock && selBlock.kind === "device" && h(DeviceInfo, { b: selBlock, hub: inv.hub, run, setDevice, adopt: adoptDevice, override: (design.devices || {})[selBlock.id] || {} }),
+        selBlock && selBlock.kind === "device" && h(DeviceInfo, { b: selBlock, hub: inv.hub, run, setDevice, adopt: adoptDevice, override: (design.devices || {})[selBlock.id] || {}, sums: fanIn[selBlock.id] }),
         selWire && h("div", { className: "insp" }, h("button", { className: "btn", style: { marginBottom: 6 }, onClick: () => { const [b_, p_] = selWire.from.split("|"); startProbe(b_, p_); } }, "🎧 Listen to this wire")),
         selWire && h(SignalRow, { name: selWire.id in signals ? signals[selWire.id] : null, run, set: (v) => setSignal(selWire.id, v),
           defName: (() => { const [bid, pid] = selWire.from.split("|"), b = blocks.find((x) => x.id === bid), ps = b ? portsFor(b).outputs : [], p = ps.find((x) => x.id === pid); return b ? (b.label || (types[b.type] || {}).label || bid) + (ps.length > 1 && p ? ` · ${p.label}` : "") : bid; })() }),
-        selWire && h(WireInfo, { w: selWire, blocks, st: status && status.wires && status.wires[selWire.id], plan, run,
+        selWire && h(WireInfo, { w: selWire, blocks, st: status && status.wires && status.wires[selWire.id], plan, run, others: (((fanIn[selWire.to.split("|")[0]] || {})[selWire.to.split("|")[1]]) || 1) - 1,
           setMove: (v) => update((d) => ({ ...d, wires: d.wires.map((w) => (w.id === selWire.id ? (v ? { ...w, move: true } : (({ move, ...rest }) => rest)(w)) : w)) })),
           designLatency: design.latency_ms,
           setLatency: (v) => update((d) => ({ ...d, wires: d.wires.map((w) => (w.id === selWire.id ? (v === "" ? (({ latency_ms, ...rest }) => rest)(w) : { ...w, latency_ms: Number(v) }) : w)) })),
@@ -1597,7 +1826,7 @@ function BlockPopover({ palette, run, add, addBox, addNote, dragFrom, close }) {
       h("span", { className: "help" }, "Click adds it in view; or drag it onto the canvas.")));
 }
 
-function ViewMenu({ view, setView, nHidden }) {
+function ViewMenu({ view, setView, nHidden, hosts }) {
   return h("div", { className: "viewopts" },
     h("label", null, "Wire colours ", h("select", { value: view.color, onChange: (e) => setView("color", e.target.value) }, h("option", { value: "source" }, "by source"), h("option", { value: "host" }, "by machine"), h("option", { value: "none" }, "plain"))),
     h("label", null, h("input", { type: "checkbox", checked: view.trace, onChange: (e) => setView("trace", e.target.checked) }), "Trace the signal path of what is selected"),
@@ -1606,6 +1835,9 @@ function ViewMenu({ view, setView, nHidden }) {
     h("label", { title: "NMOS nodes and the AES67 senders and receivers that carry wires between machines. The compiler manages them; show them to wire one by hand." },
       h("input", { type: "checkbox", checked: !!view.transport, onChange: (e) => setView("transport", e.target.checked) }), "Show network transport (all machines)"),
     h("label", null, h("input", { type: "checkbox", checked: !!view.hidden, onChange: (e) => setView("hidden", e.target.checked) }), `Show hidden devices${nHidden ? ` (${nHidden})` : ""}`),
+    h("div", { className: "row", style: { display: "flex", gap: 6, margin: "6px 0" } },
+      h("button", { className: "btn", title: "Every machine's card shows only its inputs and outputs: the whole house on one screen", onClick: () => setView("folded", Object.fromEntries((hosts || []).map((x) => [x, true]))) }, "Fold all machines"),
+      h("button", { className: "btn", onClick: () => setView("folded", {}) }, "Unfold all")),
     h("p", { className: "help" }, "Shift+drag selects several blocks; Ctrl+C / Ctrl+V / Ctrl+D copy them; Ctrl+F finds a block; Ctrl+Z undoes."));
 }
 
@@ -1813,7 +2045,7 @@ function VoiceInfo({ b, voice: primary, voices }) {
     h("p", { className: "help" }, "The wake word and the pipeline are chosen in Home Assistant (Settings → Voice assistants). Push to talk and the wake-word switch are on the Panels page and in HA. Another room's assistant: a second Voice assistant block with its own Wyoming port (add it in HA by the hub's address and that port)."));
 }
 
-function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say }) {
+function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say, sums }) {
   const trigger = (action) => api("POST", "api/dsp/controls/set", { key: `${b.id}.${action}` }).catch((e) => say && say(e.message, true));
   return h("div", { className: "insp" },
     h("h3", null, b.label || t.label),
@@ -1823,7 +2055,9 @@ function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats
       h("option", { value: hub || "" }, `${hub || "hub"} (hub)`),
       (sats || []).filter((s_) => s_.host !== hub).map((s_) => h("option", { key: s_.host, value: s_.host }, `${s_.host} (satellite${s_.ok ? "" : ", unreachable"})`)),
       b.host && b.host !== hub && !(sats || []).some((s_) => s_.host === b.host) ? h("option", { value: b.host }, `${b.host} (no dsp role seen)`) : null),
-    !HUB_ONLY.has(t.engine, t) && h("p", { className: "help" }, "The hub compiles the block and pushes it to that satellite's dsp role; wires across hosts get AES67 transport automatically."),
+    !HUB_ONLY.has(t.engine, t) && h("p", { className: "help" }, "Its card on the canvas is the machine it runs on: drag it into another machine's card, or pick one here. The hub compiles the block and pushes it to that machine's dsp role; wires between machines get AES67 transport automatically."),
+    HUB_ONLY.has(t.engine, t) && h("p", { className: "help" }, "Runs on the hub: it stays in the hub's card."),
+    h(SumNote, { ports: portsOf(t, b.params).inputs, sums }),
     Object.entries(t.params || {}).map(([k, s]) => {
       const v = (b.params || {})[k] ?? s.default;
       const set = (nv) => (s.live && deployed && run ? liveSet(b.id, k, nv) : setParam(b.id, k, nv));
@@ -1866,7 +2100,14 @@ function LookalikeRow({ b, run, adopt }) {
       title: "Its wires, place and name in the design move to this device; Deploy… shows the change" }, b.lookalike ? `Use ${m.label} for it` : "It is the same device"));
 }
 
-function DeviceInfo({ b, hub, run, setDevice, override, adopt }) {
+// an input that takes two or more wires adds their signals up (PipeWire mixes what is linked to one port): say so
+function SumNote({ ports, sums }) {
+  const many = (ports || []).filter((p) => sums && sums[p.id] > 1);
+  if (!many.length) return null;
+  return h("p", { className: "help sumnote" }, many.map((p, i) => h(React.Fragment, { key: p.id }, i ? h("br") : null, h("b", null, "Σ "), `${p.label}: ${sums[p.id]} wires come in, their signals are added together`)));
+}
+
+function DeviceInfo({ b, hub, run, setDevice, override, adopt, sums }) {
   const st = b.status;
   return h("div", { className: "insp" },
     h("h3", null, b.label),
@@ -1879,7 +2120,7 @@ function DeviceInfo({ b, hub, run, setDevice, override, adopt }) {
     h("div", { className: "kv" }, h("b", null, b.host === hub ? "hub" : "satellite"), ` · ${b.host}`, b.area ? ` · ${b.area}` : "", h("br"), b.sub),
     st ? h("div", { className: "kv", style: { marginTop: 8 } }, `owl-node ${st.version || "?"} · ${st.registered ? "registered" : "NOT registered"} · roles ${(st.roles || []).join(", ") || "?"}`, h("br"), st.ptp && st.ptp.state ? `PTP ${st.ptp.state}${st.ptp.offset_ns != null ? ` ${st.ptp.offset_ns} ns` : ""}` : `clock ${st.clock || "?"}`) : null,
     h("h3", null, "Ports"),
-    h("ul", null, b.inputs.map((p) => h("li", { key: p.id }, `in · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_types ? ", " + p.media_types.join("/") : ""})`)),
+    h("ul", null, b.inputs.map((p) => h("li", { key: p.id }, `in · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_types ? ", " + p.media_types.join("/") : ""})${sums && sums[p.id] > 1 ? ` · Σ ${sums[p.id]} wires, added together` : ""}`)),
       b.outputs.map((p) => h("li", { key: p.id }, `out · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_type ? ", " + p.media_type : ""})`))),
     b.live === false ? h("p", { className: `chip ${b.absent === "missing" ? "bad" : "warn"}`, style: { whiteSpace: "normal" } }, b.absent ? `${b.sub}${b.seenAt ? ` (last seen ${ago(b.seenAt)})` : ""}. Its wires are kept and wait for it.` : "not present now") : null,
     h("details", { className: "adv" }, h("summary", null, "Advanced"),
@@ -1937,17 +2178,18 @@ function HistoryPanel({ onOpen, disabled, deployedAt }) {
         h("button", { className: "btn", disabled, style: { padding: "1px 6px" }, onClick: () => onOpen(it.id) }, "Open")))));
 }
 
-function WireInfo({ w, blocks, st, plan, run, remove, setMove, setLatency, designLatency }) {
+function WireInfo({ w, blocks, st, plan, run, remove, setMove, setLatency, designLatency, others }) {
   const name = (ref) => { const [bid, pid] = ref.split("|"); const b = blocks.find((x) => x.id === bid); const p = b && (b.kind === "proc" ? { label: pid } : b.inputs.concat(b.outputs).find((x) => x.id === pid)); return `${b ? b.label : bid} · ${p ? p.label : pid}`; };
   const impl = plan && plan.wires && plan.wires[w.id];
   const src = blocks.find((x) => x.id === w.from.split("|")[0]), dst = blocks.find((x) => x.id === w.to.split("|")[0]);
   const movable = src && src.kind === "device" && src.class === "app-out" && dst && dst.kind === "proc";
   // a wire between machines rides an AES67 stream: its receiver's playout latency can be set (the design's, else this)
-  const hostOf = (b) => (b && (b.host || (b.kind === "proc" ? "hub" : null))) || null;
+  const hostOf = (b) => (b && b.card) || null;
   const network = impl ? impl.some((s) => s.startsWith("IS-05 patch")) : (src && dst && (src.source === "sap" || hostOf(src) !== hostOf(dst)));
   return h("div", { className: "insp" },
     h("h3", null, "Wire"),
     h("div", { className: "kv" }, h("b", null, "from "), name(w.from), h("br"), h("b", null, "to "), name(w.to)),
+    others ? h("p", { className: "help sumnote" }, h("b", null, "Σ "), `${others} other wire${others === 1 ? "" : "s"} come${others === 1 ? "s" : ""} into this input too: their signals are added together.`) : null,
     movable && h("label", { className: "row", style: { marginTop: 8 } }, h("input", { type: "checkbox", checked: !!w.move, disabled: run, onChange: (e) => setMove(e.target.checked) }), "Move the stream into this block"),
     movable && h("p", { className: "help" }, w.move ? "The app's stream is taken off its current output (the speaker) and plays only through this block: PipeWire target.object metadata, which WirePlumber follows and remembers. When the block is gone the stream falls back to its own output." : "Tap: the block gets a copy and the app keeps playing where it does (the AEC's reference works this way)."),
     network && h("label", { className: "row", style: { marginTop: 8, gap: 6, display: "flex", alignItems: "center" } }, "Latency (ms)",

@@ -18,6 +18,10 @@ class WiresTest(unittest.TestCase):
         r = subprocess.run(["node", os.path.join(HERE, "devices.test.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_cards(self):
+        r = subprocess.run(["node", os.path.join(HERE, "cards.test.js")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

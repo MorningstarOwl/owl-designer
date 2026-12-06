@@ -62,6 +62,17 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   allocates for wires between machines; they are no longer drawn unless a design wires one by hand or View ▾ "Show
   network transport" is on (for all machines, or one from its ⋯ menu). An NMOS block that carries a video wire shows
   only its video ports.
+- **Machine cards.** The designer's canvas is a column of cards, one per machine: a device sits in its machine's card,
+  a processing block in the card of the machine it runs on (the hub's when it has none). Dragging a block into another
+  card makes it run there (Deploy… shows the change; Ctrl+Z puts it back). A block that only runs on the hub (voice
+  assistant, RTSP camera, Stream out) and a device stay in their card: the card turns red and says why. Inside a card
+  inputs are on the left, processing in the middle, outputs on the right; the cards are stacked with the hub's first
+  and the machines it has the most wires with next to it, each moved sideways so wires between cards stay short. A
+  card's ▾ folds it to its inputs and outputs; wires to what is folded away go dashed to its edge. An input that two
+  or more wires feed is marked Σ (the signals are added together), also in the inspector. The first time a design
+  laid out before cards opens, it is laid out by card once (only places change, saved with the next edit); Organize
+  lays out each card again. An echo canceller's reference is laid out as the way back of its voice loop, so the voice
+  path reads left to right from the mic and a card is as wide as its longest chain, no wider.
 - **One-row toolbar.** ＋ Block opens a searchable list (drag a block from it onto the canvas); View ▾ and Design ▾ hold
   the view switches and the design's name, latency, export, history and sounds; events open from 🔔 with a count of
   new ones. The toolbar fits in one row from 1,024 px wide. Ids, control keys and PipeWire node names moved to the

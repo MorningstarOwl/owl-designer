@@ -174,6 +174,6 @@
     return out.sort((a, b) => rank(a) - rank(b) || byLabel(a, b));
   }
 
-  const api = { refs, refersTo, canvasIds, lookalike, baseName, parseRef, anatomy, isTransport, machines, machineStatus };
+  const api = { refs, refersTo, canvasIds, lookalike, baseName, parseRef, anatomy, isTransport, sideOf, machines, machineStatus };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.OwlDevices = api;
 })(typeof window !== "undefined" ? window : globalThis);
