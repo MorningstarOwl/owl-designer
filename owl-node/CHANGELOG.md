@@ -36,6 +36,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   other, and a device not seen for 30 days (an app stream: not played) whose wires wait for nothing. Each has a
   **Fix** button that edits the draft like any edit (Ctrl+Z undoes it, Deploy puts it in the room); in Deploy… the
   plan is made again after a fix.
+- **Machine status strip.** A strip under the designer's toolbar names each machine that needs a look: not
+  answering, not paired with this hub, without PTP lock (Sleepy-Owl's **PTP FAULTY**, a machine on its system clock)
+  or on another owl-node version than the hub (a patch release apart is shown muted). It reads the same data as the
+  Nodes panel and the Routing page, and is not drawn when every machine is fine.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

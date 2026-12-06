@@ -156,6 +156,46 @@ function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
   return out;
 }
 
+// ------------------------------------------------------------------ machine status strip
+// The machines of the house that need a look, named in a strip under the toolbar: not answering, not paired with this
+// hub, without PTP lock, or on another owl-node version than the hub. The same data the Nodes panel (api/dsp/nodes) and
+// the Routing page (each node's status in the registry: PTP state, clock, version) show.
+// -> [{host, label, level, items: [{level: bad|warn|note, text, title}]}], worst first
+const LEVELS = ["bad", "warn", "note"];
+function machineIssues(inv, nodes) {
+  if (!inv) return [];
+  const st = {}, label = {};
+  for (const b of inv.blocks || []) if (b.source === "nmos") { st[b.host] = b.status || {}; label[b.host] = b.label; }
+  const hubV = (st[inv.hub] || {}).version || null, sats = inv.satellites || {};
+  const ns = Object.fromEntries(((nodes && nodes.nodes) || []).filter((n) => n.added).map((n) => [n.host, n]));
+  const out = [];
+  for (const host of [...new Set([inv.hub, ...Object.keys(st), ...Object.keys(ns), ...Object.keys(sats)])].filter(Boolean)) {
+    const n = ns[host], sat = sats[host], s = st[host], items = [];
+    const add = (level, text, title) => items.push({ level, text, title: title || "" });
+    if ((n && n.ok === false) || (sat && sat.ok === false)) add("bad", "not answering", (n && n.error) || (sat && sat.error) || "");
+    else {
+      if (n) {
+        const a = nodeAuth(n);
+        if (n.auth === "legacy") add("warn", "pairing…", a);
+        else if (a && a !== "paired · key ok") add("bad", "not paired", a);
+      }
+      if (!s && n) add("warn", "not registered", "Not in the registry: wires to it cannot carry audio");
+      if (s) {
+        const p = s.ptp || {};
+        if (p.stale) add("bad", "PTP status stale");
+        else if (p.state === "SLAVE") { const off = Math.abs(p.offset_ns ?? 1e9); if (off >= 1000) add("warn", `PTP offset ${off} ns`, "Locked, but more than 1 µs off the grandmaster"); }
+        else if (p.state && p.state !== "MASTER") add("bad", `PTP ${p.state}`, "No PTP lock: its AES67 streams drift against the others");
+        else if (!p.state) add(s.clock === "internal" ? "warn" : "bad", s.clock === "internal" ? "no PTP (system clock)" : "PTP: no data", "No PTP lock: its AES67 streams drift against the others");
+      }
+      const v = (s && s.version) || (n && n.version) || (sat && sat.version);
+      const mm = (x) => String(x).split(".").slice(0, 2).join(".");
+      if (host !== inv.hub && hubV && v && v !== hubV) add(mm(v) === mm(hubV) ? "note" : "warn", `owl-node ${v}`, `The hub runs owl-node ${hubV}`);
+    }
+    if (items.length) out.push({ host, label: (n && n.label) || label[host] || host, items, level: LEVELS.find((l) => items.some((i) => i.level === l)) });
+  }
+  return out.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.label.localeCompare(b.label));
+}
+
 function CheckList({ items, onFix, run }) {
   if (!items.length) return h("p", { className: "help" }, "Nothing to fix: no id is used twice, every processing block is wired, every panel item has its control, no layout is left over, no block sits on another and no device has been gone for 30 days.");
   return h("ul", { className: "checks" }, items.map((it) => h("li", { key: it.id }, h("span", { title: it.detail || undefined }, it.text),
@@ -1323,7 +1363,12 @@ function App() {
     : h("span", { className: "chip", title: "The canvas shows exactly what is running" }, "canvas = running"));
   const usedIds = new Set(blocks.filter((b) => b.kind === "proc" || (focusHost && b.host === focusHost) || (design.wires || []).some((w) => w.from.split("|")[0] === b.id || w.to.split("|")[0] === b.id)).map((b) => b.id).concat((cv.boxes || []).map((b) => b.id), (cv.notes || []).map((b) => b.id)));
   const nHidden = Object.values(design.devices || {}).filter((o) => o.hidden).length;
-  const bar = (cls, content) => h("div", { className: `bar ${cls}` }, content);
+  const machines = machineIssues(inv, nodesList);
+  const stripH = machines.length ? 30 : 0;
+  const strip = machines.length ? h("div", { className: `mstrip ${machines[0].level}` },
+    machines.map((m) => h("span", { key: m.host, className: "m" }, h("b", null, m.label),
+      m.items.map((it, i) => h("span", { key: i, className: `i ${it.level}`, title: it.title || undefined }, (i ? " · " : " ") + it.text))))) : null;
+  const bar = (cls, content) => h("div", { className: `bar ${cls}`, style: stripH ? { top: `calc(var(--toph, 49px) + ${stripH}px)` } : null }, content);
   let noticeBar = null;
   if (notice && notice.kind === "stale") noticeBar = bar("warn", [
     h("span", { key: "t" }, `The canvas shows the running design "${deployedName}". An older draft "${notice.draft.name}"${notice.draft.saved_at ? ` (saved ${ago(notice.draft.saved_at)})` : ""} from before the last deploy was set aside: ${designDiff(notice.draft, deployed).length} differences, and deploying it would replace "${deployedName}".`),
@@ -1356,8 +1401,8 @@ function App() {
       (mode === "design" || mode === "run") && h("button", { className: `btn ${checks.length ? "warn" : ""}`, onClick: () => setCheckOpen(true),
         title: checks.length ? checks.map((c) => "• " + c.text).join("\n") : "Check design: ids used twice, unwired blocks, panel items without a control, left-over layout, blocks on top of each other, devices gone for 30 days" }, checks.length ? `Check (${checks.length})` : "Check"),
       (mode === "design" || mode === "run") && h("button", { className: "btn primary", disabled: busy, onClick: doPlan }, "Deploy…")),
-    noticeBar,
-    h("div", { className: "main", style: noticeBar ? { top: "calc(var(--toph, 49px) + 56px)" } : null },
+    strip, noticeBar,
+    h("div", { className: "main", style: noticeBar || stripH ? { top: `calc(var(--toph, 49px) + ${stripH + (noticeBar ? 56 : 0)}px)` } : null },
       (mode === "design" || mode === "run") && h("div", { className: `side ${sheet === "palette" ? "" : "hidden"}` },
         h("h3", null, "Design"),
         h("input", { className: "insp", type: "text", value: design.name || "", onChange: (e) => update((d) => ({ ...d, name: e.target.value })), style: { width: "100%", padding: 5, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--ink)" } }),

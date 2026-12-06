@@ -250,3 +250,10 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .checks li:first-child { border-top: 0; }
 .checks li span { flex: 1; min-width: 0; }
 .checks .btn { flex: none; padding: 3px 9px; }
+
+/* machine status strip: under the toolbar, names each machine that is not answering, not paired, without PTP lock or
+   on another owl-node version */
+.mstrip { position: absolute; top: var(--toph, 49px); left: 0; right: 0; height: 30px; display: flex; align-items: center; gap: 18px; padding: 0 12px; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; overflow-x: auto; z-index: 5; }
+.mstrip.bad { background: var(--bad-bg); } .mstrip.warn { background: var(--warn-bg); }
+.mstrip .m b { font-weight: 650; color: var(--ink); }
+.mstrip .i.bad { color: var(--bad); } .mstrip .i.warn { color: var(--warn); } .mstrip .i.note { color: var(--muted); }

@@ -10,6 +10,8 @@
     and its wires are drawn dashed: "idle: appears when it plays" for an app, "missing" for hardware.
   - **Check** (in the toolbar, and in Deploy…) lists ids used twice, unwired blocks, panel items without a control,
     left-over layout, blocks on top of each other and devices gone for 30 days, each with a Fix button.
+  - A strip under the toolbar names any machine that is not answering, not paired, without PTP lock or on another
+    version than the hub.
 
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.
