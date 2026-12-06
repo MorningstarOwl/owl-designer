@@ -12,6 +12,16 @@
     left-over layout, blocks on top of each other and devices gone for 30 days, each with a Fix button.
   - A strip under the toolbar names any machine that is not answering, not paired, without PTP lock or on another
     version than the hub.
+- The house by machine (the engine's changelog has the details):
+  - The canvas is a column of cards, one per machine. A block sits in the card of the machine it runs on; dragging
+    it into another card moves it there (Deploy… shows the change). Hub-only blocks and devices stay in their card.
+    A card folds to its inputs and outputs, and an input fed by two or more wires is marked Σ.
+  - The left panel is a Devices tree: each machine with its status, inputs and outputs. AES67 senders, receivers
+    and NMOS node blocks stay off the canvas unless View ▾ "Show network transport" is on.
+  - Devices keep their identity when PipeWire renames them (`.2`, `.38`), and a missing device that looks like a
+    new one offers to move its wires there. Nodes send what identifies a device from this version on.
+  - One-row toolbar: ＋ Block, View ▾, Design ▾ and events under 🔔.
+  - The page's code is in ES modules under `web/designer/`; still no build step.
 - History no longer drops the newest deploy when two land in one millisecond (a failed deploy and its rollback).
 
 ## 0.14.1
