@@ -18,6 +18,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   port now stays on its side, and such a group is split into parts that each have a channel. The router's tests check
   on every case, the house canvas as measured and random canvases that each wire leaves and enters heading east and
   crosses no block unless it is boxed in.
+- **No more long detours from lane spreading.** A run is now moved at most 120 px to the middle of the free space
+  around it. A short piece of a wire in open space (the channel between a machine's inputs and its blocks, open down
+  to the next machine) was lined up with wires 600 px further down: the AEC's two reference wires made a U-turn below
+  the Living Room's blocks.
 - **Blocks no longer sit on top of each other.** When the designer opens a design, a block that overlaps one before it
   (Bedroom reference boost sat on Bedroom volume, placed by an edit outside the canvas) is moved below, clear of every
   block, and a message says so. Like an auto-placed block it is saved with the next edit; Organize tidies the rest.

@@ -15,6 +15,7 @@
   const PAD = 8;        // lanes keep this far from blocks
   const RADIUS = 7;     // corner rounding
   const HOP = 4;        // radius of the little bridge where a wire crosses another
+  const REACH = 120;    // how far nudge() moves a run to the middle of the free space around it
 
   class Heap {          // min-heap of (key, value)
     constructor() { this.k = []; this.v = []; }
@@ -170,6 +171,9 @@
         }
         cl = cl === -Infinity ? c - 2 * LANE : Math.min(c, cl + PAD);
         cr = cr === Infinity ? c + 2 * LANE : Math.max(c, cr - PAD);
+        // ... but not far: where that space is open for a long way (the channel between a card's inputs and its blocks,
+        // open down to the next card) the run would be lined up with runs far off and its wire take a long detour
+        cl = Math.max(cl, c - REACH); cr = Math.min(cr, c + REACH);
         // a run next to a port never moves past it: the first vertical run stays right of its output, the last one left
         // of its input (else the wire leaves westward back through its own block, or comes in from the east under it)
         let min = -Infinity, max = Infinity;

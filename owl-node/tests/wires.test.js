@@ -147,6 +147,18 @@ assert.deepStrictEqual(W.separate([]), {});
   const free = asMeasured.map((n) => ({ ...n, ...moved[n.id] }));
   routeOk(free, wiresOf(free));
 }
+// 10b. the house laid out by machine card (tests/fixtures, 2026-12-06): the AEC's two reference wires come from the right
+// through the 37 px between it and TV level. nudge() used to line a 20 px piece of them up with the bedroom's wires, 600
+// px further down, in the channel left of the blocks that runs open to Sleepy-Owl's card: each made a U-turn down there
+{
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "canvas-cards-2026-12-06.json"), "utf8"));
+  const R = routeOk(fx.nodes, fx.edges);
+  const aec = fx.nodes.find((n) => n.id === "aec1"), tv = fx.nodes.find((n) => n.id === "m4");
+  for (const id of ["w7", "wr5"]) {
+    const ys = R.get(id).pts.slice(2).map((p) => p[1]);
+    assert.ok(Math.max(...ys) < tv.y && Math.min(...ys) > aec.y, `${id} stays between the AEC and TV level: ${JSON.stringify(R.get(id).pts)}`);
+  }
+}
 // 11. separate: the later of two overlapping blocks moves, clear of everything; touching is left alone
 {
   const a = node("a", 0, 0), b = node("b", 100, 50), c = node("c", 100, 180), d = node("d", 220, 0), e = node("e", 600, 0);
