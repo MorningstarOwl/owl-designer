@@ -28,9 +28,18 @@ const designDiff = (a, b) => {
   const n1 = [...aw].filter((x) => !bw.has(x)).length, n2 = [...bw].filter((x) => !aw.has(x)).length;
   if (n1) out.push(`+ ${n1} wire${n1 === 1 ? "" : "s"}`);
   if (n2) out.push(`− ${n2} wire${n2 === 1 ? "" : "s"}`);
-  if (JSON.stringify(a.devices || {}) !== JSON.stringify(b.devices || {})) out.push("device names / hidden devices");
+  if (deviceNames(a.devices) !== deviceNames(b.devices)) out.push("device names / hidden devices");
   return out;
 };
+// design.devices: {<device id>: {label, hidden, seen}}. label and hidden are the user's; seen is what the device looked
+// like the last time it was present (seenOf), which is no change of the design
+function deviceNames(devs) {
+  return JSON.stringify(Object.keys(devs || {}).sort().map((k) => [k, devs[k].label || null, !!devs[k].hidden]).filter(([, l, hd]) => l || hd));
+}
+const seenOf = (b) => ({ label: b.autoLabel || b.label, class: b.class || null, host: b.host || null, sub: b.sub || null,
+  inputs: (b.inputs || []).map((p) => ({ id: p.id, label: p.label, media: p.media || "audio", channels: p.channels ?? null })),
+  outputs: (b.outputs || []).map((p) => ({ id: p.id, label: p.label, media: p.media || "audio", channels: p.channels ?? null })) });
+const sameSeen = (a, b) => !!a && !!b && JSON.stringify([a.label, a.class, a.host, a.sub, a.inputs, a.outputs]) === JSON.stringify([b.label, b.class, b.host, b.sub, b.inputs, b.outputs]);
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 const ago = (t) => { if (!t) return "some time ago"; const s_ = Math.max(0, Date.now() / 1000 - t); return s_ < 90 ? "just now" : s_ < 5400 ? `${Math.round(s_ / 60)} min ago` : s_ < 129600 ? `${Math.round(s_ / 3600)} h ago` : new Date(t * 1000).toLocaleString(); };
@@ -225,6 +234,7 @@ function DeviceNode({ data, selected }) {
     else if (st.clock === "internal") badge = h("span", { className: "badge b-none" }, "sys clock");
     else badge = h("span", { className: "badge b-bad" }, "PTP ?");
   }
+  if (b.absent) badge = h("span", { className: `badge ${b.absent === "missing" ? "b-bad" : "b-none"}`, title: b.seenAt ? `last seen ${new Date(b.seenAt * 1000).toLocaleString()}` : "not seen since this designer remembers devices" }, b.absent);
   const ins = b.inputs.map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id }));
   const outs = b.outputs.map((p) => h(PortRow, { key: p.id, p, dir: "out", run, stat: meters[p.id], probed: data.probed === p.id }));
   const rows = [];
@@ -478,8 +488,9 @@ function App() {
           else { lsSet("owl.setAside", JSON.stringify(draft)); setNotice({ kind: "stale", draft }); }
         } else if (draft && !d.deployed) open = draft;
         // moving blocks, boxes, notes and signal names are no "changes": they are kept in the draft and survive a reload
+        // (and so is what each device looked like when it was last seen, design.devices[id].seen)
         if (open === d.design && draft && d.deployed && draft.based_on && draft.based_on.deployed_at === st.deployed_at)
-          open = { ...d.design, layout: draft.layout || d.design.layout, ...(draft.canvas ? { canvas: draft.canvas } : {}), based_on: draft.based_on };
+          open = { ...d.design, layout: draft.layout || d.design.layout, ...(draft.canvas ? { canvas: draft.canvas } : {}), devices: draft.devices || d.design.devices, based_on: draft.based_on };
         // what is opened from the running design is based on THIS deploy (the deployed file still carries the stamp of
         // the draft it was deployed from, which made the next draft look like an old one)
         if (open === d.design && d.deployed) open = { ...d.design, based_on: { name: d.design.name, deployed_at: st.deployed_at } };
@@ -554,7 +565,7 @@ function App() {
       const o = names[b0.id] || {};
       let label = base(b0) || b0.label;
       if (b0.source === "pipewire" && count[b0.host + "|" + label] > 1) label += b0.class === "source" ? " (input)" : b0.class === "sink" ? " (output)" : "";
-      const b = { ...b0, kind: "device", sysLabel: b0.label, label: o.label || label, hidden: !!o.hidden };
+      const b = { ...b0, kind: "device", sysLabel: b0.label, autoLabel: label, label: o.label || label, hidden: !!o.hidden };
       if (b.hidden && !wired.has(b.id) && !showHidden) continue;
       b.wired = wired.has(b.id);
       // on the canvas: what is wired, and what was put there. The rest waits in the drawer (left panel, Devices)
@@ -562,17 +573,54 @@ function App() {
       out.push(b);
     }
     for (const b of design.blocks || []) if (types[b.type]) out.push({ ...b, kind: "proc" });
-    // devices in the design that are gone from the inventory (unplugged / satellite down): keep them, greyed
-    const have = new Set(out.map((b) => b.id));
-    for (const w of design.wires || []) for (const ref of [w.from, w.to]) {
-      const bid = ref.split("|")[0];
-      if (!have.has(bid) && !bid.match(/^[a-z][a-z0-9-]*$/)) { have.add(bid); out.push(bid.startsWith("sap:")
-        ? { id: bid, kind: "device", source: "sap", host: "aes67", label: "AES67 stream", sub: "not announced now (its device is off, or stopped announcing)", class: "gone", inputs: [], outputs: [], live: false }
-        : { id: bid, kind: "device", source: bid.startsWith("nmos:") ? "nmos" : "pipewire", host: bid.split(":")[1] || "?", label: bid.split(":").pop(), sub: "not present", class: "gone", inputs: [], outputs: [], live: false }); }
+    // devices of the design that are not in the inventory now: drawn as they were last seen (design.devices[id].seen),
+    // with their own name and their ports, so their wires stay on the canvas (dashed). The ports their wires use are
+    // drawn even for a device never seen since: an app's stream (it exists only while it plays) is idle, hardware missing
+    const have = new Set(out.map((b) => b.id)), refs = {};
+    for (const w of design.wires || []) for (const [ref, dir] of [[w.from, "outputs"], [w.to, "inputs"]]) {
+      const [bid, pid] = ref.split("|");
+      if (have.has(bid) || /^[a-z][a-z0-9-]*$/.test(bid)) continue;          // a processing block's id has no ':'
+      const r = refs[bid] || (refs[bid] = { inputs: [], outputs: [], move: false, wired: true });
+      if (!r[dir].includes(pid)) r[dir].push(pid);
+      if (w.move) r.move = true;
+    }
+    for (const bid of Object.keys(shown)) if (!have.has(bid) && !refs[bid] && (names[bid] || {}).seen) refs[bid] = { inputs: [], outputs: [], move: false, wired: false };
+    for (const [bid, r] of Object.entries(refs)) {
+      const o = names[bid] || {}, sn = o.seen || null, src = bid.startsWith("sap:") ? "sap" : bid.startsWith("nmos:") ? "nmos" : "pipewire";
+      const ports = (dir) => { const ps = ((sn && sn[dir]) || []).slice(); for (const id of r[dir]) if (!ps.some((p) => p.id === id)) ps.push({ id, label: id, media: "audio", channels: null }); return ps; };
+      const app = sn ? /^app-/.test(sn.class || "") : r.move;
+      const hw = sn ? !app : src === "nmos" || /^(alsa_|bluez_)/.test(bid.split(":").slice(2).join(":"));
+      const absent = src === "sap" ? "not announced" : app ? "idle" : hw ? "missing" : "not present";
+      const sub = src === "sap" ? "not announced now (its device is off, or stopped announcing)" : app ? "idle: appears when it plays"
+        : hw ? `missing: not seen on ${(sn && sn.host) || bid.split(":")[1] || "its machine"} now` : "not present now";
+      out.push({ id: bid, kind: "device", source: src, host: (sn && sn.host) || (src === "sap" ? "aes67" : bid.split(":")[1] || "?"),
+                 label: o.label || (sn && sn.label) || (src === "sap" ? "AES67 stream" : bid.split(":").pop()), sysLabel: (sn && sn.label) || bid.split(":").pop(),
+                 sub, class: (sn && sn.class) || "gone", inputs: ports("inputs"), outputs: ports("outputs"), live: false, absent, wired: r.wired, seenAt: sn && sn.at });
+      have.add(bid);
     }
     off.sort((a, b) => (a.host || "").localeCompare(b.host || "") || (a.label || "").localeCompare(b.label || ""));
     return [out, off];
   }, [inv, design, types, showHidden]);
+  // every device on the canvas that is present now is remembered as it looks (name, class, ports) in
+  // design.devices[id].seen, with the time it was seen (refreshed daily: Check design names devices gone for 30 days).
+  // Not an edit: no undo step, designDiff ignores it, and like an auto-placed block it is saved with the next edit or
+  // deploy, never by itself (a designer left open in Home Assistant's sidebar must not overwrite another browser's draft)
+  useEffect(() => {
+    if (!inv || !design) return;
+    const now = Math.round(inv.time || Date.now() / 1000), devs = design.devices || {}, fresh = {};
+    for (const b of blocks) {
+      if (b.kind !== "device" || b.absent || b.live === false) continue;
+      const old = (devs[b.id] || {}).seen, sn = seenOf(b);
+      if (!sameSeen(old, sn) || now - ((old && old.at) || 0) > 86400) fresh[b.id] = { ...sn, at: now };
+    }
+    if (!Object.keys(fresh).length) return;
+    setDesign((d) => {
+      if (!d) return d;
+      const nd = { ...d, devices: { ...(d.devices || {}) } };
+      for (const [id, sn] of Object.entries(fresh)) nd.devices[id] = { ...(nd.devices[id] || {}), seen: sn };
+      return nd;
+    });
+  }, [blocks]);
 
   const meterFor = useMemo(() => {
     const taps = (status && status.taps) || {};
@@ -653,15 +701,17 @@ function App() {
     const out = (design.wires || []).map((w) => {
       const [sb, sp] = w.from.split("|"), [tb, tp] = w.to.split("|");
       const st = ws[w.id];
-      const sblk = blocks.find((b) => b.id === sb);
+      const sblk = blocks.find((b) => b.id === sb), tblk = blocks.find((b) => b.id === tb);
+      const absent = !!((sblk && sblk.absent) || (tblk && tblk.absent));      // an end that is not there now: dashed
       const media = sblk && sblk.kind === "proc" && types[sblk.type] ? ((portsOf(types[sblk.type], sblk.params).outputs.find((p) => p.id === sp) || {}).media || "audio")
         : /^tx:/.test(sp) ? ((sblk || { outputs: [] }).outputs.find((p) => p.id === sp) || {}).media : "audio";
       const col = run && st ? null : colorOf(sb, sblk);
       const hl = trace ? trace.W.has(w.id) : !!(sel && sel.kind === "node" && (sel.id === sb || sel.id === tb));
-      const cls = (run && st ? st.state : "") + (media === "video" ? " video" : "") + (hl ? " hl" : "") + (trace && !hl ? " dim" : "") + (col ? " tinted" : "");
+      const cls = (run && st ? st.state : "") + (absent ? " absent" : "") + (media === "video" ? " video" : "") + (hl ? " hl" : "") + (trace && !hl ? " dim" : "") + (col ? " tinted" : "");
       let label;
       if (run && st && st.rx) label = `${st.rx.pkts_per_s ?? 0} pkt/s${st.rx.lost ? ` · lost ${st.rx.lost}` : ""}`;
       else if (run && st && st.state !== "ok") label = st.detail[0];
+      else if (absent && !run) label = (sblk && sblk.absent === "idle") || (tblk && tblk.absent === "idle") ? "waits for the stream" : "waits for the device";
       else if (w.move) label = "moved";
       return { id: w.id, type: "wire", zIndex: hl ? 1 : 0, source: sb, sourceHandle: sp, target: tb, targetHandle: tp, className: cls, label, labelStyle: { fontSize: 10, fill: "var(--muted)" }, labelBgStyle: { fill: "var(--panel)" },
                data: w.id in signals ? { signal: signals[w.id] || "" } : undefined, style: col ? { stroke: col } : undefined,
@@ -1478,7 +1528,7 @@ function DeviceInfo({ b, hub, run, setDevice, override }) {
     h("h3", null, "Ports"),
     h("ul", null, b.inputs.map((p) => h("li", { key: p.id }, `in · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_types ? ", " + p.media_types.join("/") : ""})`)),
       b.outputs.map((p) => h("li", { key: p.id }, `out · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_type ? ", " + p.media_type : ""})`))),
-    b.live === false ? h("p", { className: "chip bad" }, "not present now") : null);
+    b.live === false ? h("p", { className: `chip ${b.absent === "missing" ? "bad" : "warn"}`, style: { whiteSpace: "normal" } }, b.absent ? `${b.sub}${b.seenAt ? ` (last seen ${ago(b.seenAt)})` : ""}. Its wires are kept and wait for it.` : "not present now") : null);
 }
 
 function SoundsPanel({ sounds, reload, say }) {

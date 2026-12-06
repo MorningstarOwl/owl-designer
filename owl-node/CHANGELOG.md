@@ -22,6 +22,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   (Bedroom reference boost sat on Bedroom volume, placed by an edit outside the canvas) is moved below, clear of every
   block, and a message says so. Like an auto-placed block it is saved with the next edit; Organize tidies the rest.
   Messages at the bottom of the page now stack instead of replacing each other.
+- **Absent devices keep their ports and their name.** A device of the design that is not there now (an app's stream
+  exists only while it plays; a USB card unplugged; a node that is down) was drawn as a grey box without ports, under
+  its system name, and its wires were not drawn at all. The designer now remembers each device on the canvas as it
+  was last seen (its name, kind and ports, in the design's `devices`; not a change for Deploy, and saved with the next
+  edit or deploy, never by itself), and draws an absent one with those ports, the name given in the designer, and
+  dashed wires. Ports its wires use are drawn even for a device not seen since. An app stream says **idle: appears
+  when it plays**, hardware **missing**.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

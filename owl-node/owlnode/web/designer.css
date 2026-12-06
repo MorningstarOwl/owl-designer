@@ -82,6 +82,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .react-flow__edge.ok path { stroke: var(--ok); stroke-width: 2; } .react-flow__edge.quiet path { stroke: var(--warn); stroke-width: 2; }
 .react-flow__edge.pending path { stroke: var(--warn); stroke-dasharray: 6 4; stroke-width: 2; } .react-flow__edge.missing path { stroke: var(--bad); stroke-width: 2; }
 .react-flow__edge.ext path { stroke: var(--muted); stroke-dasharray: 2 4; opacity: .7; }
+.react-flow__edge.absent path { stroke-dasharray: 6 4; }
 .react-flow__edge.video path { stroke: var(--sat); }
 .react-flow__edge-path { stroke-linejoin: round; }
 .react-flow__edge:hover .react-flow__edge-path { stroke-width: 3; }

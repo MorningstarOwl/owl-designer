@@ -6,6 +6,8 @@
     when it opens a design, and the engine refuses a repeat in a deploy.
   - Wires no longer leave an output westward through their own block or come into an input from the east.
   - A block placed on top of another is moved free when the designer opens the design.
+  - A device that is not there now (an app stream that only exists while it plays) keeps its ports and its name,
+    and its wires are drawn dashed: "idle: appears when it plays" for an app, "missing" for hardware.
 
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.
