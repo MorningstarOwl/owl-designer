@@ -170,7 +170,13 @@
         }
         cl = cl === -Infinity ? c - 2 * LANE : Math.min(c, cl + PAD);
         cr = cr === Infinity ? c + 2 * LANE : Math.max(c, cr - PAD);
-        segs.push({ pts, i, c, lo, hi, cl, cr, s: a[ri], e: b[ri], sSide: Math.sign(pts[i - 1][ci] - c), eSide: Math.sign(pts[i + 2][ci] - c), key: p.net + "@" + c, net: p.net });
+        // a run next to a port never moves past it: the first vertical run stays right of its output, the last one left
+        // of its input (else the wire leaves westward back through its own block, or comes in from the east under it)
+        let min = -Infinity, max = Infinity;
+        if (ci === 0 && i === 1) min = Math.min(c, pts[0][0] + PAD);
+        if (ci === 0 && i === pts.length - 3) max = Math.max(c, pts[pts.length - 1][0] - PAD);
+        cl = Math.max(cl, min); cr = Math.min(cr, max);
+        segs.push({ pts, i, c, lo, hi, cl, cr, min, max, s: a[ri], e: b[ri], sSide: Math.sign(pts[i - 1][ci] - c), eSide: Math.sign(pts[i + 2][ci] - c), key: p.net + "@" + c, net: p.net });
       }
     }
     const par = segs.map((_, i) => i);
@@ -192,15 +198,28 @@
       }
       return n;
     };
+    const corridor = (ss) => [Math.max(...ss.map((s) => s.cl)), Math.min(...ss.map((s) => s.cr))];
     for (const cl of clusters.values()) {
       const groups = new Map();                              // runs of one output on one line stay one trunk
       for (const s of cl) { if (!groups.has(s.key)) groups.set(s.key, []); groups.get(s.key).push(s); }
-      const members = [...groups.values()];
-      members.sort((A, B) => (crossings(A, B) - crossings(B, A)) || (A[0].c - B[0].c) || (A[0].net < B[0].net ? -1 : 1));
-      const L = Math.max(...cl.map((s) => s.cl)), R = Math.min(...cl.map((s) => s.cr));
-      const n = members.length, mid = L <= R ? (L + R) / 2 : cl.reduce((a, s) => a + s.c, 0) / cl.length;
-      const step = n > 1 ? Math.max(4, Math.min(LANE, (R - L) / (n - 1))) : 0;
-      members.forEach((m, k) => { const v = Math.round((mid + (k - (n - 1) / 2) * step) * 2) / 2; for (const s of m) { s.pts[s.i][ci] = v; s.pts[s.i + 1][ci] = v; } });
+      // runs whose corridors overlap pairwise can still have none in common (A meets B, B meets C, A misses C): such a
+      // cluster is split into parts that each have one, from left to right; an average of their positions put runs in
+      // blocks and past their ports
+      const parts = [];
+      for (const m of [...groups.values()].map((g_) => ({ g: g_, k: corridor(g_) })).sort((A, B) => A.k[1] - B.k[1] || A.k[0] - B.k[0])) {
+        const last = parts[parts.length - 1];
+        if (last && Math.max(last.L, m.k[0]) <= Math.min(last.R, m.k[1])) { last.members.push(m.g); last.L = Math.max(last.L, m.k[0]); last.R = Math.min(last.R, m.k[1]); }
+        else parts.push({ members: [m.g], L: m.k[0], R: m.k[1] });
+      }
+      for (const { members, L, R } of parts) {
+        members.sort((A, B) => (crossings(A, B) - crossings(B, A)) || (A[0].c - B[0].c) || (A[0].net < B[0].net ? -1 : 1));
+        const n = members.length, mid = (L + R) / 2;
+        const step = n > 1 ? Math.max(4, Math.min(LANE, (R - L) / (n - 1))) : 0;
+        members.forEach((m, k) => {
+          const v = Math.round((mid + (k - (n - 1) / 2) * step) * 2) / 2;
+          for (const s of m) { const x = Math.min(s.max, Math.max(s.min, v)); s.pts[s.i][ci] = x; s.pts[s.i + 1][ci] = x; }
+        });
+      }
     }
   }
 

@@ -11,6 +11,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   already deployed with a repeat still loads when the engine starts, on a rollback and from a restored backup: the
   later wire is renamed (`wbv4_2`) and an event says so. The designer renames a repeat when it opens a design and
   says so; Deploy saves the new id.
+- **Wires no longer turn back at their ports.** Spreading parallel wires into lanes could move the run next to a
+  port past it, and a group of runs with no common free channel was put at the average of their positions: wires left
+  an output heading west back through their own block, or came into an input from the east underneath it, and since
+  wires are drawn below blocks the port looked unconnected (9 of the house's 34 wires, 2026-12-06). The run next to a
+  port now stays on its side, and such a group is split into parts that each have a channel. The router's tests check
+  on every case, the house canvas as measured and random canvases that each wire leaves and enters heading east and
+  crosses no block unless it is boxed in.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.
