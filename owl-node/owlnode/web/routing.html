@@ -154,7 +154,11 @@ function ptpState(st, node) {
   }
   if (st.error) return {cls: "bad", text: `status: ${st.error}`};
   const p = st.ptp || {};
-  if (!p.port_state) return st.clock && st.clock.ref_type === "internal" ? {cls: "none", text: "system clock (test node)"} : {cls: "bad", text: "PTP: no data", ptp: true};
+  if (!p.port_state) {
+    // on its own clock (no PTP hardware clock): it works, but AES67 streams to and from it drift against the others.
+    // A warning, as in the designer's machine strip; not a fault (health and the alerts above leave it out).
+    return st.clock && st.clock.ref_type === "internal" ? {cls: "warn", text: "no PTP (system clock)"} : {cls: "bad", text: "PTP: no data", ptp: true};
+  }
   if (p.stale) return {cls: "bad", text: "PTP status stale", ptp: true};
   if (p.port_state === "MASTER") return {cls: "ok", text: "PTP grandmaster"};
   if (p.port_state === "SLAVE") {

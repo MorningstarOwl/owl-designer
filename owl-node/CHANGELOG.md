@@ -91,7 +91,8 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   in the designer instead of unpatching it: the designer switches to Design, selects the wire and frames its two ends
   (the page and the designer talk by `postMessage`, same origin only). Receivers the design does not use stay hand-patchable. A machine whose
   PTP is not locked (FAULTY, unlocked, stale, no data) is a red banner naming the streams it affects, and is marked in
-  the matrix's headers. Packet loss is per minute, not since the receiver started. The registry's own NMOS node is no
+  the matrix's headers. A machine on its own clock (no PTP hardware) is a warning, "no PTP (system clock)", as in the
+  designer's machine strip; it used to read "system clock (test node)". Packet loss is per minute, not since the receiver started. The registry's own NMOS node is no
   longer listed as a machine.
 - `/api/dsp/status` `patches` covers every receiver the deployed design patches (also those patched with the design's
   own SDP: a camera's video, an announced AES67 stream, as `sdp: true`), each with `wires`: the wire ids it carries
