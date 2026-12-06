@@ -257,3 +257,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .mstrip.bad { background: var(--bad-bg); } .mstrip.warn { background: var(--warn-bg); }
 .mstrip .m b { font-weight: 650; color: var(--ink); }
 .mstrip .i.bad { color: var(--bad); } .mstrip .i.warn { color: var(--warn); } .mstrip .i.note { color: var(--muted); }
+
+/* a missing device and a present one that looks like it (devices.js lookalike) */
+.lookalike { font-size: 12px; background: var(--warn-bg); color: var(--ink); border-radius: 6px; padding: 6px 8px; margin: 4px 0 8px; }
+.lookalike b { color: var(--warn); }

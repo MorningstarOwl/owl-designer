@@ -40,6 +40,15 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   answering, not paired with this hub, without PTP lock (Sleepy-Owl's **PTP FAULTY**, a machine on its system clock)
   or on another owl-node version than the hub (a patch release apart is shown muted). It reads the same data as the
   Nodes panel and the Routing page, and is not drawn when every machine is fine.
+- **Devices keep their identity when PipeWire renames them.** WirePlumber appends .2, .3, ... to a sound card's node
+  name when the name is taken, also by a node it has not forgotten after a profile switch or a re-plug (WiseOwl's three
+  devices had become `...hdmi-stereo.8`, `...analog-stereo.39` and `...analog-stereo.38`). A device's id is now its
+  name without that suffix, and a design that names it with or without a suffix still finds it, so wires and names on
+  it no longer turn into "not present" ghosts next to an unwired copy. Nodes send the hub the properties that identify
+  a device (profile, card, USB serial, bus path) from this version on.
+- **"This looks like X, which was here before."** When a device the design uses is missing and another one on the same
+  machine looks like it (the same USB model on another port, the same card with another profile, the same app under a
+  numbered name), the designer says so on both and offers to move the design's wires, place and name to it.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

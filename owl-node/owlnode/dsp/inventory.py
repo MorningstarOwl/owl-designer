@@ -3,9 +3,16 @@
                                AES67 nodes are hidden (they are transport the compiler allocates)
   the NMOS registry         -> one block per node with its senders as outputs and receivers as inputs (every
                                satellite; the hub's video senders too, its audio ones being transport)
-Block ids are stable across refreshes: pw:<host>:<node.name> and nmos:<node name>; port ids: in/out/monitor for
-PipeWire nodes, tx:<sender uuid> / rx:<receiver uuid> for NMOS."""
-import secrets, threading, time
+Block ids are stable across refreshes: pw:<host>:<node base name> and nmos:<node name>; port ids: in/out/monitor for
+PipeWire nodes, tx:<sender uuid> / rx:<receiver uuid> for NMOS.
+
+A device's id does not follow WirePlumber's renames (base_name): a sound card's node is named
+<api>_<dir>.<device>.<profile>, and WirePlumber appends .2, .3, ... when that name is taken, including by a node it has
+not forgotten after a profile switch or a re-plug (2026-12-06: WiseOwl's three devices had become
+...hdmi-stereo.8, ...analog-stereo.39 and ...analog-stereo.38 while the layout still held them without suffixes). The
+block's id is the base name, its `node` the name PipeWire uses now (what links are made with), and `aliases` the ids it
+also answers to; Inventory.block() finds a device under any of them, so a design keeps the ids it was drawn with."""
+import re, secrets, threading, time
 
 from . import auth, pw
 from .satellite import SatClient, http
@@ -19,6 +26,38 @@ SHOW_CLASSES = {"Audio/Sink": "sink", "Audio/Source": "source", "Audio/Duplex": 
                 "Stream/Output/Audio": "app-out", "Stream/Input/Audio": "app-in", "Audio/Source/Virtual": "source",
                 "Audio/Sink/Virtual": "sink"}
 AUDIO, VIDEO, MUX = "urn:x-nmos:format:audio", "urn:x-nmos:format:video", "urn:x-nmos:format:mux"
+DEVICE_PREFIXES = ("alsa_input.", "alsa_output.", "bluez_input.", "bluez_output.")
+_SUFFIX = re.compile(r"\.(\d{1,3})$")
+_PROFILE = re.compile(r"^[a-z][a-z0-9-]*$")      # analog-stereo, hdmi-stereo-extra1, pro-output-0, mono-fallback, ...
+
+
+def base_name(name, props=None):
+    """A device node's name without the numeric suffix WirePlumber adds when the name is taken: the suffix comes after the
+    profile (".analog-stereo.39"). With the node's device.profile.name that is exact; without it (a satellite's graph
+    before 0.14.2 carries no profile) the last part before the suffix must look like a profile: lower case, digits and
+    hyphens, which a device part never is (pci-0000_c5_00, usb-C-Media_..., platform-soc_...). Anything else, an app's
+    stream above all, keeps its name."""
+    if not name or not name.startswith(DEVICE_PREFIXES):
+        return name
+    m = _SUFFIX.search(name)
+    if not m:
+        return name
+    stem = name[:m.start()]
+    prof = (props or {}).get("device.profile.name")
+    if prof:
+        return stem if stem.endswith("." + prof) else name
+    head, _, last = stem.rpartition(".")
+    return stem if head.count(".") >= 1 and _PROFILE.match(last) else name
+
+
+def ident(n):
+    """What identifies a device across renames, as far as its node says: the base name, the profile, the card's name,
+    its USB serial or bus path, the app. The designer compares these to offer "this looks like X, which was here before"."""
+    p = n["props"]
+    out = {"base": base_name(n["name"], p), "profile": p.get("device.profile.name"),
+           "card": p.get("api.alsa.card.name") or p.get("alsa.card_name"), "serial": p.get("device.serial"),
+           "bus": p.get("device.bus-path"), "app": p.get("application.name")}
+    return {k: v for k, v in out.items() if v not in (None, "")}
 
 
 def hidden(n, satellite=False):
@@ -62,9 +101,39 @@ def pw_blocks(graph, host, satellite=False, live=True):
             sub = "AES67 " + ("receiver" if kind == "source" else "sender")
         out.append({"id": f"pw:{host}:{n['name']}", "kind": "device", "source": "pipewire", "host": host,
                     "label": label, "sub": sub, "class": kind, "node": n["name"], "inputs": inputs, "outputs": outputs,
-                    "live": live, "driver": p.get("priority.driver")})
+                    "live": live, "driver": p.get("priority.driver"), "ident": ident(n)})
+    stable_ids(out, host)
     out.sort(key=lambda b: (b["class"], b["label"]))
     return out
+
+
+def stable_ids(blocks, host):
+    """A device whose node carries WirePlumber's suffix gets its base name as its id, the suffixed one as an alias. Two
+    devices of one base on one host (two identical USB cards: the suffix is what tells them apart) keep their names."""
+    per_base = {}
+    for b in blocks:
+        per_base.setdefault(b["ident"]["base"], []).append(b)
+    for base, bs in per_base.items():
+        if len(bs) == 1 and bs[0]["node"] != base:
+            b = bs[0]
+            b["aliases"] = [b["id"]]
+            b["id"] = f"pw:{host}:{base}"
+
+
+def resolve(blocks, bid):
+    """The device block a design's id means, also when PipeWire has renamed its node since (a suffix added, changed or
+    dropped): the one device on that host whose base name the id names. None when there is no such device or more than
+    one could be meant."""
+    for b in blocks:
+        if b["id"] == bid:
+            return b
+    if not isinstance(bid, str) or not bid.startswith("pw:") or bid.count(":") < 2:
+        return None
+    _, host, name = bid.split(":", 2)
+    want = {name, base_name(name)}
+    hits = [b for b in blocks if b.get("source") == "pipewire" and b.get("host") == host
+            and (b.get("node") in want or (b.get("ident") or {}).get("base") in want or bid in (b.get("aliases") or ()))]
+    return hits[0] if len(hits) == 1 else None
 
 
 def nmos_blocks(g, hub_node_id, hub_name):
@@ -339,7 +408,8 @@ class Inventory:
         return out
 
     def block(self, bid):
-        return next((b for b in self.blocks if b["id"] == bid), None)
+        """A block by its id, or a device by an id it had before PipeWire renamed its node (resolve)."""
+        return resolve(self.blocks, bid)
 
     def match_node(self, host, match):
         """D3 device blocks: the PipeWire device block on `host` whose node name matches the glob (and class), or None."""

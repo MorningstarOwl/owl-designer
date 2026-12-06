@@ -707,12 +707,15 @@ function App() {
     const base = (b) => (b.label || "").replace(/ Pro$/, "").replace(/ Analog Stereo$/, "");
     const count = {}; for (const b of inv.blocks) if (b.source === "pipewire") { const k = b.host + "|" + base(b); count[k] = (count[k] || 0) + 1; }
     const shown = (design.canvas || {}).shown || {};
+    // a device is drawn under the id the design already uses for it, also when PipeWire renamed its node since
+    // (devices.js canvasIds; the engine finds it under that id too: inventory.py resolve)
+    const rs = OwlDevices.refs(design), cid = OwlDevices.canvasIds(inv.blocks, rs, wired);
     const out = [], off = [];
     for (const b0 of inv.blocks) {
-      const o = names[b0.id] || {};
+      const id = cid[b0.id], o = names[id] || names[b0.id] || {};
       let label = base(b0) || b0.label;
       if (b0.source === "pipewire" && count[b0.host + "|" + label] > 1) label += b0.class === "source" ? " (input)" : b0.class === "sink" ? " (output)" : "";
-      const b = { ...b0, kind: "device", sysLabel: b0.label, autoLabel: label, label: o.label || label, hidden: !!o.hidden };
+      const b = { ...b0, id, invId: b0.id, kind: "device", sysLabel: b0.label, autoLabel: label, label: o.label || label, hidden: !!o.hidden };
       if (b.hidden && !wired.has(b.id) && !showHidden) continue;
       b.wired = wired.has(b.id);
       // on the canvas: what is wired, and what was put there. The rest waits in the drawer (left panel, Devices)
@@ -724,6 +727,7 @@ function App() {
     // with their own name and their ports, so their wires stay on the canvas (dashed). The ports their wires use are
     // drawn even for a device never seen since: an app's stream (it exists only while it plays) is idle, hardware missing
     const have = new Set(out.map((b) => b.id)), refs = {};
+    const claimed = (b) => rs.has(cid[b.id]);              // a present device the design already uses under some name
     for (const w of design.wires || []) for (const [ref, dir] of [[w.from, "outputs"], [w.to, "inputs"]]) {
       const [bid, pid] = ref.split("|");
       if (have.has(bid) || /^[a-z][a-z0-9-]*$/.test(bid)) continue;          // a processing block's id has no ':'
@@ -744,6 +748,17 @@ function App() {
                  label: o.label || (sn && sn.label) || (src === "sap" ? "AES67 stream" : bid.split(":").pop()), sysLabel: (sn && sn.label) || bid.split(":").pop(),
                  sub, class: (sn && sn.class) || "gone", inputs: ports("inputs"), outputs: ports("outputs"), live: false, absent, wired: r.wired, seenAt: sn && sn.at });
       have.add(bid);
+    }
+    // "this looks like X, which was here before": a missing device and an unused one on the same machine that could be it
+    // under a new name (another USB port, another profile). Offered, never applied by itself: it changes wires.
+    const byInv = Object.fromEntries(out.concat(off).filter((b) => b.invId).map((b) => [b.invId, b]));
+    for (const g of out) {
+      if (!g.absent || g.source !== "pipewire") continue;
+      const m = OwlDevices.lookalike(g.id, inv.blocks, claimed), nb = m && byInv[m.block.id];
+      if (!nb) continue;
+      g.lookalike = { id: nb.id, label: nb.label, why: m.why };
+      nb.wasLike = { id: g.id, label: g.label, why: m.why };
+      g.sub = `${g.sub} · ${nb.label} looks like it`;
     }
     off.sort((a, b) => (a.host || "").localeCompare(b.host || "") || (a.label || "").localeCompare(b.label || ""));
     return [out, off];
@@ -1342,6 +1357,19 @@ function App() {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", cancel);
     setDragProbe({ x: e.clientX, y: e.clientY, target: null, label: null, tool });
   };
+  // "it is the same device": the design's wires, place and name for a missing device move to the present one
+  const adoptDevice = (oldId, newId) => {
+    update((d) => {
+      const sw = (ref) => { const [b_, p_] = String(ref).split("|"); return b_ === oldId ? `${newId}|${p_}` : ref; };
+      const ren = (o) => { if (!o || !(oldId in o)) return o; const n = { ...o }; if (!(newId in n)) n[newId] = n[oldId]; delete n[oldId]; return n; };
+      const devs = { ...(d.devices || {}) };
+      if (devs[oldId]) { devs[newId] = { ...(devs[newId] || {}), ...devs[oldId] }; delete devs[oldId]; }
+      return { ...d, wires: (d.wires || []).map((w) => ({ ...w, from: sw(w.from), to: sw(w.to) })), layout: ren(d.layout || {}), devices: devs,
+               ...(d.canvas ? { canvas: { ...d.canvas, shown: ren(d.canvas.shown || {}) } } : {}) };
+    });
+    setPositions({}); setSel({ kind: "node", id: newId });
+    say("The design now uses it: Deploy… shows the changed wires");
+  };
   const setDevice = (bid, k, v) => update((d) => { const devs = { ...(d.devices || {}) }; const o = { ...(devs[bid] || {}), [k]: v }; if (!o.label) delete o.label; if (!o.hidden) delete o.hidden; if (Object.keys(o).length) devs[bid] = o; else delete devs[bid]; return { ...d, devices: devs }; });
 
   if (err && !design) return h(EngineDown, { err });
@@ -1433,7 +1461,7 @@ function App() {
         h("p", { className: "help", style: { fontSize: 11, color: "var(--muted)", margin: "4px 0 0" } }, "Shift+drag selects several blocks; Ctrl+C / Ctrl+V / Ctrl+D copy them; Ctrl+F finds a block; Ctrl+Z undoes."),
         h("h3", null, "Devices"),
         h("p", { className: "help", style: { fontSize: 11, color: "var(--muted)", margin: "0 0 4px" } }, drawer.length ? "On the canvas: what is wired. Click or drag one of these to add it." : "Every device is on the canvas."),
-        h("div", { className: "pal" }, drawer.map((b) => h("button", { key: b.id, disabled: run, onClick: () => showDevice(b.id), title: b.sub || b.sysLabel || "", ...dragFrom({ device: b.id }) }, b.label, h("small", null, `${b.host}${b.class ? " · " + b.class : ""}`)))),
+        h("div", { className: "pal" }, drawer.map((b) => h("button", { key: b.id, disabled: run, onClick: () => showDevice(b.id), title: b.sub || b.sysLabel || "", ...dragFrom({ device: b.id }) }, b.label, h("small", null, `${b.host}${b.class ? " · " + b.class : ""}${b.wasLike ? ` · looks like ${b.wasLike.label}` : ""}`)))),
         nHidden ? h("label", { className: "row insp", style: { fontSize: 12, gap: 6, display: "flex", alignItems: "center", marginBottom: 4 } }, h("input", { type: "checkbox", checked: showHidden, onChange: (e) => { setShowHidden(e.target.checked); setFlowKey((k) => k + 1); } }), `Show ${nHidden} hidden device${nHidden === 1 ? "" : "s"}`) : null,
         h("div", { className: "insp kv" }, `${inv.blocks.filter((b) => b.source === "pipewire" && b.host === inv.hub).length} on the hub (${inv.hub}), ${inv.blocks.filter((b) => b.source === "nmos" && !b.is_hub).length} satellite node(s)`,
           Object.keys(inv.satellites || {}).length ? h("div", null, "Satellite DSP: " + Object.values(inv.satellites).map((s) => `${s.host} (${s.ok ? "owl-node " + s.version : "unreachable"}${s.share && s.share.blocks && s.share.blocks.length ? `, ${s.share.blocks.length} block(s)` : ""})`).join(", ")) : null),
@@ -1467,7 +1495,7 @@ function App() {
         selBlock && !run && h(SignalPick, { inputs: portsFor(selBlock).inputs, named: namedSignals.filter((n) => n.from.split("|")[0] !== selBlock.id), connect: (n, pid) => connectSignal(n, `${selBlock.id}|${pid}`) }),
         selBlock && selBlock.kind === "device" && !selBlock.wired && !run && h("div", { className: "insp" }, h("button", { className: "btn", onClick: () => { update((d) => removeIds(d, [selBlock.id])); setSel(null); }, title: "Back to the Devices list on the left; it stays available" }, "Take off the canvas")),
         selBlock && h(ListenRow, { b: selBlock, ports: portsFor(selBlock), probe, startProbe }),
-        selBlock && selBlock.kind === "device" && h(DeviceInfo, { b: selBlock, hub: inv.hub, run, setDevice, override: (design.devices || {})[selBlock.id] || {} }),
+        selBlock && selBlock.kind === "device" && h(DeviceInfo, { b: selBlock, hub: inv.hub, run, setDevice, adopt: adoptDevice, override: (design.devices || {})[selBlock.id] || {} }),
         selWire && h("div", { className: "insp" }, h("button", { className: "btn", style: { marginBottom: 6 }, onClick: () => { const [b_, p_] = selWire.from.split("|"); startProbe(b_, p_); } }, "🎧 Listen to this wire")),
         selWire && h(SignalRow, { name: selWire.id in signals ? signals[selWire.id] : null, run, set: (v) => setSignal(selWire.id, v),
           defName: (() => { const [bid, pid] = selWire.from.split("|"), b = blocks.find((x) => x.id === bid), ps = b ? portsFor(b).outputs : [], p = ps.find((x) => x.id === pid); return b ? (b.label || (types[b.type] || {}).label || bid) + (ps.length > 1 && p ? ` · ${p.label}` : "") : bid; })() }),
@@ -1683,10 +1711,23 @@ function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats
     !run && h("button", { className: "btn danger", onClick: remove, style: { marginTop: 12 } }, "Delete block"));
 }
 
-function DeviceInfo({ b, hub, run, setDevice, override }) {
+// a device that is missing and one that is here and looks like it: offer to use the one that is here
+function LookalikeRow({ b, run, adopt }) {
+  const m = b.lookalike || b.wasLike;
+  if (!m) return null;
+  const why = m.why && m.why.length ? ` (${m.why.join(", ")})` : "";
+  return h("div", { className: "lookalike" },
+    b.lookalike ? [h("b", { key: "b" }, "Not here now. "), `${m.label} on ${b.host} looks like it${why}: it may have come back under a new name.`]
+      : [h("b", { key: "b" }, "This looks like "), `${m.label}, which was here before${why} and is in the design.`],
+    !run && h("button", { className: "btn", style: { marginTop: 6 }, onClick: () => (b.lookalike ? adopt(b.id, m.id) : adopt(m.id, b.id)),
+      title: "Its wires, place and name in the design move to this device; Deploy… shows the change" }, b.lookalike ? `Use ${m.label} for it` : "It is the same device"));
+}
+
+function DeviceInfo({ b, hub, run, setDevice, override, adopt }) {
   const st = b.status;
   return h("div", { className: "insp" },
     h("h3", null, b.label),
+    h(LookalikeRow, { b, run, adopt }),
     b.source === "pipewire" && !run ? [
       h("label", { key: "nl" }, "Name on the canvas"),
       h("input", { key: "ni", type: "text", value: override.label || "", placeholder: b.label, onChange: (e) => setDevice(b.id, "label", e.target.value) }),

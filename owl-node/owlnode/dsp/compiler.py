@@ -428,7 +428,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
     for w in design.get("wires") or []:
         b_, _ = parse_ep(w.get("to"))
         if b_ and b_.startswith("pw:") and b_.count(":") >= 2:
-            explicit_tx.add(b_.split(":", 2)[2])
+            dev = inv.block(b_) if hasattr(inv, "block") else None
+            explicit_tx.add((dev or {}).get("node") or b_.split(":", 2)[2])
     tx_by_src = {}               # host -> {source key: Slot}
     tx_chan = {}                 # host -> {sender id: [source key or None per channel]}
 

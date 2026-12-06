@@ -37,7 +37,9 @@ SHARE = os.path.join(config.STATE_DIR, "dsp-share.json")
 PW_DIR = os.path.join(config.RUN_DIR, "dsp")
 NODE_WAIT = 8
 KEEP_PROPS = ("node.name", "media.class", "node.description", "node.nick", "application.name", "device.api",
-              "priority.driver", "node.passive", "owl.dsp.block", "owl.dsp.meter", "audio.channels", "object.serial", "alsa.card")
+              "priority.driver", "node.passive", "owl.dsp.block", "owl.dsp.meter", "audio.channels", "object.serial", "alsa.card",
+              # what identifies a device when WirePlumber renames its node (inventory.ident)
+              "device.profile.name", "api.alsa.card.name", "alsa.card_name", "device.serial", "device.bus-path")
 
 
 def log(*a):
