@@ -3,6 +3,15 @@
 The engine (the `owl-node` image, `install.sh`, the designer pages). The Home Assistant add-on has its own:
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
+## Unreleased
+- **Two wires with one id are refused.** A plan, a deploy and the designer's draft refuse a design in which two wires
+  share an id (`duplicate wire id wbv4`), as they already did for blocks. The house design had two `wbv4` (edited
+  outside the canvas): the designer drew both on one route, deleting one deleted both, and the page added copies of
+  their elements on every refresh (123 wire elements for 36 wires became 769 in six minutes). A design that is
+  already deployed with a repeat still loads when the engine starts, on a rollback and from a restored backup: the
+  later wire is renamed (`wbv4_2`) and an event says so. The designer renames a repeat when it opens a design and
+  says so; Deploy saves the new id.
+
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.
 - **Voice: long answers are no longer cut off.** Home Assistant sends a reply's audio faster than it plays, and the

@@ -18,7 +18,7 @@ from ..config import atomic_write, read_json
 from . import pw
 from . import blocks as B
 from .blocks import CMD_PREFIX
-from .compiler import CompileError, compile_design
+from .compiler import CompileError, compile_design, unique_wire_ids
 from .satellite import share_digest
 
 DESIGN = os.path.join(config.STATE_DIR, "dsp-design.json")
@@ -301,6 +301,7 @@ class Deployer:
         self.watcher = StreamWatcher(self.event)
         self.watcher.start()
         if self.design:
+            self.design = self.unique_wires(self.design, "the saved design", save=True)
             self._restore()
 
     @property
@@ -350,6 +351,20 @@ class Deployer:
     def event(self, msg):
         log(msg)
         self.events.appendleft({"time": time.time(), "msg": msg})
+
+    def unique_wires(self, design, what, save=False):
+        """A design from disk (the one that ran before a restart, the rollback slot, a restored backup) that repeats a
+        wire id still loads: each later repeat is renamed and an event says so. A deploy from the designer or the API
+        with a repeat is refused instead (compile_design). save: write the renamed design back as the deployed one."""
+        fixed, renames = unique_wire_ids(design)
+        for old, new, path in renames:
+            self.event(f"{what} had two wires with the id {old}: the second ({path}) is now {new}")
+        if renames and save:
+            try:
+                atomic_write(DESIGN, fixed)
+            except OSError as e:
+                self.event(f"could not save the renamed wire id(s): {e}")
+        return fixed
 
     def _compile(self, design, strict=True):
         inv = self.inv.refresh(0)
@@ -929,6 +944,8 @@ class Deployer:
         """keep_prev: do not move the current design into the rollback slot (the block tests deploy and restore)."""
         with self.lock:
             t0 = time.time()
+            if reason in ("rollback", "restore"):        # a design from disk: repeated wire ids are renamed, not refused
+                design = self.unique_wires(design, f"the {reason} design")
             try:
                 new = self._compile(design, strict=strict)
             except CompileError as e:

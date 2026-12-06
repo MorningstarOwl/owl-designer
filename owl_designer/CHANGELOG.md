@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- The canvas tells the truth (the engine's changelog has the details):
+  - Two wires with one id no longer slow the page down and draw on top of each other: the designer renames the second
+    when it opens a design, and the engine refuses a repeat in a deploy.
+
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.
 - The voice assistant no longer cuts off long answers about 8 seconds in (Home Assistant dropped the satellite's link

@@ -35,6 +35,23 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { retur
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 const ago = (t) => { if (!t) return "some time ago"; const s_ = Math.max(0, Date.now() / 1000 - t); return s_ < 90 ? "just now" : s_ < 5400 ? `${Math.round(s_ / 60)} min ago` : s_ < 129600 ? `${Math.round(s_ / 3600)} h ago` : new Date(t * 1000).toLocaleString(); };
 const newId = (prefix, taken) => { let n = 1; while (taken.has(`${prefix}${n}`)) n++; return `${prefix}${n}`; };
+// Two wires with one id (a design edited outside the canvas; the live one had two `wbv4`): React keeps adding copies of
+// their elements on every refresh, both are drawn on one route and deleting one deletes both. When a design is opened
+// the later wire is renamed `<id>_2` (like the engine does with a deployed design that repeats one; a plan, a deploy
+// and the draft refuse a repeat). -> [design, [[old id, new id, wire], ...]]
+const uniqueWires = (d) => {
+  const ws = (d && d.wires) || [], taken = new Set(ws.map((w) => w.id)), seen = new Set(), renames = [];
+  const wires = ws.map((w) => {
+    if (!w.id || !seen.has(w.id)) { seen.add(w.id); return w; }
+    let n = 2; while (taken.has(`${w.id}_${n}`)) n++;
+    const id = `${w.id}_${n}`; taken.add(id); renames.push([w.id, id, w]);
+    return { ...w, id };
+  });
+  if (!renames.length) return [d, renames];
+  const nd = { ...d, wires }, sg = (d.canvas || {}).signals;
+  if (sg) { const s2 = { ...sg }; for (const [o, n] of renames) if (o in s2) s2[n] = s2[o]; nd.canvas = { ...d.canvas, signals: s2 }; }
+  return [nd, renames];
+};
 
 // ------------------------------------------------------------------ the listening probe
 // The dsp role streams raw s16le stereo PCM of one point of the graph over a WebSocket (/api/dsp/probe, probe.py). The
@@ -427,6 +444,16 @@ function App() {
   const run = mode === "run";
 
   const say = (msg, isErr) => { setToast({ msg, err: isErr }); setTimeout(() => setToast(null), isErr ? 8000 : 4000); };
+  // every design that is put on the canvas comes through here: a repeated wire id is renamed, and the toast says so
+  const opened = (d, msg, isErr) => {
+    const [nd, rn] = uniqueWires(d);
+    if (rn.length) {
+      const lbl = Object.fromEntries(((nd && nd.blocks) || []).map((b) => [b.id, b.label || b.id]));
+      const end = (ref) => { const [b, p] = ref.split("|"); return `${lbl[b] || b.split(":").pop()} · ${p}`; };
+      say(`${msg ? msg + ". " : ""}${rn.map(([o, n, w]) => `Two wires had the id ${o}: the second (${end(w.from)} → ${end(w.to)}) is now ${n}`).join("; ")}. Deploy saves the new id${rn.length === 1 ? "" : "s"}.`, true);
+    } else if (msg) say(msg, isErr);
+    return nd;
+  };
 
   // initial load: palette, deployed design (or baseline), server draft
   useEffect(() => {
@@ -452,7 +479,7 @@ function App() {
         // what is opened from the running design is based on THIS deploy (the deployed file still carries the stamp of
         // the draft it was deployed from, which made the next draft look like an old one)
         if (open === d.design && d.deployed) open = { ...d.design, based_on: { name: d.design.name, deployed_at: st.deployed_at } };
-        setDesign(open);
+        setDesign(opened(open));
         setErr(null);
       } catch (e) { setErr("dsp API: " + e.message); }
     })();
@@ -501,7 +528,7 @@ function App() {
         const before = deployedRef.current;
         setDeployed(d.deployed ? d.design : null);
         if (!d.deployed || !designDiff(designRef.current, d.design).length) return;      // what the canvas shows (our own deploy)
-        if (!designDiff(designRef.current, before).length) { setDesign({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } }); setPositions({}); setFlowKey((k) => k + 1); }
+        if (!designDiff(designRef.current, before).length) { setDesign(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } })); setPositions({}); setFlowKey((k) => k + 1); }
         else setNotice({ kind: "moved", name: d.design && d.design.name, at: deployedAt });
       } catch (e) {}
     })();
@@ -957,23 +984,21 @@ function App() {
     try {
       const r = await api("POST", "api/dsp/rollback"); const d = await api("GET", "api/dsp/design"); const st = await api("GET", "api/dsp/status");
       setDeployed(d.design); setDeployedAt(st.deployed_at || null); setNotice(null);
-      update({ ...d.design, based_on: { name: d.design.name, deployed_at: st.deployed_at } }); setPositions({}); setFlowKey((k) => k + 1);
-      say(`Rolled back in ${r.seconds} s`);
+      update(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: st.deployed_at } }, `Rolled back in ${r.seconds} s`)); setPositions({}); setFlowKey((k) => k + 1);
     }
     catch (e) { say("Rollback failed: " + e.message, true); }
     setBusy(false);
   };
   const resetToDeployed = async () => {
     const d = await api("GET", "api/dsp/design");
-    update({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAtRef.current } }); setPositions({}); setSel(null); setFlowKey((k) => k + 1);
+    update(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAtRef.current } }, d.deployed ? "Canvas reset to the deployed design" : "Canvas reset to the running state"));
+    setPositions({}); setSel(null); setFlowKey((k) => k + 1);
     if (d.deployed) setDeployed(d.design);
     if (notice && notice.kind === "moved") setNotice(null);
-    say(d.deployed ? "Canvas reset to the deployed design" : "Canvas reset to the running state");
   };
   // ---- export / import / history: a design as a file, or one deployed before, opened on the canvas (Deploy… shows the diff)
   const loadOnCanvas = (d, msg) => {
-    update({ ...d, based_on: { name: deployed && deployed.name, deployed_at: deployedAtRef.current } }); setPositions({}); setSel(null); setFlowKey((k) => k + 1);
-    say(msg);
+    update(opened({ ...d, based_on: { name: deployed && deployed.name, deployed_at: deployedAtRef.current } }, msg)); setPositions({}); setSel(null); setFlowKey((k) => k + 1);
   };
   const exportDesign = () => {
     const { based_on, ...rest } = designRef.current || design;
@@ -997,9 +1022,8 @@ function App() {
   const openSetAside = () => {
     let dr = notice && notice.draft; if (!dr) { try { dr = JSON.parse(lsGet("owl.setAside") || "null"); } catch (e) {} }
     if (!dr) return;
-    update({ ...dr, based_on: { name: deployed && deployed.name, deployed_at: deployedAtRef.current } }); setPositions({}); setSel(null); setFlowKey((k) => k + 1);
+    update(opened({ ...dr, based_on: { name: deployed && deployed.name, deployed_at: deployedAtRef.current } }, `Opened the old draft "${dr.name}". Deploying it REPLACES "${deployed && deployed.name}"`, true)); setPositions({}); setSel(null); setFlowKey((k) => k + 1);
     setNotice(null); lsSet("owl.setAside", null);
-    say(`Opened the old draft "${dr.name}". Deploying it REPLACES "${deployed && deployed.name}"`, true);
   };
   const dropSetAside = () => { setNotice(null); lsSet("owl.setAside", null); api("PUT", "api/dsp/draft", { draft: { ...designRef.current, based_on: { name: deployed && deployed.name, deployed_at: deployedAtRef.current } } }).catch(() => {}); };
   // ---- the probe: drop 🎧 on a port, a block or a wire

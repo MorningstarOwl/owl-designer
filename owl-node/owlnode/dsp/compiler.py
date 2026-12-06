@@ -88,6 +88,56 @@ def parse_ep(ref):
     return b, p
 
 
+def duplicate_wire_ids(design):
+    """Errors for wire ids that more than one wire of the design uses: ["duplicate wire id wbv4 (a|out -> b|in and ...)"].
+    The canvas never repeats one; a design edited by hand or through the API can, and then the status of one wire, its
+    route on the canvas and deleting it all hit both."""
+    seen, out = {}, []
+    for w in (design or {}).get("wires") or []:
+        wid = w.get("id") if isinstance(w, dict) else None
+        if not wid:
+            continue
+        if wid in seen:
+            out.append(f"duplicate wire id {wid} ({seen[wid]} and {w.get('from')} -> {w.get('to')})")
+        else:
+            seen[wid] = f"{w.get('from')} -> {w.get('to')}"
+    return out
+
+
+def unique_wire_ids(design):
+    """-> (design, renames): a design that repeats a wire id, with each later repeat renamed ('<id>_2', '<id>_3', ...,
+    never an id already in use), and [(old id, new id, "from -> to")]. The design itself is not changed; without
+    repeats it is returned as it is. For a design that is already deployed: it still loads and runs (the engine
+    refuses a repeat in a plan, a deploy or a draft)."""
+    wires = (design or {}).get("wires") or []
+    ids = [w.get("id") for w in wires if isinstance(w, dict)]
+    if len(set(i for i in ids if i)) == len([i for i in ids if i]):
+        return design, []
+    taken, seen, renames, out = set(i for i in ids if i), set(), [], []
+    for w in wires:
+        wid = w.get("id") if isinstance(w, dict) else None
+        if wid and wid in seen:
+            n = 2
+            while f"{wid}_{n}" in taken:
+                n += 1
+            new = f"{wid}_{n}"
+            taken.add(new)
+            renames.append((wid, new, f"{w.get('from')} -> {w.get('to')}"))
+            w = dict(w, id=new)
+        elif wid:
+            seen.add(wid)
+        out.append(w)
+    d = dict(design, wires=out)
+    sig = (design.get("canvas") or {}).get("signals")
+    if isinstance(sig, dict):          # a wire drawn as a signal name: both wires were drawn that way, and stay so
+        sig = dict(sig)
+        for old, new, _ in renames:
+            if old in sig:
+                sig[new] = sig[old]
+        d["canvas"] = dict(design["canvas"], signals=sig)
+    return d, renames
+
+
 class Slot:
     """Channels [offset, offset + width) of an AES67 sender (tx: the inventory's sender dict, with pw_node)."""
 
@@ -242,6 +292,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                     sh["links"].append(dict(l, wire=f"{bid}:internal"))
             sh["block_nodes"][bid] = bt.node_names(ctx)
         d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), bool(nm[pid].get("monitor"))) for pid in nm if nm[pid]["dir"] == "out"]
+    # wires are known by their id (status, the canvas, deleting one): two wires with one id are refused like two blocks
+    d.errors += duplicate_wire_ids(design)
 
     def endpoint(ref, role):
         """-> dict(kind=pw|nmos_tx|nmos_rx|meter, host, ...), or None with an error recorded."""
