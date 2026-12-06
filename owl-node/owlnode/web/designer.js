@@ -418,7 +418,7 @@ function App() {
   const [guides, setGuides] = useState([]);             // lines a dragged block snapped to
   const [find, setFind] = useState(null);               // Ctrl+F: {q, i}
   const [plan, setPlan] = useState(null);               // the diff modal
-  const [toast, setToast] = useState(null);
+  const [toasts, setToasts] = useState([]);            // messages at the bottom; several can show at once
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);             // phone: "palette" | "inspector"
   const [err, setErr] = useState(null);
@@ -443,7 +443,11 @@ function App() {
   const types = useMemo(() => Object.fromEntries(palette.map((t) => [t.type, t])), [palette]);
   const run = mode === "run";
 
-  const say = (msg, isErr) => { setToast({ msg, err: isErr }); setTimeout(() => setToast(null), isErr ? 8000 : 4000); };
+  const say = (msg, isErr) => {
+    const id = Math.random();
+    setToasts((ts) => [...ts.filter((t) => t.msg !== msg), { id, msg, err: isErr }].slice(-3));
+    setTimeout(() => setToasts((ts) => ts.filter((t) => t.id !== id)), isErr ? 8000 : 4000);
+  };
   // every design that is put on the canvas comes through here: a repeated wire id is renamed, and the toast says so
   const opened = (d, msg, isErr) => {
     const [nd, rn] = uniqueWires(d);
@@ -734,6 +738,29 @@ function App() {
     }
     return next;
   };
+  // Blocks on top of each other (a block placed by an edit outside the canvas, without a measured size, like Bedroom
+  // reference boost on Bedroom volume): once the blocks of an opened design are measured, a block that overlaps one
+  // before it is moved below, clear of every block (wires.js separate). Like auto-placed blocks it is not an edit of its
+  // own: the new place is saved with the next one. Organize tidies the whole canvas.
+  const stackChecked = useRef(null);                    // the open (flowKey) whose blocks were checked
+  const unstack = () => {
+    if (stackChecked.current === flowKey || !blocks.length) return;
+    const st = rfStore.getState().nodeInternals, ns = [];
+    for (const b of blocks) {
+      const n = st.get(b.id), d = dims.current[b.id];
+      if (!n || !d || !d.width) return;                // not all measured yet: the next measurement tries again
+      const p = positions[b.id] || n.position;
+      ns.push({ id: b.id, x: p.x, y: p.y, w: d.width, h: d.height });
+    }
+    stackChecked.current = flowKey;
+    const moves = OwlWires.separate(ns);
+    if (!Object.keys(moves).length) return;
+    setDesign((d) => (d ? { ...d, layout: { ...(d.layout || {}), ...moves } } : d));
+    const name = (id) => { const b = blocks.find((x) => x.id === id); return (b && (b.label || (types[b.type] || {}).label)) || id; };
+    const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    say(Object.keys(moves).map((id) => { const me = ns.find((q) => q.id === id), o = ns.find((q) => q.id !== id && over(me, q));
+      return `${name(id)} sat on top of ${o ? name(o.id) : "another block"}: moved below it`; }).join("; ") + ". Organize tidies the whole canvas.");
+  };
   const nodesChange = useRef(null);
   nodesChange.current = (changes) => {
     const moving = changes.filter((c) => c.type === "position" && c.dragging).length, gone = [];
@@ -764,6 +791,7 @@ function App() {
       if (c.type === "remove") gone.push(c.id);
     }
     if (gone.length) { update((d) => removeIds(d, gone)); setSelNodes((s) => s.filter((x) => !gone.includes(x))); }
+    if (changes.some((c) => c.type === "dimensions")) unstack();
   };
   const onNodesChange = useCallback((changes) => nodesChange.current(changes), []);
   const onEdgesChange = useCallback((changes) => {
@@ -1239,7 +1267,7 @@ function App() {
       probe && h(ProbePanel, { probe, player: playerRef.current, onStop: () => playerRef.current.stop() }),
       inject && h(InjectPanel, { inject, setInject, raised: !!probe, say })),
     plan && h(PlanModal, { plan, designChanges: changes, onClose: () => setPlan(null), onApply: () => doDeploy(plan.allowMissing), busy }),
-    toast && h("div", { className: `toast ${toast.err ? "err" : ""}` }, toast.msg),
+    toasts.length > 0 && h("div", { className: "toasts" }, toasts.map((t) => h("div", { key: t.id, className: `toast ${t.err ? "err" : ""}` }, t.msg))),
     dragProbe && h("div", { className: `probe-ghost ${dragProbe.target ? "" : "none"}`, style: { left: dragProbe.x, top: dragProbe.y } },
       dragProbe.tool === "inject" ? "🔊 " + (dragProbe.label || "drop on an input") : "🎧 " + (dragProbe.label || "drop on a port")));
 }

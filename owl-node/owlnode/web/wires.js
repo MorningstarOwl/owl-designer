@@ -354,6 +354,25 @@
     return pos;
   }
 
-  const api = { route, organize, CLEAR, LANE, BOX: { top: 40, side: 22, bottom: 22 } };
+  // nodes: [{id, x, y, w, h}] in order of precedence. A block that overlaps one before it (a block placed by an edit
+  // outside the canvas, without a measured size) is moved down, past what it would touch, until it is GAP clear of every
+  // block; blocks that only touch stay. Returns {id: {x, y}} for the blocks that move.
+  function separate(nodes, gap = 30) {
+    const at = nodes.map((n) => ({ ...n })), moved = {};
+    const near = (a, b, g) => a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
+    for (let i = 0; i < at.length; i++) {
+      const a = at[i];
+      if (!at.slice(0, i).some((b) => near(a, b, 0))) continue;
+      for (let k = 0; k < at.length * 4; k++) {
+        const hit = at.find((b) => b !== a && near(a, b, gap));
+        if (!hit) break;
+        a.y = Math.round((hit.y + hit.h + gap) * 100) / 100;
+      }
+      moved[a.id] = { x: a.x, y: a.y };
+    }
+    return moved;
+  }
+
+  const api = { route, organize, separate, CLEAR, LANE, BOX: { top: 40, side: 22, bottom: 22 } };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.OwlWires = api;
 })(typeof window !== "undefined" ? window : globalThis);

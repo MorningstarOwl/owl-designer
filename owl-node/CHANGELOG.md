@@ -18,6 +18,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   port now stays on its side, and such a group is split into parts that each have a channel. The router's tests check
   on every case, the house canvas as measured and random canvases that each wire leaves and enters heading east and
   crosses no block unless it is boxed in.
+- **Blocks no longer sit on top of each other.** When the designer opens a design, a block that overlaps one before it
+  (Bedroom reference boost sat on Bedroom volume, placed by an edit outside the canvas) is moved below, clear of every
+  block, and a message says so. Like an auto-placed block it is saved with the next edit; Organize tidies the rest.
+  Messages at the bottom of the page now stack instead of replacing each other.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

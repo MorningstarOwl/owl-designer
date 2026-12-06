@@ -119,6 +119,7 @@ const routeOk = (nodes, edges, boxed = false) => {
 }
 // 9. nothing to do
 assert.strictEqual(W.route([], []).size, 0);
+assert.deepStrictEqual(W.separate([]), {});
 // 10. the house canvas as it was measured on 2026-12-06 (tests/fixtures): as shipped, nudge() moved 5 wires past their
 // ports (the Loud-Owl limiter's leaving westward through it and the volume, the reply ducker's and the EQ's entering
 // from the east) and 4 bedroom wires ran through Bedroom reference boost, which sat on top of Bedroom volume
@@ -139,11 +140,24 @@ assert.strictEqual(W.route([], []).size, 0);
   const bad = violations(asMeasured, es, W.route(asMeasured, es));
   assert.deepStrictEqual(bad.filter((v) => !/ crosses /.test(v)), [], "even next to overlapping blocks no wire turns back at its port");
   assert.ok(bad.every((v) => /^wb\w+ crosses (refgb|volb|aecb)(, (refgb|volb|aecb))*$/.test(v)), bad.join("; "));
-  // Bedroom reference boost moved free of Bedroom volume (and of Bedroom AEC, which it touched): every wire is clean
-  const free = asMeasured.map((n) => (n.id === "refgb" ? { ...n, y: 933.2 } : n));
+  // Bedroom reference boost moved free (A3: separate() when the page opens) of Bedroom volume, and of Bedroom AEC,
+  // which it touched: every wire is clean
+  const moved = W.separate(asMeasured);
+  assert.deepStrictEqual(moved, { refgb: { x: 982, y: 933 } }, "only the block that sat on another moves, below both");
+  const free = asMeasured.map((n) => ({ ...n, ...moved[n.id] }));
   routeOk(free, wiresOf(free));
 }
-// 11. random canvases: blocks at least 40 px apart route with no violation; blocks that overlap still never turn a
+// 11. separate: the later of two overlapping blocks moves, clear of everything; touching is left alone
+{
+  const a = node("a", 0, 0), b = node("b", 100, 50), c = node("c", 100, 180), d = node("d", 220, 0), e = node("e", 600, 0);
+  const m = W.separate([a, b, c, d, e]);
+  assert.deepStrictEqual(Object.keys(m), ["b"], "b overlaps a; d only touches a; c and e are clear");
+  const nb = { ...b, ...m.b }, others = [a, c, d, e];
+  assert.strictEqual(nb.x, 100);
+  for (const o of others) assert.ok(nb.y >= o.y + o.h + 30 || nb.y + nb.h + 30 <= o.y || nb.x >= o.x + o.w + 30 || nb.x + nb.w + 30 <= o.x, `b clear of ${o.id}`);
+  assert.deepStrictEqual(W.separate([b, a]), { a: { x: 0, y: 180 } }, "the order says which one stays");
+}
+// 12. random canvases: blocks at least 40 px apart route with no violation; blocks that overlap still never turn a
 // wire back at its port
 {
   let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
