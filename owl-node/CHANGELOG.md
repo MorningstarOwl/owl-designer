@@ -88,7 +88,8 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 - **The Routing page is the Network page** (designer tab *Network*, still served at `/routing`). Patches the running
   design owns are labelled with their wires in the canvas's words ("wbv1 Bedroom mic → Bedroom AEC") and locked:
   clicking one explains what unpatching it would cut (the engine puts it back within 15 s) and offers to open the wire
-  in the designer, instead of unpatching it. Receivers the design does not use stay hand-patchable. A machine whose
+  in the designer instead of unpatching it: the designer switches to Design, selects the wire and frames its two ends
+  (the page and the designer talk by `postMessage`, same origin only). Receivers the design does not use stay hand-patchable. A machine whose
   PTP is not locked (FAULTY, unlocked, stale, no data) is a red banner naming the streams it affects, and is marked in
   the matrix's headers. Packet loss is per minute, not since the receiver started. The registry's own NMOS node is no
   longer listed as a machine.
