@@ -49,6 +49,19 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 - **"This looks like X, which was here before."** When a device the design uses is missing and another one on the same
   machine looks like it (the same USB model on another port, the same card with another profile, the same app under a
   numbered name), the designer says so on both and offers to move the design's wires, place and name to it.
+- **The designer lists the house by machine.** The left panel is now a Devices tree: each machine with its status
+  (answering, paired, PTP lock, owl-node version) merged from its NMOS node, the Nodes list and the satellite, then its
+  inputs and outputs (a camera's video sender is an input, a display's video receiver an output) and how many blocks
+  run there. Devices are renamed and hidden in place. A machine's ⋯ menu adds it with its pairing code, shows its
+  network transport or removes it; "＋ Add a device…" opens a dialog in place of the permanent pairing form.
+- **Network transport stays off the canvas.** NMOS node blocks and AES67 senders and receivers are what the hub
+  allocates for wires between machines; they are no longer drawn unless a design wires one by hand or View ▾ "Show
+  network transport" is on (for all machines, or one from its ⋯ menu). An NMOS block that carries a video wire shows
+  only its video ports.
+- **One-row toolbar.** ＋ Block opens a searchable list (drag a block from it onto the canvas); View ▾ and Design ▾ hold
+  the view switches and the design's name, latency, export, history and sounds; events open from 🔔 with a count of
+  new ones. The toolbar fits in one row from 1,024 px wide. Ids, control keys and PipeWire node names moved to the
+  inspector's *Advanced* section.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

@@ -56,3 +56,48 @@ assert.strictEqual(D.baseName("SqueezeLite"), "SqueezeLite");
   assert.strictEqual(D.lookalike("pw:h:SqueezeLite", [dev("h", SPK)]), null);
 }
 console.log("devices: ok");
+
+// machines: the snapshot of the house on 2026-12-06 (inventory and Nodes list, trimmed)
+{
+  const nm = (host, label, area, ptp, version, extra) => ({ id: `nmos:${host}`, source: "nmos", host, label, area, class: "node", inputs: [], outputs: [],
+    status: { version, registered: true, ptp: { state: ptp, offset_ns: ptp === "SLAVE" ? 58 : 0 }, clock: ptp ? "ptp" : "internal" }, ...(extra || {}) });
+  const pwd = (host, node, cls, label, sub) => ({ id: `pw:${host}:${node}`, source: "pipewire", host, node, class: cls, label, sub,
+    inputs: cls === "sink" ? [{ id: "in" }] : [], outputs: cls === "sink" ? [] : [{ id: "out" }] });
+  const devices = [
+    nm("livingroom", "Living Room", "Living Room", "MASTER", "0.14.1", { is_hub: true, outputs: [{ id: "tx:a", label: "Living Room JPEG XS", media: "video" }] }),
+    nm("loud-owl", "Loud-Owl", "Living Room", "SLAVE", "0.14.0", { inputs: [{ id: "rx:1", label: "Loud-Owl RX 1", media: "audio" }], outputs: [{ id: "tx:1", label: "Loud-Owl", media: "audio" }] }),
+    nm("sleepy-owl", "Sleepy-Owl", "Master Bedroom", "FAULTY", "0.14.0"),
+    nm("wiseowl", "WiseOwl", "Office", null, "0.13.2", { inputs: [{ id: "rx:v", label: "WiseOwl JPEG XS RX", media: "video" }] }),
+    pwd("livingroom", "SqueezeLite", "app-out", "Music", "SqueezeLite"),
+    pwd("livingroom", "alsa_output.pci-0000_c5_00.6.pro-output-0", "sink", "Living room speaker", "ALSA output"),
+    pwd("loud-owl", "aes67-tx-loud-owl", "sink", "AES67 TX: Loud-Owl", "AES67 sender"),
+    pwd("loud-owl", "aes67-rx-loud-owl-1", "source", "AES67 RX Loud-Owl RX 1", "AES67 receiver"),
+    pwd("loud-owl", "alsa_output.platform-soc_107c000000_sound.stereo-fallback", "sink", "Loud-Owl speakers", "ALSA output"),
+    pwd("sleepy-owl", "alsa_input.usb-x-00.mono-fallback", "source", "Bedroom TV", "ALSA input"),
+    { id: "sap:1", source: "sap", host: "aes67", class: "source", label: "Dante flow", inputs: [], outputs: [{ id: "out" }] },
+  ];
+  const book = [{ host: "loud-owl", label: "Loud-Owl", ok: true, seen: true, added: true, auth: "key", key_ok: true, version: "0.14.0" },
+    { host: "sleepy-owl", label: "Sleepy-Owl", ok: true, seen: true, added: true, auth: "key", key_ok: true, version: "0.14.0" },
+    { host: "wiseowl", label: "WiseOwl", ok: false, seen: true, added: true, auth: "key", error: "timed out", version: "0.13.2" }];
+  const ms = D.machines({ hub: "livingroom", devices, designBlocks: [{ id: "vol1" }, { id: "eqlo", host: "loud-owl" }], book, sats: {}, hubVersion: "0.14.1" });
+  assert.deepStrictEqual(ms.map((m) => m.label), ["Living Room", "Loud-Owl", "Sleepy-Owl", "WiseOwl", "Network streams"]);
+  const [lr, lo, so, wo, net] = ms;
+  assert.ok(lr.isHub && lr.status.level === "ok" && lr.status.chips.some((c) => c.text === "PTP GM"));
+  assert.deepStrictEqual(lr.inputs.map((e) => e.label), ["Living Room JPEG XS", "Music"]);        // a video sender is an input
+  assert.deepStrictEqual(lr.outputs.map((e) => e.label), ["Living room speaker"]);
+  assert.deepStrictEqual(lr.procs.map((b) => b.id), ["vol1"]);
+  // the AES67 nodes and the NMOS node are transport, not inputs or outputs
+  assert.deepStrictEqual(lo.transport.map((b) => b.id).sort(), ["nmos:loud-owl", "pw:loud-owl:aes67-rx-loud-owl-1", "pw:loud-owl:aes67-tx-loud-owl"]);
+  assert.deepStrictEqual(lo.outputs.map((e) => e.label), ["Loud-Owl speakers"]);
+  assert.strictEqual(lo.status.level, "ok");
+  assert.deepStrictEqual(lo.procs.map((b) => b.id), ["eqlo"]);
+  // Sleepy-Owl's PTP fault and WiseOwl's silence and old version are in their status
+  assert.strictEqual(so.status.level, "warn");
+  assert.ok(so.status.chips.some((c) => c.text === "PTP FAULTY"));
+  assert.strictEqual(wo.status.level, "bad");
+  assert.deepStrictEqual(wo.status.chips.map((c) => c.text), ["not answering", "no PTP", "owl-node 0.13.2"]);
+  assert.deepStrictEqual(wo.outputs.map((e) => e.label), ["WiseOwl JPEG XS RX"]);                 // a video receiver is an output
+  assert.strictEqual(net.kind, "streams");
+  assert.ok(D.isTransport(devices[6]) && D.isTransport(devices[0]) && !D.isTransport(devices[5]));
+}
+console.log("machines: ok");

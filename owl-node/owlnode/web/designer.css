@@ -261,3 +261,81 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 /* a missing device and a present one that looks like it (devices.js lookalike) */
 .lookalike { font-size: 12px; background: var(--warn-bg); color: var(--ink); border-radius: 6px; padding: 6px 8px; margin: 4px 0 8px; }
 .lookalike b { color: var(--warn); }
+/* ---- B3: one toolbar row from 1,024 px; menus under their buttons */
+.top { flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+.top .btn { padding: 5px 10px; }
+.top h1 .short { display: none; }
+.btn.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+.chip .ld { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; opacity: .6; }
+.chip .ld.on { background: var(--ok); opacity: 1; }
+.chip .ct { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.bell { position: relative; padding-left: 8px !important; padding-right: 8px !important; }
+.bell .cnt { position: absolute; top: -4px; right: -4px; background: var(--bad); color: #fff; font-size: 9px; font-weight: 700; border-radius: 99px; padding: 1px 4px; line-height: 1.2; }
+@media (max-width: 1279px) {
+  .top { gap: 4px; padding: 6px 8px; } .top h1 { margin-right: 2px; }
+  .top h1 .full { display: none; } .top h1 .short { display: inline; }
+  .top .probe-tool .lbl { display: none; }
+  .top .btn { padding: 4px 7px; font-size: 13px; }
+  .tabs button { padding: 4px 7px; font-size: 13px; }
+  .top .chip .ct { display: none; }
+}
+.pop { position: fixed; z-index: 40; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(0,0,0,.28); padding: 10px; width: 320px; max-height: calc(100vh - 80px); overflow: auto; font-size: 13px; }
+.pop .dragging { opacity: 0; pointer-events: none; }
+.pop:has(.dragging) { opacity: 0; pointer-events: none; }
+.pop input[type=search] { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.pop-blocks { width: 360px; }
+.pop-list { margin: 6px 0; }
+.pop-group { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 2px 2px; }
+.pop-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.pop-item:hover:not(:disabled) { background: var(--hover); }
+.pop-item b { font-weight: 600; font-size: 13px; }
+.pop-item small { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-foot { display: flex; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
+.pop-foot .help { font-size: 11px; color: var(--muted); }
+.pop .viewopts { margin: 0; gap: 6px; } .pop .viewopts .help { font-size: 11px; color: var(--muted); margin: 4px 0 0; }
+.pop-design { width: 340px; } .pop-design .insp label { margin-top: 6px; }
+.pop-events { width: 420px; } .pop .events h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
+.pop .events { font-size: 12px; color: var(--ink); } .pop .events time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.insp details.adv { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; font-size: 12px; }
+.insp details.adv summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.insp details.adv code { font-size: 11px; overflow-wrap: anywhere; }
+/* the Devices list */
+.devices .dh { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0 8px; }
+.devices .dh h3 { margin: 0; }
+.devices .dh .btn { padding: 3px 8px; font-size: 12px; }
+.mach { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; padding: 4px 4px 6px; font-size: 12px; position: relative; }
+.mach.lv-warn { border-left: 3px solid var(--warn); } .mach.lv-bad { border-left: 3px solid var(--bad); }
+.mach .mh { display: flex; align-items: center; gap: 6px; padding: 2px 4px; cursor: pointer; }
+.mach .mh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.mach .caret { width: 10px; color: var(--muted); font-size: 10px; }
+.mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.mach .dot.ok { background: var(--ok); } .mach .dot.warn { background: var(--warn); } .mach .dot.bad { background: var(--bad); }
+.mach .hubtag { font-size: 10px; padding: 0 6px; border-radius: 99px; background: var(--hub); color: #fff; }
+.mach .ms { display: flex; flex-wrap: wrap; gap: 3px; padding: 1px 4px 2px 20px; }
+.mach .ms .area { color: var(--muted); margin-right: 2px; }
+.mach .st { font-size: 10px; padding: 0 6px; border-radius: 99px; background: var(--hover); color: var(--muted); }
+.mach .st.ok { background: var(--ok-bg); color: var(--ok); } .mach .st.warn { background: var(--warn-bg); color: var(--warn); } .mach .st.bad { background: var(--bad-bg); color: var(--bad); }
+.mach .mb { padding: 0 2px 0 14px; }
+.mach .sec { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 1px 4px; }
+.mach .none { color: var(--muted); font-size: 11px; padding: 1px 6px; }
+.mach .procs { color: var(--accent); font-size: 11px; padding: 4px 6px 0; cursor: pointer; }
+.mach .mmenu { position: absolute; right: 4px; top: 26px; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); padding: 4px; min-width: 190px; }
+.mach .mmenu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+.mach .mmenu button:hover { background: var(--hover); } .mach .mmenu button.danger { color: var(--bad); }
+.dv { display: flex; align-items: center; gap: 5px; padding: 2px 4px 2px 6px; border-radius: 5px; cursor: pointer; min-height: 24px; }
+.dv:hover { background: var(--hover); } .dv.sel { background: var(--accent-bg); }
+.dv .ic { width: 16px; text-align: center; font-size: 11px; flex: none; opacity: .8; }
+.dv .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--ink); }
+.dv.off .nm, .dv.off .ic { opacity: .5; } .dv.off { cursor: grab; }
+.dv.missing .nm { font-style: italic; }
+.dv .tag { font-size: 10px; padding: 0 5px; border-radius: 99px; background: var(--warn-bg); color: var(--warn); flex: none; border: 0; }
+.dv .tag.like { cursor: pointer; font-weight: 600; }
+.ib { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: 12px; flex: none; border-radius: 4px; }
+.ib:hover { color: var(--ink); background: var(--panel); } .ib.on { color: var(--warn); }
+.dv .ib { visibility: hidden; } .dv:hover .ib, .dv .ib.add, .dv .ib.on { visibility: visible; }
+.ib.add { color: var(--accent); font-weight: 700; }
+.devices > .help { font-size: 11px; color: var(--muted); margin: 8px 2px; }
+@media (max-width: 800px) { .top { flex-wrap: wrap; overflow: visible; } .pop { width: calc(100vw - 16px) !important; left: 8px !important; right: auto !important; } }
+.top .chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+@media (max-width: 1279px) { .top .chip { max-width: 140px; } }

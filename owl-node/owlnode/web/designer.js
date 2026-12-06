@@ -162,6 +162,15 @@ function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
 // the Routing page (each node's status in the registry: PTP state, clock, version) show.
 // -> [{host, label, level, items: [{level: bad|warn|note, text, title}]}], worst first
 const LEVELS = ["bad", "warn", "note"];
+// 0.14: what a node says about its pairing (auth.py): only nodes added here, with their pairing code, run blocks
+const nodeAuth = (n) => {
+  if (!n.ok) return null;
+  if (!n.added) return "found in the registry: add it with its pairing code to use it";
+  if (n.auth == null) return "owl-node older than 0.14: update it (it accepts calls from anyone)";
+  if (n.auth === "legacy") return "paired before 0.14: handing it this hub's key…";
+  if (n.auth === "unpaired") return "not paired: add it again with its pairing code";
+  return n.key_ok === false ? "holds another hub's key: add it again with its pairing code" : "paired · key ok";
+};
 function machineIssues(inv, nodes) {
   if (!inv) return [];
   const st = {}, label = {};
@@ -375,13 +384,15 @@ function DeviceNode({ data, selected }) {
     else badge = h("span", { className: "badge b-bad" }, "PTP ?");
   }
   if (b.absent) badge = h("span", { className: `badge ${b.absent === "missing" ? "b-bad" : "b-none"}`, title: b.seenAt ? `last seen ${new Date(b.seenAt * 1000).toLocaleString()}` : "not seen since this designer remembers devices" }, b.absent);
-  const ins = b.inputs.map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id }));
-  const outs = b.outputs.map((p) => h(PortRow, { key: p.id, p, dir: "out", run, stat: meters[p.id], probed: data.probed === p.id }));
+  // an NMOS node without "show network transport": its video ports and what a wire uses, not its audio transport
+  const keep = (p) => !data.ports || p.media === "video" || data.ports.has(p.id);
+  const ins = b.inputs.filter(keep).map((p) => h(PortRow, { key: p.id, p, dir: "in", run, stat: meters[p.id], probed: data.probed === p.id }));
+  const outs = b.outputs.filter(keep).map((p) => h(PortRow, { key: p.id, p, dir: "out", run, stat: meters[p.id], probed: data.probed === p.id }));
   const rows = [];
   const n = Math.max(ins.length, outs.length);
   for (let i = 0; i < n; i++) { rows.push(ins[i] || h("div", { key: "i" + i })); rows.push(outs[i] || h("div", { key: "o" + i })); }
   return h("div", { className: `node ${b.host === hub ? "hub" : "sat"} ${b.live === false ? "down" : ""} ${selected ? "selected" : ""}` },
-    h("div", { className: "hd" }, h("b", { title: b.label }, b.label), badge, h("span", { className: "host" }, b.host)),
+    h("div", { className: "hd" }, h("b", { title: b.label }, data.ports ? `${b.label} video` : b.label), badge, h("span", { className: "host" }, b.host)),
     h("div", { className: "sub" }, b.sub || b.class),
     h("div", { className: "ports" }, rows));
 }
@@ -562,7 +573,8 @@ function App() {
   const [selEdge, setSelEdge] = useState(null);         // ... or one wire
   const sel = useMemo(() => (selEdge ? { kind: "edge", id: selEdge } : selNodes.length === 1 ? { kind: "node", id: selNodes[0] } : null), [selNodes, selEdge]);   // the one thing the inspector shows
   const setSel = (v) => { if (!v) { setSelNodes([]); setSelEdge(null); } else if (v.kind === "edge") { setSelEdge(v.id); setSelNodes([]); } else { setSelNodes([v.id]); setSelEdge(null); } };
-  const [view, setViewState] = useState(() => { const d = { color: "source", trace: true, snap: true, minimap: true }; try { return { ...d, ...JSON.parse(lsGet("owl.view") || "{}") }; } catch (e) { return d; } });
+  // transport: network transport (NMOS nodes, AES67 senders and receivers) on the canvas, for all machines or by host
+  const [view, setViewState] = useState(() => { const d = { color: "source", trace: true, snap: true, minimap: true, transport: false, transportHosts: {}, hidden: false, collapsed: {} }; try { return { ...d, ...JSON.parse(lsGet("owl.view") || "{}") }; } catch (e) { return d; } });
   const setView = (k, v) => setViewState((o) => { const n = { ...o, [k]: v }; lsSet("owl.view", JSON.stringify(n)); return n; });
   const viewRef = useRef(view); viewRef.current = view;
   const [guides, setGuides] = useState([]);             // lines a dragged block snapped to
@@ -579,7 +591,12 @@ function App() {
   const [deployedAt, setDeployedAt] = useState(null);
   const [notice, setNotice] = useState(null);           // {kind: "stale"|"moved", draft?, at?}
   const [flowKey, setFlowKey] = useState(0);            // bump = remount the canvas (Reset, Rollback, open a draft)
-  const [showHidden, setShowHidden] = useState(false);
+  const [pop, setPop] = useState(null);                 // the open toolbar menu: {name: block|view|design|events|add, anchor}
+  const openPop = (name, e) => { const anchor = e && e.currentTarget; setPop((p) => (p && p.name === name ? null : { name, anchor })); };
+  const closePop = useCallback(() => setPop(null), []);
+  const [book, setBook] = useState(null);               // the Nodes list (api/dsp/nodes): machines added by address
+  const loadBook = useCallback(() => api("GET", "api/dsp/nodes").then(setBook, () => {}), []);
+  useEffect(() => { loadBook(); const t = setInterval(loadBook, 4000); return () => clearInterval(t); }, [loadBook]);
   const [focusHost, setFocusHost] = useState(null);     // a node just added: frame its devices too
   const [probe, setProbe] = useState(null);             // {block, port, state, label, note, error}
   const [dragProbe, setDragProbe] = useState(null);     // {x, y, target, label, tool} while 🎧 or 🔊 is being dragged
@@ -698,6 +715,7 @@ function App() {
 
 
   // ---- nodes & edges from inventory + design
+  const transportOn = (host) => !!(view.transport || (view.transportHosts || {})[host]);
   const [blocks, drawer] = useMemo(() => {
     if (!inv || !design) return [[], []];
     const names = design.devices || {};
@@ -716,10 +734,17 @@ function App() {
       let label = base(b0) || b0.label;
       if (b0.source === "pipewire" && count[b0.host + "|" + label] > 1) label += b0.class === "source" ? " (input)" : b0.class === "sink" ? " (output)" : "";
       const b = { ...b0, id, invId: b0.id, kind: "device", sysLabel: b0.label, autoLabel: label, label: o.label || label, hidden: !!o.hidden };
-      if (b.hidden && !wired.has(b.id) && !showHidden) continue;
       b.wired = wired.has(b.id);
-      // on the canvas: what is wired, and what was put there. The rest waits in the drawer (left panel, Devices)
-      if (!b.wired && !shown[b.id]) { off.push(b); continue; }
+      // network transport (NMOS nodes, AES67 senders and receivers) is the compiler's: off the canvas and out of the
+      // Devices list unless a wire of the design uses it directly or "Show network transport" is on for its machine.
+      // An NMOS node put on the canvas for its video senders and receivers shows those.
+      b.transport = OwlDevices.isTransport(b0);
+      const video = b.source === "nmos" && b.inputs.concat(b.outputs).some((p) => p.media === "video");
+      if (b.source === "nmos" && !transportOn(b.host)) b.sub = "video senders and receivers";
+      if (b.transport && !b.wired && !transportOn(b.host) && !(video && shown[b.id])) { b.offReason = "transport"; off.push(b); continue; }
+      if (b.hidden && !b.wired && !view.hidden) { b.offReason = "hidden"; off.push(b); continue; }
+      // on the canvas: what is wired, and what was put there. The rest waits in the Devices list (left panel)
+      if (!b.wired && !shown[b.id] && !(b.transport && transportOn(b.host))) { off.push(b); continue; }
       out.push(b);
     }
     for (const b of design.blocks || []) if (types[b.type]) out.push({ ...b, kind: "proc" });
@@ -762,7 +787,7 @@ function App() {
     }
     off.sort((a, b) => (a.host || "").localeCompare(b.host || "") || (a.label || "").localeCompare(b.label || ""));
     return [out, off];
-  }, [inv, design, types, showHidden]);
+  }, [inv, design, types, view.hidden, view.transport, view.transportHosts]);
   // every device on the canvas that is present now is remembered as it looks (name, class, ports) in
   // design.devices[id].seen, with the time it was seen (refreshed daily: Check design names devices gone for 30 days).
   // Not an edit: no undo step, designDiff ignores it, and like an auto-placed block it is saved with the next edit or
@@ -783,6 +808,10 @@ function App() {
       return nd;
     });
   }, [blocks]);
+  // the house by machine (devices.js): the Devices list, and the status of each machine
+  const hubVersion = useMemo(() => { const n = inv && inv.blocks.find((b) => b.source === "nmos" && b.is_hub); return n && n.status ? n.status.version : null; }, [inv]);
+  const machines = useMemo(() => (inv && design ? OwlDevices.machines({ hub: inv.hub, devices: blocks.filter((b) => b.kind === "device").concat(drawer), designBlocks: design.blocks || [],
+    book: book && book.nodes, sats: inv.satellites, hubVersion }) : []), [blocks, drawer, design, book, inv, hubVersion]);
 
   const meterFor = useMemo(() => {
     const taps = (status && status.taps) || {};
@@ -825,6 +854,9 @@ function App() {
     } else { B.add(sel.id); up(sel.id); down(sel.id); }
     return W.size ? { W, B } : null;
   }, [design, sel, view.trace]);
+  const portUse = useMemo(() => {                       // block id -> the port ids wires of the design use
+    const u = {}; for (const w of (design && design.wires) || []) for (const r of [w.from, w.to]) { const [b_, p_] = r.split("|"); (u[b_] = u[b_] || new Set()).add(p_); } return u;
+  }, [design]);
   const nodes = useMemo(() => {
     const counts = {};
     const layout = (design && design.layout) || {};
@@ -846,11 +878,12 @@ function App() {
       for (const p of (b.kind === "proc" ? portsOf(types[b.type], b.params).inputs.concat(portsOf(types[b.type], b.params).outputs) : b.inputs.concat(b.outputs))) meters[p.id] = meterFor(b, p);
       return sized({ id: b.id, type: b.kind === "proc" ? "proc" : "device", position: pos, deletable: !run && (b.kind === "proc" || !b.wired), draggable: !run,
                data: { block: b, type: types[b.type], run, meters, hub: inv && inv.hub, proc: status && status.procs && status.procs[b.id], voice: status && status.voice, voices: status && status.voices,
+                       ports: b.source === "nmos" && !transportOn(b.host) ? portUse[b.id] || new Set() : null,
                        probed: probe && probe.block === b.id && probe.state !== "error" && probe.state !== "stopped" ? probe.port : null },
                className: (probe && probe.block === b.id && probe.state === "playing" ? "probed" : "") + (trace && !trace.B.has(b.id) ? " dim" : ""),
                selected: selNodes.includes(b.id) });
     }));
-  }, [blocks, positions, design, run, meterFor, types, status, selNodes, inv, probe, trace]);
+  }, [blocks, positions, design, run, meterFor, types, status, selNodes, inv, probe, trace, portUse, view.transport, view.transportHosts]);
 
   const edges = useMemo(() => {
     if (!design) return [];
@@ -1385,16 +1418,33 @@ function App() {
   const blockName = (id) => { const b = blocks.find((x) => x.id === id); return (b && (b.label || (types[b.type] || {}).label)) || id; };
   const checks = checkDesign(design, { types, inv, nodes: nodesList, geo: mode === "design" || mode === "run" ? measured() : null, name: blockName, remove: removeIds, now: inv.time || Date.now() / 1000 });
   const fixCheck = (it) => { update((d) => it.apply(d)); say(`${it.fix}: done in the draft. Ctrl+Z undoes it.`); if (plan) setReplan((n) => n + 1); };
-  const changesChip = deployedName ? h("span", { className: "chip ok", title: "The design running in the room now" }, `running: ${deployedName}`) : h("span", { className: "chip warn" }, "nothing deployed");
-  const draftChip = deployed && (changes.length
-    ? h("span", { className: "chip warn", title: "Not deployed yet:\n" + changes.join("\n") }, `draft: ${changes.length} change${changes.length === 1 ? "" : "s"} not deployed`)
-    : h("span", { className: "chip", title: "The canvas shows exactly what is running" }, "canvas = running"));
+  // one status chip: what runs, whether the canvas differs from it, and whether values are live
+  const liveTitle = live.connected ? "WebSocket to the dsp role: live values" : "no WebSocket: values poll";
+  const statusChip = !deployedName ? h("span", { className: "chip warn", title: `Nothing is deployed. ${liveTitle}` }, h("i", { className: `ld${live.connected ? " on" : ""}` }), "nothing deployed")
+    : changes.length ? h("span", { className: "chip warn", title: `Running: ${deployedName}\nNot deployed yet:\n${changes.join("\n")}\n${liveTitle}` }, h("i", { className: `ld${live.connected ? " on" : ""}` }), h("span", { className: "ct" }, `${deployedName} · `), `${changes.length} change${changes.length === 1 ? "" : "s"}`)
+    : h("span", { className: "chip ok", title: `Running: ${deployedName}. The canvas shows exactly what is running. ${liveTitle}` }, h("i", { className: `ld${live.connected ? " on" : ""}` }), h("span", { className: "ct" }, `${deployedName} · `), "deployed");
+  const events = (status && status.events) || [];
+  const seenEv = Number(lsGet("owl.eventsSeen") || 0), newEv = events.filter((e) => e.time > seenEv).length;
   const usedIds = new Set(blocks.filter((b) => b.kind === "proc" || (focusHost && b.host === focusHost) || (design.wires || []).some((w) => w.from.split("|")[0] === b.id || w.to.split("|")[0] === b.id)).map((b) => b.id).concat((cv.boxes || []).map((b) => b.id), (cv.notes || []).map((b) => b.id)));
-  const nHidden = Object.values(design.devices || {}).filter((o) => o.hidden).length;
-  const machines = machineIssues(inv, nodesList);
-  const stripH = machines.length ? 30 : 0;
-  const strip = machines.length ? h("div", { className: `mstrip ${machines[0].level}` },
-    machines.map((m) => h("span", { key: m.host, className: "m" }, h("b", null, m.label),
+  const onCanvas = new Set(blocks.map((b) => b.id));
+  // the Devices list: click frames it on the canvas (and selects it)
+  const focusIds = (ids) => {
+    const have = ids.filter((id) => rfStore.getState().nodeInternals.has(id));
+    if (!have.length) return;
+    rf.fitView({ nodes: have.map((id) => ({ id })), duration: 300, padding: 0.5, maxZoom: 1.1 });
+    if (have.length === 1) setSel({ kind: "node", id: have[0] }); else { setSelNodes(have); setSelEdge(null); }
+  };
+  const removeMachine = async (m) => {
+    const n = m.book || { host: m.host, label: m.label };
+    const inDesign = m.procs.length ? `\n\nThe design places ${m.procs.length} block(s) on it: they stop working until it is added again.` : "";
+    if (!confirm(`Remove ${n.label} from this hub? Its devices leave the canvas and it is unpaired.${inDesign}`)) return;
+    try { const r = await api("DELETE", `api/dsp/nodes/${encodeURIComponent(n.host)}`); say(r.warning || `Removed ${n.label}.`, !!r.warning); loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 1500); }
+    catch (e) { say(e.message, true); }
+  };
+  const issues = machineIssues(inv, nodesList);
+  const stripH = issues.length ? 30 : 0;
+  const strip = issues.length ? h("div", { className: `mstrip ${issues[0].level}` },
+    issues.map((m) => h("span", { key: m.host, className: "m" }, h("b", null, m.label),
       m.items.map((it, i) => h("span", { key: i, className: `i ${it.level}`, title: it.title || undefined }, (i ? " · " : " ") + it.text))))) : null;
   const bar = (cls, content) => h("div", { className: `bar ${cls}`, style: stripH ? { top: `calc(var(--toph, 49px) + ${stripH}px)` } : null }, content);
   let noticeBar = null;
@@ -1408,64 +1458,42 @@ function App() {
     h("span", { key: "t" }, `You are editing "${design.name}", not the running "${deployed.name}". Deploying it replaces the whole room design.`),
     h("button", { key: "r", className: "btn", onClick: resetToDeployed }, `Back to "${deployed.name}"`)]);
 
+  const cm = mode === "design" || mode === "run";
   return h(React.Fragment, null,
     h("div", { className: "top" },
-      h("h1", null, "Owl Designer"),
-      h("div", { className: "tabs" }, ["design", "run", "panels", "routing"].map((m) => h("button", { key: m, className: mode === m ? "on" : "", onClick: () => setMode(m) }, m[0].toUpperCase() + m.slice(1)))),
+      h("h1", null, h("span", { className: "full" }, "Owl Designer"), h("span", { className: "short" }, "Owl")),
+      h("div", { className: "tabs" }, [["design", "Design"], ["run", "Run"], ["panels", "Panels"], ["routing", "Network"]].map(([m, l]) => h("button", { key: m, className: mode === m ? "on" : "", onClick: () => setMode(m) }, l))),
+      cm && h("button", { className: "btn sheet-tab", onClick: () => setSheet(sheet === "palette" ? null : "palette") }, "Devices"),
+      cm && h("button", { className: `btn pop-btn${pop && pop.name === "block" ? " on" : ""}`, disabled: run, onClick: (e) => openPop("block", e), title: "Add a processing block, a box or a note" }, "＋ Block"),
+      cm && h("button", { className: "btn", disabled: run || !hist.current.past.length, onClick: undo, title: "Undo (Ctrl+Z)" }, "↶"),
+      cm && h("button", { className: "btn", disabled: run || !hist.current.future.length, onClick: redo, title: "Redo (Ctrl+Shift+Z)" }, "↷"),
+      cm && h("button", { className: "btn", onClick: organize, title: "Tidy the canvas: signal flows left to right, wires run straight where they can, the blocks of a box stay together. Changes only where things sit, not the design. Ctrl+Z puts it back." }, "Organize"),
+      cm && h("span", { className: `btn probe-tool ${probe && probe.state === "playing" ? "primary" : ""}`, title: "Probe: drag onto any port, block or wire to hear it on this computer",
+        onPointerDown: onProbeDown }, "🎧", h("span", { className: "lbl" }, " Probe")),
+      cm && h("span", { className: `btn probe-tool ${inject && inject.state === "playing" ? "primary" : ""}`, title: "Inject: drag onto an input, a block or a wire to play a test signal (noise, tone) into it",
+        onPointerDown: onInjectDown }, "🔊", h("span", { className: "lbl" }, " Inject")),
+      cm && h("button", { className: `btn pop-btn${pop && pop.name === "view" ? " on" : ""}`, onClick: (e) => openPop("view", e) }, "View ▾"),
+      cm && h("button", { className: `btn pop-btn${pop && pop.name === "design" ? " on" : ""}`, onClick: (e) => openPop("design", e), title: "Name, network latency, export, import, history, sounds" }, "Design ▾"),
       h("span", { className: "sp" }),
-      changesChip, draftChip,
-      live.connected ? h("span", { className: "chip ok", title: "WebSocket to the dsp role: live values" }, "live") : h("span", { className: "chip warn", title: "no WebSocket: values poll" }, "polling"),
-      err ? h("span", { className: "chip bad" }, err) : (inv.error ? h("span", { className: "chip warn" }, inv.error) : null),
-      (mode === "design" || mode === "run") && h("span", { className: `btn probe-tool ${probe && probe.state === "playing" ? "primary" : ""}`, title: "Drag onto any port, block or wire to hear it on this computer",
-        onPointerDown: onProbeDown }, "🎧 Probe"),
-      (mode === "design" || mode === "run") && h("span", { className: `btn probe-tool ${inject && inject.state === "playing" ? "primary" : ""}`, title: "Drag onto an input, a block or a wire to play a test signal (noise, tone) into it",
-        onPointerDown: onInjectDown }, "🔊 Inject"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn sheet-tab", onClick: () => setSheet(sheet === "palette" ? null : "palette") }, "＋ Block"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn", disabled: run || !hist.current.past.length, onClick: undo, title: "Undo (Ctrl+Z)" }, "↶"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn", disabled: run || !hist.current.future.length, onClick: redo, title: "Redo (Ctrl+Shift+Z)" }, "↷"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn", onClick: organize, title: "Tidy the canvas: signal flows left to right, wires run straight where they can, the blocks of a box stay together. Changes only where things sit, not the design. Ctrl+Z puts it back." }, "Organize"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn", disabled: busy, onClick: () => { if (!changes.length || confirm(`Discard ${changes.length} undeployed change(s) and show the running design?\n\n${changes.join("\n")}`)) resetToDeployed(); }, title: "Discard the draft, show what is running" }, "Reset"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn", disabled: busy || !(status && status.has_prev), onClick: doRollback }, "Rollback"),
-      (mode === "design" || mode === "run") && h("button", { className: `btn ${checks.length ? "warn" : ""}`, onClick: () => setCheckOpen(true),
+      statusChip,
+      err ? h("span", { className: "chip bad", title: err }, err) : (inv.error ? h("span", { className: "chip warn", title: inv.error }, "inventory: " + inv.error) : null),
+      h("button", { className: `btn pop-btn bell${pop && pop.name === "events" ? " on" : ""}`, title: "Events", onClick: (e) => { lsSet("owl.eventsSeen", String(events.length ? events[0].time : 0)); openPop("events", e); } },
+        "🔔", newEv ? h("span", { className: "cnt" }, newEv > 9 ? "9+" : newEv) : null),
+      cm && h("button", { className: "btn", disabled: busy, onClick: () => { if (!changes.length || confirm(`Discard ${changes.length} undeployed change(s) and show the running design?\n\n${changes.join("\n")}`)) resetToDeployed(); }, title: "Discard the draft, show what is running" }, "Reset"),
+      cm && h("button", { className: "btn", disabled: busy || !(status && status.has_prev), onClick: doRollback, title: "Go back to the design deployed before this one" }, "Rollback"),
+      cm && h("button", { className: `btn ${checks.length ? "warn" : ""}`, onClick: () => setCheckOpen(true),
         title: checks.length ? checks.map((c) => "• " + c.text).join("\n") : "Check design: ids used twice, unwired blocks, panel items without a control, left-over layout, blocks on top of each other, devices gone for 30 days" }, checks.length ? `Check (${checks.length})` : "Check"),
-      (mode === "design" || mode === "run") && h("button", { className: "btn primary", disabled: busy, onClick: doPlan }, "Deploy…")),
+      cm && h("button", { className: "btn primary", disabled: busy, onClick: doPlan }, "Deploy…")),
     strip, noticeBar,
+    pop && pop.name === "block" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-blocks" }, h(BlockPopover, { palette, run, add: (t) => addBlock(t), addBox, addNote: () => addNote(), dragFrom, close: closePop })),
+    pop && pop.name === "view" && h(Pop, { anchor: pop.anchor, onClose: closePop }, h(ViewMenu, { view, setView, nHidden: drawer.filter((b) => b.offReason === "hidden").length })),
+    pop && pop.name === "design" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-design" }, h(DesignMenu, { design, update, run, exportDesign, importDesign, openFromHistory, deployedAt: deployedAtRef.current, sounds, loadSounds, say })),
+    pop && pop.name === "events" && h(Pop, { anchor: pop.anchor, onClose: closePop, align: "right", className: "pop-events" }, h(EventsList, { events })),
+    pop && pop.name === "add" && h(AddDeviceDialog, { preset: pop.preset, onClose: closePop, onAdded: (r) => { loadBook(); setFocusHost(r.host); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
     h("div", { className: "main", style: noticeBar || stripH ? { top: `calc(var(--toph, 49px) + ${stripH + (noticeBar ? 56 : 0)}px)` } : null },
-      (mode === "design" || mode === "run") && h("div", { className: `side ${sheet === "palette" ? "" : "hidden"}` },
-        h("h3", null, "Design"),
-        h("input", { className: "insp", type: "text", value: design.name || "", onChange: (e) => update((d) => ({ ...d, name: e.target.value })), style: { width: "100%", padding: 5, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--ink)" } }),
-        h("label", { className: "insp", style: { display: "block", fontSize: 12, marginTop: 6 } }, "Network latency (ms)",
-          h("input", { type: "number", min: 1, max: 500, step: 1, value: design.latency_ms ?? "", placeholder: "each node's default (6)", disabled: run,
-            onChange: (e) => { const v = e.target.value; update((d) => { const { latency_ms, ...rest } = d; return v === "" ? rest : { ...rest, latency_ms: Number(v) }; }); },
-            style: { width: "100%", padding: 5, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--ink)" } })),
-        h("p", { className: "help", style: { marginTop: 2, fontSize: 11, color: "var(--muted)" } }, "How long receivers buffer streams between machines. One value for every room keeps them in step; raise it if a busy network makes audio drop out. A wire can set its own."),
-        h("div", { className: "row", style: { display: "flex", gap: 6, marginTop: 6 } },
-          h("button", { className: "btn", onClick: exportDesign, title: "Download the canvas as a JSON file" }, "Export"),
-          h("label", { className: "btn", style: { cursor: run ? "default" : "pointer", opacity: run ? 0.5 : 1 }, title: "Open a design file on the canvas" }, "Import…",
-            h("input", { type: "file", accept: ".json,application/json", disabled: run, style: { display: "none" }, onChange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importDesign(f); } }))),
-        h(HistoryPanel, { onOpen: openFromHistory, disabled: run, deployedAt: deployedAtRef.current }),
-        h(SoundsPanel, { sounds, reload: loadSounds, say }),
-        h("h3", null, "Nodes"),
-        h(NodesPanel, { hub: inv.hub, onChange: (host) => { setFocusHost(host); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
-        h("h3", null, "Blocks"),
-        h("div", { className: "pal" }, palette.map((t) => h("button", { key: t.type, onClick: () => addBlock(t), disabled: run, ...dragFrom({ block: t.type }) }, t.label, h("small", null, t.group + " · " + t.description)))),
-        h("h3", null, "Canvas"),
-        h("div", { className: "row", style: { display: "flex", gap: 6 } },
-          h("button", { className: "btn", disabled: run, onClick: addBox, title: "A coloured box behind a group of blocks (around the selected ones, if any)" }, "＋ Box"),
-          h("button", { className: "btn", disabled: run, onClick: () => addNote(), title: "A note on the canvas" }, "＋ Note")),
-        h("div", { className: "viewopts" },
-          h("label", null, "Wire colours ", h("select", { value: view.color, onChange: (e) => setView("color", e.target.value) }, h("option", { value: "source" }, "by source"), h("option", { value: "host" }, "by machine"), h("option", { value: "none" }, "plain"))),
-          h("label", null, h("input", { type: "checkbox", checked: view.trace, onChange: (e) => setView("trace", e.target.checked) }), "Trace the signal path of what is selected"),
-          h("label", null, h("input", { type: "checkbox", checked: view.snap, onChange: (e) => setView("snap", e.target.checked) }), "Snap blocks into line while dragging"),
-          h("label", null, h("input", { type: "checkbox", checked: view.minimap, onChange: (e) => setView("minimap", e.target.checked) }), "Minimap")),
-        h("p", { className: "help", style: { fontSize: 11, color: "var(--muted)", margin: "4px 0 0" } }, "Shift+drag selects several blocks; Ctrl+C / Ctrl+V / Ctrl+D copy them; Ctrl+F finds a block; Ctrl+Z undoes."),
-        h("h3", null, "Devices"),
-        h("p", { className: "help", style: { fontSize: 11, color: "var(--muted)", margin: "0 0 4px" } }, drawer.length ? "On the canvas: what is wired. Click or drag one of these to add it." : "Every device is on the canvas."),
-        h("div", { className: "pal" }, drawer.map((b) => h("button", { key: b.id, disabled: run, onClick: () => showDevice(b.id), title: b.sub || b.sysLabel || "", ...dragFrom({ device: b.id }) }, b.label, h("small", null, `${b.host}${b.class ? " · " + b.class : ""}${b.wasLike ? ` · looks like ${b.wasLike.label}` : ""}`)))),
-        nHidden ? h("label", { className: "row insp", style: { fontSize: 12, gap: 6, display: "flex", alignItems: "center", marginBottom: 4 } }, h("input", { type: "checkbox", checked: showHidden, onChange: (e) => { setShowHidden(e.target.checked); setFlowKey((k) => k + 1); } }), `Show ${nHidden} hidden device${nHidden === 1 ? "" : "s"}`) : null,
-        h("div", { className: "insp kv" }, `${inv.blocks.filter((b) => b.source === "pipewire" && b.host === inv.hub).length} on the hub (${inv.hub}), ${inv.blocks.filter((b) => b.source === "nmos" && !b.is_hub).length} satellite node(s)`,
-          Object.keys(inv.satellites || {}).length ? h("div", null, "Satellite DSP: " + Object.values(inv.satellites).map((s) => `${s.host} (${s.ok ? "owl-node " + s.version : "unreachable"}${s.share && s.share.blocks && s.share.blocks.length ? `, ${s.share.blocks.length} block(s)` : ""})`).join(", ")) : null),
-        status && status.events && status.events.length ? [h("h3", { key: "eh" }, "Events"), h("div", { key: "ev", className: "events" }, status.events.slice(0, 8).map((e, i) => h("div", { key: i }, new Date(e.time * 1000).toLocaleTimeString() + " " + e.msg)))] : null),
+      cm && h("div", { className: `side${sheet === "palette" ? "" : " hidden"}` },
+        h(DevicesPanel, { machines, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt: adoptDevice,
+          onAdd: (preset) => setPop({ name: "add", preset }), onRemove: removeMachine })),
       (mode === "design" || mode === "run") && h("div", { className: `canvas${dragProbe ? " drop-probe" : ""}`, onDragOver: (e) => { if (!run) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }, onDrop },
         selNodes.length > 1 && !run && h("div", { className: "multibar" },
           h("span", null, `${selNodes.length} selected`),
@@ -1531,58 +1559,171 @@ function EngineDown({ err }) {
     : h("p", null, "The dsp role is not answering", info && info.dsp_api ? [" at ", h("code", { key: "c" }, info.dsp_api)] : null, ". On the hub: ", h("code", null, "docker compose ... --profile hub ps"), "."));
 }
 
-// ------------------------------------------------------------------ E1: nodes added by address
-// 0.14: what a node says about its pairing (auth.py): only nodes added here, with their pairing code, run blocks
-const nodeAuth = (n) => {
-  if (!n.ok) return null;
-  if (!n.added) return "found in the registry: add it with its pairing code to use it";
-  if (n.auth == null) return "owl-node older than 0.14: update it (it accepts calls from anyone)";
-  if (n.auth === "legacy") return "paired before 0.14: handing it this hub's key…";
-  if (n.auth === "unpaired") return "not paired: add it again with its pairing code";
-  return n.key_ok === false ? "holds another hub's key: add it again with its pairing code" : "paired · key ok";
-};
+// ------------------------------------------------------------------ the toolbar's menus
+// A menu opens under its button and closes on Escape or a press anywhere else (a press, not a backdrop: a backdrop would
+// swallow a block dragged from the menu onto the canvas).
+function Pop({ anchor, onClose, className, align, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const down = (e) => { if (ref.current && !ref.current.contains(e.target) && !(e.target.closest && e.target.closest(".pop-btn"))) onClose(); };
+    const key = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("pointerdown", down, true); window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("pointerdown", down, true); window.removeEventListener("keydown", key); };
+  }, [onClose]);
+  const r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : { left: 8, right: window.innerWidth - 8, bottom: 48 };
+  const style = align === "right" ? { right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 } : { left: Math.max(8, Math.min(r.left, window.innerWidth - 360)), top: r.bottom + 6 };
+  return h("div", { ref, className: `pop ${className || ""}`, style }, children);
+}
 
-function NodesPanel({ hub, onChange }) {
-  const [list, setList] = useState(null);
-  const [addr, setAddr] = useState("");
+// ＋ Block: the block types by group, searchable; click adds one in the middle of the view, drag puts it where it drops
+function BlockPopover({ palette, run, add, addBox, addNote, dragFrom, close }) {
+  const [q, setQ] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list = palette.filter((t) => words.every((w) => `${t.label} ${t.type} ${t.group || ""} ${t.description || ""}`.toLowerCase().includes(w)));
+  const groups = {}; for (const t of list) (groups[t.group || "Other"] = groups[t.group || "Other"] || []).push(t);
+  return h("div", { className: dragging ? "dragging" : "" },
+    h("input", { type: "search", autoFocus: true, placeholder: "Find a block: gain, ducker, AEC, voice…", value: q, onChange: (e) => setQ(e.target.value),
+      onKeyDown: (e) => { if (e.key === "Enter" && list.length && !run) { add(list[0]); close(); } } }),
+    h("div", { className: "pop-list" }, Object.entries(groups).map(([g, ts]) => h(React.Fragment, { key: g },
+      h("div", { className: "pop-group" }, g),
+      ts.map((t) => h("button", { key: t.type, className: "pop-item", disabled: run, title: t.description, onClick: () => { add(t); close(); },
+        ...dragFrom({ block: t.type }), onDragStart: (e) => { dragFrom({ block: t.type }).onDragStart(e); setDragging(true); }, onDragEnd: () => close() },
+        h("b", null, t.label), h("small", null, t.description))))),
+      !list.length ? h("div", { className: "help", style: { padding: 8 } }, "No block matches.") : null),
+    h("div", { className: "pop-foot" },
+      h("button", { className: "btn", disabled: run, onClick: () => { addBox(); close(); }, title: "A coloured box behind a group of blocks (around the selected ones, if any)" }, "＋ Box"),
+      h("button", { className: "btn", disabled: run, onClick: () => { addNote(); close(); }, title: "A note on the canvas" }, "＋ Note"),
+      h("span", { className: "help" }, "Click adds it in view; or drag it onto the canvas.")));
+}
+
+function ViewMenu({ view, setView, nHidden }) {
+  return h("div", { className: "viewopts" },
+    h("label", null, "Wire colours ", h("select", { value: view.color, onChange: (e) => setView("color", e.target.value) }, h("option", { value: "source" }, "by source"), h("option", { value: "host" }, "by machine"), h("option", { value: "none" }, "plain"))),
+    h("label", null, h("input", { type: "checkbox", checked: view.trace, onChange: (e) => setView("trace", e.target.checked) }), "Trace the signal path of what is selected"),
+    h("label", null, h("input", { type: "checkbox", checked: view.snap, onChange: (e) => setView("snap", e.target.checked) }), "Snap blocks into line while dragging"),
+    h("label", null, h("input", { type: "checkbox", checked: view.minimap, onChange: (e) => setView("minimap", e.target.checked) }), "Minimap"),
+    h("label", { title: "NMOS nodes and the AES67 senders and receivers that carry wires between machines. The compiler manages them; show them to wire one by hand." },
+      h("input", { type: "checkbox", checked: !!view.transport, onChange: (e) => setView("transport", e.target.checked) }), "Show network transport (all machines)"),
+    h("label", null, h("input", { type: "checkbox", checked: !!view.hidden, onChange: (e) => setView("hidden", e.target.checked) }), `Show hidden devices${nHidden ? ` (${nHidden})` : ""}`),
+    h("p", { className: "help" }, "Shift+drag selects several blocks; Ctrl+C / Ctrl+V / Ctrl+D copy them; Ctrl+F finds a block; Ctrl+Z undoes."));
+}
+
+function DesignMenu({ design, update, run, exportDesign, importDesign, openFromHistory, deployedAt, sounds, loadSounds, say }) {
+  return h("div", { className: "insp" },
+    h("label", null, "Design name"),
+    h("input", { type: "text", value: design.name || "", disabled: run, onChange: (e) => update((d) => ({ ...d, name: e.target.value })) }),
+    h("label", null, "Network latency (ms)"),
+    h("input", { type: "number", min: 1, max: 500, step: 1, value: design.latency_ms ?? "", placeholder: "each node's default (6)", disabled: run,
+      onChange: (e) => { const v = e.target.value; update((d) => { const { latency_ms, ...rest } = d; return v === "" ? rest : { ...rest, latency_ms: Number(v) }; }); } }),
+    h("p", { className: "help" }, "How long receivers buffer streams between machines. One value for every room keeps them in step; raise it if a busy network makes audio drop out. A wire can set its own."),
+    h("div", { className: "row", style: { marginTop: 6 } },
+      h("button", { className: "btn", onClick: exportDesign, title: "Download the canvas as a JSON file" }, "Export"),
+      h("label", { className: "btn", style: { cursor: run ? "default" : "pointer", opacity: run ? 0.5 : 1, margin: 0, color: "var(--ink)", fontSize: 14 }, title: "Open a design file on the canvas" }, "Import…",
+        h("input", { type: "file", accept: ".json,application/json", disabled: run, style: { display: "none" }, onChange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importDesign(f); } }))),
+    h(HistoryPanel, { onOpen: openFromHistory, disabled: run, deployedAt }),
+    h(SoundsPanel, { sounds, reload: loadSounds, say }));
+}
+
+function EventsList({ events }) {
+  return h("div", { className: "events" }, h("h3", null, "Events"),
+    events.length ? events.map((e, i) => h("div", { key: i }, h("time", null, new Date(e.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })), " ", e.msg))
+      : h("p", { className: "help" }, "Nothing has happened since the engine started."));
+}
+
+// ------------------------------------------------------------------ E1: a machine added by address, with its pairing code
+function AddDeviceDialog({ preset, onClose, onAdded }) {
+  const [addr, setAddr] = useState((preset && preset.address) || "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  const load = useCallback(async () => { try { setList(await api("GET", "api/dsp/nodes")); } catch (e) {} }, []);
-  useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [load]);
   const add = async () => {
     if (!addr.trim()) return;
     setBusy(true); setMsg(null);
     try {
       const r = await api("POST", "api/dsp/nodes", { address: addr.trim(), code: code.trim() || undefined });
-      setMsg({ ok: true, text: `Added ${r.label || r.host} (owl-node ${r.version || "?"}).` + (r.paired ? " Paired: it registers with this hub." : r.pair_error ? ` Not paired: ${r.pair_error}` : "") + " Its inputs and outputs appear on the canvas in a few seconds." });
-      setAddr(""); setCode(""); load(); onChange && onChange(r.host);
+      setMsg({ ok: true, text: `Added ${r.label || r.host} (owl-node ${r.version || "?"}).` + (r.paired ? " Paired: it registers with this hub." : r.pair_error ? ` Not paired: ${r.pair_error}` : "") + " Its inputs and outputs appear in a few seconds." });
+      setAddr(""); setCode(""); onAdded && onAdded(r);
     } catch (e) { setMsg({ ok: false, text: e.message }); }
     setBusy(false);
   };
-  const remove = async (n) => {
-    const inDesign = n.design_blocks ? `\n\nThe running design places ${n.design_blocks} block(s) on it: they stop working until it is added again.` : "";
-    if (!confirm(`Remove ${n.label} from this hub? Its devices leave the canvas and it is unpaired.${inDesign}`)) return;
-    try { const r = await api("DELETE", `api/dsp/nodes/${encodeURIComponent(n.host)}`); setMsg({ ok: !r.warning, text: r.warning || `Removed ${n.label}.` }); load(); onChange && onChange(null); }
-    catch (e) { setMsg({ ok: false, text: e.message }); }
-  };
-  const nodes = (list && list.nodes) || [];
-  return h("div", { className: "nodes" },
-    h("div", { className: "addrow" },
-      h("input", { type: "text", value: addr, placeholder: "node address, e.g. 192.0.2.20", onChange: (e) => setAddr(e.target.value), onKeyDown: (e) => { if (e.key === "Enter") add(); }, disabled: busy })),
-    h("div", { className: "addrow" },
-      h("input", { type: "text", value: code, placeholder: "pairing code, e.g. K7QF-2M9X", autoComplete: "off", spellCheck: false, onChange: (e) => setCode(e.target.value.toUpperCase()), onKeyDown: (e) => { if (e.key === "Enter") add(); }, disabled: busy }),
-      h("button", { className: "btn", onClick: add, disabled: busy || !addr.trim() }, busy ? "…" : "Add")),
-    msg ? h("div", { className: `msg ${msg.ok ? "ok" : "err"}` }, msg.text) : h("div", { className: "msg", style: { color: "var(--muted)" } }, "IP or IP:port of a machine running owl-node with the dsp role (port 8362 by default), and the pairing code owl-node/install.sh printed on it."),
-    nodes.map((n) => h("div", { key: n.host, className: "nd" },
-      h("div", { className: "t" }, h("span", { className: `dot ${n.ok ? "ok" : n.seen ? "bad" : ""}`, title: n.ok ? "answering" : n.error || "not answering yet" }),
-        h("b", { title: n.url }, n.label), n.added ? h("button", { className: "x", title: "Remove from this hub", onClick: () => remove(n) }, "×") : h("button", { className: "x", title: "Found in the registry; remove hides it", onClick: () => remove(n) }, "×")),
-      h("div", { className: "s" }, [n.url.replace(/^http:\/\//, ""), n.version ? `owl-node ${n.version}` : null, n.ok ? `${n.devices} device${n.devices === 1 ? "" : "s"}` : !n.seen && n.from_registry ? "registered, but no dsp role answers: install it there to see its devices" : /refused/i.test(n.error || "") ? "not answering (owl-node stopped?)" : (n.error || "not answering")].filter(Boolean).join(" · ")),
-      h("div", { className: "s" }, [n.paired ? `paired with ${n.paired.hub_name || "a hub"}` : n.from_registry ? "registered (node.yaml)" : "not registered: wires to it cannot carry audio yet",
-        n.transport && (n.transport.senders || n.transport.receivers) ? `AES67 ${n.transport.senders || 0} TX / ${n.transport.receivers || 0} RX` : null,
-        n.design_blocks ? `${n.design_blocks} block(s) in the design` : null].filter(Boolean).join(" · ")),
-      nodeAuth(n) ? h("div", { className: "s", style: { color: n.auth === "key" && n.key_ok !== false && n.added ? "var(--muted)" : "var(--warn, #e0a030)" } }, nodeAuth(n)) : null)),
-    list && !nodes.length ? h("div", { className: "msg", style: { color: "var(--muted)" } }, "No nodes yet.") : null);
+  const key = (e) => { if (e.key === "Enter") add(); };
+  return h("div", { className: "modal-bg", onClick: onClose }, h("div", { className: "modal", style: { width: "min(460px, 100%)" }, onClick: (e) => e.stopPropagation() },
+    h("h2", null, "Add a device"),
+    h("p", { className: "help" }, "A machine running owl-node with the dsp role: a satellite speaker, a room's microphone, a video receiver. Its inputs and outputs join the Devices list."),
+    h("label", null, "Address"),
+    h("input", { type: "text", autoFocus: true, value: addr, placeholder: "IP or IP:port, e.g. 192.0.2.20 (port 8362 by default)", onChange: (e) => setAddr(e.target.value), onKeyDown: key, disabled: busy }),
+    h("label", null, "Pairing code"),
+    h("input", { type: "text", value: code, placeholder: "e.g. K7QF-2M9X: install.sh printed it on that machine", autoComplete: "off", spellCheck: false, onChange: (e) => setCode(e.target.value.toUpperCase()), onKeyDown: key, disabled: busy }),
+    h("p", { className: "help" }, "install.sh --pairing-code shows the code again on the machine."),
+    msg ? h("p", { className: `chip ${msg.ok ? "ok" : "bad"}`, style: { whiteSpace: "normal", display: "block", padding: 8 } }, msg.text) : null,
+    h("div", { className: "acts" }, h("button", { className: "btn", onClick: onClose }, msg && msg.ok ? "Done" : "Cancel"),
+      h("button", { className: "btn primary", onClick: add, disabled: busy || !addr.trim() }, busy ? "Adding…" : "Add"))));
+}
+
+// ------------------------------------------------------------------ the Devices list (left panel)
+// One entry per machine (devices.js machines): its status, its inputs and outputs (rename and hide inline; what is not on
+// the canvas is dimmed and can be added), the blocks that run there, and its network transport when shown.
+const ICON = { "app-out": "♪", source: "🎙", sink: "🔈", duplex: "⇄", "app-in": "⏺", gone: "?", video: "▣" };
+function DevRow({ e, run, onCanvas, selected, setDevice, focusIds, showDevice, dragFrom, adopt }) {
+  const b = e.block, [edit, setEdit] = useState(false);
+  const video = e.media === "video", here = onCanvas.has(b.id);
+  const missing = b.class === "gone" || b.live === false;
+  const app = b.class === "app-out" || b.class === "app-in" || (b.class === "gone" && !/^(alsa|bluez)_/.test(String(b.id).split(":").pop()));
+  const stop = (fn) => (ev) => { ev.stopPropagation(); fn(); };
+  const commit = (v) => { setEdit(false); if (v !== b.label) setDevice(b.id, "label", v.trim()); };
+  return h("div", { className: `dv${here ? "" : " off"}${missing ? " missing" : ""}${selected ? " sel" : ""}`, title: [b.sysLabel && b.sysLabel !== e.label ? `System name: ${b.sysLabel}` : null, b.sub].filter(Boolean).join("\n"),
+      onClick: () => (here ? focusIds([b.id]) : null), ...(here || run ? {} : dragFrom({ device: b.id })) },
+    h("span", { className: "ic" }, video ? ICON.video : ICON[b.class] || "•"),
+    edit ? h("input", { autoFocus: true, defaultValue: b.label, onClick: (ev) => ev.stopPropagation(), onBlur: (ev) => commit(ev.target.value), onKeyDown: (ev) => { if (ev.key === "Enter") ev.target.blur(); if (ev.key === "Escape") setEdit(false); } })
+      : h("span", { className: "nm" }, e.label),
+    missing ? h("span", { className: "tag", title: b.sub || (app ? "An app's stream exists only while it plays" : "Not plugged in, or its machine is down") }, b.absent || (app ? "idle" : "missing")) : null,
+    b.lookalike || b.wasLike ? h("button", { className: "tag like", title: (b.lookalike ? `${b.lookalike.label} looks like it` : `Looks like ${b.wasLike.label}, which was here before`) + ": click to use it for the design", onClick: stop(() => (b.lookalike ? adopt(b.id, b.lookalike.id) : adopt(b.wasLike.id, b.id))), disabled: run }, b.lookalike ? "new name?" : `= ${b.wasLike.label}?`) : null,
+    !run && !video && b.source === "pipewire" && b.class !== "gone" ? h("button", { className: "ib", title: "Rename (saved with the design)", onClick: stop(() => setEdit(true)) }, "✎") : null,
+    !run && !video && b.source === "pipewire" && !b.wired && b.class !== "gone" ? h("button", { className: `ib${b.hidden ? " on" : ""}`, title: b.hidden ? "Hidden: click to show it again" : "Hide it (e.g. a USB mic's headphone jack)", onClick: stop(() => setDevice(b.id, "hidden", !b.hidden)) }, b.hidden ? "◌" : "◉") : null,
+    !here && !run ? h("button", { className: "ib add", title: "Add to the canvas", onClick: stop(() => showDevice(b.id)) }, "＋") : null);
+}
+
+function MachineItem({ m, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt, onAdd, onRemove }) {
+  const [menu, setMenu] = useState(false);
+  const open = !(view.collapsed || {})[m.host];
+  const toggle = () => setView("collapsed", { ...(view.collapsed || {}), [m.host]: open });
+  const tOn = transportOn(m.host);
+  const visible = (e) => !e.block.hidden || view.hidden || e.block.wired;
+  const ins = m.inputs.filter(visible), outs = m.outputs.filter(visible);
+  const nHidden = m.inputs.concat(m.outputs).length - ins.length - outs.length;
+  const row = (e) => h(DevRow, { key: e.key, e, run, onCanvas, selected: !!(sel && sel.kind === "node" && sel.id === e.block.id), setDevice, focusIds, showDevice, dragFrom, adopt });
+  const notAdded = m.book && !m.book.added;
+  return h("div", { className: `mach lv-${m.status.level}` },
+    h("div", { className: "mh", onClick: toggle },
+      h("span", { className: "caret" }, open ? "▾" : "▸"),
+      h("span", { className: `dot ${m.status.level}` }),
+      h("b", { title: m.host }, m.label),
+      m.isHub ? h("span", { className: "hubtag" }, "hub") : null,
+      m.kind === "node" ? h("button", { className: "ib", title: "More", onClick: (e) => { e.stopPropagation(); setMenu(!menu); } }, "⋯") : null),
+    h("div", { className: "ms" }, m.area ? h("span", { className: "area" }, m.area) : null,
+      m.status.chips.map((c, i) => h("span", { key: i, className: `st ${c.level}`, title: c.title || "" }, c.text))),
+    menu && h("div", { className: "mmenu" },
+      notAdded ? h("button", { onClick: () => { setMenu(false); onAdd({ address: (m.book.url || "").replace(/^https?:\/\//, "") }); } }, "Add with its pairing code…") : null,
+      h("button", { onClick: () => { setMenu(false); setView("transportHosts", { ...(view.transportHosts || {}), [m.host]: !tOn }); } }, tOn ? "Hide network transport" : "Show network transport"),
+      m.book && m.book.url ? h("div", { className: "help", style: { padding: "2px 8px" } }, m.book.url.replace(/^https?:\/\//, "")) : null,
+      h("button", { className: "danger", onClick: () => { setMenu(false); onRemove(m); } }, notAdded ? "Ignore it" : "Remove from this hub")),
+    open && h("div", { className: "mb" },
+      notAdded ? h("div", { className: "help" }, "Found in the registry. ", h("a", { href: "#", onClick: (e) => { e.preventDefault(); onAdd({ address: (m.book.url || "").replace(/^https?:\/\//, "") }); } }, "Add it with its pairing code"), " to use it.") : null,
+      h("div", { className: "sec" }, "Inputs"), ins.length ? ins.map(row) : h("div", { className: "none" }, "none"),
+      h("div", { className: "sec" }, "Outputs"), outs.length ? outs.map(row) : h("div", { className: "none" }, "none"),
+      m.procs.length ? h("div", { className: "procs", onClick: () => focusIds(m.procs.map((b) => b.id)), title: m.procs.map((b) => b.label || b.id).join(", ") },
+        `${m.procs.length} block${m.procs.length === 1 ? "" : "s"} run${m.procs.length === 1 ? "s" : ""} here`) : null,
+      tOn && m.transport.length ? [h("div", { key: "t", className: "sec" }, "Network transport"), ...m.transport.map((b) => row({ key: "t:" + b.id, block: b, label: b.label, media: "audio" }))] : null,
+      nHidden ? h("div", { className: "none" }, `${nHidden} hidden (View ▾ shows them)`) : null));
+}
+
+function DevicesPanel(props) {
+  const { machines, run, onAdd } = props;
+  return h("div", { className: "devices" },
+    h("div", { className: "dh" }, h("h3", null, "Devices"), h("button", { className: "btn", disabled: run, onClick: () => onAdd(null), title: "Add a machine running owl-node, with its pairing code" }, "＋ Add a device…")),
+    machines.map((m) => h(MachineItem, { key: m.host, m, ...props })),
+    h("p", { className: "help" }, "Click a device to find it on the canvas; drag one in, or ＋, to put it there. Wires between machines travel as AES67 streams by themselves."));
 }
 
 function ListenRow({ b, ports, probe, startProbe }) {
@@ -1675,8 +1816,8 @@ function VoiceInfo({ b, voice: primary, voices }) {
 function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say }) {
   const trigger = (action) => api("POST", "api/dsp/controls/set", { key: `${b.id}.${action}` }).catch((e) => say && say(e.message, true));
   return h("div", { className: "insp" },
-    h("h3", null, `${t.label} · ${b.id}`),
-    h("p", { className: "help" }, t.description),
+    h("h3", null, b.label || t.label),
+    h("p", { className: "help" }, h("b", null, t.label), " · ", t.description),
     h("label", null, "Label"), h("input", { type: "text", value: b.label || "", onChange: (e) => setLabel(b.id, e.target.value) }),
     !HUB_ONLY.has(t.engine, t) && h("label", null, "Runs on"), !HUB_ONLY.has(t.engine, t) && h("select", { value: b.host || hub || "", disabled: run, onChange: (e) => setHost(b.id, e.target.value) },
       h("option", { value: hub || "" }, `${hub || "hub"} (hub)`),
@@ -1703,11 +1844,13 @@ function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats
       t.triggers.map((tr) => h("button", { key: tr.id, className: `btn ${tr.id === "play" ? "primary" : ""}`, disabled: !deployed, onClick: () => trigger(tr.id),
         title: deployed ? `${b.id}.${tr.id}` : "Deploy first" }, tr.id === "play" ? `▶ ${tr.label}` : tr.id === "stop" ? `■ ${tr.label}` : tr.label))) : null,
     (t.triggers || []).length ? h("p", { className: "help" }, `Also Panels buttons, Home Assistant buttons and the API: ${t.triggers.map((tr) => `${b.id}.${tr.id}`).join(", ")}.`) : null,
-    t.engine !== "voice" && h("h3", null, "Control names"),
-    t.engine !== "voice" && h("p", { className: "names" }, "Named controls (API, Panels, HA): ", Object.keys(t.params || {}).filter((k) => !(t.params[k].secret || t.params[k].type === "text")).map((k, i) => h(React.Fragment, { key: k }, i ? ", " : "", h("code", null, `${slug(b.label || t.label)}.${k}`))), t.engine === "meter" ? [", ", h("code", { key: "m" }, `${slug(b.label || t.label)}.level`)] : (t.outputs || []).filter((p) => (p.media || "audio") === "audio").map((p) => [", ", h("code", { key: p.id }, `${slug(b.label || t.label)}.${p.id}.level`)]), ". Stable key: ", h("code", null, b.id + ".<param>"), " (what panels, presets and HA use, so renaming the block is safe)."),
     t.engine === "voice" && h(VoiceInfo, { b, voice, voices }),
     t.engine === "rtsp" && h(RtspPreview, { b, deployed }),
-    t.engine === "pipewire" && h("p", { className: "help" }, "PipeWire nodes: " + (proc && proc.nodes ? Object.entries(proc.nodes).map(([n, ok]) => `${n}${ok ? "" : " (missing)"}`).join(", ") : Object.values(t.nodes || {}).map((n) => n.replace("${id}", b.id).replace(/\$\{[^}]*\}/g, "…")).join(", ") || "owl-" + b.id + "-*")),
+    // ids, stable control keys and PipeWire node names: what the API, Home Assistant and debugging need, not the room
+    h("details", { className: "adv" }, h("summary", null, "Advanced"),
+      h("div", { className: "kv" }, h("b", null, "Block id: "), h("code", null, b.id), " · type ", h("code", null, t.type)),
+      t.engine !== "voice" && h("p", { className: "names" }, "Named controls (API, Panels, HA): ", Object.keys(t.params || {}).filter((k) => !(t.params[k].secret || t.params[k].type === "text")).map((k, i) => h(React.Fragment, { key: k }, i ? ", " : "", h("code", null, `${slug(b.label || t.label)}.${k}`))), t.engine === "meter" ? [", ", h("code", { key: "m" }, `${slug(b.label || t.label)}.level`)] : (t.outputs || []).filter((p) => (p.media || "audio") === "audio").map((p) => [", ", h("code", { key: p.id }, `${slug(b.label || t.label)}.${p.id}.level`)]), ". Stable key: ", h("code", null, b.id + ".<param>"), " (what panels, presets and HA use, so renaming the block is safe)."),
+      t.engine === "pipewire" && h("p", { className: "help" }, "PipeWire nodes: " + (proc && proc.nodes ? Object.entries(proc.nodes).map(([n, ok]) => `${n}${ok ? "" : " (missing)"}`).join(", ") : Object.values(t.nodes || {}).map((n) => n.replace("${id}", b.id).replace(/\$\{[^}]*\}/g, "…")).join(", ") || "owl-" + b.id + "-*"))),
     !run && h("button", { className: "btn danger", onClick: remove, style: { marginTop: 12 } }, "Delete block"));
 }
 
@@ -1733,12 +1876,17 @@ function DeviceInfo({ b, hub, run, setDevice, override, adopt }) {
       h("input", { key: "ni", type: "text", value: override.label || "", placeholder: b.label, onChange: (e) => setDevice(b.id, "label", e.target.value) }),
       h("p", { key: "nh", className: "help" }, `The system calls it “${b.sysLabel}”. The name is saved with the design.`),
       h("label", { key: "hl", className: "row" }, h("input", { type: "checkbox", checked: !!override.hidden, onChange: (e) => setDevice(b.id, "hidden", e.target.checked) }), "Hide when not wired (e.g. a USB mic's headphone jack)")] : null,
-    h("div", { className: "kv" }, h("b", null, b.host === hub ? "hub" : "satellite"), ` · ${b.host}`, b.area ? ` · ${b.area}` : "", h("br"), b.sub, b.node ? h(React.Fragment, null, h("br"), h("code", null, b.node)) : null),
+    h("div", { className: "kv" }, h("b", null, b.host === hub ? "hub" : "satellite"), ` · ${b.host}`, b.area ? ` · ${b.area}` : "", h("br"), b.sub),
     st ? h("div", { className: "kv", style: { marginTop: 8 } }, `owl-node ${st.version || "?"} · ${st.registered ? "registered" : "NOT registered"} · roles ${(st.roles || []).join(", ") || "?"}`, h("br"), st.ptp && st.ptp.state ? `PTP ${st.ptp.state}${st.ptp.offset_ns != null ? ` ${st.ptp.offset_ns} ns` : ""}` : `clock ${st.clock || "?"}`) : null,
     h("h3", null, "Ports"),
     h("ul", null, b.inputs.map((p) => h("li", { key: p.id }, `in · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_types ? ", " + p.media_types.join("/") : ""})`)),
       b.outputs.map((p) => h("li", { key: p.id }, `out · ${p.label} (${p.media}${p.channels ? `, ${p.channels} ch` : ""}${p.media_type ? ", " + p.media_type : ""})`))),
-    b.live === false ? h("p", { className: `chip ${b.absent === "missing" ? "bad" : "warn"}`, style: { whiteSpace: "normal" } }, b.absent ? `${b.sub}${b.seenAt ? ` (last seen ${ago(b.seenAt)})` : ""}. Its wires are kept and wait for it.` : "not present now") : null);
+    b.live === false ? h("p", { className: `chip ${b.absent === "missing" ? "bad" : "warn"}`, style: { whiteSpace: "normal" } }, b.absent ? `${b.sub}${b.seenAt ? ` (last seen ${ago(b.seenAt)})` : ""}. Its wires are kept and wait for it.` : "not present now") : null,
+    h("details", { className: "adv" }, h("summary", null, "Advanced"),
+      h("div", { className: "kv" }, h("b", null, "Id in the design: "), h("code", null, b.id)),
+      b.invId && b.invId !== b.id ? h("div", { className: "kv" }, h("b", null, "Id now: "), h("code", null, b.invId), h("div", { className: "help" }, "PipeWire renamed it since the design was made; the design's id still finds it.")) : null,
+      b.node ? h("div", { className: "kv" }, h("b", null, "PipeWire node: "), h("code", null, b.node)) : null,
+      b.node_id ? h("div", { className: "kv" }, h("b", null, "NMOS node: "), h("code", null, b.node_id)) : null));
 }
 
 function SoundsPanel({ sounds, reload, say }) {
@@ -1798,7 +1946,7 @@ function WireInfo({ w, blocks, st, plan, run, remove, setMove, setLatency, desig
   const hostOf = (b) => (b && (b.host || (b.kind === "proc" ? "hub" : null))) || null;
   const network = impl ? impl.some((s) => s.startsWith("IS-05 patch")) : (src && dst && (src.source === "sap" || hostOf(src) !== hostOf(dst)));
   return h("div", { className: "insp" },
-    h("h3", null, `Wire ${w.id}`),
+    h("h3", null, "Wire"),
     h("div", { className: "kv" }, h("b", null, "from "), name(w.from), h("br"), h("b", null, "to "), name(w.to)),
     movable && h("label", { className: "row", style: { marginTop: 8 } }, h("input", { type: "checkbox", checked: !!w.move, disabled: run, onChange: (e) => setMove(e.target.checked) }), "Move the stream into this block"),
     movable && h("p", { className: "help" }, w.move ? "The app's stream is taken off its current output (the speaker) and plays only through this block: PipeWire target.object metadata, which WirePlumber follows and remembers. When the block is gone the stream falls back to its own output." : "Tap: the block gets a copy and the app keeps playing where it does (the AEC's reference works this way)."),
@@ -1809,6 +1957,8 @@ function WireInfo({ w, blocks, st, plan, run, remove, setMove, setLatency, desig
     st ? h("div", { className: "kv", style: { marginTop: 8 } }, h("span", { className: `badge ${st.state === "ok" ? "b-ok" : st.state === "missing" ? "b-bad" : "b-warn"}` }, st.state), " ", (st.detail || []).join("; "),
       st.rx ? h("div", null, `${st.rx.pkts_per_s} pkt/s · lost ${st.rx.lost} · ${(st.rx.rms_dbfs || []).map(fmtDb).join("/")} dBFS on the wire`) : null) : null,
     impl ? [h("h3", { key: "h" }, "Compiles to"), h("ul", { key: "u" }, impl.map((s, i) => h("li", { key: i }, s)))] : h("p", { className: "help" }, "Press Deploy… to see what this wire compiles to."),
+    h("details", { className: "adv" }, h("summary", null, "Advanced"), h("div", { className: "kv" }, h("b", null, "Wire id: "), h("code", null, w.id)),
+      h("div", { className: "kv" }, h("code", null, w.from), " → ", h("code", null, w.to))),
     !run && h("button", { className: "btn danger", onClick: remove, style: { marginTop: 12 } }, "Delete wire"));
 }
 
