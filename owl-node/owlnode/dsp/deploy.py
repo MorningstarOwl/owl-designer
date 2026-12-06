@@ -18,7 +18,7 @@ from ..config import atomic_write, read_json
 from . import pw
 from . import blocks as B
 from .blocks import CMD_PREFIX
-from .compiler import CompileError, compile_design, unique_wire_ids
+from .compiler import CompileError, compile_design, receiver_wires, unique_wire_ids
 from .satellite import share_digest
 
 DESIGN = os.path.join(config.STATE_DIR, "dsp-design.json")
@@ -626,6 +626,21 @@ class Deployer:
             "m=application 8890 UDP mp2t", f"c=IN IP4 {ip}",
             f"a=x-owl-srt:listener latency={int(rp['latency_ms'])} streamid=read:{rp['path']}",
             f"a=x-owl-video:{enc} 0x0@0 0kbps", "a=x-owl-source:rtsp", ""])
+
+    def _patch_owners(self, pat):
+        """status()["patches"]: every receiver the deployed design patches, with the wires it carries by label, so the
+        Network page can lock it ("managed by the design") and say what unpatching it would break. Receivers patched
+        with our own SDP (a camera's video, an announced AES67 stream) have no NMOS sender: want is None, sdp is True."""
+        ends = getattr(self.desired, "wire_ends", None) or {}
+        lab = lambda x: (self.inv.receivers.get(x) or {}).get("label") or (x or "")[:8]
+        for rid, rp in (getattr(self.desired, "raw_patches", None) or {}).items():
+            if rid not in pat:
+                pat[rid] = {"want": None, "active": self._sub(rid), "ok": self._raw_ok(rid), "label": lab(rid),
+                            "sender_label": rp.get("label") or "", "present": rid in self.inv.receivers, "sdp": True}
+        for rid, wids in receiver_wires(self.desired).items():
+            if rid in pat:
+                pat[rid]["wires"] = [ends.get(w) or {"id": w, "text": w, "detail": w, "from": None, "to": None} for w in wids]
+        return pat
 
     def _raw_ok(self, rid):
         r = self.inv.receivers.get(rid) or {}
@@ -1417,6 +1432,7 @@ class Deployer:
                         w["state"], w["detail"] = "pending", ["meter tap starting"]
                     elif not linked:
                         w["state"], w["detail"] = "missing", ["meter tap not linked"]
+                self._patch_owners(pat)
             procs = {bid: dict(p.info(), nodes={n: bool(g.node(n)) for n in (self.desired.block_nodes.get(bid, []) if self.desired else [])})
                      for bid, p in self.procs.items()}
             if self.desired:

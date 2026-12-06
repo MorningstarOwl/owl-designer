@@ -1,8 +1,8 @@
-"""The `controller` role (hub only): the designer and Routing pages and a thin NMOS controller behind them.
+"""The `controller` role (hub only): the designer and Network pages and a thin NMOS controller behind them.
 
   GET  /                 the designer (D1): canvas of every device's ports + processing blocks, Design/Run/Panels
-                         modes and the Routing grid as a view; static app, React Flow vendored under /vendor/
-  GET  /routing          the Routing page (senders x receivers grid), also embedded by the designer
+                         modes and the Network grid as a view; static app, React Flow vendored under /vendor/
+  GET  /routing          the Network page (senders x receivers grid), also embedded by the designer
   /api/dsp/*             proxied to the `dsp` role (OWL_DSP_API, default http://127.0.0.1:8362): inventory, palette,
                          plan, deploy, rollback, status, named controls, panels, presets; /api/dsp/ws is tunnelled
                          at the TCP level (WebSocket upgrade) so the designer's live values stay same-origin (D2)
@@ -418,5 +418,5 @@ def main():
     Handler.ctl = Controller(reg)
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True
-    log(f"owl-node {VERSION} designer + Routing page on :{port}, registry {reg}, dsp API {DSP_API}")
+    log(f"owl-node {VERSION} designer + Network page on :{port}, registry {reg}, dsp API {DSP_API}")
     srv.serve_forever()

@@ -23,6 +23,10 @@
   - One-row toolbar: ＋ Block, View ▾, Design ▾ and events under 🔔.
   - The page's code is in ES modules under `web/designer/`; still no build step.
 - History no longer drops the newest deploy when two land in one millisecond (a failed deploy and its rollback).
+- The **Routing** tab is now **Network**. Patches the running design makes are labelled with their wires and locked
+  ("managed by the design"): a click says what changing it would cut and offers to open the wire in the designer.
+  Receivers the design does not use can still be patched by hand. A machine without PTP lock is a red banner at the
+  top; packet loss is per minute; the registry is no longer listed as a machine.
 
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.

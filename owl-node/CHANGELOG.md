@@ -85,6 +85,16 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   automatic rollback), or a deploy after the clock stepped back, could be named before the kept entries, and
   pruning to the last 20 then deleted the new one at once: History showed the previous deploy as the newest. A new
   entry is now always named after every kept one.
+- **The Routing page is the Network page** (designer tab *Network*, still served at `/routing`). Patches the running
+  design owns are labelled with their wires in the canvas's words ("wbv1 Bedroom mic → Bedroom AEC") and locked:
+  clicking one explains what unpatching it would cut (the engine puts it back within 15 s) and offers to open the wire
+  in the designer, instead of unpatching it. Receivers the design does not use stay hand-patchable. A machine whose
+  PTP is not locked (FAULTY, unlocked, stale, no data) is a red banner naming the streams it affects, and is marked in
+  the matrix's headers. Packet loss is per minute, not since the receiver started. The registry's own NMOS node is no
+  longer listed as a machine.
+- `/api/dsp/status` `patches` covers every receiver the deployed design patches (also those patched with the design's
+  own SDP: a camera's video, an announced AES67 stream, as `sdp: true`), each with `wires`: the wire ids it carries
+  and their two ends by label (`text`, `detail` with the port where a block has several, `from`/`to`).
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

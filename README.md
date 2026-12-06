@@ -64,7 +64,7 @@ press **Deploy**, and the hub turns them into PipeWire links on each machine and
   </tr>
   <tr>
     <td><img src="docs/images/probe.png" alt="The listening probe playing the echo canceller's clean mic"><br><sub><b>🎧 Probe:</b> hear any point of the graph in your browser — here the echo canceller's clean output.</sub></td>
-    <td><img src="docs/images/routing.png" alt="The NMOS routing grid with PTP status per node"><br><sub><b>Routing:</b> every NMOS sender and receiver, with PTP lock, packet rates and loss.</sub></td>
+    <td><img src="docs/images/routing.png" alt="The NMOS routing grid with PTP status per node"><br><sub><b>Network:</b> every NMOS sender and receiver, with PTP lock, packet rates and loss.</sub></td>
   </tr>
 </table>
 
@@ -365,7 +365,7 @@ proxy or through Tailscale's names, add the name: `owl-node/install.sh --hub --a
 
 <details><summary><b>Wires between machines are silent</b></summary>
 
-Check **Routing**: each node should show **PTP locked**. A node on Wi-Fi or without a PTP hardware clock shows *system
+Check **Network**: each node should show **PTP locked**. A node on Wi-Fi or without a PTP hardware clock shows *system
 clock*; its audio drifts. Multicast must be allowed on your switch (most home switches pass it; some mesh Wi-Fi
 systems flood or drop it).
 

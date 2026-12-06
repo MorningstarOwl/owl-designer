@@ -1183,7 +1183,7 @@ export function App() {
           remove: () => { update((d) => removeIds({ ...d, wires: d.wires.filter((w) => w.id !== selWire.id) }, [])); setSel(null); } }),
         sel && sel.kind === "edge" && !selWire && h("div", { className: "insp" }, h("h3", null, "Existing link"), h("p", { className: "help" }, "Made by WirePlumber or an app, not by a design. The designer never removes it."))),
       mode === "panels" && h(Panels, { design, update, deployed: !!deployedName, live, say }),
-      mode === "routing" && h("div", { className: "page", style: { padding: 0 } }, h("iframe", { src: "routing", title: "Routing" })),
+      mode === "routing" && h("div", { className: "page", style: { padding: 0 } }, h("iframe", { src: "routing", title: "Network" })),
       probe && h(ProbePanel, { probe, player: playerRef.current, onStop: () => playerRef.current.stop() }),
       inject && h(InjectPanel, { inject, setInject, raised: !!probe, say })),
     plan && h(PlanModal, { plan, designChanges: changes, onClose: () => setPlan(null), onApply: () => doDeploy(plan.allowMissing), busy, checks, onFix: fixCheck, run }),

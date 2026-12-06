@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Owl Routing</title>
+<title>Owl Network</title>
 <style>
 :root {
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #dedcd6; --hover: #efede8;
@@ -64,14 +64,59 @@ td.x.na button { cursor: not-allowed; opacity: .35; }
 #pv a { font-size: 12px; margin-left: 12px; color: var(--accent); }
 #pvs { font-size: 12px; color: var(--muted); margin-left: 12px; }
 #pv button { margin-left: auto; border: 0; background: transparent; color: var(--ink); font-size: 18px; cursor: pointer; }
+/* Network: trouble first, patches the design owns locked */
+.alerts { display: grid; gap: 8px; margin-bottom: 16px; }
+.alerts:empty { display: none; }
+.alert { display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.alert .ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; margin-top: 1px; }
+.alert.bad { background: var(--bad-bg); border-color: var(--bad); } .alert.bad .ic { background: var(--bad); }
+.alert.warn { background: var(--warn-bg); border-color: var(--warn); } .alert.warn .ic { background: var(--warn); }
+.alert b.t { display: block; }
+.alert .sub { display: block; margin-top: 2px; color: var(--ink); opacity: .85; }
+.alert code { font-size: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.node.bad { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad); }
+.node.bad .badge { font-weight: 650; }
+.node.warn { border-color: var(--warn); }
+th.rxnode .badge { margin: 0 0 0 8px; font-weight: 600; }
+.own { display: block; font-size: 12px; font-weight: 600; color: var(--accent); margin-top: 2px; }
+.ownw { display: block; font-size: 12px; font-weight: 400; color: var(--ink); }
+.ownw i { font-style: normal; color: var(--muted); }
+.wire.lossy { color: var(--warn); }
+.wire.bad { color: var(--bad); }
+tr.owned th.rx { box-shadow: inset 3px 0 0 var(--accent); }
+td.x.locked { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hover) 6px 7px); }
+td.x.locked button { cursor: help; position: relative; }
+td.x.locked:not(.on):not(.want) .dot { opacity: .3; }
+td.x.locked.on button::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-radius: 2px;
+  background: var(--accent); -webkit-mask: var(--lockmask) center / contain no-repeat; mask: var(--lockmask) center / contain no-repeat; }
+td.x.want .dot { border: 2px dashed var(--warn); }
+:root { --lockmask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3.5 5V3.6a2.5 2.5 0 0 1 5 0V5h.7c.4 0 .8.4.8.8v4.4c0 .4-.4.8-.8.8H2.8c-.4 0-.8-.4-.8-.8V5.8c0-.4.4-.8.8-.8h.7Zm1.2 0h2.6V3.6a1.3 1.3 0 0 0-2.6 0V5Z'/%3E%3C/svg%3E"); }
+.lk { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; margin-right: 4px; background: currentColor; -webkit-mask: var(--lockmask) center / contain no-repeat; mask: var(--lockmask) center / contain no-repeat; }
+dialog#lock { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 0; width: min(520px, calc(100vw - 32px)); box-shadow: 0 10px 32px rgba(0,0,0,.3); }
+dialog#lock::backdrop { background: rgba(0,0,0,.35); }
+dialog#lock .in { padding: 16px 18px; }
+dialog#lock h3 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+dialog#lock h3 .lk { width: 14px; height: 14px; color: var(--accent); }
+dialog#lock p { margin: 8px 0; }
+dialog#lock ul { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+dialog#lock li { display: flex; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+dialog#lock li .sub { display: block; }
+dialog#lock .hint { color: var(--warn); font-size: 13px; }
+dialog#lock .hint:empty { display: none; }
+dialog#lock .acts { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); }
+.btn { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Owl Routing</h1>
+  <h1>Owl Network</h1>
   <span class="sub" id="reg">connecting to the registry…</span>
 </header>
 <main>
+  <div class="alerts" id="alerts" role="status"></div>
   <div class="nodes" id="nodes"></div>
   <h2>Audio <span class="sub">AES67</span></h2>
   <div class="wrap"><table id="grid"></table></div>
@@ -83,47 +128,118 @@ td.x.na button { cursor: not-allowed; opacity: .35; }
     <span><i class="dot"></i> not patched</span>
     <span class="on"><i class="dot"></i> patched, packets (audio) or frames (video) arriving</span>
     <span class="on quiet"><i class="dot"></i> patched, no packets yet</span>
-    <span>Click a cell to patch the receiver (row) to the sender (column); click again to disconnect.</span>
+    <span><i class="lk" style="color: var(--accent)"></i> managed by the design: the patch carries wires of the running design (click for details)</span>
+    <span>Loss is counted over the last minute.</span>
+    <span>Click a cell to patch the receiver (row) to the sender (column); click again to disconnect. Only receivers the design does not use.</span>
   </div>
+  <dialog id="lock" aria-labelledby="lockt"><div class="in"><h3 id="lockt"></h3><div id="lockb"></div><p class="hint" id="lockh" role="status"></p></div>
+    <div class="acts"><button class="btn" id="lockx">Close</button></div></dialog>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 let G = null, pending = new Set();
+// S: the dsp engine's /api/dsp/status, for the patches the deployed design owns (null until it answers); S_at: when it
+// last answered; S_err: why it does not now
+let S = null, S_at = 0, S_err = null;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const LOCK = `<i class="lk" aria-hidden="true"></i>`;
+const REPATCH_S = 15;      // the engine re-patches a receiver it owns after this long (deploy.py PATCH_GRACE)
 
-function ptpBadge(st, node) {
+// a machine's clock: {cls: ok|warn|bad|none, text, ptp: true when it is a PTP fault (not a status error)}
+function ptpState(st, node) {
   const clk = (node.clocks || [])[0];
   if (!st) {
-    if (clk && clk.ref_type === "ptp") return clk.locked ? `<span class="badge b-ok">PTP locked</span>` : `<span class="badge b-bad">PTP unlocked</span>`;
-    return `<span class="badge b-none">no owl status</span>`;
+    if (clk && clk.ref_type === "ptp") return clk.locked ? {cls: "ok", text: "PTP locked"} : {cls: "bad", text: "PTP unlocked", ptp: true};
+    return {cls: "none", text: "no owl status"};
   }
-  if (st.error) return `<span class="badge b-bad">status: ${esc(st.error)}</span>`;
+  if (st.error) return {cls: "bad", text: `status: ${st.error}`};
   const p = st.ptp || {};
-  if (!p.port_state) return st.clock && st.clock.ref_type === "internal" ? `<span class="badge b-none">system clock (test node)</span>` : `<span class="badge b-bad">PTP: no data</span>`;
-  if (p.stale) return `<span class="badge b-bad">PTP status stale</span>`;
-  if (p.port_state === "MASTER") return `<span class="badge b-ok">PTP grandmaster</span>`;
+  if (!p.port_state) return st.clock && st.clock.ref_type === "internal" ? {cls: "none", text: "system clock (test node)"} : {cls: "bad", text: "PTP: no data", ptp: true};
+  if (p.stale) return {cls: "bad", text: "PTP status stale", ptp: true};
+  if (p.port_state === "MASTER") return {cls: "ok", text: "PTP grandmaster"};
   if (p.port_state === "SLAVE") {
     const off = Math.abs(p.offset_ns ?? 1e9);
-    return `<span class="badge ${off < 1000 ? "b-ok" : "b-warn"}">PTP locked · ${off} ns</span>`;
+    return {cls: off < 1000 ? "ok" : "warn", text: `PTP locked · ${off} ns`};
   }
-  return `<span class="badge b-bad">PTP ${esc(p.port_state)}</span>`;
+  return {cls: "bad", text: `PTP ${p.port_state}`, ptp: true};
+}
+const ptpBadge = (st, node) => { const s = ptpState(st, node); return `<span class="badge b-${s.cls}">${esc(s.text)}</span>`; };
+
+// The registry registers itself as an NMOS node (nmos-cpp: "owl-node registry (<hub>)"): no devices, no owl status. It
+// is not a machine; the header names the registry already.
+const isMachine = (n) => G.devices.some((d) => d.node_id === n.id) || (n.services || []).some((s) => s.type === "urn:x-owl:service:status/v1");
+
+// Loss over the last minute, not since the receiver started: each counter's samples of the last minute, per refresh.
+const LOSS = new Map();
+function perMinute(key, total, now) {
+  if (typeof total !== "number") return null;
+  let h = LOSS.get(key);
+  if (!h || total < h[h.length - 1][1]) LOSS.set(key, h = []);          // the receiver restarted: its count did too
+  h.push([now, total]);
+  while (h.length > 1 && now - h[1][0] >= 60) h.shift();              // base: the newest sample at least 60 s old
+  return {n: total - h[0][1], s: Math.round(now - h[0][0])};
+}
+const lossText = (l, what = "lost") => !l ? "" : l.s >= 58 ? `${what} ${l.n}/min` : l.s < 2 ? `${what}: measuring` : `${what} ${l.n} in ${l.s} s`;
+function countLoss(g) {
+  const now = Date.now() / 1000;
+  for (const ns of Object.values(g.status || {})) {
+    for (const [rid, st] of Object.entries(ns?.receivers || {})) if (st?.wire) st.wire._loss = perMinute("a" + rid, st.wire.lost_total, now);
+    for (const [rid, st] of Object.entries(ns?.video?.receivers || {})) {
+      const p = st?.process;
+      if (p?.rtp) p.rtp._loss = perMinute("r" + rid, p.rtp.lost || 0, now);
+      else if (p?.srt) { p.srt._loss = perMinute("s" + rid, p.srt["packets-received-lost"] || 0, now); p.srt._drop = perMinute("d" + rid, p.srt["packets-received-dropped"] || 0, now); }
+    }
+  }
 }
 
 function wireText(w) {
   if (!w) return "";
   const lvl = (w.rms_dbfs || []).filter((x) => x !== null);
-  return `${w.pkts_per_s} pkt/s · lost ${w.lost_total}` + (lvl.length ? ` · ${lvl.map((x) => x.toFixed(0)).join("/")} dBFS` : " · silent");
+  return `${w.pkts_per_s} pkt/s · ${lossText(w._loss) || "lost ?"}` + (lvl.length ? ` · ${lvl.map((x) => x.toFixed(0)).join("/")} dBFS` : " · silent");
+}
+
+// receiver id -> the deployed design's patch of it: {want, active, ok, label, sender_label, present, sdp?, wires?: [{id, text,
+// detail, from, to}]} (wires: owl-node newer than 0.14.1; an older engine says only which receivers it patches)
+const owned = () => (S && S.deployed && S.patches) || {};
+
+// what a machine's PTP fault touches: patched audio streams it sends or receives
+function ptpVictims(nid) {
+  const devNode = Object.fromEntries(G.devices.map((d) => [d.id, d.node_id]));
+  const send = Object.fromEntries(G.senders.map((s) => [s.id, s]));
+  return G.receivers.filter((r) => r.subscription?.active && (!r.format || r.format === "urn:x-nmos:format:audio")
+    && (devNode[r.device_id] === nid || devNode[send[r.subscription.sender_id]?.device_id] === nid))
+    .map((r) => `${r.label} ← ${send[r.subscription.sender_id]?.label || "?"}`);
+}
+
+function alerts(machines) {
+  const out = [];
+  for (const n of machines) {
+    const s = ptpState(G.status[n.id], n);
+    if (s.cls !== "bad" || !s.ptp) continue;
+    const v = ptpVictims(n.id);
+    out.push(`<div class="alert bad"><span class="ic">!</span><div><b class="t">${esc(n.label)}: ${esc(s.text)}</b>
+      <span class="sub">Its clock is not locked to the house's PTP grandmaster, so audio it sends or receives can drift, click or drop out.
+      ${v.length ? `Affected: ${esc(v.join("; "))}.` : "No stream to or from it is patched now."} On ${esc(n.label)}: <code>journalctl -u owl-ptp4l</code>.</span></div></div>`);
+  }
+  if (S_err && !S) out.push(`<div class="alert warn"><span class="ic">i</span><div><b class="t">The design engine is not answering</b>
+    <span class="sub">This page cannot tell which patches the running design owns, so none is locked: patching a receiver the design
+    uses cuts its wires. (${esc(S_err.text)})</span></div></div>`);
+  else if (S_err) out.push(`<div class="alert warn"><span class="ic">i</span><div><b class="t">The design engine stopped answering at ${new Date(S_at).toLocaleTimeString()}</b>
+    <span class="sub">The locks shown are from then. (${esc(S_err.text)})</span></div></div>`);
+  $("alerts").innerHTML = out.join("");
 }
 
 function render() {
   if (!G) return;
-  $("reg").textContent = G.error ? `registry ${G.registry}: ${G.error}` : `registry ${G.registry} · ${G.nodes.length} nodes · updated ${new Date(G.time * 1000).toLocaleTimeString()}`;
+  const machines = G.nodes.filter(isMachine);
+  $("reg").textContent = G.error ? `registry ${G.registry}: ${G.error}` : `registry ${G.registry} · ${machines.length} machines · updated ${new Date(G.time * 1000).toLocaleTimeString()}`;
   const devNode = Object.fromEntries(G.devices.map((d) => [d.id, d.node_id]));
   const nodeById = Object.fromEntries(G.nodes.map((n) => [n.id, n]));
-  $("nodes").innerHTML = G.nodes.slice().sort((a, b) => a.label.localeCompare(b.label)).map((n) => {
-    const st = G.status[n.id];
+  alerts(machines);
+  $("nodes").innerHTML = machines.slice().sort((a, b) => a.label.localeCompare(b.label)).map((n) => {
+    const st = G.status[n.id], ps = ptpState(st, n);
     const host = (n.api?.endpoints || [])[0]?.host || "";
-    return `<div class="node"><b>${esc(n.label)}</b><span class="sub">${esc(host)}${st && st.version ? " · owl-node " + esc(st.version) : ""}</span><br>${ptpBadge(st, n)}</div>`;
+    return `<div class="node ${ps.cls === "bad" || ps.cls === "warn" ? ps.cls : ""}"><b>${esc(n.label)}</b><span class="sub">${esc(host)}${st && st.version ? " · owl-node " + esc(st.version) : ""}</span><br>${ptpBadge(st, n)}</div>`;
   }).join("");
   const byNode = (list) => {
     const m = new Map();
@@ -164,7 +280,7 @@ function vstat(st) {
   const v = p.verify;
   let t = `${p.fps ?? 0} fps · ${p.decoder || "?"}`;
   if (p.rtp) {                // N4 JPEG XS over RTP/UDP
-    t += ` · ${p.rtp.mbit_s ?? 0} Mbit/s · lost ${p.rtp.lost || 0} pkts`;
+    t += ` · ${p.rtp.mbit_s ?? 0} Mbit/s · ${lossText(p.rtp._loss, "lost pkts") || "lost ?"}`;
     const e = echoLatency(st.sender_id);
     if (e != null) t += ` · ${e} ms (echo)`;
     else if (v && v.latency_ms?.recent?.median != null && /^phc/.test(p.clock || "")) t += ` · ${v.latency_ms.recent.median} ms`;
@@ -172,18 +288,33 @@ function vstat(st) {
     return t;
   }
   const s = p.srt || {};
-  const lost = (s["packets-received-lost"] || 0), drop = (s["packets-received-dropped"] || 0);
-  t += ` · lost ${lost}/${drop} dropped`;
+  t += ` · ${lossText(s._loss) || "lost ?"} · ${lossText(s._drop, "dropped") || "dropped ?"}`;
   if (v && v.latency_ms?.recent?.median != null) t += ` · ${v.latency_ms.recent.median} ms`;
   if (v && v.missing) t += ` · ${v.missing} frames missing`;
+  return t;
+}
+
+// a node's PTP fault, as a badge in the matrix's node headers (empty when its clock is fine)
+function faultBadge(nid, nodeById) {
+  const n = nodeById[nid], s = n ? ptpState(G.status[nid], n) : null;
+  return s && s.ptp && s.cls === "bad" ? `<span class="badge b-bad" title="${esc(s.text)}: streams to and from it can drift or drop out">${esc(s.text)}</span>` : "";
+}
+
+// the row header of a receiver the design owns: the lock, its wires in the canvas's words, and a patch that is not as wanted
+function ownedText(own) {
+  let t = `<span class="own">${LOCK}managed by the design</span>`;
+  t += own.wires ? own.wires.map((w) => `<span class="ownw" title="wire ${esc(w.id)}: ${esc(w.detail)}"><i>${esc(w.id)}</i> ${esc(w.text)}</span>`).join("")
+                 : `<span class="ownw"><i>carries wires of the design</i></span>`;
+  if (own.present && !own.ok) t += `<span class="wire bad">not as the design wants${own.sdp ? "" : ` (← ${esc(own.sender_label)})`}: the engine puts it back within ${REPATCH_S} s</span>`;
   return t;
 }
 
 function grid(txs, rxs, kind, nodeById, flows) {
   if (!txs.length || !rxs.length) return `<tr><td class="empty">No ${kind} ${!txs.length ? "senders" : "receivers"} registered yet.</td></tr>`;
   const ncols = txs.reduce((a, [, l]) => a + l.length, 0);
+  const OWN = owned();
   let h = `<thead><tr><th class="corner" rowspan="2">Receivers ↓ &nbsp; Senders →</th>`;
-  h += txs.map(([nid, l]) => `<th class="txnode" colspan="${l.length}">${esc(nodeById[nid]?.label || "?")}</th>`).join("") + `</tr><tr>`;
+  h += txs.map(([nid, l]) => `<th class="txnode" colspan="${l.length}">${esc(nodeById[nid]?.label || "?")}${faultBadge(nid, nodeById) ? `<br>${faultBadge(nid, nodeById)}` : ""}</th>`).join("") + `</tr><tr>`;
   h += txs.map(([, l]) => l.map((s) => {
     let pv = "";
     const page = s.tags?.["urn:x-owl:preview-page"]?.[0];
@@ -197,7 +328,7 @@ function grid(txs, rxs, kind, nodeById, flows) {
     return `<th class="tx" title="${esc((s.description || s.label) + vt)}"><span>${esc(s.label)}</span>${pv}</th>`;
   }).join("")).join("") + `</tr></thead><tbody>`;
   for (const [nid, l] of rxs) {
-    h += `<tr><th class="rxnode">${esc(nodeById[nid]?.label || "?")}</th><td class="rxnode" colspan="${ncols}"></td></tr>`;
+    h += `<tr><th class="rxnode">${esc(nodeById[nid]?.label || "?")}${faultBadge(nid, nodeById)}</th><td class="rxnode" colspan="${ncols}"></td></tr>`;
     for (const r of l) {
       const ns = G.status[nid];
       const sub = r.subscription || {};
@@ -211,9 +342,16 @@ function grid(txs, rxs, kind, nodeById, flows) {
         line = sub.active ? (st ? vstat(st) : "patched") : "not patched";
         r._quiet = sub.active && st && !(st.process?.fps > 0);
       }
-      h += `<tr><th class="rx">${esc(r.label)}<span class="wire">${esc(line)}</span></th>`;
+      const own = OWN[r.id], loss = kind === "audio" ? ns?.receivers?.[r.id]?.wire?._loss : null;
+      h += `<tr${own ? ` class="owned"` : ""}><th class="rx">${esc(r.label)}<span class="wire${loss && loss.n > 0 && loss.s >= 2 ? " lossy" : ""}">${esc(line)}</span>${own ? ownedText(own) : ""}</th>`;
       for (const [, sl] of txs) for (const s of sl) {
         const on = sub.active && sub.sender_id === s.id;
+        if (own) {                 // the design's: a click explains, never unpatches
+          const want = !own.sdp && own.want === s.id && !on;
+          const label = `${r.label} is managed by the design` + (own.wires ? ` (wire${own.wires.length > 1 ? "s" : ""} ${own.wires.map((w) => w.id).join(", ")})` : "") + ": details";
+          h += `<td class="x locked ${on ? "on" + (r._quiet ? " quiet" : "") : ""}${want ? " want" : ""}"><button aria-label="${esc(label)}" title="${esc(label)}" data-lock="${r.id}"><i class="dot"></i></button></td>`;
+          continue;
+        }
         const mt = kind === "video" ? videoType(s, flows) : null;
         const ok = kind !== "video" || !mt || !(r.caps?.media_types) || r.caps.media_types.includes(mt) || mt === "application/mp2t";
         const pend = pending.has(r.id + s.id);
@@ -227,13 +365,73 @@ function grid(txs, rxs, kind, nodeById, flows) {
   return h + `</tbody>`;
 }
 
+// the engine's status: which receivers the deployed design patches, and for which wires. Kept when the engine stops
+// answering (the locks stay, the page says since when).
+async function engineStatus() {
+  try {
+    const r = await fetch("api/dsp/status", {cache: "no-store"});
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && typeof j === "object" && "patches" in j) { S = j; S_at = Date.now(); S_err = null; return; }
+    S_err = {text: (j && j.error) || `HTTP ${r.status}`};
+  } catch (e) { S_err = {text: String(e)}; }
+}
+
 async function refresh() {
+  const st = engineStatus();
   try {
     const r = await fetch("api/graph", {cache: "no-store"});
-    G = await r.json();
-    render();
+    const g = await r.json();
+    countLoss(g);
+    G = g;
   } catch (e) { $("reg").textContent = "controller unreachable: " + e; }
+  await st;
+  render();
 }
+
+// A receiver the design owns: what it carries and why it is locked. "Open in the designer" asks the designer this page is
+// embedded in (designer.js, the Network tab's iframe): postMessage {type: "owl:open-wire", wire} to the parent, which
+// answers {type: "owl:open-wire:ok", wire} once the Design tab shows that wire. Without an answer (a designer that does
+// not do that, or this page on its own at /routing) the dialog says where to find the wire.
+function openLock(rid) {
+  const own = owned()[rid], r = G && G.receivers.find((x) => x.id === rid);
+  if (!own || !r) return;
+  const ws = own.wires || [], many = ws.length > 1;
+  const to = `to <b>${esc(own.sender_label || "?")}</b>` + (own.sdp ? " (a stream the design patches with its own SDP)" : "");
+  $("lockt").innerHTML = `${LOCK}${esc(r.label)} is managed by the design`;
+  $("lockb").innerHTML = `<p>The running design${S && S.name ? ` “${esc(S.name)}”` : ""} patches it ${to} for `
+    + (ws.length ? `${many ? `these ${ws.length} wires` : "this wire"}:</p><ul>` + ws.map((w) => `<li><span><b>${esc(w.detail)}</b>`
+      + `<span class="sub">wire ${esc(w.id)}</span></span><button class="btn" data-open="${esc(w.id)}">Open in the designer</button></li>`).join("") + `</ul>`
+      : `wires of the design (this engine does not say which; a newer one does).</p>`)
+    + `<p>Unpatching or re-patching it here would cut ${ws.length === 2 ? "both" : many ? "all of them" : ws.length ? "it" : "them"}, and the engine would put the design's patch back `
+    + `within ${REPATCH_S} seconds. To change what ${esc(r.label)} carries, change ${many ? "those wires" : "the wire"} in the designer and deploy.</p>`;
+  $("lockh").textContent = "";
+  $("lock").showModal();
+}
+
+function openWire(id) {
+  const w = Object.values(owned()).flatMap((o) => o.wires || []).find((x) => x.id === id);
+  const where = `wire ${id}` + (w ? ` (${w.text})` : "");
+  $("lockh").textContent = "";
+  if (window.parent === window) {
+    $("lockh").innerHTML = `<a href="./" target="_top">Open the designer</a> and click ${esc(where)} on the Design tab.`;
+    return;
+  }
+  let done = false;
+  const on = (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin || !e.data || e.data.type !== "owl:open-wire:ok" || e.data.wire !== id) return;
+    done = true;
+    if ($("lock").open) $("lock").close();
+  };
+  window.addEventListener("message", on);
+  window.parent.postMessage({type: "owl:open-wire", wire: id}, location.origin);
+  setTimeout(() => {
+    window.removeEventListener("message", on);
+    if (!done) $("lockh").textContent = `Open the Design tab and click ${where}.`;
+  }, 600);
+}
+$("lockx").addEventListener("click", () => $("lock").close());
+$("lock").addEventListener("click", (e) => { if (e.target === $("lock")) $("lock").close(); });     // the backdrop
+$("lockb").addEventListener("click", (e) => { const b = e.target.closest("button[data-open]"); if (b) openWire(b.dataset.open); });
 
 // WebRTC preview straight from MediaMTX (WHEP: POST our SDP offer, get the answer); no iframe, no player page
 let PC = null;
@@ -261,6 +459,8 @@ $("pvx").addEventListener("click", closePreview);
 const onGrid = async (ev) => {
   const p = ev.target.closest("button[data-pv]");
   if (p) return openPreview(p.dataset.pv, p.dataset.whep, p.dataset.label);
+  const lk = ev.target.closest("button[data-lock]");
+  if (lk) return openLock(lk.dataset.lock);
   const b = ev.target.closest("button[data-rx]");
   if (!b) return;
   const rx = b.dataset.rx, tx = b.dataset.tx, on = b.dataset.on === "1";

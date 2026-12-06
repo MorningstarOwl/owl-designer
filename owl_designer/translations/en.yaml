@@ -7,7 +7,7 @@ configuration:
   registry_url:
     name: Registry address (optional)
     description: >-
-      The NMOS registry for the Routing page. Leave empty: it is the engine
+      The NMOS registry for the Network page. Leave empty: it is the engine
       machine on port 8010.
 network:
   8361/tcp: Designer on your network without the Home Assistant login (optional)
