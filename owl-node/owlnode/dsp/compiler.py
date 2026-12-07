@@ -60,6 +60,7 @@ class Desired:
         self.wire_hosts = {}         # wire id -> [satellite hosts whose share carries links of it]
         self.devices = {}            # device blocks (engine device): block id -> {host, match, node|None, label, setup}
         self.wire_rx, self.wire_patch = {}, {}   # wire id -> hub receiver it rides on / receiver it patches
+        self.wire_ends = {}          # wire id -> its two ends by label (wire_ends()), for the Network page
         self.pending = {}            # wire id -> why it is not compiled yet (a device that is absent; non-strict only)
         self.moves = []              # [{node, target, wire}]: app streams re-targeted into a block (wire "move": true)
         self.tx_alloc = {}           # "<host>|<source key>" -> {sender, offset, channels} (stable across deploys; pick_slot)
@@ -836,4 +837,89 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.warnings.append(f"the voice assistant ({v['label']}) has no 'reply' wire: its answers play on the default speaker without ducking")
     if d.errors:
         raise CompileError(d.errors)
+    d.wire_ends = wire_ends(design, inv, types, hub)
     return d
+
+
+def _device_label(bid, inv, names):
+    """A device block's name as the designer's canvas shows it (designer.js): the design's own name for it, else the
+    system's without " Pro" / " Analog Stereo", with (input) / (output) when two on one machine would read the same."""
+    own = (names.get(bid) or {}).get("label")
+    if own:
+        return own
+    blk = inv.block(bid) if hasattr(inv, "block") else None
+    if not blk:                                     # gone from the inventory (unplugged, satellite down)
+        return "AES67 stream" if bid.startswith("sap:") else bid.split(":")[-1]
+
+    def base(b):
+        s = b.get("label") or ""
+        for suffix in (" Pro", " Analog Stereo"):
+            s = s[:-len(suffix)] if s.endswith(suffix) else s
+        return s
+    label = base(blk) or blk.get("label") or bid
+    if blk.get("source") == "pipewire":
+        twins = [b for b in getattr(inv, "blocks", None) or [] if b.get("source") == "pipewire"
+                 and b.get("host") == blk.get("host") and base(b) == label]
+        if len(twins) > 1:
+            label += {"source": " (input)", "sink": " (output)"}.get(blk.get("class"), "")
+    return label
+
+
+def wire_ends(design, inv, types, hub=None):
+    """wire id -> {id, from: end, to: end, text: "<from> → <to>", detail: the same with ports}, end = {block, port, label,
+    port_label, host}: a wire's two ends in the names the canvas shows, for pages that say what a patch is for (the
+    Network page). detail names a port only where its block has several on that side ("Bedroom AEC · mic (voice to
+    keep)"). A wire whose block or device is gone keeps its ids as names. Pure; never raises on a malformed wire."""
+    hub = hub or getattr(getattr(inv, "cfg", None), "name", None)
+    names = design.get("devices") or {}
+    procs = {b.get("id"): b for b in design.get("blocks") or [] if isinstance(b, dict) and b.get("id")}
+
+    def end(ref, role):
+        bid, pid = parse_ep(ref)
+        if bid is None:
+            return {"block": None, "port": None, "label": str(ref), "port_label": None, "host": None}
+        side = "outputs" if role == "from" else "inputs"
+        if bid in procs:
+            b = procs[bid]
+            bt = types.get(b.get("type"))
+            ports = []
+            if bt:
+                try:
+                    ports = bt.ports(bt.coerce(b.get("params")))[side]
+                except Exception:
+                    ports = []
+            pl = next((p["label"] for p in ports if p["id"] == pid), pid)
+            return {"block": bid, "port": pid, "label": b.get("label") or (bt.label if bt else bid), "port_label": pl,
+                    "ports": len(ports), "host": b.get("host") or hub}
+        blk, port = inv.port(bid, pid) if hasattr(inv, "port") else (None, None)
+        host = (blk or {}).get("host")
+        if not host and bid.startswith(("pw:", "nmos:")):
+            host = bid.split(":")[1]                # pw:<host>:<node>, nmos:<host>
+        return {"block": bid, "port": pid, "label": _device_label(bid, inv, names), "port_label": (port or {}).get("label") or pid,
+                "ports": len((blk or {}).get(side) or []), "host": host}
+
+    def named(e):
+        """The end's label, with its port only where the block has several on that side (an AEC's mic and reference)."""
+        return e["label"] + (f" · {e['port_label']}" if e.pop("ports", 0) > 1 and e["port_label"] else "")
+
+    out = {}
+    for w in design.get("wires") or []:
+        if not isinstance(w, dict):
+            continue
+        wid = w.get("id") or f"{w.get('from')}->{w.get('to')}"
+        a, b = end(w.get("from"), "from"), end(w.get("to"), "to")
+        out[wid] = {"id": wid, "from": a, "to": b, "text": f"{a['label']} → {b['label']}", "detail": f"{named(a)} → {named(b)}"}
+    return out
+
+
+def receiver_wires(desired):
+    """receiver id -> [wire ids]: the receivers a compiled design patches (IS-05, to an NMOS sender or with our own SDP)
+    and the wires each one carries, in the design's order. Several wires share one receiver when their sources ride one
+    sender (channel slots): unpatching it breaks all of them."""
+    out = {}
+    for wid, rid in (getattr(desired, "wire_patch", None) or {}).items():
+        out.setdefault(rid, []).append(wid)
+    for rid, rp in (getattr(desired, "raw_patches", None) or {}).items():
+        if rp.get("wire") and rp["wire"] not in out.get(rid, []):
+            out.setdefault(rid, []).append(rp["wire"])
+    return out

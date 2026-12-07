@@ -10,7 +10,7 @@ Assistant voice satellite.
 
 Audio processing needs a machine with real sound hardware and some CPU; many Home Assistant hosts are neither. So:
 
-- **This add-on** runs the designer and the Routing page, here in the sidebar (Home Assistant signs you in).
+- **This add-on** runs the designer and the Network page, here in the sidebar (Home Assistant signs you in).
 - **The engine (the hub)** runs on a Linux machine you choose: `owl-node/install.sh --hub` from
   [the repository](https://github.com/MorningstarOwl/owl-designer). It holds the audio graph, the processing blocks,
   the NMOS registry and the voice satellite.

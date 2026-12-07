@@ -9,7 +9,7 @@ Why it is built that way (measurements, pitfalls): [docs/lab-notes.md](../docs/l
 
 | Path | What |
 |---|---|
-| `owlnode/` | the Python package: `agent.py` (NMOS IS-04/IS-05), `audio.py` (AES67 processes), `video.py` / `vpipe.py` (video), `controller.py` + `web/` (designer and Routing pages) |
+| `owlnode/` | the Python package: `agent.py` (NMOS IS-04/IS-05), `audio.py` (AES67 processes), `video.py` / `vpipe.py` (video), `controller.py` + `web/` (designer and Network pages) |
 | `owlnode/dsp/` | the engine: inventory, compiler, deployer, controls, MQTT, voice, satellites, SAP discovery, backup, health, injector, sounds |
 | `dsp/blocks/*.yaml` | the block palette (one file per block type) |
 | `gst/`, `ladspa/` | the small C plugins built into the image |

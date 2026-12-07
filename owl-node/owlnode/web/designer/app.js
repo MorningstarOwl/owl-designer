@@ -879,6 +879,46 @@ export function App() {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
+  // ---- "Open in the designer" from the Network tab (routing.html, in the iframe): it posts {type: "owl:open-wire", wire}
+  // for a wire a locked patch carries. Switch to Design, select the wire, frame its two ends (the card, when an end is
+  // folded away) once the canvas has laid them out, and answer {type: "owl:open-wire:ok", wire} so the page closes its
+  // dialog. Same origin only; a wire the draft does not have gets no answer (the page then says where to look).
+  // The message comes while the canvas is unmounted, when `rf` is React Flow's stand-in whose fitView does nothing, so
+  // the tries read rf and the blocks from `canvasNow`, which every render updates.
+  const openWire = useRef(null), canvasNow = useRef(null);
+  canvasNow.current = { rf, blocks, foldedAway };
+  openWire.current = (id) => {
+    const w = ((designRef.current || {}).wires || []).find((x) => x.id === id);
+    if (!w) return false;
+    setMode("design");
+    setSel({ kind: "edge", id: w.id });
+    const ends = [w.from, w.to].map((r) => r.split("|")[0]);
+    let tries = 0;
+    // wait until every block on the canvas is measured (what the first lay-out by card of an older design waits for,
+    // which then fits all cards ~80 ms later, animated for 350 ms), let that settle, then frame the ends
+    const frameEnds = () => {
+      const { blocks, foldedAway } = canvasNow.current, have = rfStore.getState().nodeInternals;
+      const ids = [...new Set(ends.map((bid) => {
+        const b = blocks.find((x) => x.id === bid);
+        return have.has(bid) ? bid : b && b.card && have.has(OwlCards.id(b.card)) ? OwlCards.id(b.card) : null;
+      }).filter(Boolean))];
+      const measured = ids.length && ids.every((x) => have.get(x).width)
+        && blocks.every((b) => foldedAway.has(b.id) || !have.has(b.id) || have.get(b.id).width);
+      if (!measured && ++tries < 40) return void setTimeout(frameEnds, 100);
+      if (ids.length) setTimeout(() => canvasNow.current.rf.fitView({ nodes: ids.map((x) => ({ id: x })), duration: 300, padding: 0.4, maxZoom: 1.1 }), 600);
+    };
+    setTimeout(frameEnds, 100);
+    return true;
+  };
+  useEffect(() => {
+    const on = (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== "owl:open-wire" || typeof e.data.wire !== "string") return;
+      if (openWire.current(e.data.wire) && e.source) e.source.postMessage({ type: "owl:open-wire:ok", wire: e.data.wire }, location.origin);
+    };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, []);
+
   // ---- deploy / rollback
   // ---- deploy / rollback
   const doPlan = async () => {
@@ -1183,7 +1223,7 @@ export function App() {
           remove: () => { update((d) => removeIds({ ...d, wires: d.wires.filter((w) => w.id !== selWire.id) }, [])); setSel(null); } }),
         sel && sel.kind === "edge" && !selWire && h("div", { className: "insp" }, h("h3", null, "Existing link"), h("p", { className: "help" }, "Made by WirePlumber or an app, not by a design. The designer never removes it."))),
       mode === "panels" && h(Panels, { design, update, deployed: !!deployedName, live, say }),
-      mode === "routing" && h("div", { className: "page", style: { padding: 0 } }, h("iframe", { src: "routing", title: "Routing" })),
+      mode === "routing" && h("div", { className: "page", style: { padding: 0 } }, h("iframe", { src: "routing", title: "Network" })),
       probe && h(ProbePanel, { probe, player: playerRef.current, onStop: () => playerRef.current.stop() }),
       inject && h(InjectPanel, { inject, setInject, raised: !!probe, say })),
     plan && h(PlanModal, { plan, designChanges: changes, onClose: () => setPlan(null), onApply: () => doDeploy(plan.allowMissing), busy, checks, onFix: fixCheck, run }),
