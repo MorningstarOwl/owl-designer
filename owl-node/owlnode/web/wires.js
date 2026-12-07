@@ -4,6 +4,7 @@
 //   route(nodes, edges)     every wire as right-angle segments that go AROUND blocks, never through them. Wires that
 //                           would run on top of each other are spread into lanes in the free space between the blocks,
 //                           ordered so they cross as little as possible; wires from the same output share one trunk.
+//                           A box's title bar (titleOf) is passed with the blocks: wires go around it too.
 //   organize(nodes, edges)  new block positions: signal flows left to right (sources left, outputs right), blocks are
 //                           ordered and lined up so most wires run straight, unwired blocks are parked underneath.
 "use strict";
@@ -377,6 +378,11 @@
     return moved;
   }
 
-  const api = { route, organize, separate, CLEAR, LANE, BOX: { top: 40, side: 22, bottom: 22 } };
+  // a box's title bar (the tab in its top left corner: 26 px and the box's border): wires go around it as they go around
+  // a block, so pass it to route() with the blocks. box: {id, x, y, w}; tw: how wide the title is (never wider than the box)
+  const BOX = { top: 40, side: 22, bottom: 22, title: 28 };
+  const titleOf = (box, tw) => ({ id: box.id + "#title", x: box.x, y: box.y, w: Math.min(box.w, Math.ceil(tw)), h: BOX.title });
+
+  const api = { route, organize, separate, titleOf, CLEAR, LANE, BOX };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.OwlWires = api;
 })(typeof window !== "undefined" ? window : globalThis);

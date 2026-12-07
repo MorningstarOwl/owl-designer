@@ -96,11 +96,11 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .sigtext { font-size: 10px; fill: var(--ink); pointer-events: none; font-weight: 600; }
 .react-flow__edge.selected .sigtag { stroke: var(--accent) !important; stroke-width: 2.5; }
 .react-flow__edge.hl .sigtag { stroke-width: 2.5; }
-/* boxes and notes */
+/* boxes and notes. A box's title is 26 px high (4 + 18 + 4) inside the box's border: wires go around it (wires.js BOX.title) */
 .react-flow__node-box { pointer-events: none !important; }
 .cbox { width: 100%; height: 100%; border: 1.5px solid color-mix(in srgb, var(--tint) 55%, transparent); background: color-mix(in srgb, var(--tint) 9%, transparent); border-radius: 10px; }
 .cbox.selected { border-color: var(--tint); border-width: 2px; }
-.cbox-hd { pointer-events: all; cursor: grab; display: inline-block; max-width: 100%; padding: 4px 12px; font-size: 13px; font-weight: 650; color: #fff; background: var(--tint); border-radius: 8px 0 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbox-hd { pointer-events: all; cursor: grab; display: inline-block; max-width: 100%; padding: 4px 12px; font-size: 13px; line-height: 18px; font-weight: 650; color: #fff; background: var(--tint); border-radius: 8px 0 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .react-flow__node-box .react-flow__resize-control { pointer-events: all; }
 .cnote { width: 100%; height: 100%; background: color-mix(in srgb, var(--tint) 26%, var(--panel)); border-left: 4px solid var(--tint); border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,.18); padding: 8px 10px; overflow: hidden; font-size: 12px; }
 .cnote.selected { outline: 2px solid var(--accent); }
