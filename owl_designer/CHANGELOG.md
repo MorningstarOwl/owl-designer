@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A new guide.** [docs/guide](https://github.com/MorningstarOwl/owl-designer/blob/main/docs/guide/README.md) walks
+  through the whole designer in 14 pages, from the concepts and installing to a first design, Run mode, Panels, the
+  Network tab, Home Assistant, recipes, every block, running the house and troubleshooting. New screenshots of the
+  machine cards, the Devices tree, Check and the Network tab; the add-on's documentation and the README follow them.
 - The canvas tells the truth (the engine's changelog has the details):
   - Two wires with one id no longer slow the page down and draw on top of each other: the designer renames the second
     when it opens a design, and the engine refuses a repeat in a deploy.

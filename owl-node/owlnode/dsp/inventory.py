@@ -369,7 +369,7 @@ class Inventory:
             return
         if st.get("challenge") != nonce or not auth.move_proof_ok(nonce, host, st.get("proof")):
             _log(f"dsp: node {name} is registered at {host} now, but the machine there cannot prove it is the node paired "
-                 f"here (an owl-node too old to answer, or another machine): Nodes -> Add {host} to take it")
+                 f"here (an owl-node too old to answer, or another machine): + Add a device... {host} to take it")
             return
         if self.book is not None and self.book.move(name, url):
             _log(f"dsp: node {name} moved: {old} -> {url} (it proved it holds this hub's key)")

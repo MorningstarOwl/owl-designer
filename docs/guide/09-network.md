@@ -1,0 +1,49 @@
+# 9. The Network tab
+
+[← Panels and presets](08-panels.md) · [Guide](README.md) · **The Network tab** · [Home Assistant →](10-home-assistant.md)
+
+The **Network** tab shows the house from the network's side: every machine and its clock, and every AES67 sender
+and receiver with what it plays. It is where you look when a wire between machines is silent. (It is also served on
+its own at `http://<hub>:8361/routing`.)
+
+![The Network tab: four machines with their PTP state, the audio grid with two receivers managed by the design](../images/network.png)
+
+## Machines
+
+A card per machine: its name, address and owl-node version, and its clock:
+
+| Chip | Meaning |
+|---|---|
+| *PTP grandmaster* | This machine is the clock (normally the hub). |
+| *PTP locked · 84 ns* | Following the grandmaster, 84 nanoseconds off. Anything under a microsecond is excellent. |
+| *PTP unlocked* | It has lost the clock: its streams drift, click or drop out. A red banner at the top of the page names it. |
+| *no PTP (system clock)* | On Wi-Fi or without a PTP hardware clock: fine for a mic, not for music in step. |
+
+## Audio
+
+A grid: **receivers** down the side (grouped by machine), **senders** across the top. A dot where a row and a column
+meet means that receiver plays that sender. Each receiver row shows its packet rate, its losses over the last minute
+and its level (*1000 pkt/s · lost 0 in 6 s · -23/-23 dBFS*).
+
+**Patches the design owns** are locked (striped, with a 🔒): the receiver carries wires of the running design, listed
+under it (*w13 Announcement ducker · out → Kitchen volume · in*). Clicking one explains what it carries and what
+changing it would cut, and offers **Open in the designer**, which selects that wire on the canvas. The engine also puts
+such a patch back within 15 seconds if something else changes it, so change the wire in the designer instead.
+
+<img src="../images/network-lock.png" alt="Bedroom RX 1 is managed by the design: the wire it carries, Open in the designer" width="536">
+
+**Receivers the design does not use** can be patched by hand: click a cell to patch that receiver to that sender,
+click again to disconnect. That is useful for a quick test, or for a stream from equipment that is not on the canvas;
+for anything you want to keep, wire it in the designer so it is part of the design.
+
+## Video
+
+The same grid for video senders and receivers (H.265 or H.264 over SRT, JPEG XS over RTP), with **▶** to preview a
+sender in the browser. Video is experimental; cameras are easier through an [RTSP source block](11-recipes.md#cameras).
+
+## When the engine does not answer
+
+If the hub's engine stops answering, the page says so and keeps showing what it last knew, marked as such; the locks
+shown are from then.
+
+Next: [Home Assistant →](10-home-assistant.md)

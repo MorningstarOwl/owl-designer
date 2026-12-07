@@ -12,7 +12,8 @@ One container image turns a Linux host into a
 Dante-style audio endpoint and an NVX-style video encoder or decoder. Its AES67 senders and receivers are ordinary
 PipeWire devices on the host; its video senders encode with VA-API and serve SRT, its video receivers decode in
 hardware (the Pi 5 too). Everything registers with an AMWA NMOS IS-04 registry, and any receiver can be patched to
-any sender through IS-05 from a Routing page in the browser, which also previews every video sender over WebRTC.
+any sender through IS-05 from the Network page in the browser (`/routing`, also a tab of the designer), which also
+previews every video sender over WebRTC.
 N4 adds an experimental **video tier 2**: JPEG XS (SVT, CPU) in RTP (RFC 9134) over plain UDP, unicast by default,
 advertised as BCP-006-01 `video/jxsv` flows. Measurements and pitfalls: [lab-notes.md](lab-notes.md).
 
@@ -22,7 +23,7 @@ advertised as BCP-006-01 `video/jxsv` flows. Measurements and pitfalls: [lab-not
  owl-ptp4l.service  (host, PTP grandmaster, L2) ◄─PTP─► owl-ptp4l.service (host, follower, L2)
  owl-node-ptpstat   (host, pmc -> ptp.json)              owl-node-ptpstat
  registry    nmos-cpp, bridged, :8010/:8011  ◄─IS-04─── agent  :8360  IS-04 node + IS-05 + /x-owl/v1/status
- controller  designer + Routing page :8361 ───IS-05────► agent  -> state.json -> audio
+ controller  designer + Network page :8361 ───IS-05────► agent  -> state.json -> audio
  dsp         :8362 inventory, compiler, deployer (D1): pw-dump + registry -> blocks; wires -> pw-link + IS-05
              named controls, WebSocket, presets, panels, MQTT -> Home Assistant (D2)
  agent + audio (the hub is a node too)       ◄─AES67──► audio  pipewire clients in the host's graph
@@ -216,7 +217,7 @@ capabilities and no rtkit: real-time comes from `ulimits` (rtprio 95, nice 40, r
 ```
 
 ```bash
-# on the hub (media box), from a copy of satellite/: registry + Routing page + a node with one sender and two receivers
+# on the hub (media box), from a copy of satellite/: registry + Network page + a node with one sender and two receivers
 ./install.sh --name livingroom --label "Living Room" --area "Living Room" --roles agent,audio,hub \
   --media-if eno1 --phc-if eno1 --tx "Living Room" --rx "Living Room RX 1" --rx "Living Room RX 2" --replace-n1
 ```
