@@ -22,13 +22,17 @@
 
 The registry stays the source of truth; this process keeps no state. Works with any IS-04/IS-05 node, not only
 owl-nodes (Sony's nmos-cpp node is the reference it is tested against).
+
+Every request passes websec.Guard first (Host allow-list, same-origin writes and WebSocket upgrades, body caps); as the
+Home Assistant add-on, requests through HA's ingress proxy are trusted (HA signed the user in). This server is where a
+browser's request is checked: what it forwards to the dsp role carries no Origin and names the dsp role in Host.
 """
 import json, os, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from . import VERSION
+from . import VERSION, websec
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEDIAMTX_API = os.environ.get("OWL_MEDIAMTX_API", "http://127.0.0.1:9997")
@@ -38,6 +42,7 @@ ADDON = os.environ.get("OWL_ADDON") or None     # F1: "remote" when this runs as
 STATIC = {".js": "application/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml",
           ".json": "application/json", ".png": "image/png"}
 POOL = ThreadPoolExecutor(8)
+MAX_SOUND = 32 * 2**20          # a sound upload passes through here (the dsp role allows 25 MB per sound)
 
 
 def log(*a):
@@ -126,6 +131,16 @@ class Controller:
 
     def _ucast(self, tx):
         return tx.get("transport") == "urn:x-nmos:transport:rtp.ucast"
+
+    def aim_sender(self, sender_id, ip=None, port=None):
+        """Point a multicast AES67 sender at one address: the receiver on a Wi-Fi node that is its only listener (Wi-Fi
+        carries multicast at its lowest rate with no retries, so most packets are lost; unicast is acknowledged and
+        resent). ip None puts it back on its own group and port ('auto'). -> (HTTP code, body)."""
+        tx = self._get("senders", sender_id)
+        tp = {"destination_ip": ip or "auto", "destination_port": int(port) if ip and port else "auto"}
+        return http("PATCH", f"{self._ctl(tx)}/single/senders/{sender_id}/staged",
+                    {"master_enable": True, "transport_params": [tp], "activation": {"mode": "activate_immediate"}},
+                    timeout=5)
 
     def _park(self, sender_id, receiver_id):
         """Disable a unicast sender if it is still sending to receiver_id (nobody else can use its stream)."""
@@ -220,9 +235,10 @@ class Controller:
         return code, resp
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(websec.Guard, BaseHTTPRequestHandler):
     ctl = None
     server_version = "owl-node-controller/" + VERSION
+    trust_ingress = bool(ADDON)
 
     def log_message(self, fmt, *args):
         pass
@@ -251,8 +267,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _proxy(self, method):
         """/api/dsp/* -> the dsp role (same host). Bodies and status codes pass through."""
-        n = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(n) if n else None
+        try:
+            body = websec.read_body(self, MAX_SOUND if urlsplit(self.path).path == "/api/dsp/sounds" else websec.MAX_BODY) or None
+        except websec.BodyError as e:
+            return self._send(e.code, {"ok": False, "error": str(e)})
         req = urllib.request.Request(DSP_API + self.path, data=body, method=method,
                                      headers={"Content-Type": self.headers.get("Content-Type") or "application/json",
                                               # behind Home Assistant's Ingress the Host is HA's internal address: say
@@ -285,7 +303,13 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as e:
             return self._send(502, {"error": f"dsp role unreachable at {DSP_API}: {e}"})
         up.settimeout(None)
-        head = self.raw_requestline + "".join(f"{k}: {v}\r\n" for k, v in self.headers.items()).encode() + b"\r\n"
+        # the browser's Origin was checked here (websec.Guard): the dsp role gets the upgrade with its own address in
+        # Host and no Origin, like a proxied request, and the browser's host in X-Forwarded-Host (not behind Ingress)
+        hdrs = [(k, v) for k, v in self.headers.items() if k.lower() not in ("host", "origin", "x-forwarded-host")]
+        hdrs.append(("Host", u.netloc))
+        if not self.headers.get("X-Ingress-Path") and self.headers.get("Host"):
+            hdrs.append(("X-Forwarded-Host", self.headers.get("Host")))
+        head = self.raw_requestline + "".join(f"{k}: {v}\r\n" for k, v in hdrs).encode() + b"\r\n"
         up.sendall(head)
         self.close_connection = True
         client = self.connection
@@ -324,7 +348,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._static("routing.html")
         if p.startswith("/vendor/"):
             return self._static(p[1:], cache=True)
-        if p in ("/designer.js", "/designer.css", "/wires.js"):          # the designer page's code and styles (not cached: they change)
+        if p in ("/designer.js", "/designer.css", "/wires.js", "/devices.js", "/cards.js"):          # the designer page's code and styles (not cached: they change)
+            return self._static(p[1:])
+        if p.startswith("/designer/") and p.endswith(".js") and p.count("/") == 2:      # its modules (designer/*.js), not cached either
             return self._static(p[1:])
         if p.startswith("/api/dsp/"):
             return self._proxy("GET")
@@ -343,9 +369,11 @@ class Handler(BaseHTTPRequestHandler):
         if p != "/api/patch":
             return self._send(404, {"error": "not found"})
         try:
-            b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            b = websec.read_json(self, 2**20)
             code, resp = self.ctl.patch(b["receiver_id"], b.get("sender_id"))
             self._send(200 if code in (200, 202) else 502, {"code": code, "response": resp})
+        except websec.BodyError as e:
+            self._send(e.code, {"error": str(e)})
         except (LookupError, KeyError, ValueError) as e:
             self._send(400, {"error": str(e)})
         except Exception as e:
@@ -356,7 +384,10 @@ def _whep(self, path):
     import re
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", path):
         return self._send(400, {"error": "bad preview path"})
-    offer = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+    try:
+        offer = websec.read_body(self, 2**20)          # an SDP offer is a few KB
+    except websec.BodyError as e:
+        return self._send(e.code, {"error": str(e)})
     req = urllib.request.Request(f"{MEDIAMTX_WEBRTC}/{path}/whep", data=offer, method="POST",
                                  headers={"Content-Type": "application/sdp"})
     try:

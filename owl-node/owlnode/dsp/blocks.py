@@ -42,6 +42,19 @@ context.modules = [
 """
 
 
+STREAM_PATH_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def stream_path(path, bid):
+    """A Stream out block's URL name: the `path` param, or the block id when it is empty. None when it is not valid
+    (the compiler reports it); the .wav suffix is optional in the param."""
+    p = str(path or "").strip()
+    if p.lower().endswith(".wav"):
+        p = p[:-4]
+    p = p or bid
+    return p if STREAM_PATH_RE.fullmatch(p) else None
+
+
 def positions(n):
     return {1: "[ MONO ]", 2: "[ FL FR ]"}.get(n, "[ " + " ".join(f"AUX{i}" for i in range(n)) + " ]")
 
@@ -52,6 +65,18 @@ def fmt(v):
     if isinstance(v, float):
         return str(int(v)) if v == int(v) and abs(v) < 1e12 else f"{v:.6g}"
     return str(v)
+
+
+CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def spa_str(s):
+    """A string from the design (a label, a text parameter) as it may stand inside a quoted SPA-JSON string of a block's
+    config: backslashes and quotes escaped, control characters made spaces, braces made parentheses. Braces matter as
+    much as quotes: render() expands until nothing changes, so `${...}` inside a value would be read as a template
+    expression. Template-made strings (ids, `pos.` channel positions, select options) contain none of these."""
+    s = CTRL_RE.sub(" ", str(s))
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("{", "(").replace("}", ")")
 
 
 def truthy(v):
@@ -98,7 +123,8 @@ class Ctx:
 
     def expand(self, expr):
         if ":" not in expr:
-            return fmt(self.value(expr))
+            v = self.value(expr)
+            return spa_str(v) if isinstance(v, str) else fmt(v)
         fn, rest = expr.split(":", 1)
         if fn == "lin":
             return fmt(round(10 ** (self.num(rest) / 20), 6))
@@ -308,6 +334,8 @@ class BlockType:
                         v = spec.get("default")
                 else:
                     v = str(v)
+                    if v and spec.get("pattern") and not re.fullmatch(spec["pattern"], v):
+                        v = spec.get("default")         # never into a template; the compiler reports it (invalid_params)
             except (TypeError, ValueError):
                 v = spec.get("default")
             if t in ("int", "number"):
@@ -316,6 +344,17 @@ class BlockType:
                 if "max" in spec:
                     v = min(spec["max"], v)
             out[k] = v
+        return out
+
+    def invalid_params(self, params):
+        """[message] for text parameters that do not match their `pattern` (coerce() puts the default in their place)."""
+        out = []
+        for k, v in (params or {}).items():
+            spec = self.params.get(k)
+            if not spec or spec.get("type", "number") in ("bool", "int", "number", "select") or not spec.get("pattern"):
+                continue
+            if v not in (None, "") and not re.fullmatch(spec["pattern"], str(v)):
+                out.append(f"{spec.get('label', k)} {str(v)!r}: {spec.get('pattern_help') or 'not allowed here'}")
         return out
 
     def _channels(self, spec, params):
@@ -367,6 +406,12 @@ class BlockType:
             argv = [sys.executable, "-u", "-m", "owlnode.dsp.rtsp_audio", "--url", str(p["url"]).strip(),
                     "--node", f"owl-{ctx.id}-audio", "--desc", f"{ctx.label}: audio", "--block", ctx.id,
                     "--latency", str(int(p.get("latency_ms") or 200))]
+            return CMD_PREFIX + json.dumps(argv)
+        if self.engine == "stream":
+            p = ctx.params
+            argv = [sys.executable, "-u", "-m", "owlnode.dsp.stream_out", "--node", f"owl-{ctx.id}",
+                    "--desc", f"{ctx.label}: in", "--block", ctx.id, "--path", stream_path(p.get("path"), ctx.id),
+                    "--port", str(int(p.get("port") or 8370)), "--buffer-ms", str(int(p.get("buffer_ms") or 80))]
             return CMD_PREFIX + json.dumps(argv)
         if self.engine != "pipewire":
             return ""

@@ -63,21 +63,29 @@ class Bundle(unittest.TestCase):
 
 
 class SatelliteKeepsIt(unittest.TestCase):
+    """A paired node keeps its hub's latest bundle and hands it back to its hub (0.14: only with the house key;
+    test_node_auth covers the refusals and the pairing-code path)."""
+
     def test_put_then_get(self):
+        from _owltmp import isolate
         from owlnode.dsp import server
-        d = tempfile.mkdtemp(prefix="owl-bk3-")
+        isolate(self)
+        key = "k" * 43
+        config.atomic_write(config.HUB_FILE, {"registry": "http://192.0.2.10:8010", "hub_name": "oldhub", "key": key})
         saved = BK.HUB_BACKUP
-        BK.HUB_BACKUP = os.path.join(d, "hub-backup.json")
+        BK.HUB_BACKUP = os.path.join(config.STATE_DIR, "hub-backup.json")
         srv = ThreadingHTTPServer(("127.0.0.1", 0), server.SatHandler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{srv.server_address[1]}/api/dsp/hub-backup"
+        auth = {"Authorization": f"Bearer {key}"}
         try:
             with self.assertRaises(urllib.error.HTTPError):
-                urllib.request.urlopen(base)
+                urllib.request.urlopen(urllib.request.Request(base, headers=auth))         # nothing stored yet: 404
             bundle = {"format": 1, "hub": "oldhub", "made_at": 1, "data": {"design": DESIGN}}
-            req = urllib.request.Request(base, data=json.dumps(bundle).encode(), method="PUT", headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(base, data=json.dumps(bundle).encode(), method="PUT",
+                                         headers=dict(auth, **{"Content-Type": "application/json"}))
             self.assertEqual(json.loads(urllib.request.urlopen(req).read())["digest"], BK.digest(bundle))
-            got = json.loads(urllib.request.urlopen(base).read())
+            got = json.loads(urllib.request.urlopen(urllib.request.Request(base, headers=auth)).read())
             self.assertEqual((got["hub"], got["data"]["design"]["name"]), ("oldhub", "Living room"))
         finally:
             srv.shutdown()

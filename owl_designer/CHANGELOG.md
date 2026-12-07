@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased
+- The canvas tells the truth (the engine's changelog has the details):
+  - Two wires with one id no longer slow the page down and draw on top of each other: the designer renames the second
+    when it opens a design, and the engine refuses a repeat in a deploy.
+  - Wires no longer leave an output westward through their own block or come into an input from the east.
+  - A block placed on top of another is moved free when the designer opens the design.
+  - A device that is not there now (an app stream that only exists while it plays) keeps its ports and its name,
+    and its wires are drawn dashed: "idle: appears when it plays" for an app, "missing" for hardware.
+  - **Check** (in the toolbar, and in Deploy…) lists ids used twice, unwired blocks, panel items without a control,
+    left-over layout, blocks on top of each other and devices gone for 30 days, each with a Fix button.
+  - A strip under the toolbar names any machine that is not answering, not paired, without PTP lock or on another
+    version than the hub.
+- The house by machine (the engine's changelog has the details):
+  - The canvas is a column of cards, one per machine. A block sits in the card of the machine it runs on; dragging
+    it into another card moves it there (Deploy… shows the change). Hub-only blocks and devices stay in their card.
+    A card folds to its inputs and outputs, and an input fed by two or more wires is marked Σ.
+  - The left panel is a Devices tree: each machine with its status, inputs and outputs. AES67 senders, receivers
+    and NMOS node blocks stay off the canvas unless View ▾ "Show network transport" is on.
+  - Devices keep their identity when PipeWire renames them (`.2`, `.38`), and a missing device that looks like a
+    new one offers to move its wires there. Nodes send what identifies a device from this version on.
+  - One-row toolbar: ＋ Block, View ▾, Design ▾ and events under 🔔.
+  - The page's code is in ES modules under `web/designer/`; still no build step.
+- History no longer drops the newest deploy when two land in one millisecond (a failed deploy and its rollback).
+
+## 0.14.1
+- Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.
+- The voice assistant no longer cuts off long answers about 8 seconds in (Home Assistant dropped the satellite's link
+  while a reply played). The engine's changelog has the details.
+
+## 0.14.0
+- Needs the hub (owl-node) 0.14.0. **Update the hub first, then the nodes**; the engine's changelog has the details of
+  this security release.
+- The designer refuses what other web pages send it (cross-site writes and WebSockets, DNS rebinding). Home Assistant's
+  sidebar works as before; on the optional LAN port, open the designer by address or local name.
+- **Nodes ▸ Add** asks for the node's pairing code (printed at the end of `install.sh` on that machine;
+  `install.sh --pairing-code` shows it again), and the Nodes list says whether each node holds this hub's key.
+- The voice assistant's inspector shows the Home Assistant address it answers, and can forget it while HA is offline.
+- A node that comes back at another address (a new DHCP lease, cable to Wi-Fi) is followed there once it proves it
+  holds this hub's key: no more adding it again by hand.
+- Health (and the Home Assistant problem sensor) names a sound card a wire waits for that is missing on a machine that
+  is up, such as a USB receiver left unplugged after a move.
+
+## 0.13.0
+- **Stream out block** (new group *Outputs*, hub only): whatever is wired into it is served from the hub as an endless
+  WAV stream over HTTP, `http://<hub>:<port>/<name>.wav` (48 kHz, 16-bit, stereo; port 8370 by default). It is for
+  players that are not owl-nodes and pull a URL: an ESPHome speaker such as the Home Assistant Connect AUX-2 or a
+  Voice PE, a Home Assistant media player, VLC. Silence fills the stream when nothing plays, so a player told to play
+  the URL keeps it open instead of going idle. `GET :<port>/status` reports listeners, buffer and underruns. The input
+  is a PipeWire pipe-tunnel sink (`owl-<id>`) in the block's own process (`owlnode.dsp.stream_out`), drained all the
+  time and paced by the wall clock, so a slow listener never holds up the graph. Players buffer what they pull (an
+  ESPHome speaker about a second): for a room of its own, not for lip-sync or rooms that must play in step.
+- Each Stream out block is also a Home Assistant sensor, `<label> listeners` (buffer and underruns in its
+  attributes): an automation can re-play the stream on a player that still reports "playing" but stopped pulling it
+  (a Wi-Fi drop).
+
 ## 0.12.1
 - **The first live control after a start is no longer lost.** The long-lived `pw-cli` behind live controls starts on
   the first one, and PipeWire tells it about the graph's nodes only after it has started reading commands: a preset

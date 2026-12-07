@@ -54,13 +54,23 @@
 #                          node being promoted to hub: /var/lib/owl-node/hub-backup.json). Designs, panels, presets and
 #                          nodes come back; the nodes are paired with this hub (see the README: Replacing the hub)
 #   --registry none        a node: drop the registry of an earlier install; the hub pairs it from the designer instead
-#   --image TAG            owl-node image already loaded on this host (default owl-node:0.12.1)
+#   --image TAG            owl-node image already loaded on this host (default owl-node:0.14.1)
 #                          When it is not on this host, the released image is pulled from ghcr.io/morningstarowl/owl-node
 #                          (amd64 and arm64; OWL_NODE_REGISTRY to use another), else it is built here from this checkout
 #   --build / --no-build   always build the image here (local changes) / never build (fail if it is not loaded)
 #   --mqtt URL             hub only (D2): Home Assistant over MQTT, mqtt://user:pass@host:1883 -> OWL_MQTT_URL in .env
 #                          (the dsp role publishes HA discovery for every control). Or write
 #                          /var/lib/owl-node/mqtt.json {host, port, username, password} instead; neither = bridge off
+#   --pairing-code         show this node's pairing code (the hub's designer asks for it in Nodes -> Add) and exit
+#   --restore-code CODE    with --restore-from NODE: that node's pairing code (asked for when not given)
+#   --allowed-host NAME    a name besides addresses and local names (.local, .lan, ...) the designer may be opened by:
+#                          a reverse proxy's or Tailscale's (repeatable; kept on a re-run; OWL_ALLOWED_HOSTS in .env)
+#   --voice-allow IP       an address besides Home Assistant's first one that may run the voice satellite (repeatable;
+#                          kept on a re-run; OWL_VOICE_ALLOW in .env)
+#   --wifi                 accept a Wi-Fi media interface when no cable is up (default: refused). No PTP over the air:
+#                          the node runs on the system clock and its AES67 streams can drift and drop out; good for
+#                          a microphone or the voice assistant, not for in-sync music (plan Phase 5). A re-run needs
+#                          it again while the node is on Wi-Fi
 #   --replace-n1           stop N1's hand-run owl-aes67 user unit (it would duplicate the PTP driver and senders)
 #   --enable               start at boot: containers restart: unless-stopped; owl-ptp4l, owl-node-ptpstat and
 #                          owl-node.service (compose up -d once the user's PipeWire socket exists) enabled.
@@ -69,8 +79,9 @@
 # Never touches the host's PipeWire/WirePlumber daemons or their config.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="" LABEL="" AREA="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.12.1 MQTT_URL=""
+NAME="" LABEL="" AREA="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
 TX=() RX=() VTX=() VRX=() VDEV=() DRY=0 REMOVE=0 ENABLE="" START=1 REPLACE_N1=0 YES=0 MODE="" BUILD=auto PTP_UDP="" RESTORE_FROM=""
+WIFI=0 SHOW_CODE=0 RESTORE_CODE="" ALLOWED_HOSTS=() VOICE_ALLOW=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="$2"; shift 2;; --label) LABEL="$2"; shift 2;; --area) AREA="$2"; shift 2;;
@@ -79,8 +90,10 @@ while [ $# -gt 0 ]; do
     --registry) REGISTRY="$2"; shift 2;; --ptp) PTP="$2"; shift 2;; --image) IMAGE="$2"; shift 2;; --mqtt) MQTT_URL="$2"; shift 2;;
     --tx) TX+=("$2"); shift 2;; --rx) RX+=("$2"); shift 2;;
     --vtx) VTX+=("$2"); shift 2;; --vrx) VRX+=("$2"); shift 2;; --video-dev) VDEV+=("$2"); shift 2;;
-    --replace-n1) REPLACE_N1=1; shift;; --enable) ENABLE=1; shift;; --no-enable) ENABLE=0; shift;; --no-start) START=0; shift;;
+    --wifi) WIFI=1; shift;; --replace-n1) REPLACE_N1=1; shift;; --enable) ENABLE=1; shift;; --no-enable) ENABLE=0; shift;; --no-start) START=0; shift;;
     --dry-run) DRY=1; shift;; --remove) REMOVE=1; shift;;
+    --pairing-code) SHOW_CODE=1; shift;; --restore-code) RESTORE_CODE="$2"; shift 2;;
+    --allowed-host) ALLOWED_HOSTS+=("$2"); shift 2;; --voice-allow) VOICE_ALLOW+=("$2"); shift 2;;
     --node) MODE=node; shift;; --hub) MODE=hub; shift;; --yes|-y) YES=1; shift;; --no-build) BUILD=no; shift;; --build) BUILD=always; shift;;
     -h|--help) awk 'NR>1 && !/^#/ {exit} NR>1' "$0"; exit 0;;
     *) echo "unknown argument: $1" >&2; exit 2;;
@@ -109,20 +122,38 @@ fi
 if [ -z "$ROLES" ]; then
   case "${MODE:-node}" in hub) ROLES="agent,audio,hub";; *) ROLES="agent,audio,dsp";; esac
 elif [ "$MODE" = hub ] && [[ ",$ROLES," != *",hub,"* ]]; then ROLES="$ROLES,hub"; fi
-put() { # put MODE DEST (content on stdin; sudo outside $HOME)
-  local mode="$1" dest="$2" tmp; tmp=$(mktemp); cat > "$tmp"
+put() { # put MODE DEST [UID:GID] (content on stdin; sudo outside $HOME; owner root unless given)
+  local mode="$1" dest="$2" owner="${3:-}" tmp; tmp=$(mktemp); cat > "$tmp"
   if [ "$DRY" = 1 ]; then
     if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then echo "= $dest (unchanged)"; else echo "+ write $dest"; [ -f "$dest" ] && diff -u "$dest" "$tmp" | sed 's/^/    /' || sed 's/^/    /' "$tmp"; fi
   else case "$dest" in "$HOME"/*) mkdir -p "$(dirname "$dest")"; install -m "$mode" "$tmp" "$dest";;
-         *) sudo install -d "$(dirname "$dest")"; sudo install -m "$mode" "$tmp" "$dest";; esac; fi
+         *) sudo install -d "$(dirname "$dest")"
+            if [ -n "$owner" ]; then sudo install -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$tmp" "$dest"
+            else sudo install -m "$mode" "$tmp" "$dest"; fi;; esac; fi
   rm -f "$tmp"
 }
 ETC=/etc/owl-node OPT=/opt/owl-node STATE=/var/lib/owl-node RUNDIR=/run/owl-node
 TMPF=/etc/tmpfiles.d/owl-node.conf PTPSTAT_UNIT=/etc/systemd/system/owl-node-ptpstat.service
 BOOT_UNIT=/etc/systemd/system/owl-node.service
+NETWATCH_UNIT=/etc/systemd/system/owl-node-netwatch.service NETWATCH_PY=/usr/local/lib/owl-node/owl-node-netwatch.py
+JOURNALD_CONF=/etc/systemd/journald.conf.d/60-owl-node.conf
 PTP_UNIT=/etc/systemd/system/owl-ptp4l.service UDEV=/etc/udev/rules.d/60-owl-node-ptp.rules
 PTP_UDP_UNIT=/etc/systemd/system/owl-ptp4l-udpv4.service PTP_UDP_CFG=/etc/linuxptp/owl-aes67-gm-udpv4.cfg
 U=$(id -un) UIDN=$(id -u) GIDN=$(id -g)
+CODE_FILE="$STATE/pairing-code"
+# 0.14: a node is paired with its hub once, with this code (owlnode/dsp/auth.py reads the same file; 0600, the user's)
+pairing_code() { # the code, made when missing (and not a dry run); empty when there is none
+  if [ ! -s "$CODE_FILE" ] && [ "$DRY" = 0 ] && [ -d "$STATE" ] && [ -w "$STATE" ]; then
+    ( umask 077; python3 -c 'import secrets; a = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; c = "".join(secrets.choice(a) for _ in range(8)); print(c[:4] + "-" + c[4:])' > "$CODE_FILE" )
+  fi
+  cat "$CODE_FILE" 2>/dev/null || sudo cat "$CODE_FILE" 2>/dev/null || true
+}
+if [ "$SHOW_CODE" = 1 ]; then
+  c=$(pairing_code)
+  if [ -n "$c" ]; then echo "Pairing code of this node ($(hostname -s)): $c"; exit 0; fi
+  echo "no pairing code yet: install owl-node here first (owl-node/install.sh)" >&2; exit 1
+fi
+envget() { sed -n "s/^$1=//p" "$OPT/.env" 2>/dev/null | head -1 || true; }   # a value the last install wrote
 DOCKER="docker"; docker info >/dev/null 2>&1 || DOCKER="sudo docker"     # docker group members need no sudo
 if [ ${#VTX[@]} -gt 0 ] && [[ ",$ROLES," != *",video-enc,"* ]]; then ROLES="$ROLES,video-enc"; fi
 if [ ${#VRX[@]} -gt 0 ] && [[ ",$ROLES," != *",video-dec,"* ]]; then ROLES="$ROLES,video-dec"; fi
@@ -139,7 +170,9 @@ if [ "$REMOVE" = 1 ]; then
   run sudo systemctl disable owl-node.service 2>/dev/null || true
   run sudo systemctl disable --now owl-node-ptpstat.service 2>/dev/null || true
   run sudo systemctl disable --now owl-ptp4l-udpv4.service 2>/dev/null || true
-  for f in "$BOOT_UNIT" "$PTPSTAT_UNIT" "$TMPF" "$UDEV" "$PTP_UDP_UNIT" "$PTP_UDP_CFG" /usr/local/lib/owl-node/owl-node-ptpstat.py; do [ -e "$f" ] && run sudo rm -f "$f"; done
+  run sudo systemctl disable --now owl-node-netwatch.service 2>/dev/null || true
+  for f in "$BOOT_UNIT" "$PTPSTAT_UNIT" "$TMPF" "$UDEV" "$PTP_UDP_UNIT" "$PTP_UDP_CFG" /usr/local/lib/owl-node/owl-node-ptpstat.py \
+           "$NETWATCH_UNIT" "$NETWATCH_PY" "$JOURNALD_CONF"; do [ -e "$f" ] && run sudo rm -f "$f"; done
   [ -d "$OPT" ] && run sudo rm -rf "$OPT"
   [ -d "$ETC" ] && run sudo rm -rf "$ETC"
   [ -d "$RUNDIR" ] && run sudo rm -rf "$RUNDIR"
@@ -179,8 +212,12 @@ if [ -z "$MEDIA_IF" ]; then
   if [ -z "$MEDIA_IF" ] || ! wired_ok "$MEDIA_IF"; then
     was="$MEDIA_IF"; MEDIA_IF=""
     for i in $(ls /sys/class/net); do if wired_ok "$i"; then MEDIA_IF="$i"; break; fi; done
-    [ -n "$MEDIA_IF" ] || { echo "no wired network interface with an IPv4 address (the default route uses ${was:-nothing}): AES67 and PTP need a cable. Plug one in, or pass --media-if" >&2; exit 1; }
-    say "the default route uses ${was:-nothing} (not wired): using $MEDIA_IF"
+    if [ -z "$MEDIA_IF" ] && [ "$WIFI" = 1 ] && [ -n "$was" ] && [ -d "/sys/class/net/$was/wireless" ]; then
+      MEDIA_IF="$was"                                    # --wifi: no cable is up, the Wi-Fi of the default route
+    else
+      [ -n "$MEDIA_IF" ] || { echo "no wired network interface with an IPv4 address (the default route uses ${was:-nothing}): AES67 and PTP need a cable. Plug one in, pass --media-if, or --wifi to accept Wi-Fi" >&2; exit 1; }
+      say "the default route uses ${was:-nothing} (not wired): using $MEDIA_IF"
+    fi
   fi
   say "media interface $MEDIA_IF (detected; --media-if to choose another)"
 fi
@@ -195,7 +232,14 @@ if [ -z "$PHC_IF" ]; then
 fi
 IP=$(ip -4 -o addr show dev "$MEDIA_IF" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
 [ -n "$IP" ] || { echo "$MEDIA_IF has no IPv4 address" >&2; exit 1; }
-case "$MEDIA_IF${PHC_IF}" in *wl*) echo "refusing a Wi-Fi interface: AES67 and PTP are wired-only" >&2; exit 1;; esac
+is_wifi() { [ -d "/sys/class/net/$1/wireless" ] || [[ "$1" == wl* ]]; }
+if is_wifi "$MEDIA_IF" || is_wifi "$PHC_IF"; then
+  [ "$WIFI" = 1 ] || { echo "refusing a Wi-Fi interface ($MEDIA_IF): AES67 and PTP are wired-only. --wifi accepts it anyway (no PTP: the system clock, streams can drift and drop out)" >&2; exit 1; }
+  say "Wi-Fi media interface $MEDIA_IF (--wifi): no PTP over the air, so this node runs on the system clock; its AES67 streams can drift and drop out (plan Phase 5)"
+  PHC_IF=none
+  [ -z "$PTP" ] || [ "$PTP" = none ] || say "ignoring --ptp $PTP: there is no PTP over Wi-Fi"
+  PTP=none
+fi
 PHC_DEV=/dev/null
 if [ -n "$PHC_IF" ] && [ "$PHC_IF" != none ]; then
   PHC_DEV=$(phc_of "$PHC_IF") || { echo "$PHC_IF has no PTP hardware clock" >&2; exit 1; }
@@ -228,6 +272,12 @@ if [ -n "$RESTORE_FROM" ]; then
   # read a file now (as this user, before anything is reinstalled); a node address is fetched once the hub runs
   if [ -f "$RESTORE_FROM" ]; then
     RESTORE_FILE=$(mktemp); cp "$RESTORE_FROM" "$RESTORE_FILE" 2>/dev/null || sudo cat "$RESTORE_FROM" > "$RESTORE_FILE"
+  else
+    # 0.14: a node hands out the hub backup it keeps only to its hub or to its own pairing code
+    if [ -z "$RESTORE_CODE" ] && [ -t 0 ] && [ "$YES" = 0 ]; then
+      read -r -p "Pairing code of $RESTORE_FROM (owl-node/install.sh --pairing-code shows it on that machine): " RESTORE_CODE || true
+    fi
+    [ -n "$RESTORE_CODE" ] || [ "$DRY" = 1 ] || { echo "--restore-from $RESTORE_FROM needs that node's pairing code: --restore-code CODE (owl-node/install.sh --pairing-code on that machine shows it)" >&2; exit 2; }
   fi
 fi
 if [ "$PTP_UDP" = 1 ]; then
@@ -367,7 +417,14 @@ fi
 # ---------------------------------------------------------------- compose + env
 put 0644 "$OPT/docker-compose.yml" < "$HERE/docker-compose.yml"
 put 0644 "$OPT/registry-container-config" < "$HERE/registry-container-config"
-put 0644 "$OPT/.env" <<EOF
+# kept from the last install unless given again: the MQTT URL (a re-run without --mqtt used to turn HA entities off),
+# the allowed host names and origins, the voice satellite's extra addresses
+[ -n "$MQTT_URL" ] || MQTT_URL=$(envget OWL_MQTT_URL)
+if [ ${#ALLOWED_HOSTS[@]} -gt 0 ]; then AH=$(IFS=,; echo "${ALLOWED_HOSTS[*]}"); else AH=$(envget OWL_ALLOWED_HOSTS); fi
+if [ ${#VOICE_ALLOW[@]} -gt 0 ]; then VA=$(IFS=,; echo "${VOICE_ALLOW[*]}"); else VA=$(envget OWL_VOICE_ALLOW); fi
+AO=$(envget OWL_ALLOWED_ORIGINS)
+# 0600 and the user's: it holds the MQTT password, and the user runs docker compose with it
+put 0600 "$OPT/.env" "$UIDN:$GIDN" <<EOF
 # owl-node $NAME (install.sh)
 OWL_NODE_IMAGE=$IMAGE
 OWL_MQTT_URL=$MQTT_URL
@@ -377,6 +434,9 @@ OWL_PTP_DEV=$PHC_DEV
 OWL_RESTART=$( [ $ENABLE = 1 ] && echo unless-stopped || echo "no" )
 OWL_RENDER_GID=$(gid render || echo 65534)
 OWL_VIDEO_GID=$(gid video || echo 65534)
+OWL_ALLOWED_HOSTS=$AH
+OWL_ALLOWED_ORIGINS=$AO
+OWL_VOICE_ALLOW=$VA
 EOF
 put 0644 "$TMPF" <<EOF
 # owl-node run-time status (audio.json from the audio container, ptp.json from owl-node-ptpstat)
@@ -384,6 +444,8 @@ d $RUNDIR 0755 $U $U -
 d $STATE 0755 $U $U -
 EOF
 run sudo systemd-tmpfiles --create "$TMPF"
+CODE=""
+if [ $HUB = 0 ] && [[ ",$ROLES," == *",dsp,"* ]]; then CODE=$(pairing_code); fi    # a node: the hub pairs it with this
 
 # ---------------------------------------------------------------- PTP
 if [ "$PHC_IF" != none ]; then
@@ -479,13 +541,53 @@ TimeoutStartSec=180
 [Install]
 WantedBy=multi-user.target
 EOF
+# A node that came back from a reboot without its network (sleepy-owl, 2026-12-02: moved, rebooted, off the Wi-Fi
+# until a cable went in) could not say why: Raspberry Pi OS keeps the journal in RAM only. Keep it on disk, small.
+JOURNALD_NEW=0; [ -e "$JOURNALD_CONF" ] || JOURNALD_NEW=1
+put 0644 "$JOURNALD_CONF" <<'EOF'
+# owl-node install.sh: keep the journal across reboots, so a node that came back broken can say why (64 MB at most)
+[Journal]
+Storage=persistent
+SystemMaxUse=64M
+EOF
+# Nodes: owl-node-netwatch brings the network back when neither the hub nor the gateway answers (reconnect after 2 min,
+# restart NetworkManager after 5, reboot after 15, twice in a row at most: host/owl-node-netwatch.py). Not on the hub:
+# a hub without its network has nobody to reach.
+if [ $HUB = 0 ]; then
+  put 0755 "$NETWATCH_PY" < "$HERE/host/owl-node-netwatch.py"
+  put 0644 "$NETWATCH_UNIT" <<EOF
+[Unit]
+Description=owl-node network watchdog (brings the network back when neither the hub nor the gateway answers)
+After=network.target NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/python3 $NETWATCH_PY --iface $MEDIA_IF
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+fi
 run sudo systemctl daemon-reload
+if [ "$JOURNALD_NEW" = 1 ]; then run sudo systemctl restart systemd-journald; fi
+# Wi-Fi (--wifi): power saving off. A sleeping station gets its frames only at the next beacon, so incoming audio
+# comes in bursts; NetworkManager keeps it off for every Wi-Fi connection from now on, iw turns it off right away.
+if is_wifi "$MEDIA_IF"; then
+  say "Wi-Fi power saving off on $MEDIA_IF (it holds incoming audio back until the next beacon)"
+  if [ -d /etc/NetworkManager/conf.d ]; then
+    printf '# owl-node install.sh --wifi\n[connection]\nwifi.powersave = 2\n' | run sudo tee /etc/NetworkManager/conf.d/owl-wifi-powersave.conf >/dev/null
+  fi
+  run sudo iw dev "$MEDIA_IF" set power_save off 2>/dev/null || true
+fi
 if [ "$ENABLE" = 1 ]; then
   [ "$PHC_IF" != none ] && run sudo systemctl enable owl-ptp4l.service owl-node-ptpstat.service
   [ "$PTP_UDP" = 1 ] && run sudo systemctl enable owl-ptp4l-udpv4.service
   run sudo systemctl enable owl-node.service
+  if [ $HUB = 0 ]; then run sudo systemctl enable owl-node-netwatch.service; fi
 else
   run sudo systemctl disable owl-node.service 2>/dev/null || true
+  run sudo systemctl disable owl-node-netwatch.service 2>/dev/null || true
 fi
 
 # ---------------------------------------------------------------- image (E2: built here when missing)
@@ -502,14 +604,22 @@ if [ "$START" = 1 ]; then
     run sudo systemctl restart owl-node-ptpstat.service
   fi
   compose up -d --remove-orphans
+  if [ $HUB = 0 ]; then run sudo systemctl restart owl-node-netwatch.service; fi
   if [ -n "$RESTORE_FROM" ] && [ "$DRY" = 0 ]; then
     say "restoring the previous hub's backup from $RESTORE_FROM"
-    python3 - "$RESTORE_FROM" "${RESTORE_FILE:-}" <<'PY' || { echo "restore failed: run it again later with: owl-node/install.sh --hub --restore-from $RESTORE_FROM" >&2; exit 1; }
-import json, sys, time, urllib.request
-src, path = sys.argv[1], sys.argv[2]
-def get(url, timeout=5):
-    with urllib.request.urlopen(url, timeout=timeout) as r:
-        return json.loads(r.read())
+    python3 - "$RESTORE_FROM" "${RESTORE_FILE:-}" "$RESTORE_CODE" <<'PY' || { echo "restore failed: run it again later with: owl-node/install.sh --hub --restore-from $RESTORE_FROM" >&2; exit 1; }
+import json, sys, time, urllib.error, urllib.request
+src, path, code = sys.argv[1], sys.argv[2], sys.argv[3]
+def get(url, timeout=5, headers=None):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            why = json.loads(e.read() or b"{}").get("error")
+        except ValueError:
+            why = None
+        sys.exit(f"{url}: HTTP {e.code}" + (f": {why}" if why else ""))
 for _ in range(90):                     # the dsp role answers once its container is up
     try:
         get("http://127.0.0.1:8362/healthz", 2)
@@ -524,7 +634,7 @@ else:
     url = src if "://" in src else "http://" + src
     if url.count(":") < 2:
         url += ":8362"
-    bundle = get(url.rstrip("/") + "/api/dsp/hub-backup", 10)
+    bundle = get(url.rstrip("/") + "/api/dsp/hub-backup", 10, {"X-Owl-Pairing-Code": code})
 req = urllib.request.Request("http://127.0.0.1:8362/api/dsp/restore", data=json.dumps({"backup": bundle}).encode(),
                              method="POST", headers={"Content-Type": "application/json"})
 with urllib.request.urlopen(req, timeout=120) as r:
@@ -541,5 +651,6 @@ echo "$([ $DRY = 1 ] && echo "[dry-run] would install" || echo installed) owl-no
 if [ $HUB = 1 ]; then
   echo; echo "Next: open the designer at http://$IP:8361/ and add your nodes there (Nodes -> Add <node IP>)."
 elif [[ ",$ROLES," == *",dsp,"* ]]; then
-  echo; echo "Next: in your hub's designer (http://<hub>:8361/), Nodes -> Add $IP . This machine's inputs and outputs appear there."
+  echo; echo "Next: in your hub's designer (http://<hub>:8361/), Nodes -> Add $IP with the pairing code ${CODE:-(shown after a real install)}."
+  echo "This machine's inputs and outputs appear there. (owl-node/install.sh --pairing-code shows the code again.)"
 fi

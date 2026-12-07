@@ -13,6 +13,7 @@ def sender_sdp(s, src_ip, gmid=None, domain=0, version=1, rtp=None, localmac=Non
     tso = int(rtp.get("ts-offset") or 0)
     ch = s["channels"]
     sid = int(s["id"].replace("-", "")[:8], 16)
+    mc = is_multicast(s["group"])     # unicast: a sender the hub aimed at one Wi-Fi receiver (no TTL, no source filter)
     return "\r\n".join([
         "v=0",
         f"o=- {sid} {version} IN IP4 {src_ip}",
@@ -21,9 +22,9 @@ def sender_sdp(s, src_ip, gmid=None, domain=0, version=1, rtp=None, localmac=Non
         "t=0 0",
     ] + ([] if localmac else [f"a=clock-domain:PTPv2 {domain}"]) + [
         f"m=audio {s['port']} RTP/AVP {pt}",
-        f"c=IN IP4 {s['group']}/32",
+        f"c=IN IP4 {s['group']}" + ("/32" if mc else ""),
         f"a=rtpmap:{pt} L24/48000/{ch}",
-        f"a=source-filter: incl IN IP4 {s['group']} {src_ip}",
+    ] + ([f"a=source-filter: incl IN IP4 {s['group']} {src_ip}"] if mc else []) + [
         "a=recvonly",
         "a=ptime:1",
         "a=framecount:48",
@@ -31,6 +32,14 @@ def sender_sdp(s, src_ip, gmid=None, domain=0, version=1, rtp=None, localmac=Non
         f"a=mediaclk:direct={tso}",
         "",
     ])
+
+
+def is_multicast(ip):
+    """IPv4 224.0.0.0/4. Anything else (an address, None) is not."""
+    try:
+        return 224 <= int(str(ip).split(".")[0]) <= 239
+    except ValueError:
+        return False
 
 
 class SDPError(ValueError):
@@ -176,10 +185,7 @@ JXS_PT = 96
 
 
 def _is_mcast(ip):
-    try:
-        return 224 <= int(ip.split(".")[0]) <= 239
-    except (ValueError, AttributeError):
-        return False
+    return ip is not None and is_multicast(ip)
 
 
 def jxsv_sender_sdp(s, src_ip, dst_ip, dst_port, version=1, localmac=None):

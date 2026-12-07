@@ -40,8 +40,23 @@ Audible cue. A wake-word detection plays two short ascending blips (90 ms + 110 
 the ducker's sidechain, i.e. the same sink as a reply, so it ducks the music and comes out of the speakers the reply
 comes out of; it is 0.2 s and fires the moment HA sends `detection`, before the user has to speak. OWL_VOICE_CUE=0
 silences it, OWL_VOICE_CUE_VOLUME (0.45) and OWL_VOICE_CUE_HZ (660) tune it. PTT is deliberately silent.
+
+Thinking cue. A slow conversation agent (an LLM loading cold took 13-15 s) left the room in silence after the wake cue,
+so people said the wake word again, and that new run cancelled the answer still on its way. Now, when the command has
+ended and HA has sent no reply (synthesize / audio) or error THINK_DELAY_S (3 s) after the end of speech, the satellite
+plays two soft equal-pitch pulses ("still working") into the same sink as a reply, and repeats them every
+THINK_REPEAT_S (4 s) up to THINK_MAX times, until the reply starts or the run ends. It plays for PTT and wake-word runs
+alike. OWL_VOICE_THINK=0 turns it off; OWL_VOICE_THINK_DELAY_S / _REPEAT_S / _VOLUME (0.30) / _HZ (523) tune it.
+
+Reply playback never holds up the link. HA sends the reply audio faster than it plays, and the thread that reads HA's
+events used to write it into pw-play itself: once the pipe held ~1.5 s, every write waited for the speaker, and then
+the end of the reply was waited out too. HA heard no pong for 5 s, dropped the link and reconnected, and the
+reconnect killed the reply (2026-12-04/05, bedroom: every reply over ~8 s cut 7-8 s in). Now each reply is a _Reply
+with its own thread and queue: the reader only queues audio, so pings are answered throughout. A reconnect or a lost
+link lets what has arrived play out (only an explicit wake-off or stop silences it), and the run timeout leaves a
+reply alone while its audio is arriving or playing.
 """
-import collections, json, os, socket, struct, subprocess, threading, time
+import collections, json, os, queue, re, socket, struct, subprocess, threading, time
 
 from .. import config
 from ..config import atomic_write, read_json
@@ -50,6 +65,9 @@ MIC_RATE, MIC_CH, MIC_WIDTH = 16000, 1, 2
 CHUNK = 1024 * MIC_CH * MIC_WIDTH          # 64 ms of 16 kHz mono
 MAX_LISTEN_S = 12.0
 RUN_TIMEOUT_S = 45.0
+REPLY_STALL_S = 20.0           # a reply whose audio stops arriving (no audio-stop) for this long no longer holds off
+                               # the run timeout
+REPLY_GIVE_UP_S = 60.0         # ... and after this long its thread stops waiting and plays out what it has
 # Sending to HA (an incident: HA busy with add-on installs stopped reading for >10 s; the old synchronous
 # sendall under SO_SNDTIMEO raised BlockingIOError (= EAGAIN, the send timeout expiring), and the link was "killed"
 # without really closing it, so HA kept a half-dead link it was happy with and never reconnected). Now every
@@ -85,12 +103,26 @@ CUE_ON = (os.environ.get("OWL_VOICE_CUE") or "1").lower() not in ("0", "false", 
 CUE_VOLUME = float(os.environ.get("OWL_VOICE_CUE_VOLUME") or 0.45)
 CUE_HZ = float(os.environ.get("OWL_VOICE_CUE_HZ") or 660.0)
 CUE_RATE = 48000
+# Thinking cue (see the module docstring): soft pulses while HA works on a reply that has not started yet.
+THINK_ON = (os.environ.get("OWL_VOICE_THINK") or "1").lower() not in ("0", "false", "no", "off")
+THINK_DELAY_S = float(os.environ.get("OWL_VOICE_THINK_DELAY_S") or 3.0)    # after the end of speech
+THINK_REPEAT_S = float(os.environ.get("OWL_VOICE_THINK_REPEAT_S") or 4.0)
+THINK_MAX = 8                 # 3 + 7 x 4 = 31 s of cues at most, well inside RUN_TIMEOUT_S
+THINK_VOLUME = float(os.environ.get("OWL_VOICE_THINK_VOLUME") or 0.30)
+THINK_HZ = float(os.environ.get("OWL_VOICE_THINK_HZ") or 523.0)
 WAKE_ENGINE = (os.environ.get("OWL_VOICE_WAKE_ENGINE") or "local").lower()   # local (on this box) | ha (HA's wake stage)
 WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      # openWakeWord's default, as HA's add-on
 WAKE_REFRACTORY_S = 2.0
 DEFAULT_WAKE_MODEL = os.environ.get("OWL_VOICE_WAKE_MODEL") or "hey_mycroft"
 BUILTIN_WAKE_MODELS = ("okay_nabu", "hey_jarvis", "hey_mycroft", "alexa", "hey_rhasspy")
 STATE_FILE = None             # /var/lib/owl-node/dsp-voice.json (set at import from config)
+PRIMARY_PORT = int(os.environ.get("OWL_VOICE_PORT") or 10700)   # the hub's original satellite (voice.* controls)
+SYNC_S = 5.0                  # VoiceSet: how often the satellites are matched to the deployed design
+
+
+def safe_id(block):
+    """A block id as it may appear in a file name, an mDNS name and a thread name."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(block))[:40] or "voice"
 VERSION = "1"
 
 
@@ -110,6 +142,21 @@ def cue_pcm(rate=CUE_RATE, hz=CUE_HZ):
             s = 0.75 * math.sin(2 * math.pi * f * i / rate) + 0.25 * math.sin(4 * math.pi * f * i / rate)
             out += struct.pack("<h", int(32767 * 0.6 * env * s))
         out += b"\x00\x00" * int(rate * 0.02)      # 20 ms between the blips
+    return bytes(out)
+
+
+def think_pcm(rate=CUE_RATE, hz=THINK_HZ):
+    """The thinking cue as raw s16 mono PCM: two soft pulses at the SAME pitch (the wake cue rises, so they are told
+    apart), with slow fades so it reads as a gentle "still working" rather than an alert."""
+    import math
+    out = bytearray()
+    for _ in range(2):
+        n, fade = int(rate * 0.075), max(1, int(rate * 0.02))
+        for i in range(n):
+            env = min(1.0, i / fade, (n - 1 - i) / fade)
+            s = 0.8 * math.sin(2 * math.pi * hz * i / rate) + 0.2 * math.sin(4 * math.pi * hz * i / rate)
+            out += struct.pack("<h", int(32767 * 0.6 * env * s))
+        out += b"\x00\x00" * int(rate * 0.09)      # 90 ms between the pulses
     return bytes(out)
 
 
@@ -312,14 +359,139 @@ class _Link:
         return True
 
 
+class _Reply:
+    """One reply or announcement from HA, played by its own pw-play from its own thread.
+
+    The Wyoming reader only calls feed() (queue a chunk), end() (audio-stop, or the link it came on is gone: what has
+    arrived is all there is) and kill(); none of them ever waits on the speaker. The thread starts pw-play (once
+    `after`, a reply still playing out, is done: two never talk over each other), writes the queue into it, closes
+    it at the end of the stream, waits for the playout (bounded by the audio's length + 5 s) and calls done(self)."""
+
+    def __init__(self, cmd, bytes_per_s, link=None, announce=False, after=None, done=None, spawn=None):
+        self.cmd, self.rate, self.link, self.announce = cmd, float(bytes_per_s or 44100), link, announce
+        self.bytes, self.written = 0, 0
+        self.ended = self.killed = False
+        self.error = None
+        self.started = self.last_in = time.time()
+        self.p = None
+        self._q = queue.Queue()
+        self._lock = threading.Lock()
+        self._after, self._done, self._spawn = after, done, spawn or subprocess.Popen
+        self.thread = threading.Thread(target=self._run, daemon=True, name="voice-reply")
+        self.thread.start()
+
+    def secs(self):
+        """Seconds of audio received so far."""
+        return self.bytes / self.rate
+
+    def feed(self, payload):
+        with self._lock:
+            if not payload or self.ended:
+                return False
+            self.bytes += len(payload)
+            self.last_in = time.time()
+        self._q.put(payload)
+        return True
+
+    def end(self):
+        with self._lock:
+            if self.ended:
+                return False
+            self.ended = True
+        self._q.put(None)
+        return True
+
+    def kill(self):
+        with self._lock:
+            if self.killed:
+                return False
+            self.killed = self.ended = True
+            p = self.p
+        self._q.put(None)
+        if p is not None:
+            try:
+                p.kill()
+            except Exception:
+                pass
+        return True
+
+    def playing(self):
+        return not self.killed and self.thread.is_alive()
+
+    def _run(self):
+        p = None
+        try:
+            prev, self._after = self._after, None
+            if prev is not None:
+                prev.thread.join(prev.secs() + 10)
+            if self.killed:
+                return
+            p = self._spawn(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+            with self._lock:
+                self.p, killed = p, self.killed
+            if killed:
+                p.kill()
+            while True:
+                try:
+                    chunk = self._q.get(timeout=REPLY_GIVE_UP_S)
+                except queue.Empty:
+                    self.end()
+                    self.error = f"no audio and no audio-stop for {REPLY_GIVE_UP_S:.0f} s"
+                    break
+                if chunk is None or self.killed:
+                    break
+                try:
+                    p.stdin.write(chunk)           # waits for the speaker when the pipe is full: only this thread does
+                    p.stdin.flush()
+                except (OSError, ValueError) as e:  # BrokenPipeError: the player is gone (killed, or it failed)
+                    if not self.killed:
+                        self.error = f"the player stopped taking audio ({type(e).__name__})"
+                    break
+                self.written += len(chunk)
+            try:
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
+            try:
+                p.wait(2 if self.killed else self.secs() + 5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                if not self.killed:
+                    self.error = "the player did not finish in time"
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+            if p is not None:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+        finally:
+            if self._done:
+                try:
+                    self._done(self)
+                except Exception as e:
+                    log(f"reply done: {type(e).__name__}: {e}")
+
+
 class Voice(threading.Thread):
-    def __init__(self, cfg, dep, bus, port=None):
-        super().__init__(daemon=True, name="voice")
+    """One Wyoming satellite. block=None: the hub's original one (PRIMARY_PORT, controls voice.*, dsp-voice.json, mDNS
+    owl-dsp-<hub>), bound to the design's Voice assistant block on its port, or guessing its wires in a design without
+    any. block=<id>: another room's assistant (0.14), bound to that block: controls voice.<id>.*, dsp-voice-<id>.json,
+    mDNS owl-dsp-<hub>-<id>, named after the block in Home Assistant."""
+
+    def __init__(self, cfg, dep, bus, port=None, block=None, label=None, area=None):
+        self.block_id = block
+        super().__init__(daemon=True, name="voice" if block is None else f"voice-{safe_id(block)}")
         self.cfg, self.dep, self.bus = cfg, dep, bus
-        self.port = int(port or os.environ.get("OWL_VOICE_PORT") or 10700)
-        self.name = f"Owl DSP {cfg.label}"
-        self.mic_override = os.environ.get("OWL_VOICE_MIC") or None
-        self.reply_override = os.environ.get("OWL_VOICE_REPLY") or None
+        self.port = int(port or PRIMARY_PORT)
+        self.prefix = "voice" if block is None else f"voice.{block}"
+        self.mdns = f"owl-dsp-{cfg.name}" if block is None else f"owl-dsp-{cfg.name}-{safe_id(block)}"
+        self.label, self.area = label, area
+        self.name = f"Owl DSP {cfg.label}" if block is None else f"Owl DSP {cfg.label} {label or block}"
+        # the env overrides predate the blocks: they steer the original satellite only
+        self.mic_override = (os.environ.get("OWL_VOICE_MIC") or None) if block is None else None
+        self.reply_override = (os.environ.get("OWL_VOICE_REPLY") or None) if block is None else None
         self.max_listen_s = float(os.environ.get("OWL_VOICE_MAX_LISTEN_S") or MAX_LISTEN_S)
         self.state, self.mic_live = "idle", False
         self.last_text, self.last_reply, self.last_error = "", "", ""
@@ -328,10 +500,14 @@ class Voice(threading.Thread):
         self.hold = False
         self.wake, self.wake_until, self.wake_detections = False, 0, 0
         self.wake_max_min = float(os.environ.get("OWL_VOICE_WAKE_MAX_MIN") or WAKE_MAX_MIN)
-        self.state_file = os.path.join(config.STATE_DIR, "dsp-voice.json")
+        self.state_file = os.path.join(config.STATE_DIR, "dsp-voice.json" if block is None else f"dsp-voice-{safe_id(block)}.json")
         saved = read_json(self.state_file, {}) or {}
         self.wake_wanted = bool(saved.get("wake"))   # persisted switch
         self.wake_model = saved.get("wake_model") or DEFAULT_WAKE_MODEL
+        # 0.14: the address Home Assistant first ran the satellite from; only it (and OWL_VOICE_ALLOW) may hold the
+        # control link. Forget it (forget_ha, while HA is offline) when HA moves.
+        self.ha_ip = saved.get("ha_ip") or None
+        self.ha_allow = {a.strip() for a in (os.environ.get("OWL_VOICE_ALLOW") or "").split(",") if a.strip()}
         self.wake_engine = WAKE_ENGINE if WAKE_ENGINE in ("local", "ha") else "local"
         self._detector, self._phase, self._cmd_until = None, None, 0.0   # local engine: phase wake | command
         self._wake_engine_note = ""
@@ -348,11 +524,27 @@ class Voice(threading.Thread):
         self._zc = None
         self.srv = None
 
+    def _log(self, *a):
+        """The module log; a room's satellite tags its lines (the original one's stay as they always were)."""
+        log(*a) if self.block_id is None else log(f"[{self.label or self.block_id}]", *a)
+
     # ------------------------------------------------------------------ status / controls
     def _block(self):
-        """The design's Voice assistant block (its listen/reply wires), or None for a design without one."""
+        """This satellite's Voice assistant block (its listen/reply wires), or None (no such block deployed)."""
         d = self.dep.desired
-        return getattr(d, "voice", None) if d else None
+        if not d:
+            return None
+        vs = getattr(d, "voices", None)
+        if vs is None:                             # a Desired from before 0.14 (one block at most)
+            return getattr(d, "voice", None) if self.block_id is None else None
+        if self.block_id is not None:
+            return vs.get(self.block_id)
+        return next((v for v in vs.values() if v.get("port") == self.port), None)
+
+    def _guessing(self):
+        """The original satellite in a design without any Voice assistant block guesses its wires (pre-block designs)."""
+        d = self.dep.desired
+        return self.block_id is None and bool(d) and not (getattr(d, "voices", None) or getattr(d, "voice", None))
 
     def mic_node(self):
         if self.mic_override:
@@ -361,7 +553,7 @@ class Voice(threading.Thread):
         if v is not None:
             return v.get("mic")                    # what is wired into its 'listen' input (None: nothing)
         d = self.dep.desired
-        if d:                                      # legacy designs without the block: the first AEC clean mic
+        if d and self._guessing():                 # legacy designs without the block: the first AEC clean mic
             for bid, nodes in d.block_nodes.items():
                 for n in nodes:
                     if n.endswith("-clean"):
@@ -375,7 +567,7 @@ class Voice(threading.Thread):
         if v is not None:
             return v.get("reply")
         d = self.dep.desired
-        if d:
+        if d and self._guessing():
             for bid, nodes in d.block_nodes.items():
                 for n in nodes:
                     if n.endswith("-sc"):
@@ -387,6 +579,8 @@ class Voice(threading.Thread):
             return {"state": self.state, "mic_live": self.mic_live, "last_text": self.last_text, "last_reply": self.last_reply,
                     "last_error": self.last_error, "ha": "connected" if self.ha_connected else "disconnected",
                     "ha_enabled": self.ha_enabled, "ha_peer": self.ha_peer, "port": self.port, "runs": self.runs,
+                    "ha_ip": self.ha_ip, "ha_allow": sorted(self.ha_allow),
+                    "satellite": self.block_id, "prefix": self.prefix, "name": self.name, "mdns": self.mdns,
                     "mic_node": self.mic_node(), "reply_node": self.reply_node(), "hold": self.hold,
                     "wired_by": ("override" if self.mic_override else "block" if self._block() is not None else "guess"),
                     "block": (self._block() or {}).get("block"),
@@ -435,7 +629,7 @@ class Voice(threading.Thread):
             self._listen_until = time.time() + self.max_listen_s
             threading.Thread(target=self._pump, args=(self._rec,), daemon=True).start()
         self._set(state="listening", mic_live=True)
-        log(f"PTT ({source}): listening on {mic} (run {self.runs})")
+        self._log(f"PTT ({source}): listening on {mic} (run {self.runs})")
         return {"ok": True, "state": "listening", "mic": mic, "run": self.runs}
 
     def ptt_hold(self, on, source="api"):
@@ -460,16 +654,24 @@ class Voice(threading.Thread):
                 self._phase = None
                 self._off_reason, self._off_at = source, time.time()
                 self._stop_listening("wake word mode off")
-                self._abort_play()
+                if source == "HA disconnected":
+                    self._release_play(source)         # what has arrived plays out (a reconnect is no reason to cut it)
+                else:
+                    self._abort_play(f"wake word mode off: {source}")
                 self._set(state="idle")
                 if not source.startswith("time limit") and source not in ("HA disconnected", "paused by HA", "mic ended", "no mic in the design"):
                     self._remember(False)              # an explicit off; a disconnect or pause keeps the wish
-                log(f"wake word mode OFF ({source}) after {self.wake_detections} detection(s)")
+                self._log(f"wake word mode OFF ({source}) after {self.wake_detections} detection(s)")
                 return {"ok": True, "wake": False}
             if self.wake:
                 return {"ok": True, "wake": True, "note": "already on"}
             if not self.ha_connected:
-                raise RuntimeError("Home Assistant is not connected to the voice satellite (Wyoming on :%d)" % self.port)
+                # switched on before Home Assistant has connected (a room's new assistant): remember the wish, so it
+                # listens the moment HA runs the satellite (the persisted switch resumes it), like an existing room
+                self._remember(True)
+                self._log(f"wake word wanted ({source}): it listens once Home Assistant connects to :{self.port}")
+                return {"ok": True, "wake": False, "wake_wanted": True,
+                        "note": f"listens for {self.wake_model!r} once Home Assistant connects (Wyoming on :{self.port})"}
             if not self.ha_enabled:
                 raise RuntimeError("the satellite is paused in Home Assistant (muted or disabled)")
             mic = self.mic_node()
@@ -486,18 +688,49 @@ class Voice(threading.Thread):
             self._start_wake_stream(mic)
         self._set(state="wake", mic_live=True)
         self._remember(True)
-        log(f"wake word mode ON ({source}): " + (f"listening on {mic} for {self.wake_model!r} on this device (nothing goes to HA until it is heard)"
+        self._log(f"wake word mode ON ({source}): " + (f"listening on {mic} for {self.wake_model!r} on this device (nothing goes to HA until it is heard)"
                                                   if self._phase is not None else f"streaming {mic} to HA for the pipeline's wake word")
             + (f" for at most {self.wake_max_min:g} min" if self.wake_max_min > 0 else " (no time limit)"))
         return {"ok": True, "wake": True, "ends_in_s": self.wake_max_min * 60 if self.wake_max_min > 0 else None}
+
+    def _persist(self):
+        atomic_write(self.state_file, {"wake": self.wake_wanted, "wake_model": self.wake_model, "changed": time.time(),
+                                       "ha_ip": self.ha_ip})
 
     def _remember(self, on):
         """The switch survives restarts and reboots: a listening satellite comes back listening."""
         try:
             self.wake_wanted = bool(on)
-            atomic_write(self.state_file, {"wake": bool(on), "wake_model": self.wake_model, "changed": time.time()})
+            self._persist()
         except Exception as e:
-            log(f"could not persist the wake switch: {e}")
+            self._log(f"could not persist the wake switch: {e}")
+
+    def ha_may_run(self, ip):
+        """May a connection from `ip` become the control link? The first one ever pins Home Assistant's address."""
+        with self.lock:
+            if ip in self.ha_allow or ip == self.ha_ip:
+                return True
+            if self.ha_ip is not None:
+                return False
+            self.ha_ip = ip
+        try:
+            self._persist()
+        except Exception as e:
+            self._log(f"could not persist Home Assistant's address: {e}")
+        self._log(f"Home Assistant's address {ip} pinned: only it runs this satellite from now on (OWL_VOICE_ALLOW adds others)")
+        return True
+
+    def forget_ha(self):
+        """Unpin Home Assistant's address (HA moved): the next run-satellite pins its new one. Only while HA is not
+        connected, so this cannot be used to take an active link away from it."""
+        with self.lock:
+            if self.ha_connected:
+                raise ValueError(f"Home Assistant is connected from {self.ha_peer}: forget its address while it is offline")
+            old, self.ha_ip = self.ha_ip, None
+        self._persist()
+        self.bus.publish(dict({"type": "voice"}, **self.status()))
+        self._log(f"Home Assistant's address {old} forgotten: the next Home Assistant to connect is pinned")
+        return {"ok": True, "forgot": old}
 
     def set_wake_model(self, name, source="api"):
         """Choose the on-device wake word (voice.wake_model). Takes effect at once while listening; persisted."""
@@ -510,7 +743,7 @@ class Voice(threading.Thread):
             self.wake_model = name
         self._remember(self.wake_wanted)
         self._set()
-        log(f"wake word model -> {name!r} ({source})" + ("" if self.wake_engine == "local" else
+        self._log(f"wake word model -> {name!r} ({source})" + ("" if self.wake_engine == "local" else
                                                          " (only used by the on-device engine; HA's wake stage is active)"))
         return {"ok": True, "wake_model": name}
 
@@ -520,12 +753,12 @@ class Voice(threading.Thread):
         if not self.wake_wanted or self.wake:
             return
         if not (self.ha_connected and self.ha_enabled):
-            log(f"wake word mode not resumed ({why}): HA connected={self.ha_connected} enabled={self.ha_enabled}")
+            self._log(f"wake word mode not resumed ({why}): HA connected={self.ha_connected} enabled={self.ha_enabled}")
             return
         try:
             self.set_wake(True, source=f"resume ({why})")
         except Exception as e:
-            log(f"resume of the wake mode failed ({why}): {e}")
+            self._log(f"resume of the wake mode failed ({why}): {e}")
 
     def _rearm_wake(self, why):
         """HA stops its pipeline after an announcement, a started conversation or an error and then waits for the
@@ -536,9 +769,9 @@ class Voice(threading.Thread):
             self._send("run-pipeline", {"start_stage": "wake", "end_stage": "tts", "restart_on_end": True,
                                         "snd_format": {"rate": 22050, "width": 2, "channels": 1}})
             self._last_arm = time.time()
-            log(f"wake stage re-armed ({why})")
+            self._log(f"wake stage re-armed ({why})")
         except Exception as e:
-            log(f"re-arm failed: {type(e).__name__}: {e}")
+            self._log(f"re-arm failed: {type(e).__name__}: {e}")
 
     def _start_wake_stream(self, mic):
         """On-device engine: the mic feeds the local detector, nothing goes to HA until it fires. HA engine (fallback):
@@ -556,7 +789,7 @@ class Voice(threading.Thread):
             except Exception as e:
                 self._detector = None
                 self._wake_engine_note = f"on-device engine unavailable ({type(e).__name__}: {e}); using HA's wake stage"
-                log(f"wake word: {self._wake_engine_note}")
+                self._log(f"wake word: {self._wake_engine_note}")
         if self._phase is None:
             self._send("run-pipeline", {"start_stage": "wake", "end_stage": "tts", "restart_on_end": True,
                                         "snd_format": {"rate": 22050, "width": 2, "channels": 1}})
@@ -590,7 +823,7 @@ class Voice(threading.Thread):
                     old.kill()
                 except Exception:
                     pass
-        log(f"mic now {mic} (the design re-wired the voice assistant's listen input)")
+        self._log(f"mic now {mic} (the design re-wired the voice assistant's listen input)")
 
     # ------------------------------------------------------------------ mic pump
     def _pump(self, rec):
@@ -606,7 +839,7 @@ class Voice(threading.Thread):
                 self._lvl_n = getattr(self, "_lvl_n", 0) + 1
                 if time.time() - getattr(self, "_lvl_t", 0.0) > 2.0:
                     _db = 20 * __import__("math").log10(self._lvl_pk) if self._lvl_pk > 0 else -99.0
-                    log(f"mic level peak {_db:.1f} dBFS over {self._lvl_n} chunks")
+                    self._log(f"mic level peak {_db:.1f} dBFS over {self._lvl_n} chunks")
                     self._lvl_pk, self._lvl_n, self._lvl_t = 0.0, 0, time.time()
                 with self.lock:
                     if self._rec is not rec:
@@ -622,7 +855,7 @@ class Voice(threading.Thread):
                 self._send("audio-chunk", {"rate": MIC_RATE, "width": MIC_WIDTH, "channels": MIC_CH, "timestamp": 0}, buf,
                            droppable=True)
         except Exception as e:
-            log(f"mic pump: {type(e).__name__}: {e}")
+            self._log(f"mic pump: {type(e).__name__}: {e}")
             link_lost = isinstance(e, ConnectionError)
         else:
             link_lost = False
@@ -654,12 +887,22 @@ class Voice(threading.Thread):
                     det.close()
                 det = self._detector = LocalWake(self.wake_model)
             except Exception as e:
-                log(f"wake word model {self.wake_model!r}: {type(e).__name__}: {e}")
+                self._log(f"wake word model {self.wake_model!r}: {type(e).__name__}: {e}")
                 self._detector = None
                 self.wake_model = det.id if det is not None else DEFAULT_WAKE_MODEL
                 return
         if self._play is not None:
             return
+        if self.state in ("processing", "responding"):
+            # A run is in flight (command sent, reply not back yet). A wake word now would start a new run, and HA
+            # cancels the old one: the answer is lost and the new run can hang in HA (2026-12-04, bedroom: the user
+            # repeated the wake word 2 s after the command; run 1 died mid-STT, run 2 never got audio). The watchdog
+            # ends a run with no reply after RUN_TIMEOUT_S, so this cannot lock the wake word out for longer.
+            self._wake_stale = True
+            return
+        if getattr(self, "_wake_stale", False):
+            self._wake_stale = False
+            det.reset()                    # don't score across the gap
         if det.process(buf):
             self._local_detected(det)
 
@@ -670,7 +913,7 @@ class Voice(threading.Thread):
             self.run_started = now
             self.timings = {"wake_on": self.timings.get("wake_on"), "detection": now}
             self._phase, self._cmd_until = "command", now + self.max_listen_s
-        log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
+        self._log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
         try:
             self._send("detection", {"name": det.id, "timestamp": 0})
             self._send("run-pipeline", {"start_stage": "asr", "end_stage": "tts", "restart_on_end": False,
@@ -679,7 +922,7 @@ class Voice(threading.Thread):
         except ConnectionError as e:
             self._phase = "wake"
             self._set(last_error=f"wake word heard but HA is not connected ({e})")
-            log(f"wake word heard but HA is not connected: {e}")
+            self._log(f"wake word heard but HA is not connected: {e}")
             return
         self._set(state="listening", last_text="", last_reply="", last_error="")
         self._chime()
@@ -698,7 +941,7 @@ class Voice(threading.Thread):
             pass
         if self.state == "listening":
             self._set(state="processing")
-        log(f"command sent ({why}) after {self.timings['mic_closed'] - (self.timings.get('detection') or self.timings['mic_closed']):.1f} s")
+        self._log(f"command sent ({why}) after {self.timings['mic_closed'] - (self.timings.get('detection') or self.timings['mic_closed']):.1f} s")
 
     def _stop_listening(self, why):
         with self.lock:
@@ -721,7 +964,7 @@ class Voice(threading.Thread):
         except Exception:
             pass
         self._set(mic_live=False, state="processing" if self.state == "listening" else self.state)
-        log(f"mic closed ({why}) after {self.timings['mic_closed'] - self.timings.get('ptt', self.timings['mic_closed']):.1f} s")
+        self._log(f"mic closed ({why}) after {self.timings['mic_closed'] - self.timings.get('ptt', self.timings['mic_closed']):.1f} s")
 
     # ------------------------------------------------------------------ HA link
     def _send(self, typ, data=None, payload=b"", link=None, droppable=False):
@@ -739,7 +982,7 @@ class Voice(threading.Thread):
         """A _Link went down (its writer gave up, or it was replaced/reaped). The reader thread sees EOF right after and
         does the state cleanup in _serve; this only records why."""
         if link.is_ctrl and why != "closed":
-            log(f"link killed ({link.peer}): {why}")
+            self._log(f"link killed ({link.peer}): {why}")
             with self.lock:
                 mine = self._link is link
             if mine:
@@ -748,12 +991,19 @@ class Voice(threading.Thread):
     def run(self):
         self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.srv.bind(("0.0.0.0", self.port))
+        try:
+            self.srv.bind(("0.0.0.0", self.port))
+        except OSError as e:
+            self.last_error = f"cannot listen on :{self.port}: {e.strerror or e}"
+            self._log(f"Wyoming satellite {self.name!r}: {self.last_error} (another assistant or program has that port?)")
+            self.srv.close()
+            return
         self.srv.listen(32)
         self.srv.settimeout(1.0)
-        log(f"Wyoming satellite {self.name!r} on :{self.port} (PTT only; mic {self.mic_node() or 'none yet'}, reply -> {self.reply_node() or 'none yet'})")
+        self._log(f"Wyoming satellite {self.name!r} on :{self.port} (PTT only; mic {self.mic_node() or 'none yet'}, reply -> {self.reply_node() or 'none yet'})")
         self._advertise()
         threading.Thread(target=self._watchdog, daemon=True).start()
+        threading.Thread(target=self._thinker, daemon=True, name="voice-think").start()
         while not self._halt.is_set():
             try:
                 conn, addr = self.srv.accept()
@@ -772,12 +1022,12 @@ class Voice(threading.Thread):
             from zeroconf import ServiceInfo, Zeroconf
             ip = self.cfg.ip
             self._zc = Zeroconf()
-            self._zi = ServiceInfo("_wyoming._tcp.local.", f"owl-dsp-{self.cfg.name}._wyoming._tcp.local.", addresses=[socket.inet_aton(ip)],
-                                   port=self.port, properties={}, server=f"owl-dsp-{self.cfg.name}.local.")
+            self._zi = ServiceInfo("_wyoming._tcp.local.", f"{self.mdns}._wyoming._tcp.local.", addresses=[socket.inet_aton(ip)],
+                                   port=self.port, properties={}, server=f"{self.mdns}.local.")
             self._zc.register_service(self._zi)
-            log(f"advertised _wyoming._tcp as owl-dsp-{self.cfg.name} at {ip}:{self.port}")
+            self._log(f"advertised _wyoming._tcp as {self.mdns} at {ip}:{self.port}")
         except Exception as e:
-            log(f"zeroconf: {type(e).__name__}: {e} (add the satellite in HA by host and port)")
+            self._log(f"zeroconf: {type(e).__name__}: {e} (add the satellite in HA by host and port)")
 
     def _unadvertise(self):
         try:
@@ -791,7 +1041,7 @@ class Voice(threading.Thread):
         return {"asr": [], "tts": [], "handle": [], "intent": [], "wake": [],
                 "satellite": {"name": self.name, "attribution": {"name": "owl-node", "url": "https://github.com/MorningstarOwl"},
                               "installed": True, "description": "owl-node dsp push-to-talk satellite (AEC clean mic, reply ducks the music)",
-                              "version": "0.7.0", "area": self.cfg.area or None, "has_vad": False,
+                              "version": "0.7.0", "area": self.area or self.cfg.area or None, "has_vad": False,
                               "snd_format": {"rate": 22050, "width": 2, "channels": 1}}}
 
     def _serve(self, conn, addr):
@@ -807,25 +1057,37 @@ class Voice(threading.Thread):
         # A control link that is no longer THE control link (replaced, or killed by its writer) is shut down and never
         # answered again: HA only reconnects when its link dies or goes 5 s without an event (assist_satellite.py,
         # _PING_TIMEOUT), so answering its pings on a link we have written off keeps HA connected to nothing.
+        # 0.14: only Home Assistant's pinned address may make a connection the control link (ha_may_run), and a
+        # connection that is not the control link may only describe and ping: audio, synthesize, detection and the
+        # rest used to be acted on from any connection, so anything on the LAN could speak through the house.
         try:
             while not self._halt.is_set():
                 ev = read_event(rf)
                 if ev is None or link.dead:
                     break
                 if ev[0] == "run-satellite" and not link.is_ctrl:
+                    if not self.ha_may_run(addr[0]):
+                        self._log(f"refused run-satellite from {peer}: this satellite runs for Home Assistant at {self.ha_ip} "
+                            "(forget that address in the designer while HA is offline, or add this one to OWL_VOICE_ALLOW)")
+                        link.close("not Home Assistant's address")
+                        break
                     link.is_ctrl = True
                     self._take_over(link)
                 elif link.is_ctrl and self._link is not link:
                     link.close("stale control link (replaced or written off); HA must reconnect")
                     break
+                elif not link.is_ctrl and ev[0] not in ("describe", "ping", "pong"):
+                    self._log(f"ignored {ev[0]} from {peer}: not the control link")
+                    continue
                 elif ev[0] == "describe" and not link.is_ctrl:
                     self._last_probe_at = time.time()
                 self._handle(*ev, link=link)
         except (OSError, ValueError) as e:
             if not link.dead:
-                log(f"link {peer}: {type(e).__name__}: {e}")
+                self._log(f"link {peer}: {type(e).__name__}: {e}")
         finally:
             link.close("closed")
+            self._release_play(f"its link {peer} closed", link=link)
             with self.lock:
                 self._links.discard(link)
                 mine = self._link is link
@@ -845,17 +1107,17 @@ class Voice(threading.Thread):
                     if self.wake:
                         self.set_wake(False, source="HA disconnected")
                     self._stop_listening("HA disconnected")
-                    self._abort_play()
+                    self._release_play("HA disconnected")
                 with self.lock:
                     replaced = self._link is not None
                     if not replaced:
                         self._set(ha_connected=False, ha_enabled=False, ha_peer=None, state="idle", mic_live=False)
-                log(f"Home Assistant disconnected ({peer}" + (f": {link.dead}" if link.dead != "closed" else "") + ")"
+                self._log(f"Home Assistant disconnected ({peer}" + (f": {link.dead}" if link.dead != "closed" else "") + ")"
                     + (" — a newer link had already taken over" if replaced else ""))
             elif link.is_ctrl:
-                log(f"previous HA link {peer} closed ({link.dead})")
+                self._log(f"previous HA link {peer} closed ({link.dead})")
             else:
-                log(f"probe {peer} closed (describe only, link untouched)")
+                self._log(f"probe {peer} closed (describe only, link untouched)")
             try:
                 rf.close()
                 conn.close()
@@ -878,11 +1140,11 @@ class Voice(threading.Thread):
             self._set(ha_connected=True, ha_peer=link.peer, last_error="")
         if old is not None:
             old.close(f"replaced by {link.peer}")
-        log(f"Home Assistant link established ({link.peer})" + (f" (replaced {old.peer})" if old is not None else ""))
+        self._log(f"Home Assistant link established ({link.peer})" + (f" (replaced {old.peer})" if old is not None else ""))
 
     def _handle(self, typ, data, payload, link=None):
         if typ not in ("ping", "pong", "audio-chunk"):
-            log(f"ha -> {typ}{f' ({len(payload)} B payload)' if payload else ''}")
+            self._log(f"ha -> {typ}{f' ({len(payload)} B payload)' if payload else ''}")
         if typ == "describe":
             self._send("info", self._info(), link=link)
         elif typ == "run-satellite":
@@ -891,6 +1153,7 @@ class Voice(threading.Thread):
         elif typ == "pause-satellite":
             if self.wake:
                 self.set_wake(False, source="paused by HA")
+            self._abort_play("paused by HA")
             self._set(ha_enabled=False, state="idle")
         elif typ == "ping":
             self._send("pong", data or None, link=link)
@@ -913,7 +1176,7 @@ class Voice(threading.Thread):
             self.wake_detections += 1
             self.run_started = time.time()
             self._set(state="listening", last_text="", last_reply="", last_error="")
-            log(f"wake word detected ({data.get('name')!r}), listening for the command")
+            self._log(f"wake word detected ({data.get('name')!r}), listening for the command")
             self._chime()                     # the audible cue: a blip, then talk
         elif typ == "transcript":
             self.timings["transcript"] = time.time()
@@ -922,16 +1185,16 @@ class Voice(threading.Thread):
                 self._end_command("transcript")
             elif not self.wake:
                 self._stop_listening("transcript")
-            log(f"heard: {data.get('text')!r}")
+            self._log(f"heard: {data.get('text')!r}")
         elif typ == "synthesize":
             self.timings["synthesize"] = time.time()
             self._announce = False
             self._set(last_reply=data.get("text") or "", state="responding")
-            log(f"reply: {data.get('text')!r}")
+            self._log(f"reply: {data.get('text')!r}")
         elif typ == "audio-start":
             # audio with no synthesize before it in this run = an announcement / started conversation from HA's side
             self._announce = not self.timings.get("synthesize") or (self.timings.get("played") or 0) > self.timings["synthesize"]
-            self._start_play(data)
+            self._start_play(data, link)
         elif typ == "audio-chunk":
             self._play_chunk(payload)
         elif typ == "audio-stop":
@@ -948,23 +1211,55 @@ class Voice(threading.Thread):
             else:
                 self._stop_listening("pipeline error")
                 self._set(last_error=f"{data.get('code') or 'error'}: {data.get('text') or ''}", state="idle")
-            log(f"pipeline error: {data}")
+            self._log(f"pipeline error: {data}")
         elif typ in ("detection", "detect", "streaming-started", "streaming-stopped") or (typ or "").startswith("timer-"):
             pass
         else:
-            log(f"unhandled event {typ} {data}")
+            self._log(f"unhandled event {typ} {data}")
 
     # ------------------------------------------------------------------ reply playback (into the ducker's sidechain)
     def _chime(self):
         """Audible cue on wake-word detection, in its own thread so the Wyoming reader never blocks on it."""
-        if not CUE_ON:
+        if CUE_ON:
+            self._play_cue(cue_pcm(), CUE_VOLUME, "wake")
+
+    def _thinker(self):
+        """The thinking cue: while a run waits for HA's reply (state processing, the command over, no synthesize /
+        reply audio / error yet), play think_pcm() THINK_DELAY_S after the end of speech and every THINK_REPEAT_S
+        after that, at most THINK_MAX times. A new run (new timings) starts the count again."""
+        if not THINK_ON:
             return
-        pcm, target = cue_pcm(), self.reply_node()
+        pcm, run_key, count = think_pcm(), None, 0
+        while not self._halt.is_set():
+            time.sleep(0.25)
+            with self.lock:
+                st, tm, t0 = self.state, dict(self.timings), self.run_started or 0
+            ends = [tm[k] for k in ("mic_closed", "voice_stopped", "transcript") if tm.get(k) and tm[k] >= t0]
+            if st != "processing" or not ends:
+                continue
+            t_end = min(ends)
+            if any((tm.get(k) or 0) >= t_end for k in ("synthesize", "reply_audio", "error")):
+                continue
+            key = (t0, tm.get("detection"), tm.get("ptt"))
+            if key != run_key:
+                run_key, count = key, 0
+            if count >= THINK_MAX or time.time() < t_end + THINK_DELAY_S + count * THINK_REPEAT_S:
+                continue
+            count += 1
+            if count == 1:
+                with self.lock:
+                    if self.timings.get("mic_closed") == tm.get("mic_closed"):
+                        self.timings["thinking"] = time.time()
+            self._play_cue(pcm, THINK_VOLUME, f"thinking ({count}, {time.time() - t_end:.1f} s after speech)")
+
+    def _play_cue(self, pcm, volume, what):
+        """Play a short cue into the reply sink, in its own thread."""
+        target = self.reply_node()
 
         def run():
             cmd = ["pw-play", "--raw", "--rate", str(CUE_RATE), "--channels", "1", "--format", "s16",
-                   "--volume", f"{CUE_VOLUME:.2f}",
-                   "-P", '{ node.name = "owl-voice-cue" node.description = "owl voice wake cue" '
+                   "--volume", f"{volume:.2f}",
+                   "-P", '{ node.name = "owl-voice-cue" node.description = "owl voice cue" '
                          'media.role = Notification }']
             if target:
                 cmd += ["--target", target]
@@ -974,7 +1269,7 @@ class Voice(threading.Thread):
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      start_new_session=True)
                 p.communicate(pcm, timeout=5)
-                log(f"wake cue played ({len(pcm) / (CUE_RATE * 2):.2f} s at {CUE_VOLUME:.2f} into "
+                self._log(f"{what} cue played ({len(pcm) / (CUE_RATE * 2):.2f} s at {volume:.2f} into "
                     f"{target or 'the default sink'})")
             except Exception as e:
                 try:
@@ -982,12 +1277,17 @@ class Voice(threading.Thread):
                         p.kill()
                 except Exception:
                     pass
-                log(f"wake cue failed: {e}")
+                self._log(f"{what} cue failed: {e}")
 
         threading.Thread(target=run, daemon=True, name="voice-cue").start()
 
-    def _start_play(self, fmt):
-        self._abort_play()
+    def _start_play(self, fmt, link=None):
+        """audio-start: a new _Reply. One still arriving is abandoned (HA gave up on that stream, as before); one that
+        is complete and still playing out finishes first."""
+        prev = self._play
+        if prev is not None and not prev.ended:
+            self._abort_play("a new reply started")
+            prev = None
         target = self.reply_node()
         rate, width, ch = int(fmt.get("rate") or 22050), int(fmt.get("width") or 2), int(fmt.get("channels") or 1)
         f = {1: "s8", 2: "s16", 4: "s32"}.get(width, "s16")
@@ -999,50 +1299,71 @@ class Voice(threading.Thread):
             cmd += ["--target", target]
         cmd.append("-")
         self.timings["reply_audio"] = time.time()
-        self._play = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        self._play_bytes, self._play_rate = 0, rate * width * ch
+        self._play = _Reply(cmd, rate * width * ch, link=link, announce=bool(getattr(self, "_announce", False)),
+                            after=prev if prev is not None and prev.playing() else None, done=self._reply_done,
+                            spawn=getattr(self, "_spawn", None))
         self._set(state="responding")
 
     def _play_chunk(self, payload):
-        p = self._play
-        if p and p.stdin and payload:
-            try:
-                p.stdin.write(payload)
-                self._play_bytes += len(payload)
-            except (BrokenPipeError, OSError):
-                pass
+        r = self._play
+        if r is not None:
+            r.feed(payload)                        # queued: the reader never waits on the speaker
 
     def _finish_play(self):
-        p, self._play = self._play, None
-        if not p:
+        """audio-stop: that is the whole reply. Its thread plays it out, then _reply_done reports `played`."""
+        r = self._play
+        if r is not None:
+            r.end()
+
+    def _reply_done(self, r):
+        """A reply's thread has finished: played out (send `played` on the link it came on, if HA still holds it),
+        failed, or killed (_abort_play already logged why)."""
+        with self.lock:
+            current = self._play is r
+            if current:
+                self._play = None
+            same_link = r.link is None or self._link is r.link
+        if r.killed:
             return
-        try:
-            p.stdin.close()
-        except Exception:
-            pass
-        secs = self._play_bytes / float(self._play_rate or 44100)
-        try:
-            p.wait(secs + 5)
-        except subprocess.TimeoutExpired:
-            p.kill()
         self.timings["played"] = time.time()
-        try:
-            self._send("played")
-        except Exception:
-            pass
-        self._set(state="wake" if self.wake else "idle")
-        log(f"{'announcement' if getattr(self, '_announce', False) else 'reply'} played ({secs:.1f} s of audio into {self.reply_node() or 'the default sink'})")
-        if self.wake and (getattr(self, "_announce", False) or REARM_AFTER_REPLY):
+        if same_link:
+            try:
+                self._send("played", link=r.link)
+            except Exception:
+                pass
+        if current and self.state == "responding":
+            self._set(state="wake" if self.wake else "idle")
+        self._log(f"{'announcement' if r.announce else 'reply'} played ({r.secs():.1f} s of audio into "
+                  f"{self.reply_node() or 'the default sink'})" + (f"; {r.error}" if r.error else "")
+                  + ("" if same_link else "; HA reconnected meanwhile, so no 'played' on the new link"))
+        if same_link and self.wake and (r.announce or REARM_AFTER_REPLY):
             # only announcements/cancellations: HA restores its own wake stage after a normal reply
             self._rearm_wake("after playback")
 
-    def _abort_play(self):
-        p, self._play = self._play, None
-        if p:
-            try:
-                p.kill()
-            except Exception:
-                pass
+    def _abort_play(self, why="stopped"):
+        """Silence the reply now (an explicit wake-off, a pause, the run timeout, a newer stream, stopping)."""
+        with self.lock:
+            r, self._play = self._play, None
+        if r is not None and r.kill():
+            self._log(f"{'announcement' if r.announce else 'reply'} stopped ({why}) {time.time() - r.started:.1f} s "
+                      f"after it started ({r.secs():.1f} s of audio received)")
+
+    def _release_play(self, why, link=None):
+        """No more of the reply will arrive (the link it came on is gone, or HA reconnected): play what has arrived
+        instead of cutting it off. With `link`, only a reply that came on that link."""
+        r = self._play
+        if r is None or (link is not None and r.link is not link):
+            return
+        if r.end():
+            self._log(f"{'announcement' if r.announce else 'reply'} cut off by HA ({why}): playing the "
+                      f"{r.secs():.1f} s that arrived")
+
+    def _reply_busy(self, now=None):
+        """A reply is arriving (audio within REPLY_STALL_S) or playing out: the run timeout must leave it alone."""
+        r = self._play
+        if r is None or r.killed:
+            return False
+        return r.ended or (now or time.time()) - r.last_in < REPLY_STALL_S
 
     def _watchdog(self):
         """A run that gets no reply ends after RUN_TIMEOUT_S; a listening window never outlives max_listen_s."""
@@ -1057,14 +1378,16 @@ class Voice(threading.Thread):
                                                        # re-arm restarts HA's wake stage and drops audio in flight, so rarely
             elif rec is not None and not self.wake and time.time() > self._listen_until:
                 self._stop_listening("max listen time")
-            elif st in ("processing", "responding") and not self.wake and t0 and time.time() - t0 > RUN_TIMEOUT_S:
-                self._abort_play()
+            elif (st in ("processing", "responding") and not self.wake and t0 and time.time() - t0 > RUN_TIMEOUT_S
+                  and not self._reply_busy()):
+                self._abort_play("run timed out")
                 self._set(state="idle", last_error=self.last_error or "no reply from the pipeline in time")
-                log("run timed out")
-            elif st in ("listening", "processing", "responding") and self.wake and self.timings.get("detection") and time.time() - self.timings["detection"] > RUN_TIMEOUT_S:
-                self._abort_play()
+                self._log("run timed out")
+            elif (st in ("listening", "processing", "responding") and self.wake and self.timings.get("detection")
+                  and time.time() - self.timings["detection"] > RUN_TIMEOUT_S and not self._reply_busy()):
+                self._abort_play("wake-word run timed out")
                 self._set(state="wake", last_error=self.last_error or "no reply from the pipeline in time")
-                log("wake-word run timed out, back to listening for the wake word")
+                self._log("wake-word run timed out, back to listening for the wake word")
             # Safety net for the HA reconnect race: the switch is on and a control link is up and enabled, but wake
             # went off because of a disconnect and no resume armed it. Never after an explicit off, a time limit, a
             # pause or during PTT; at most every 10 s, so a resume that keeps failing cannot flood the log.
@@ -1077,7 +1400,7 @@ class Voice(threading.Thread):
                     try:
                         self._retarget(want)
                     except Exception as e:
-                        log(f"retarget to {want}: {type(e).__name__}: {e}")
+                        self._log(f"retarget to {want}: {type(e).__name__}: {e}")
             now = time.time()
             if (not self.wake and self.wake_wanted and self._off_reason == "no mic in the design" and rec is None
                     and st == "idle" and self.mic_node() and self._link is not None and self.ha_connected and self.ha_enabled
@@ -1111,15 +1434,124 @@ class Voice(threading.Thread):
             for l in links:
                 if not l.dead and now - l.opened > 10:
                     l.close("orphan sweep")
-            log(f"WARNING: wake word wanted and HA is reachable (describe probes), but HA has not opened the satellite "
+            self._log(f"WARNING: wake word wanted and HA is reachable (describe probes), but HA has not opened the satellite "
                 f"link for {now - self._link_lost_at:.0f} s; its satellite task looks stuck (reload the Wyoming entry)")
 
     def stop(self):
         self._halt.set()
         self._stop_listening("stopping")
-        self._abort_play()
+        self._abort_play("satellite stopping")
+        for link in list(self._links):
+            try:
+                link.close("satellite stopping")
+            except Exception:
+                pass
         try:
             if self.srv:
                 self.srv.close()
         except Exception:
             pass
+
+
+class VoiceSet:
+    """The hub's Wyoming satellites (0.14: one voice assistant per room). The original one (PRIMARY_PORT, voice.*) runs
+    whenever the dsp role does, as before; every other Voice assistant block of the deployed design gets a satellite of
+    its own on the block's port, started when a deploy (or the restore after a reboot) brings the block and stopped
+    when it goes or moves to another port. sync() is called by Controls on every deploy/rollback/restore and every
+    SYNC_S by a thread of ours, so a block that failed to bind its port is retried."""
+
+    def __init__(self, cfg, dep, bus, make=None):
+        self.cfg, self.dep, self.bus = cfg, dep, bus
+        self._make = make or Voice
+        self.primary = self._make(cfg, dep, bus)
+        self.extra = {}                          # block id -> Voice
+        self._retry_at = {}                      # block id -> when to try again after its satellite died (a port taken)
+        self.lock = threading.RLock()
+        self.on_change = None                    # () after satellites came or went (Controls rebuilds its controls)
+        self._halt = threading.Event()
+        self._thread = None
+
+    def all(self):
+        with self.lock:
+            return [self.primary] + [self.extra[k] for k in sorted(self.extra)]
+
+    def get(self, block=None):
+        """The satellite behind controls of `block` (None: the original one)."""
+        with self.lock:
+            return self.primary if block is None else self.extra.get(block)
+
+    def by_block(self, block):
+        """The satellite bound to the design's Voice assistant block `block` (the original one included)."""
+        for v in self.all():
+            if v.block_id == block or (v.block_id is None and (v._block() or {}).get("block") == block):
+                return v
+        return None
+
+    def wanted(self):
+        """block id -> its compiled entry, for every Voice assistant block that is not the original satellite's."""
+        d = self.dep.desired
+        vs = (getattr(d, "voices", None) or {}) if d else {}
+        return {bid: v for bid, v in vs.items() if int(v.get("port") or PRIMARY_PORT) != self.primary.port}
+
+    def sync(self, notify=True):
+        """Match the running satellites to the design; True when the set changed."""
+        changed = False
+        with self.lock:
+            want = self.wanted()
+            for bid, v in list(self.extra.items()):
+                w = want.get(bid)
+                if w is None or int(w["port"]) != v.port or not v.is_alive():
+                    why = "gone from the design" if w is None else "moved to another port" if int(w["port"]) != v.port else "stopped"
+                    log(f"voice assistant {v.label or bid!r} on :{v.port}: {why}, stopping its satellite")
+                    try:
+                        v.stop()
+                    except Exception as e:
+                        log(f"stopping {bid}: {type(e).__name__}: {e}")
+                    del self.extra[bid]
+                    if w is not None and int(w["port"]) == v.port:
+                        self._retry_at[bid] = time.time() + 60
+                    changed = True
+            for bid, w in want.items():
+                v = self.extra.get(bid)
+                if v is None and time.time() < self._retry_at.get(bid, 0):
+                    continue
+                if v is None:
+                    v = self._make(self.cfg, self.dep, self.bus, port=w["port"], block=bid, label=w.get("label"), area=w.get("area"))
+                    try:
+                        v.start()
+                    except Exception as e:
+                        log(f"voice assistant {w.get('label') or bid!r}: could not start: {type(e).__name__}: {e}")
+                        continue
+                    self.extra[bid] = v
+                    changed = True
+                    log(f"voice assistant {w.get('label') or bid!r}: satellite {v.name!r} on :{v.port} (mDNS {v.mdns})")
+                elif (w.get("label"), w.get("area")) != (v.label, v.area):
+                    v.label, v.area = w.get("label"), w.get("area")
+                    v.name = f"Owl DSP {self.cfg.label} {v.label or bid}"
+                    changed = True
+        if changed and notify and self.on_change:
+            try:
+                self.on_change()
+            except Exception as e:
+                log(f"voice set on_change: {type(e).__name__}: {e}")
+        return changed
+
+    def start(self):
+        self.primary.start()
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="voice-set")
+        self._thread.start()
+
+    def _loop(self):
+        while not self._halt.wait(SYNC_S):
+            try:
+                self.sync()
+            except Exception as e:
+                log(f"voice set: {type(e).__name__}: {e}")
+
+    def stop(self):
+        self._halt.set()
+        for v in self.all():
+            try:
+                v.stop()
+            except Exception:
+                pass

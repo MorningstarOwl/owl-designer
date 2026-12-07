@@ -69,6 +69,7 @@ class Bridge(threading.Thread):
         self._halt = threading.Event()
         self._last_meter = {}
         self._last_sys = {}
+        self._last_stream = {}
         self._discovery_version = -1
         self.ip = None
 
@@ -252,6 +253,14 @@ class Bridge(threading.Thread):
                 out.append((o, "button", {"name": f"Recall {p['name']}", "unique_id": f"{self.node_id}_{o}", "object_id": f"{self.node_id}_{o}",
                                           "device": dev, "availability": avail, "command_topic": f"{self.base}/preset/{p['id']}/press",
                                           "payload_press": "PRESS", "icon": "mdi:play-box"}))
+        # Stream out blocks: how many players pull the stream (an automation re-plays a player that reports "playing" but
+        # no longer listens, e.g. after a Wi-Fi drop); buffer and underruns in the attributes
+        for bid, v in (lst.get("streams") or {}).items():
+            o = f"{oid(bid)}_listeners"
+            out.append((o, "sensor", {"name": f"{v['label']} listeners", "unique_id": f"{self.node_id}_{o}", "object_id": f"{self.node_id}_{o}",
+                                      "device": dev, "availability": avail, "state_topic": f"{self.base}/stream/{bid}/listeners",
+                                      "json_attributes_topic": f"{self.base}/stream/{bid}/attributes", "state_class": "measurement",
+                                      "icon": "mdi:access-point-network", "expire_after": 120}))
         sys_ = [("design", "Design", "mdi:sitemap", None), ("design_state", "DSP state", "mdi:check-network", None),
                 ("ptp_state", "PTP state", "mdi:clock-check", None), ("ptp_offset_ns", "PTP offset", "mdi:timer-sand", "ns"),
                 ("registry_nodes", "NMOS nodes", "mdi:lan", None)]
@@ -294,9 +303,9 @@ class Bridge(threading.Thread):
                 self._pub(f"{self.base}/control/{c['key']}/state", self.fmt(c, c["value"]), retain=True)
         if lst["last_preset"]:
             self._pub(f"{self.base}/preset/state", lst["last_preset"], retain=True)
-        if lst.get("voice"):
-            self.publish_voice(lst["voice"])
-        self._last_meter, self._last_sys = {}, {}
+        for st in lst.get("voices") or ([lst["voice"]] if lst.get("voice") else []):   # 0.14: one per room's satellite
+            self.publish_voice(st)
+        self._last_meter, self._last_sys, self._last_stream = {}, {}, {}
         self.publish_meters(lst["meter_values"])
         self.publish_system(lst["system"], force=True)
 
@@ -309,17 +318,18 @@ class Bridge(threading.Thread):
         return "" if v is None else str(v)
 
     def publish_voice(self, st):
+        p = st.get("prefix") or "voice"           # voice (the original satellite) or voice.<block> (another room's)
         for f in ("state", "last_text", "last_reply", "ha"):
             v = str(st.get(f) or ("" if f != "state" else "idle"))
-            self._pub(f"{self.base}/control/voice.{f}/state", ha_state_text(v), retain=True)
+            self._pub(f"{self.base}/control/{p}.{f}/state", ha_state_text(v), retain=True)
             if f in VOICE_TEXTS:
-                self._pub(f"{self.base}/control/voice.{f}/attributes",
+                self._pub(f"{self.base}/control/{p}.{f}/attributes",
                           json.dumps({"text": v, "length": len(v), "truncated": len(v) > HA_STATE_MAX}), retain=True)
-        self._pub(f"{self.base}/control/voice.mic_live/state", "ON" if st.get("mic_live") else "OFF", retain=True)
-        self._pub(f"{self.base}/control/voice.ptt_hold/state", "ON" if st.get("hold") else "OFF", retain=True)
-        self._pub(f"{self.base}/control/voice.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
+        self._pub(f"{self.base}/control/{p}.mic_live/state", "ON" if st.get("mic_live") else "OFF", retain=True)
+        self._pub(f"{self.base}/control/{p}.ptt_hold/state", "ON" if st.get("hold") else "OFF", retain=True)
+        self._pub(f"{self.base}/control/{p}.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
         if st.get("wake_model"):
-            self._pub(f"{self.base}/control/voice.wake_model/state", str(st["wake_model"]), retain=True)
+            self._pub(f"{self.base}/control/{p}.wake_model/state", str(st["wake_model"]), retain=True)
 
     def publish_meters(self, values):
         # changed by >= 0.5 dB, or not sent for 45 s: the sensors carry expire_after 120 s, so a silent meter must keep
@@ -347,9 +357,21 @@ class Bridge(threading.Thread):
                 self._pub(f"{self.base}/system/{o}/state", str(st), retain=True)
                 self._pub(f"{self.base}/system/{o}/attributes", attrs, retain=True)
 
+    def publish_streams(self, values, force=False):
+        """Listener counts of the Stream out blocks: on a change, else every 30 s (the sensors expire after 120 s)."""
+        now = time.time()
+        for bid, v in values.items():
+            st = "unknown" if not v.get("ok") else str(v["listeners"])
+            attrs = {k: v.get(k) for k in ("path", "port", "ok", "buffered_ms", "underruns", "dropped_ms", "uptime_s")}
+            last = self._last_stream.get(bid)
+            if force or not last or last[0] != st or now - last[1] >= 30:
+                self._last_stream[bid] = (st, now)
+                self._pub(f"{self.base}/stream/{bid}/listeners", st, retain=True)
+                self._pub(f"{self.base}/stream/{bid}/attributes", attrs, retain=True)
+
     def _events(self, q):
         """Bus events -> state topics; meters at 1 Hz; system every 10 s; discovery when the design changes."""
-        last_m = last_s = 0
+        last_m = last_s = last_st = 0
         while not self._halt.is_set():
             try:
                 ev = q.get(timeout=0.5)
@@ -376,6 +398,10 @@ class Bridge(threading.Thread):
                 if now - last_s >= 10.0:
                     last_s = now
                     self.publish_system(self.ctl.system_values())
+                if now - last_st >= 5.0:
+                    last_st = now
+                    if self.ctl.streams():
+                        self.publish_streams(self.ctl.stream_values())
             except Exception as e:
                 log(f"publish: {type(e).__name__}: {e}")
 

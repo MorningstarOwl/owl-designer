@@ -11,6 +11,7 @@ on:
       - "owl-node/owlnode/__init__.py"
       - "owl-node/owlnode/__main__.py"
       - "owl-node/owlnode/controller.py"
+      - "owl-node/owlnode/websec.py"
       - "owl-node/owlnode/web/**"
       - ".github/workflows/addon-image.yml"
       - ".github/scripts/check-versions.py"

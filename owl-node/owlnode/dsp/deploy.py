@@ -16,8 +16,9 @@ from .. import config
 from ..audio import Proc
 from ..config import atomic_write, read_json
 from . import pw
+from . import blocks as B
 from .blocks import CMD_PREFIX
-from .compiler import CompileError, compile_design
+from .compiler import CompileError, compile_design, unique_wire_ids
 from .satellite import share_digest
 
 DESIGN = os.path.join(config.STATE_DIR, "dsp-design.json")
@@ -182,6 +183,8 @@ class GraphOps:
             if bid not in confs or self.procs[bid].conf != self._full_conf(confs[bid]):
                 self.procs.pop(bid).stop()
         for bid, conf in confs.items():
+            if not B.ID_RE.match(str(bid)):
+                raise DeployError(f"block id {bid!r} must match {B.ID_RE.pattern}")    # it becomes a file name below
             if bid not in self.procs:
                 self.procs[bid] = make_proc(bid, self._full_conf(conf))
                 self.procs[bid].path = os.path.join(PW_DIR, f"{bid}.conf")
@@ -298,6 +301,7 @@ class Deployer:
         self.watcher = StreamWatcher(self.event)
         self.watcher.start()
         if self.design:
+            self.design = self.unique_wires(self.design, "the saved design", save=True)
             self._restore()
 
     @property
@@ -347,6 +351,20 @@ class Deployer:
     def event(self, msg):
         log(msg)
         self.events.appendleft({"time": time.time(), "msg": msg})
+
+    def unique_wires(self, design, what, save=False):
+        """A design from disk (the one that ran before a restart, the rollback slot, a restored backup) that repeats a
+        wire id still loads: each later repeat is renamed and an event says so. A deploy from the designer or the API
+        with a repeat is refused instead (compile_design). save: write the renamed design back as the deployed one."""
+        fixed, renames = unique_wire_ids(design)
+        for old, new, path in renames:
+            self.event(f"{what} had two wires with the id {old}: the second ({path}) is now {new}")
+        if renames and save:
+            try:
+                atomic_write(DESIGN, fixed)
+            except OSError as e:
+                self.event(f"could not save the renamed wire id(s): {e}")
+        return fixed
 
     def _compile(self, design, strict=True):
         inv = self.inv.refresh(0)
@@ -693,11 +711,96 @@ class Deployer:
         self.state["rx_latency"] = {k: v for k, v in applied.items() if v is not None}
         return changes
 
+    # ------------------------------------------------------------------ AES67 to Wi-Fi nodes: unicast
+    def _node_status(self, res):
+        """(IS-04 node id, its owl status) of a sender or receiver, from the last inventory."""
+        nm = self.inv.nmos or {}
+        nid = next((d["node_id"] for d in nm.get("devices", []) if d["id"] == (res or {}).get("device_id")), None)
+        return nid, ((nm.get("status") or {}).get(nid) or {})
+
+    def _wifi_targets(self, desired):
+        """{sender id: (ip, port) to aim it at, or None for its own multicast group} for the owl AES67 senders this
+        design patches (and those a previous design aimed). A sender whose only receiver is on a Wi-Fi node goes to
+        that node by unicast; one that also feeds others stays multicast, with a warning."""
+        feeds = {}
+        for rid, sid in desired.patches.items():
+            feeds.setdefault(sid, []).append(rid)
+        want = {}
+        for sid, rids in feeds.items():
+            _, sst = self._node_status(self.inv.senders.get(sid))
+            if not ((sst.get("senders") or {}).get(sid) or {}).get("multicast_group"):
+                continue                     # not an owl AES67 sender that reports its group (an older node, Dante)
+            wifi = []
+            for rid in rids:
+                _, rst = self._node_status(self.inv.receivers.get(rid))
+                if rst.get("link") == "wifi" and rst.get("ip"):
+                    wifi.append((rid, rst))
+            if wifi and len(rids) == 1:
+                rid, rst = wifi[0]
+                key = ((rst.get("receivers") or {}).get(rid) or {}).get("key") or ""
+                n = int(key[2:]) if key[:2] == "rx" and key[2:].isdigit() else 1
+                want[sid] = (rst["ip"], 5004 + 2 * (n - 1))       # one port per receiver: unicast cannot share one
+            else:
+                want[sid] = None
+                warned = self.__dict__.setdefault("_wifi_warned", set())
+                if wifi and sid not in warned:
+                    warned.add(sid)
+                    self.event(f"sender {sid[:8]} feeds a Wi-Fi node and {len(rids) - 1} other receiver(s), so it stays "
+                               "multicast, which Wi-Fi delivers with most packets lost; give the Wi-Fi node its own sender")
+        for sid in self.state.get("unicast") or {}:
+            want.setdefault(sid, None)
+        return want, feeds
+
+    def _aim_senders(self, desired):
+        """Aim (or un-aim) senders per _wifi_targets. -> (receiver ids to re-patch, changes). Best effort: a sender
+        that refuses keeps its state and the next reconcile tries again."""
+        want, feeds = self._wifi_targets(desired)
+        repatch, changes, aimed = set(), [], dict(self.state.get("unicast") or {})
+        for sid, aim in want.items():
+            _, sst = self._node_status(self.inv.senders.get(sid))
+            cur = (sst.get("senders") or {}).get(sid)
+            if not cur:
+                continue                     # its node is down: leave the record, try again later
+            if aim:
+                ok = cur.get("group") == aim[0] and cur.get("port") == aim[1]
+            else:
+                ok = cur.get("group") == cur.get("multicast_group")
+            if not ok:
+                try:
+                    code, resp = self.ctl.aim_sender(sid, *(aim or (None, None)))
+                except Exception as e:
+                    code, resp = 0, str(e)
+                if code not in (200, 202):
+                    self.event(f"sender {sid[:8]}: could not {'aim it at ' + aim[0] if aim else 'put it back on multicast'}"
+                               f" (HTTP {code} {str(resp)[:120]})")
+                    continue
+                changes.append(f"sender {sid[:8]} " + (f"unicast to {aim[0]}:{aim[1]} (Wi-Fi)" if aim else
+                                                       f"back on its multicast group {cur.get('multicast_group')}"))
+                repatch |= set(feeds.get(sid, []))
+            if aim:
+                aimed[sid] = list(aim)
+            else:
+                aimed.pop(sid, None)
+        self.state["unicast"] = aimed
+        return repatch, changes
+
+    def _stale_patch(self, rid, sid):
+        """A receiver patched to the right sender but holding an old transport file: the sender moved (its node got a
+        new address, or it was aimed unicast / back) since, so its group or source no longer matches."""
+        _, rst = self._node_status(self.inv.receivers.get(rid))
+        _, sst = self._node_status(self.inv.senders.get(sid))
+        tp = ((rst.get("receivers") or {}).get(rid) or {}).get("transport") or {}
+        tx = (sst.get("senders") or {}).get(sid) or {}
+        if not tp or not tx.get("multicast_group"):
+            return False
+        return (tx.get("group"), tx.get("source_ip")) != (tp.get("multicast_ip"), tp.get("source_ip"))
+
     def _apply_patches(self, desired, owned_before, adopted):
         changes = []
         self.inv.refresh(0)
+        repatch, changes = self._aim_senders(desired)
         for rid, sid in desired.patches.items():
-            if self._sub(rid) != sid:
+            if self._sub(rid) != sid or rid in repatch or self._stale_patch(rid, sid):
                 code, resp = self.ctl.patch(rid, sid)
                 if code not in (200, 202):
                     raise DeployError(f"IS-05 patch of receiver {rid} <- {sid}: HTTP {code} {str(resp)[:200]}")
@@ -841,6 +944,8 @@ class Deployer:
         """keep_prev: do not move the current design into the rollback slot (the block tests deploy and restore)."""
         with self.lock:
             t0 = time.time()
+            if reason in ("rollback", "restore"):        # a design from disk: repeated wire ids are renamed, not refused
+                design = self.unique_wires(design, f"the {reason} design")
             try:
                 new = self._compile(design, strict=strict)
             except CompileError as e:
@@ -1038,6 +1143,19 @@ class Deployer:
                     atomic_write(STATE, self.state)
                     if ch:
                         self.event("receiver latency: " + "; ".join(ch))
+            if self.desired.patches and now >= getattr(self, "aim_next", 0):
+                self.aim_next = now + 15         # Wi-Fi unicast and stale transport files heal themselves
+                try:
+                    repatch, ch = self._aim_senders(self.desired)
+                    for rid, sid in self.desired.patches.items():
+                        if rid in self.inv.receivers and self._sub(rid) == sid and (rid in repatch or self._stale_patch(rid, sid)):
+                            code, _ = self.ctl.patch(rid, sid)
+                            ch.append(f"re-patched {rid[:8]} <- {sid[:8]} (new transport file) -> {code}")
+                    if ch:
+                        atomic_write(STATE, self.state)
+                        self.event("AES67: " + "; ".join(ch))
+                except Exception as e:
+                    self.event(f"AES67 unicast / transport check: {type(e).__name__}: {e}")
             for rid, sid in self.desired.patches.items():
                 if rid not in self.inv.receivers:
                     continue                     # the node is gone (satellite down); nothing to patch yet
@@ -1056,9 +1174,13 @@ class Deployer:
         """Keep a copy of a deployed design (the designer's History loads one back onto the canvas)."""
         try:
             os.makedirs(HISTORY, exist_ok=True)
+            # The id sorts after every kept entry, also for two in one millisecond (a failed deploy's automatic
+            # rollback) or after the clock stepped back: the pruning below keeps the oldest-named out, never this one.
             ms = int(time.time() * 1000)
-            while any(f.startswith(f"{ms}-") for f in os.listdir(HISTORY)):
-                ms += 1                       # two in one millisecond (a failed deploy's automatic rollback): unique
+            for f in os.listdir(HISTORY):
+                head = f.split("-", 1)[0]
+                if f.endswith(".json") and head.isdigit():
+                    ms = max(ms, int(head) + 1)
             hid = f"{ms}-{reason}"
             atomic_write(os.path.join(HISTORY, hid + ".json"), {"id": hid, "reason": reason, "deployed_at": time.time(),
                                                                  "design": design})
@@ -1123,7 +1245,7 @@ class Deployer:
                 c = self.sats.get(host)
                 if not c or not c.ok:
                     raise DeployError(f"satellite {host} is unreachable")
-                ok, r = c.control([list(x) for x in controls], {bid: conf})
+                ok, r = c.control([list(x) for x in controls], {bid: conf}, params={bid: ctx.params})
                 if not ok:
                     raise DeployError(f"satellite {host}: {r}")
                 done = (r or {}).get("controls_set", 0)

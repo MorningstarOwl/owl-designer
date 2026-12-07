@@ -26,17 +26,29 @@ def frame(text, opcode=1):
     return hdr + data
 
 
+MAX_FRAME = 2**20      # what a browser sends here is a few hundred bytes of JSON; a larger frame ends the session
+
+
 def read_frame(rfile):
-    """-> (opcode, payload bytes) or None at EOF."""
+    """-> (opcode, payload bytes) or None at EOF, on a short read, or for a frame over MAX_FRAME (the announced length
+    is never trusted: a 64-bit length would otherwise be read into memory whole)."""
     h = rfile.read(2)
     if len(h) < 2:
         return None
     fin_op, ln = h[0], h[1]
     masked, n = ln & 0x80, ln & 0x7F
     if n == 126:
-        n = struct.unpack(">H", rfile.read(2))[0]
+        ext = rfile.read(2)
+        if len(ext) < 2:
+            return None
+        n = struct.unpack(">H", ext)[0]
     elif n == 127:
-        n = struct.unpack(">Q", rfile.read(8))[0]
+        ext = rfile.read(8)
+        if len(ext) < 8:
+            return None
+        n = struct.unpack(">Q", ext)[0]
+    if n > MAX_FRAME:
+        return None
     mask = rfile.read(4) if masked else None
     data = rfile.read(n) if n else b""
     if mask:

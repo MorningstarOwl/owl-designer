@@ -142,9 +142,11 @@ describes its expected behaviour (tone in, level out) for those checks.
 
 **Satellite `dsp` role** (`--roles agent,audio,dsp`; compose profile `dsp`; the same service as the hub's, in
 satellite mode when the node has no `hub` role). It is a PipeWire *executor*, not a designer: the hub's `dsp` compiles
-the design, splits off each satellite's **share** (the block processes placed on that host, the links between its own
-PipeWire nodes, its meter taps, the live control values) and pushes it (`PUT /api/dsp/share`); the satellite applies it
-against its own daemon (PipeWire 1.2 on pinode; the blocks are `pipewire -c` clients, like the audio role's), persists
+the design, splits off each satellite's **share** (the blocks placed on that host, the links between its own PipeWire
+nodes, its meter taps, the live control values) and pushes it (`PUT /api/dsp/share`, with the house key: 0.14,
+`owlnode/dsp/auth.py`); the satellite renders each block's process itself, from the share's block types and parameters
+and its own block files (it never takes a config or a command line from the network), and applies it against its own
+daemon (PipeWire 1.2 on pinode; the blocks are `pipewire -c` clients, like the audio role's), persists
 it in `/var/lib/owl-node/dsp-share.json`, restores it by itself after a restart, and reports its graph
 (`GET /api/dsp/graph`, for the hub's inventory), the state of every share link and its meters (`GET /api/dsp/status`).
 The hub finds satellites through the registry (every non-hub owl-node is probed on :8362), polls them at 2 Hz (live
@@ -190,7 +192,7 @@ capabilities and no rtkit: real-time comes from `ulimits` (rtprio 95, nice 40, r
 | File | What |
 |---|---|
 | `Dockerfile`, `entrypoint.sh` | the image; `owl-node agent|audio|video-enc|video-dec|controller|version|shell` |
-| `owlnode/` | `agent.py` (IS-04/IS-05 HTTP, registration, mDNS), `connection.py` (IS-05 state machine, RTP and SRT parameters), `sdp.py` (AES67 and video SDP), `rtpstat.py`, `audio.py` (PipeWire supervisor + config generator), `video.py` (video supervisor), `vpipe.py` (one GStreamer stream: encoder, decoder, stamp, verifier), `controller.py` + `web/routing.html` + `web/designer.html` (+ `web/vendor/`: React 18, React Flow 11) |
+| `owlnode/` | `agent.py` (IS-04/IS-05 HTTP, registration, mDNS), `connection.py` (IS-05 state machine, RTP and SRT parameters), `sdp.py` (AES67 and video SDP), `rtpstat.py`, `audio.py` (PipeWire supervisor + config generator), `video.py` (video supervisor), `vpipe.py` (one GStreamer stream: encoder, decoder, stamp, verifier), `controller.py` + `web/routing.html` + `web/designer.html` (its code: `web/designer.js` and the modules in `web/designer/`; + `web/vendor/`: React 18, React Flow 11) |
 | `owlnode/dsp/` | (D1) `blocks.py` (block types, the template language, the D2 `plugin:` shorthand), `pw.py` (pw-dump/pw-link/pw-cli/pw-metadata), `inventory.py`, `compiler.py`, `deploy.py`, `meters.py`, `server.py` (the `dsp` role's API on :8362); (D2) `controls.py` (named controls, presets, fades, the event bus), `ws.py` (WebSocket), `mqtt.py` (HA discovery bridge) |
 | `dsp/blocks/*.yaml` | the block palette: `aec`, `gain`, `mixer`, `router`, `tone`, `meter` (D1); `compressor`, `limiter`, `eq`, `delay`, `ducker`, `appsink`, `dj-eq` (D2, each with a `test:` section); `xvf3800` (a device block), `rtsp`, `assist` (the voice assistant), `sound` (0.11: the Sound player) |
 | `ladspa/owl_ducker.c` | (D2) the house's LADSPA ducker (stereo program, stereo sidechain; depth/threshold/attack/hold/release, linear dB ramps), built into the image at `/opt/owl-node/ladspa/` |

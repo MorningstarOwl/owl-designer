@@ -1,12 +1,142 @@
 # Owl Designer: review and improvement plan
 
+Two reviews: **review 2** (0.13.0, 2026-12-01) and the roadmap that came out of it, then **review 1** (0.7.2,
+2026-11-13), kept below with its status notes.
+
+# Review 2 (0.13.0): roadmap
+
+Review of the public 0.12.1 code plus a read-only look at a running 0.13.0 house (hub, one node, Home Assistant).
+What holds up: the canvas, safe deploys with rollback, the reconcile loop (a week with zero block restarts and a dozen
+self-repaired links), NMOS conformance in CI, the Panels remote. What does not: review 1's security section was still
+open in full, and more had joined it (below). The phases are in order; each ends in a release.
+
+## Phase 1: security foundation
+
+The findings, all confirmed in the code and, where it was safe to look, on the running house:
+
+1. **Remote code execution on every node**: `PUT :8362/api/dsp/share` took process definitions, and one starting
+   with `#!owl-cmd` ran as a command line. Unauthenticated, from any device on the LAN. Block ids became file names.
+2. **Any web page could drive the hub**: no Host, Origin or Content-Type checks, so a cross-site `text/plain` POST
+   reached deploy, clear, rollback, restore, controls and the injector (noise at up to -3 dBFS for 10 minutes), and
+   DNS rebinding reached everything.
+3. **Cross-site listening**: the probe WebSocket (live PCM of any point, the room mic included) and the control
+   WebSocket never checked Origin.
+4. **Wyoming (TCP 10700)**: any client could replace Home Assistant's control link, and audio events were played
+   from any connection, so anything on the LAN could speak through the house.
+5. **PipeWire config injection**: block labels and App Input names went unescaped into quoted config, and the
+   template engine re-expanded `${...}` inside substituted values.
+6. **No limits**: request bodies and WebSocket frames were read whatever their announced size.
+7. **Secrets at rest**: `.env` (the MQTT URL with its password) and every state file were world-readable; every
+   node kept the hub backup world-readable and served it to anyone; the backup carried RTSP passwords (masked
+   only in the designer).
+8. The hub probed and pushed backups to any owl-node that registered in the (open) NMOS registry.
+
+**1a (branch `security-foundation`)**:
+- Nodes take no code or config from the network: a share carries block types, labels and parameters, and the node
+  renders each block's process from its own block files (`#!owl-cmd` is gone from shares; unknown types are refused
+  with a clear error). Ids are validated; every substituted string is escaped; App Input names are validated.
+- One request guard on every HTTP server (controller, hub engine, nodes, Stream out): a Host allow-list against DNS
+  rebinding (IP literals, single-label names, `.local`/`.lan`/`.home.arpa`/`.internal`, the machine's own names,
+  plus `OWL_ALLOWED_HOSTS`), same-origin checks (Origin, Sec-Fetch-Site) on writes and WebSocket upgrades, body and
+  frame caps. Home Assistant's ingress is trusted by its proxy's address.
+- Node authentication: a node is paired with a **pairing code** (shown by `install.sh` on the node) and then accepts
+  share, control, clear, injector and backup calls only with the hub's **house key**. A node paired before 1a
+  accepts calls only from its hub's address until the upgraded hub hands it the key. The key and backups go only to
+  nodes added in the designer, never to nodes merely found in the registry.
+- Wyoming: the control link is pinned to Home Assistant's address (learnt on first connection; `OWL_VOICE_ALLOW`, and
+  a Forget button while HA is offline); other connections may only describe and ping.
+- Secrets: state files and `.env` are written 0600.
+
+**1b (next)**: a login for the designer and the engine API on the LAN (HA ingress stays the zero-config way in), API
+tokens for automations (`rest_command`), a key in Stream out URLs. Until then a device on the LAN can still change
+the design through the hub's API, and could learn the house key by adding a fake node there. Later: NMOS IS-10 /
+BCP-003 for the agent's NMOS APIs, whose open CORS the NMOS specifications expect.
+
+## Phase 2: reliability and the designer
+
+- Live controls: on "unknown resource" from pw-cli, refresh the node ids and retry once, and report the real outcome
+  (the running house logged four lost fader moves in three days).
+- The draft: a version on every save, so a second editor gets "changed elsewhere: reload or overwrite" instead of
+  silently overwriting; save failures shown.
+- Deploy warns about panel items it orphans; version skew between the hub and a node shown and warned.
+- Packet loss shown per minute, not as a lifetime total; the registry container not listed as a node.
+
+## Phase 3: provisioning and updates from the designer
+
+- AES67 senders, receivers and channel counts set per node in the Nodes panel (today `install.sh --tx/--rx`; the house
+  logged "no free AES67 receiver on loud-owl (install.sh --rx there)").
+- Each node's version in the designer, a skew warning, and one-click update of a node.
+
+## Phase 4: casting from phones
+
+Goal: anyone in the house picks a room in their phone's own cast or speaker menu, and the audio arrives on the canvas
+as a source that can be wired anywhere (through the ducker, EQ and limiter; into the echo canceller's reference).
+
+**One block family, one pattern.** A *cast receiver* block runs the protocol's receiver as a process the engine starts
+from typed parameters (the launcher phase 1 leaves for RTSP and Stream out), and the receiver plays into a stable
+PipeWire node of the block (a copy sink, like App Input), so wires never depend on which phone is connected. Common
+to every receiver: the name phones show, an enable switch, *now playing* (title, artist, which device) as a read-only
+control and HA sensor, a *playing* state that automations and the ducker can follow, the sender's volume mapped to a
+gain control, and an optional password or PIN. A receiver runs on the hub or on any node, and is advertised only while
+its block is deployed.
+
+| Protocol | Senders | Receiver on Linux | Verdict | Notes |
+|---|---|---|---|---|
+| AirPlay (2) | iPhone, iPad, Mac built in; Android through apps | shairport-sync (+ nqptp for AirPlay 2) | **Build first** | nqptp needs UDP 319/320, which the hub's `--ptp-udp` ptp4l holds: AirPlay 2 on a machine without it, else classic AirPlay. Check Ubuntu 26.04's package build options; otherwise build it in the image like JPEG XS. mDNS through the host's avahi or shairport-sync's own. |
+| Spotify Connect | every phone and desktop with Spotify (Premium) | librespot | **Build** | not a standard, but the most used "cast" in homes; zeroconf discovery |
+| DLNA / UPnP renderer | Android apps (BubbleUPnP and many players), Windows "Cast to device", Home Assistant's DLNA integration | gmrender-resurrect (GStreamer, already in the image) | **Build** | a pushed URL; also lets automations play a URL into a room |
+| Bluetooth (A2DP sink) | every phone | BlueZ + PipeWire on the host | **Build, with hardware** | needs an adapter on that machine; PipeWire already makes a connected phone a source node, so the work is a stable block node plus pairing (pairing mode, PIN, trusted devices) through the host's BlueZ over D-Bus; one room's range |
+| Auracast (LE Audio broadcast) | recent Android phones (Audio sharing) | BlueZ BAP broadcast sink + PipeWire | **Spike first** | needs an LE Audio controller (Bluetooth 5.2+ isochronous channels, e.g. Intel AX210/BE200 with current firmware; not the Pi 5's radio); BlueZ and PipeWire support is still experimental |
+| Google Cast (Chromecast) | Android, Chrome | none usable | **Not feasible** | senders check the receiver's Google-issued device certificate, which open-source receivers cannot present. Receiving from Android is covered by Spotify Connect, DLNA and Bluetooth; *sending* to Chromecast and Google speakers is feasible and belongs to phase 5 |
+| Miracast | Windows (Win+K), Samsung Smart View | MiracleCast (unmaintained) | **Not recommended** | Wi-Fi Direct screen mirroring: needs a P2P-capable Wi-Fi card on the receiver (owl-nodes are wired), video first, dropped from Pixel phones |
+
+Order: the shared block base, then AirPlay, Spotify Connect, DLNA, Bluetooth, and the Auracast spike. Each receiver
+comes with a live test (a recorded stream into the receiver, the level measured on its output node), its ports in the
+README's port table, and is off until a block of it is deployed.
+
+## Phase 5: reach
+
+- A transport that tolerates Wi-Fi rooms (buffered RTP or Snapcast-style), so a room without a cable can take part.
+  Stopgap since 0.14: `install.sh --wifi` accepts a Wi-Fi media interface (refused otherwise), with no PTP: the node
+  runs on the system clock, so its AES67 streams drift and can drop out over the air. Good enough for a microphone
+  and a room's voice assistant (sleepy-owl, the master bedroom Pi 5, runs this way), not for music in step with
+  other rooms. Into a Wi-Fi node the hub sends unicast (multicast over Wi-Fi lost ~95% of the packets) and the wire
+  takes a 100-200 ms latency; Wi-Fi power saving is off. What is left: the transport itself, a Wi-Fi node that
+  needs a stream other receivers also use (today it stays multicast, with a warning: it needs a second sender), a
+  Routing badge for Wi-Fi nodes, and a re-run that remembers `--wifi`. Since 0.14 a node that comes up off the
+  network brings it back itself (`owl-node-netwatch`), keeps its journal across reboots, and the hub follows it to
+  a new address once it proves it holds the house key. Still to do: the node telling its hub where it is when its
+  address changes (today the hub waits for the registry), and a DHCP reservation hint in the Nodes panel.
+- One voice assistant per room (0.14): several Voice assistant blocks in one design, each its own Wyoming satellite
+  in Home Assistant (its own port, device, wake switch and controls), so the bedroom answers in the bedroom.
+- A high-pass (DC blocker) on the EQ block: capture sticks such as the MS210x Easycap put a fixed DC bias on their
+  audio (sleepy-owl's TV feed: half of full scale). Today a host filter-chain on the node removes it (README,
+  troubleshooting); a `hp_freq_hz` on the EQ would let the design do it, on whichever machine the block runs.
+- Outputs to the speakers people own: Stream out as a product feature, Snapcast, AirPlay and Google Cast *senders*,
+  ESPHome media players.
+
+## Phase 6: install and images
+
+- Headless hubs (PipeWire on a server, the user session kept up at boot), package managers other than apt, Docker
+  wherever it is installed (snap included), a clear message on PulseAudio systems.
+- A slim audio-only image for nodes that need neither video nor the wake word (today every node pulls ~360 MB).
+
+## Phase 7: maintainability
+
+- Split `compile_design` (629 lines, complexity 181); narrow the 105 blind `except Exception`; tests for the voice
+  satellite, rollback, presets and fades, and the designer beyond the wire router; README screenshots of the current
+  canvas; a Panels-only view for the household.
+
+# Review 1 (0.7.2)
+
 Review of the repository at owl-designer 0.7.2 (2026-11-13): the NMOS agent, IS-05, the AES67 audio supervisor, the
 DSP compiler/deployer, the APIs, the Wyoming voice satellite, video, the installer, CI and the Home Assistant add-on.
 Findings come from reading the code; nothing was built or run (the repository has no tests to run).
 
-Status: **section 1 (security) is deferred**; **section 2 (bugs) is fixed in 0.7.3**; **section 3 items 1-2 are done in
-0.8.0, items 4 and 7 in 0.9.0; items 3, 5 and 6 are designed below, not built**; **section 4 is done in 0.10.0**; **section 5 is done
-(items 1-5) or deliberately deferred (item 6)** (see the notes under each item).
+Status: **section 1 (security) is deferred** (taken up by review 2's phase 1); **section 2 (bugs) is fixed in 0.7.3**;
+**section 3 items 1-2 are done in 0.8.0, items 4 and 7 in 0.9.0; items 3, 5 and 6 are designed below, not built**;
+**section 4 is done in 0.10.0**; **section 5 is done (items 1-5) or deliberately deferred (item 6)** (see the notes under
+each item).
 
 ## 1. Security (deferred)
 
@@ -165,9 +295,9 @@ Status: **section 1 (security) is deferred**; **section 2 (bugs) is fixed in 0.7
 6. ~10 hand-rolled `BaseHTTPRequestHandler` routers and a custom WebSocket; a 118 KB single-file `designer.html`. A
    small framework (aiohttp/Starlette) would centralise validation, auth and WebSockets; a UI build step would let the
    designer be split up.
-   *Partly done:* the designer page is now `designer.html` (structure), `designer.css` and `designer.js`, still with
-   no build step. *Deferred on purpose:* moving the servers to aiohttp/Starlette rewrites every endpoint and the
+   *Partly done:* the designer page is now `designer.html` (structure), `designer.css`, and its code as native ES
+   modules (`designer.js` and `designer/*.js`, loaded by the browser as they are), still with no build step. *Deferred on purpose:* moving the servers to aiohttp/Starlette rewrites every endpoint and the
    threading model at once, adds dependencies to an image that has none beyond Debian packages, and buys little until
    the security work (section 1: a token, Origin checks) needs a middleware layer; do them together then. Likewise a UI
-   build step (bundler, components in modules) is worth it when the designer is next reworked, not as a move on its
-   own: the page works, is tested headless, and has no toolchain to maintain.
+   build step (a bundler, JSX) is worth it only when something needs it, not as a move on its own: the page works, is
+   tested headless, and has no toolchain to maintain.

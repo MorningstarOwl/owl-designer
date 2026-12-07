@@ -29,9 +29,14 @@ Cross-host rules (a block or device port lives on one host; the hub and every ds
   NMOS sender/receiver ports         = patches, as before (video wires are always patches, unicast senders aimed)
 Never a transport choice for the user. Pure function of (design, inventory, block types, previous allocation): no
 side effects."""
+import os
+
 from . import blocks as B
 
 NO_WIRE = object()
+# the hub's original voice satellite listens here (voice.PRIMARY_PORT); a Voice assistant block on this port is the one
+# behind the voice.* controls, any other port is another room's satellite (voice.VoiceSet)
+VOICE_PRIMARY_PORT = int(os.environ.get("OWL_VOICE_PORT") or 10700)
 MIN_LATENCY_MS, MAX_LATENCY_MS = 1.0, 500.0     # the agent's limits for a receiver's playout latency
 
 
@@ -58,18 +63,20 @@ class Desired:
         self.pending = {}            # wire id -> why it is not compiled yet (a device that is absent; non-strict only)
         self.moves = []              # [{node, target, wire}]: app streams re-targeted into a block (wire "move": true)
         self.tx_alloc = {}           # "<host>|<source key>" -> {sender, offset, channels} (stable across deploys; pick_slot)
-        self.voice = None            # the Voice assistant block (engine voice): {block, label, mic, reply, mic_wire, reply_wire}
+        self.voices = {}             # Voice assistant blocks (engine voice): block id -> {block, label, port, mic, reply, mic_wire, reply_wire}
+        self.voice = None            # the one of them on VOICE_PRIMARY_PORT (the hub's original satellite), or None
         self.voice_wires = {}        # wire id -> the hub node it names (the assistant's listen source / reply target)
         self.rtsp_video = {}         # RTSP blocks with video: block id -> {url, path, latency_ms, codec, label} (MediaMTX)
         self.raw_patches = {}        # receiver id -> {block, path, label, latency_ms, wire}: IS-05 patch with our own SDP
         self.rx_latency = {}         # owl AES67 receiver id -> playout latency (ms) the design sets (else the node's own)
+        self.streams = {}            # Stream out blocks (engine stream): block id -> {path, port, label} (HTTP on the hub)
 
     def share(self, host, design_name):
         return self.shares.setdefault(host, new_share(host, design_name))
 
     def summary(self):
         return {"procs": sorted(self.procs), "links": self.links, "patches": self.patches, "alloc": self.alloc, "tx_alloc": self.tx_alloc,
-                "taps": self.taps, "warnings": self.warnings, "wires": self.wire_impl, "moves": self.moves,
+                "taps": self.taps, "warnings": self.warnings, "wires": self.wire_impl, "moves": self.moves, "streams": self.streams,
                 "shares": {h: {"blocks": sorted(s["blocks"]), "links": len(s["links"]), "taps": sorted(s["taps"])} for h, s in self.shares.items()}}
 
 
@@ -79,6 +86,56 @@ def parse_ep(ref):
         return None, None
     b, p = ref.rsplit("|", 1)
     return b, p
+
+
+def duplicate_wire_ids(design):
+    """Errors for wire ids that more than one wire of the design uses: ["duplicate wire id wbv4 (a|out -> b|in and ...)"].
+    The canvas never repeats one; a design edited by hand or through the API can, and then the status of one wire, its
+    route on the canvas and deleting it all hit both."""
+    seen, out = {}, []
+    for w in (design or {}).get("wires") or []:
+        wid = w.get("id") if isinstance(w, dict) else None
+        if not wid:
+            continue
+        if wid in seen:
+            out.append(f"duplicate wire id {wid} ({seen[wid]} and {w.get('from')} -> {w.get('to')})")
+        else:
+            seen[wid] = f"{w.get('from')} -> {w.get('to')}"
+    return out
+
+
+def unique_wire_ids(design):
+    """-> (design, renames): a design that repeats a wire id, with each later repeat renamed ('<id>_2', '<id>_3', ...,
+    never an id already in use), and [(old id, new id, "from -> to")]. The design itself is not changed; without
+    repeats it is returned as it is. For a design that is already deployed: it still loads and runs (the engine
+    refuses a repeat in a plan, a deploy or a draft)."""
+    wires = (design or {}).get("wires") or []
+    ids = [w.get("id") for w in wires if isinstance(w, dict)]
+    if len(set(i for i in ids if i)) == len([i for i in ids if i]):
+        return design, []
+    taken, seen, renames, out = set(i for i in ids if i), set(), [], []
+    for w in wires:
+        wid = w.get("id") if isinstance(w, dict) else None
+        if wid and wid in seen:
+            n = 2
+            while f"{wid}_{n}" in taken:
+                n += 1
+            new = f"{wid}_{n}"
+            taken.add(new)
+            renames.append((wid, new, f"{w.get('from')} -> {w.get('to')}"))
+            w = dict(w, id=new)
+        elif wid:
+            seen.add(wid)
+        out.append(w)
+    d = dict(design, wires=out)
+    sig = (design.get("canvas") or {}).get("signals")
+    if isinstance(sig, dict):          # a wire drawn as a signal name: both wires were drawn that way, and stay so
+        sig = dict(sig)
+        for old, new, _ in renames:
+            if old in sig:
+                sig[new] = sig[old]
+        d["canvas"] = dict(design["canvas"], signals=sig)
+    return d, renames
 
 
 class Slot:
@@ -141,6 +198,10 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
         if not bt:
             d.errors.append(f"block {bid}: unknown type {b.get('type')!r}")
             continue
+        bad = bt.invalid_params(b.get("params"))
+        if bad:
+            d.errors += [f"block {bid} ({b.get('label') or bt.label}): {m}" for m in bad]
+            continue
         host = b.get("host") or hub
         if host != hub and host not in sat_hosts:
             if strict:
@@ -156,10 +217,17 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             if host != hub:
                 d.errors.append(f"block {bid}: the voice assistant runs on the hub only")
                 continue
-            if d.voice:
-                d.errors.append(f"block {bid}: a design has one voice assistant ({d.voice['block']} is already one)")
+            vport = int(ctx.params.get("port") or VOICE_PRIMARY_PORT)
+            other = next((v for v in d.voices.values() if v["port"] == vport), None)
+            if other:
+                d.errors.append(f"block {bid} ({ctx.label}): Wyoming port {vport} is already {other['label']}'s; give each "
+                                f"voice assistant its own port")
                 continue
-            d.voice = {"block": bid, "label": ctx.label, "mic": None, "reply": None, "mic_wire": None, "reply_wire": None}
+            d.voices[bid] = {"block": bid, "label": ctx.label, "port": vport, "area": (ctx.params.get("area") or "").strip() or None,
+                             "mic": None, "reply": None,
+                             "mic_wire": None, "reply_wire": None}
+            if vport == VOICE_PRIMARY_PORT:
+                d.voice = d.voices[bid]
         blocks[bid] = {"type": bt, "ctx": ctx, "nodes": nm, "ports": bt.ports(ctx.params), "host": host}
         d.block_host[bid] = host
         if bt.engine == "voice":
@@ -189,6 +257,24 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                                      "codec": ctx.params.get("video_codec") or "auto", "label": ctx.label}
             d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), False) for pid in nm if conf]
             continue
+        if bt.engine == "stream":
+            if host != hub:
+                d.errors.append(f"block {bid}: a Stream out block runs on the hub only")
+                continue
+            path = B.stream_path(ctx.params.get("path"), bid)
+            port = int(ctx.params.get("port") or 8370)
+            if path is None:
+                d.errors.append(f"block {bid} ({ctx.label}): the stream name may hold only letters, digits, - and _")
+                continue
+            clash = next((o for o, v in d.streams.items() if v["port"] == port), None)
+            if clash:
+                d.errors.append(f"block {bid} ({ctx.label}): port {port} is already the port of Stream out {clash}")
+                continue
+            d.streams[bid] = {"path": path, "port": port, "label": ctx.label}
+            d.procs[bid] = bt.render_conf(ctx)
+            d.block_nodes[bid] = bt.node_names(ctx)
+            d.block_outputs[bid] = []
+            continue
         if host == hub:
             if bt.engine == "pipewire":
                 d.procs[bid] = bt.render_conf(ctx)
@@ -206,6 +292,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                     sh["links"].append(dict(l, wire=f"{bid}:internal"))
             sh["block_nodes"][bid] = bt.node_names(ctx)
         d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), bool(nm[pid].get("monitor"))) for pid in nm if nm[pid]["dir"] == "out"]
+    # wires are known by their id (status, the canvas, deleting one): two wires with one id are refused like two blocks
+    d.errors += duplicate_wire_ids(design)
 
     def endpoint(ref, role):
         """-> dict(kind=pw|nmos_tx|nmos_rx|meter, host, ...), or None with an error recorded."""
@@ -340,7 +428,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
     for w in design.get("wires") or []:
         b_, _ = parse_ep(w.get("to"))
         if b_ and b_.startswith("pw:") and b_.count(":") >= 2:
-            explicit_tx.add(b_.split(":", 2)[2])
+            dev = inv.block(b_) if hasattr(inv, "block") else None
+            explicit_tx.add((dev or {}).get("node") or b_.split(":", 2)[2])
     tx_by_src = {}               # host -> {source key: Slot}
     tx_chan = {}                 # host -> {sender id: [source key or None per channel]}
 
@@ -521,24 +610,27 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
     def voice_wire(wid, src, dst):
         """A wire into the assistant's listen input or out of its reply output: no link of ours; it names the node the
         satellite records from (pw-record --target) or plays its answers into (pw-play --target)."""
-        v = d.voice
+        v = d.voices[dst["block"] if dst["kind"] == "voice" else src["block"]]
+        who = f"the voice assistant {v['label']}" if len(d.voices) > 1 else "the voice assistant"
         if dst["kind"] == "voice":
             if src["kind"] != "pw" or src.get("host") != hub:
-                raise CompileError([f"wire {wid}: the voice assistant listens to a PipeWire source on the hub (a mic, the AEC's clean mic)"])
+                raise CompileError([f"wire {wid}: {who} listens to a PipeWire source on the hub (a mic, the AEC's clean mic; for a "
+                                     f"mic on another machine, wire it into an AEC on the hub)"])
             if src.get("monitor"):
-                raise CompileError([f"wire {wid}: the voice assistant cannot listen to a speaker's monitor; wire a mic or the AEC's clean mic"])
+                raise CompileError([f"wire {wid}: {who} cannot listen to a speaker's monitor; wire a mic or the AEC's clean mic"])
             if v["mic"]:
-                raise CompileError([f"wire {wid}: the voice assistant already listens to {v['mic']} (wire {v['mic_wire']}); it has one listen wire"])
+                raise CompileError([f"wire {wid}: {who} already listens to {v['mic']} (wire {v['mic_wire']}); it has one listen wire"])
             v["mic"], v["mic_wire"] = src["node"], wid
             d.voice_wires[wid] = src["node"]
-            return f"voice assistant listens to {src['node']} (pw-record while the mic is live)"
+            return f"{who} listens to {src['node']} (pw-record while the mic is live)"
         if dst["kind"] != "pw" or dst.get("host") != hub:
-            raise CompileError([f"wire {wid}: the voice assistant's reply goes to a PipeWire input on the hub (the ducker's sidechain, a speaker)"])
+            raise CompileError([f"wire {wid}: {who}'s reply goes to a PipeWire input on the hub (the ducker's sidechain, a speaker, "
+                                 f"or a block on the hub wired on to another room)"])
         if v["reply"]:
-            raise CompileError([f"wire {wid}: the voice assistant already replies into {v['reply']} (wire {v['reply_wire']}); it has one reply wire"])
+            raise CompileError([f"wire {wid}: {who} already replies into {v['reply']} (wire {v['reply_wire']}); it has one reply wire"])
         v["reply"], v["reply_wire"] = dst["node"], wid
         d.voice_wires[wid] = dst["node"]
-        return f"voice assistant replies play into {dst['node']}"
+        return f"{who}'s replies play into {dst['node']}"
 
     def latency_of(obj, what):
         v = obj.get("latency_ms")
@@ -737,10 +829,11 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
     for wid, rid in d.wire_patch.items():
         if rid in d.rx_latency and wid in d.wire_impl:
             d.wire_impl[wid].append(f"receiver playout latency {d.rx_latency[rid]:g} ms")
-    if d.voice and not d.voice["mic"]:
-        d.warnings.append(f"the voice assistant ({d.voice['label']}) has nothing wired into 'listen': it cannot hear anything")
-    if d.voice and not d.voice["reply"]:
-        d.warnings.append(f"the voice assistant ({d.voice['label']}) has no 'reply' wire: its answers play on the default speaker without ducking")
+    for v in d.voices.values():
+        if not v["mic"]:
+            d.warnings.append(f"the voice assistant ({v['label']}) has nothing wired into 'listen': it cannot hear anything")
+        if not v["reply"]:
+            d.warnings.append(f"the voice assistant ({v['label']}) has no 'reply' wire: its answers play on the default speaker without ducking")
     if d.errors:
         raise CompileError(d.errors)
     return d

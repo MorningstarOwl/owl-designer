@@ -8,13 +8,17 @@ Issues:
   silent    an active AES67 receiver gets no packets at all
   restart   a block process restarted in the last RESTART_WINDOW_S
   node      a node does not answer (its status, or its dsp role)
+  device    a sound card a wire needs is missing on a machine that is up (unplugged after a move, a dead USB hub):
+            hardware only (alsa_*), for DEVICE_GRACE_S; apps such as squeezelite come and go by design
   design    the design does not apply / the registry does not answer
 """
-import time
+import re, time
 
 PTP_TOLERANCE_NS = 10_000
 LOSS_WINDOW_S = 60
 RESTART_WINDOW_S = 600
+DEVICE_GRACE_S = 60
+MISSING_DEVICE = re.compile(r"no device (pw:[^:\s]+:\S+) in the inventory")
 
 
 def _ptp_issue(name, st):
@@ -42,6 +46,7 @@ class Health:
         self.dep, self.inv = dep, inv
         self.loss = {}                 # receiver id -> [(time, lost_total)]
         self.restarts = {}             # block id -> [(time, total_restarts)]
+        self.absent = {}               # device block id -> first seen missing
 
     def _nodes(self):
         nmos = self.inv.nmos or {}
@@ -91,7 +96,27 @@ class Health:
         for host, c in list((getattr(self.inv, "sats", None) or {}).items()):
             if not getattr(c, "ok", True):
                 add("node", host, f"{host}'s dsp role does not answer")
+        for dev, (host, wires) in self._missing_devices(now).items():
+            add("device", host, f"{host}: {dev.split(':', 2)[2]} is missing (unplugged, or its USB hub has no power?): "
+                                f"wire{'s' if len(wires) > 1 else ''} {', '.join(sorted(wires))} wait{'' if len(wires) > 1 else 's'} for it")
         return {"ok": not issues, "issues": issues, "time": now}
+
+    def _missing_devices(self, now):
+        """Sound cards the deployed design waits for (its pending wires) on machines that are up: the hub, and every
+        satellite that answers (one that does not is a `node` issue already). -> {device id: (host, {wire ids})}"""
+        pending = getattr(getattr(self.dep, "desired", None), "pending", None) or {}
+        up = {getattr(getattr(self.dep, "cfg", None), "name", None)}
+        up |= {h for h, c in (getattr(self.inv, "sats", None) or {}).items() if getattr(c, "ok", False)}
+        found = {}
+        for wid, why in pending.items():
+            for dev in MISSING_DEVICE.findall(str(why)):
+                host, name = dev.split(":", 2)[1:]
+                if host in up and name.startswith("alsa_"):
+                    found.setdefault(dev, (host, set()))[1].add(wid)
+        for dev in list(self.absent):
+            if dev not in found:
+                del self.absent[dev]
+        return {dev: v for dev, v in found.items() if now - self.absent.setdefault(dev, now) >= DEVICE_GRACE_S}
 
 
 def _esc(v):
@@ -102,13 +127,13 @@ def metrics(dep, inv, taps=None, health=None, version=""):
     """Prometheus text exposition (version 0.0.4) of the hub's view of the system."""
     out, seen = [], set()
 
-    def m(name, value, help_, kind="gauge", **labels):
+    def m(name, value, help_, mtype="gauge", **labels):
         if value is None:
             return
         if name not in seen:
             seen.add(name)
             out.append(f"# HELP {name} {help_}")
-            out.append(f"# TYPE {name} {kind}")
+            out.append(f"# TYPE {name} {mtype}")
         lab = ",".join(f'{k}="{_esc(v)}"' for k, v in labels.items())
         out.append(f"{name}{{{lab}}} {float(value):g}" if lab else f"{name} {float(value):g}")
     m("owl_info", 1, "owl-node version of the hub", version=version)
@@ -154,6 +179,6 @@ def metrics(dep, inv, taps=None, health=None, version=""):
         kinds = {}
         for i in h["issues"]:
             kinds[i["kind"]] = kinds.get(i["kind"], 0) + 1
-        for k in ("ptp", "loss", "silent", "restart", "node", "design"):
+        for k in ("ptp", "loss", "silent", "restart", "node", "device", "design"):
             m("owl_health_issues", kinds.get(k, 0), "issues by kind", kind=k)
     return "\n".join(out) + "\n"

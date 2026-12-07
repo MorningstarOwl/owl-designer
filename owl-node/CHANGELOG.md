@@ -3,6 +3,197 @@
 The engine (the `owl-node` image, `install.sh`, the designer pages). The Home Assistant add-on has its own:
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
+## Unreleased
+- **Two wires with one id are refused.** A plan, a deploy and the designer's draft refuse a design in which two wires
+  share an id (`duplicate wire id wbv4`), as they already did for blocks. The house design had two `wbv4` (edited
+  outside the canvas): the designer drew both on one route, deleting one deleted both, and the page added copies of
+  their elements on every refresh (123 wire elements for 36 wires became 769 in six minutes). A design that is
+  already deployed with a repeat still loads when the engine starts, on a rollback and from a restored backup: the
+  later wire is renamed (`wbv4_2`) and an event says so. The designer renames a repeat when it opens a design and
+  says so; Deploy saves the new id.
+- **Wires no longer turn back at their ports.** Spreading parallel wires into lanes could move the run next to a
+  port past it, and a group of runs with no common free channel was put at the average of their positions: wires left
+  an output heading west back through their own block, or came into an input from the east underneath it, and since
+  wires are drawn below blocks the port looked unconnected (9 of the house's 34 wires, 2026-12-06). The run next to a
+  port now stays on its side, and such a group is split into parts that each have a channel. The router's tests check
+  on every case, the house canvas as measured and random canvases that each wire leaves and enters heading east and
+  crosses no block unless it is boxed in.
+- **No more long detours from lane spreading.** A run is now moved at most 120 px to the middle of the free space
+  around it. A short piece of a wire in open space (the channel between a machine's inputs and its blocks, open down
+  to the next machine) was lined up with wires 600 px further down: the AEC's two reference wires made a U-turn below
+  the Living Room's blocks.
+- **Blocks no longer sit on top of each other.** When the designer opens a design, a block that overlaps one before it
+  (Bedroom reference boost sat on Bedroom volume, placed by an edit outside the canvas) is moved below, clear of every
+  block, and a message says so. Like an auto-placed block it is saved with the next edit; Organize tidies the rest.
+  Messages at the bottom of the page now stack instead of replacing each other.
+- **Absent devices keep their ports and their name.** A device of the design that is not there now (an app's stream
+  exists only while it plays; a USB card unplugged; a node that is down) was drawn as a grey box without ports, under
+  its system name, and its wires were not drawn at all. The designer now remembers each device on the canvas as it
+  was last seen (its name, kind and ports, in the design's `devices`; not a change for Deploy, and saved with the next
+  edit or deploy, never by itself), and draws an absent one with those ports, the name given in the designer, and
+  dashed wires. Ports its wires use are drawn even for a device not seen since. An app stream says **idle: appears
+  when it plays**, hardware **missing**.
+- **Check design.** A **Check** button in the designer's toolbar (with a count when it finds something) and a section
+  in **Deploy…** list what in the draft is broken or left over: an id two wires or two blocks share, a processing
+  block with no wire, a panel item whose control the design does not have (its block was removed), layout entries of
+  things no longer in the design or the house (a machine that is only down keeps its places), blocks on top of each
+  other, and a device not seen for 30 days (an app stream: not played) whose wires wait for nothing. Each has a
+  **Fix** button that edits the draft like any edit (Ctrl+Z undoes it, Deploy puts it in the room); in Deploy… the
+  plan is made again after a fix.
+- **Machine status strip.** A strip under the designer's toolbar names each machine that needs a look: not
+  answering, not paired with this hub, without PTP lock (Sleepy-Owl's **PTP FAULTY**, a machine on its system clock)
+  or on another owl-node version than the hub (a patch release apart is shown muted). It reads the same data as the
+  Nodes panel and the Routing page, and is not drawn when every machine is fine.
+- **Devices keep their identity when PipeWire renames them.** WirePlumber appends .2, .3, ... to a sound card's node
+  name when the name is taken, also by a node it has not forgotten after a profile switch or a re-plug (WiseOwl's three
+  devices had become `...hdmi-stereo.8`, `...analog-stereo.39` and `...analog-stereo.38`). A device's id is now its
+  name without that suffix, and a design that names it with or without a suffix still finds it, so wires and names on
+  it no longer turn into "not present" ghosts next to an unwired copy. Nodes send the hub the properties that identify
+  a device (profile, card, USB serial, bus path) from this version on.
+- **"This looks like X, which was here before."** When a device the design uses is missing and another one on the same
+  machine looks like it (the same USB model on another port, the same card with another profile, the same app under a
+  numbered name), the designer says so on both and offers to move the design's wires, place and name to it.
+- **The designer lists the house by machine.** The left panel is now a Devices tree: each machine with its status
+  (answering, paired, PTP lock, owl-node version) merged from its NMOS node, the Nodes list and the satellite, then its
+  inputs and outputs (a camera's video sender is an input, a display's video receiver an output) and how many blocks
+  run there. Devices are renamed and hidden in place. A machine's ⋯ menu adds it with its pairing code, shows its
+  network transport or removes it; "＋ Add a device…" opens a dialog in place of the permanent pairing form.
+- **Network transport stays off the canvas.** NMOS node blocks and AES67 senders and receivers are what the hub
+  allocates for wires between machines; they are no longer drawn unless a design wires one by hand or View ▾ "Show
+  network transport" is on (for all machines, or one from its ⋯ menu). An NMOS block that carries a video wire shows
+  only its video ports.
+- **Machine cards.** The designer's canvas is a column of cards, one per machine: a device sits in its machine's card,
+  a processing block in the card of the machine it runs on (the hub's when it has none). Dragging a block into another
+  card makes it run there (Deploy… shows the change; Ctrl+Z puts it back). A block that only runs on the hub (voice
+  assistant, RTSP camera, Stream out) and a device stay in their card: the card turns red and says why. Inside a card
+  inputs are on the left, processing in the middle, outputs on the right; the cards are stacked with the hub's first
+  and the machines it has the most wires with next to it, each moved sideways so wires between cards stay short. A
+  card's ▾ folds it to its inputs and outputs; wires to what is folded away go dashed to its edge. An input that two
+  or more wires feed is marked Σ (the signals are added together), also in the inspector. The first time a design
+  laid out before cards opens, it is laid out by card once (only places change, saved with the next edit); Organize
+  lays out each card again. An echo canceller's reference is laid out as the way back of its voice loop, so the voice
+  path reads left to right from the mic and a card is as wide as its longest chain, no wider.
+- **One-row toolbar.** ＋ Block opens a searchable list (drag a block from it onto the canvas); View ▾ and Design ▾ hold
+  the view switches and the design's name, latency, export, history and sounds; events open from 🔔 with a count of
+  new ones. The toolbar fits in one row from 1,024 px wide. Ids, control keys and PipeWire node names moved to the
+  inspector's *Advanced* section.
+- **The designer's code is in modules.** `designer.js` was one 2,450-line file; the page's code is now native ES
+  modules in `web/designer/` (the canvas, the inspector, the Devices list, the menus, the Panels tab, the probe, Check
+  design, the API), which the browser loads as they are: still no build step. The page looks and works as before.
+  A proxy in front of the designer must pass `/designer/*.js` too (Home Assistant's ingress does).
+- **The design history keeps the newest deploy.** Two deploys in one millisecond (a failed deploy and its
+  automatic rollback), or a deploy after the clock stepped back, could be named before the kept entries, and
+  pruning to the last 20 then deleted the new one at once: History showed the previous deploy as the newest. A new
+  entry is now always named after every kept one.
+
+## 0.14.1
+Only the hub changes (its voice satellite); nodes can stay on 0.14.0.
+- **Voice: long answers are no longer cut off.** Home Assistant sends a reply's audio faster than it plays, and the
+  satellite fed it to the speaker on the same thread that answers Home Assistant's pings. Once a reply ran past
+  about 8 s, HA heard nothing for 5 s, dropped the link and reconnected, and the reconnect killed the reply mid-sentence
+  (the bedroom, 2026-12-04/05: every LLM answer longer than that was cut 7-8 s in). Each reply now plays from its own
+  thread, so pings are answered throughout. If the link does drop, what has arrived still plays out; only switching
+  the wake word off, pausing the satellite in HA or a newer reply silences it. The 45 s run timeout no longer cuts
+  a reply that is arriving or playing.
+
+## 0.14.0
+The security foundation (roadmap phase 1a, [docs/improvement-plan.md](../docs/improvement-plan.md)). **Update the hub
+first, then the nodes**: a node of 0.14 cannot be paired by an older hub.
+- **Nodes take no code or config from the network.** A share carries block types, labels and parameters; the node
+  renders each block's process from its own block files and ignores the configs and `#!owl-cmd` command lines hubs
+  sent (any device on the LAN could run a command on a node through `PUT :8362/api/dsp/share`). A block type the node
+  does not know is refused ("update it to the hub's version"); block ids, and control names that reach pw-cli's
+  command line, are checked.
+- **Nodes are paired with a pairing code**, printed at the end of `install.sh` (`install.sh --pairing-code` shows it
+  again), and from then on take their share, live controls, the injector and the hub backup only with the hub's house
+  key. A node paired before 0.14 trusts only its hub's address until the upgraded hub hands it the key (by itself,
+  within 30 s). Only nodes added in the designer get the key, shares and backups; a node merely found in the NMOS
+  registry, where anything can register, is shown but not used.
+- **A request guard on every HTTP server** (designer, engine, nodes, Stream out): a Host allow-list stops DNS rebinding
+  (addresses, single-label and local names pass; another name needs `install.sh --allowed-host NAME`); writes and
+  WebSocket upgrades from a browser must be same-origin, so a web page someone in the house opens can no longer deploy,
+  clear, inject noise or listen through the probe; request bodies are capped (8 MB, sounds 25 MB), WebSocket frames
+  too (1 MB). curl, Home Assistant's `rest_command` and other clients that are not browsers work as before.
+- **Senders aimed unicast (at a Wi-Fi receiver) are no longer marked DSCP AF41**; multicast keeps AF41
+  (`OWL_TX_DSCP_UNICAST` overrides). The house access point dropped every AF41 packet on the way to a Wi-Fi client, so
+  Sleepy-Owl received nothing from the hub and the bedroom never heard a voice reply.
+- **A repeated wake word no longer cancels the answer in flight**: the on-device detector is ignored while a run waits
+  for Home Assistant (until the reply, an error or the 45 s run timeout) and reset afterwards. Before, saying the wake
+  word again right after the command started a second run; HA cancelled the first mid-transcription and the second
+  could hang.
+- **Templates escape the design's strings**: a block label or an App Input name can no longer write PipeWire config,
+  and `${...}` in them is not expanded. App Input names are checked (letters, digits, `.`, `_`, `-`).
+- **The voice satellite answers only Home Assistant**: the first address that runs it is pinned (`install.sh
+  --voice-allow IP` adds others; the voice block's inspector forgets it while HA is offline), and other connections may
+  only describe and ping (audio sent on any connection used to be played through the house).
+- **Secrets at rest**: state files are written owner-only (older ones are tightened at start) and `.env` is the
+  user's, 0600. A node hands the hub backup it keeps only to its hub or to its own pairing code
+  (`install.sh --hub --restore-from <node>` asks for it, or `--restore-code`); `GET /api/dsp/backup` carries no key.
+- `install.sh`: a re-run keeps the MQTT URL (without `--mqtt` it used to turn the Home Assistant entities off).
+- Not yet: a login for the designer on the LAN (phase 1b). Until then a device on the LAN can still change the design
+  through the hub's API.
+- **One voice assistant per room.** A design may hold several Voice assistant blocks, each its own Wyoming
+  satellite in Home Assistant on its own port (the block's new *Wyoming port*; 10700 stays the hub's original
+  assistant, whose controls, HA entities and wake-word switch do not change). Another room's assistant gets
+  `voice.<block id>.*` controls and entities, its own wake-word switch (kept in the hub backup), its own mDNS name
+  (`owl-dsp-<hub>-<block id>`) and an *Area* for its HA device. A room whose mic is on a node: put that room's AEC
+  on the hub and wire the node's mic and speaker feed into it.
+- **`install.sh --wifi`** accepts a Wi-Fi media interface when no cable is up (refused otherwise). There is no PTP
+  over the air: the node runs on the system clock and its AES67 streams can drift and drop out, which suits a
+  room's microphone and voice assistant, not music in step with other rooms (roadmap phase 5).
+- **AES67 to a Wi-Fi node goes unicast.** Wi-Fi sends multicast at its lowest rate with no retries: the hub's 1 ms
+  packets reached sleepy-owl with ~95% of them gone, so the bedroom assistant's replies were a crackle. When a
+  design's only receiver of an owl sender is on a Wi-Fi node, the hub now aims that sender at the node (IS-05
+  `destination_ip`, one port per receiver from 5004) and re-patches the receiver; it goes back to multicast when that
+  stops being so. A sender that also feeds other receivers stays multicast, with a warning. Nodes report their link
+  (`wifi`/`wired`) and each sender's own group in `/x-owl/v1/status`; a unicast receiver listens on 0.0.0.0 (PipeWire
+  1.6 connects a unicast `source.ip` as the peer) and is not watched by the packet monitor (it would take the
+  packets). Give the wire into a Wi-Fi node a latency of 100-200 ms.
+- **Stale transport files are re-patched.** A receiver patched to the right sender but holding an old SDP (the
+  sender's node changed address, as sleepy-owl did moving from its cable to Wi-Fi, or the sender was re-aimed) is
+  re-patched on deploy and within 15 s by reconcile, so its packet counters stop reading 0.
+- `install.sh --wifi` turns Wi-Fi power saving off (NetworkManager `wifi.powersave = 2`, and `iw` right away): a
+  sleeping station gets its frames only at the next beacon.
+- **A node brings its network back by itself.** sleepy-owl was rebooted while being moved and came up off the Wi-Fi;
+  nothing on it noticed, and the bedroom's wake word and audio were gone until a cable went in. `install.sh` now runs
+  `owl-node-netwatch` on every node (not the hub): when neither the paired hub nor the default gateway answers, it
+  reconnects the media interface after 2 minutes (Wi-Fi: radio off and on), restarts NetworkManager after 5, and
+  reboots after 15, at most twice in a row without the network coming back in between (then it keeps reconnecting).
+  A hub that is down while the gateway answers changes nothing. What it saw and did: `/run/owl-node/netwatch.json`
+  and `journalctl -u owl-node-netwatch`.
+- **The journal survives a reboot** (`/etc/systemd/journald.conf.d/60-owl-node.conf`: `Storage=persistent`, 64 MB at
+  most): Raspberry Pi OS keeps it in RAM only, so a node that came back broken could not say why.
+- **The hub follows a node to its new address.** A node added by address was polled at that address for good: one
+  that came back from a move with another DHCP lease kept its wires down until it was added again by hand. When a node
+  of the book is silent for 30 s and the registry shows it at another address, the hub asks the machine there to prove
+  it holds the house key (`GET /api/dsp/status?challenge=<nonce>`: HMAC over the nonce and the address the request
+  reached, so the key itself never goes to an address the registry merely claims, and a relay cannot borrow the real
+  node's answer), and moves the book entry when it does. Needs this version on the node.
+- **Health names a missing sound card.** A wire waiting for a hardware device (`alsa_*`) on a machine that is up, for
+  over a minute, is a `device` issue (the designer, Home Assistant's problem sensor, `owl_health_issues{kind="device"}`):
+  sleepy-owl's TV receiver came back from the move unplugged while health said all was well. Apps such as squeezelite
+  come and go by design and are not counted.
+- `/metrics`: `owl_health_issues` carries its `kind` label again; the kind went into the metric's `# TYPE` line
+  (`# TYPE owl_health_issues ptp`), which Prometheus refuses.
+
+## 0.13.0
+- **Stream out block** (new group *Outputs*, hub only): whatever is wired into it is served from the hub as an endless
+  WAV stream over HTTP, `http://<hub>:<port>/<name>.wav` (48 kHz, 16-bit, stereo; port 8370 by default). It is for
+  players that are not owl-nodes and pull a URL: an ESPHome speaker such as the Home Assistant Connect AUX-2 or a
+  Voice PE, a Home Assistant media player, VLC. Silence fills the stream when nothing plays, so a player told to play
+  the URL keeps it open instead of going idle. `GET :<port>/status` reports listeners, buffer and underruns. The input
+  is a PipeWire pipe-tunnel sink (`owl-<id>`) in the block's own process (`owlnode.dsp.stream_out`), drained all the
+  time and paced by the wall clock, so a slow listener never holds up the graph. Players buffer what they pull (an
+  ESPHome speaker about a second): for a room of its own, not for lip-sync or rooms that must play in step.
+- Each Stream out block is also a Home Assistant sensor, `<label> listeners` (buffer and underruns in its
+  attributes): an automation can re-play the stream on a player that still reports "playing" but stopped pulling it
+  (a Wi-Fi drop).
+- **Voice: a thinking cue.** A slow conversation agent (an LLM loading cold took 13-15 s) left the room silent after
+  the wake beep, so people said the wake word again, and that new run cancelled the answer still on its way. When the
+  command is over and Home Assistant has sent no reply or error 3 s after the end of speech, the satellite now plays
+  two soft equal-pitch pulses into the reply sink and repeats them every 4 s (at most 8 times) until the reply starts.
+  `OWL_VOICE_THINK=0` turns it off; `OWL_VOICE_THINK_DELAY_S`, `_REPEAT_S`, `_VOLUME` and `_HZ` tune it.
+
 ## 0.12.1
 - **The first live control after a start is no longer lost.** The long-lived `pw-cli` behind live controls starts on
   the first one, and PipeWire tells it about the graph's nodes only after it has started reading commands: a preset

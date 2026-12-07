@@ -107,7 +107,8 @@ flowchart LR
 
 - **Linux with PipeWire** on every machine (a desktop install has it; in use on Ubuntu 26.04 and on Raspberry Pi OS
   64-bit, Debian 12 and 13) and **Docker Engine with the compose plugin**.
-- **A wired network.** AES67 and PTP do not work over Wi-Fi. A network card with a **PTP hardware clock** (most Intel
+- **A wired network.** AES67 and PTP do not work over Wi-Fi (`install.sh --wifi` installs a node there anyway, on the
+  system clock: fine for a room's mic and voice assistant, not for music in step with other rooms). A network card with a **PTP hardware clock** (most Intel
   i210/i225/i226 and the Raspberry Pi 5's built-in port) keeps every machine on the same clock; without one a machine
   still shows its devices but its network audio drifts. Receivers play out adaptively by default: clean, but not
   sample-aligned between rooms (one direction slips a 1 ms packet every ~11.5 s). Timestamp-locked playout
@@ -136,8 +137,10 @@ git clone https://github.com/MorningstarOwl/owl-designer.git && cd owl-designer
 owl-node/install.sh
 ```
 
-Same detection, plus one AES67 sender and one receiver. Then, in the hub's
-designer, type the machine's IP in **Nodes** and press **Add**: the hub pairs it and its inputs and outputs appear.
+Same detection, plus one AES67 sender and one receiver; it ends with the machine's **pairing code** (`install.sh
+--pairing-code` shows it again). Then, in the hub's designer, type the machine's IP and that code in **Nodes** and press
+**Add**: the hub pairs it and its inputs and outputs appear. From then on the node takes its part of the design only
+from this hub (0.14: the hub's house key).
 
 Streams between machines work like Dante flows: a sender carries several sources side by side, each on its own
 channels (1-2, 3-4, …), and a receiving machine takes the stream once and plays only the channels wired to it. The
@@ -176,7 +179,16 @@ for every named control (volume, mute, ducking depth, presets…) and meter; dep
 
 **Voice satellite (Wyoming).** The hub advertises itself on the network; HA offers it under **Settings → Devices &
 services → Discovered** (or add **Wyoming Protocol** with host `<hub>` and port `10700`). Pick the Assist pipeline and
-its wake word on the new device, then turn on the wake-word switch (on the Panels page or the HA entity).
+its wake word on the new device, then turn on the wake-word switch (on the Panels page or the HA entity). The satellite
+answers only the address Home Assistant first connected from (`install.sh --voice-allow IP` adds another; the Voice
+assistant block's inspector forgets it while HA is offline, when HA has moved).
+
+**One assistant per room.** Add another **Voice assistant** block, give it its own **Wyoming port** (10701, …) and an
+**Area**, and deploy: it is a second satellite, which HA discovers as `owl-dsp-<hub>-<block id>` (or add it by the hub's
+address and that port), with its own wake-word switch and `voice.<block id>.*` controls. 'listen' and 'reply' are hub
+nodes, so for a room whose mic is on a node, put that room's **AEC** on the hub: wire the node's mic into its *mic*
+and the room's speaker feed into its *reference* (both cross the network in the node's sender), its *clean mic* into
+the assistant, and the assistant's *reply* through a block on the hub back to the room.
 
 ## Your first design
 
@@ -272,6 +284,7 @@ For Dante:
 | Metering | **Meter** | RMS and peak, shown in Run mode, Panels and HA |
 | Test | **Test Tone** | sine generator |
 | Devices | **XVF3800 mic array** | ReSpeaker USB array, appears when plugged in |
+| Outputs | **Stream out** | its input as an endless WAV stream over HTTP (`http://<hub>:8370/<name>.wav`) for players that pull a URL: an ESPHome speaker (Connect AUX-2, Voice PE), a Home Assistant media player |
 
 Each block type is a YAML file in [`owl-node/dsp/blocks/`](owl-node/dsp/blocks/): a PipeWire filter-chain or module
 configuration with its ports, parameters and live controls. Adding a LADSPA plugin is about 25 lines.
@@ -279,7 +292,8 @@ configuration with its ports, parameters and live controls. Adding a LADSPA plug
 ## Updating
 
 - **Hub and nodes:** `git pull`, then run the same `install.sh` again. A re-run keeps the machine's name, roles,
-  senders, receivers, registry and start-at-boot choice; `--dry-run` shows the difference first.
+  senders, receivers, registry, MQTT URL and start-at-boot choice; `--dry-run` shows the difference first. Update the
+  hub before the nodes (a node of 0.14 or later cannot be paired by an older hub).
 - **Home Assistant add-on:** HA offers updates by itself when a new version is released.
 - Versions are plain `X.Y.Z` everywhere (the add-on, the image, the release tag `vX.Y.Z`).
 
@@ -305,7 +319,7 @@ any change: the design with its panels and presets, the previous design, the can
 switch and the MQTT settings). On the replacement machine:
 
 ```bash
-owl-node/install.sh --hub --restore-from 192.0.2.20      # the address of any node
+owl-node/install.sh --hub --restore-from 192.0.2.20      # the address of any node: it asks for that node's pairing code
 ```
 
 or turn a node into the hub, from the copy it holds:
@@ -314,7 +328,8 @@ or turn a node into the hub, from the copy it holds:
 owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json
 ```
 
-The designs come back and every node is paired with the new hub. Then redo what the backup leaves out: the MQTT
+The designs come back and every node is paired with the new hub (the backup a node keeps carries the house key, so
+the nodes accept the new hub; a backup downloaded from the hub does not: add each node again with its pairing code). Then redo what the backup leaves out: the MQTT
 password (`--mqtt …`; it is never copied to other machines), wires to the old hub's own sound devices if the new
 machine's are different (they show greyed until re-wired), and in Home Assistant the Wyoming satellite's address.
 `GET :8362/api/dsp/backup` downloads the backup at any time; `POST :8362/api/dsp/restore` restores one.
@@ -325,10 +340,10 @@ machine's are different (they show greyed until re-wired), and in Home Assistant
 |---|---|---|---|
 | 8361/tcp | designer (hub) | 8362/tcp | DSP engine API (hub and nodes) |
 | 8010–8011/tcp | NMOS registry (hub) | 8360/tcp | NMOS node API (every machine) |
-| 10700/tcp | voice satellite (hub) | 5004/udp, 239.69.x.x | AES67 audio (multicast) |
+| 10700/tcp (10701+) | voice satellite (hub; one more port per room's assistant) | 5004/udp, 239.69.x.x | AES67 audio (multicast) |
 | 8889/tcp, 8189/udp | browser previews (WebRTC) | 8890/udp | SRT (video, camera relay) |
 | PTP | layer 2 (Ethernet); with `--ptp-udp` also 319–320/udp | 1883/tcp | MQTT (to your broker) |
-| 9875/udp, 239.255.255.255 | SAP stream announcements | | |
+| 9875/udp, 239.255.255.255 | SAP stream announcements | 8370/tcp | Stream out blocks (hub; one port per block) |
 
 ## Troubleshooting
 
@@ -336,7 +351,16 @@ machine's are different (they show greyed until re-wired), and in Home Assistant
 
 The designer says what it found: *nothing listens on :8362* means owl-node is not running there (or was installed
 without the dsp role: re-run `owl-node/install.sh`); *no answer* means a wrong address or a firewall; *another hub*
-means you typed a hub's address.
+means you typed a hub's address; *pairing code required* or *wrong pairing code*: type the code `install.sh` printed on
+that machine (`owl-node/install.sh --pairing-code` there shows it again).
+</details>
+
+<details><summary><b>The page says "host … is not allowed here" or "cross-site request refused"</b></summary>
+
+The designer and the APIs answer only requests that name the machine by its address or a local name (`.local`,
+`.lan`, `.home.arpa`, `.internal`, a single-label name) and refuse what another web page sends them: a page on the
+internet could otherwise drive your audio through your browser (DNS rebinding, cross-site requests). Behind a reverse
+proxy or through Tailscale's names, add the name: `owl-node/install.sh --hub --allowed-host owl.example.org`.
 </details>
 
 <details><summary><b>Wires between machines are silent</b></summary>
@@ -344,6 +368,21 @@ means you typed a hub's address.
 Check **Routing**: each node should show **PTP locked**. A node on Wi-Fi or without a PTP hardware clock shows *system
 clock*; its audio drifts. Multicast must be allowed on your switch (most home switches pass it; some mesh Wi-Fi
 systems flood or drop it).
+
+A node on **Wi-Fi** that crackles or gets only scraps of a stream (its log: `receiver read overrun`): Wi-Fi delivers
+multicast at its slowest rate with no retries. The hub sends unicast to a Wi-Fi node when that node is the stream's
+only receiver in the design (the node must run 0.14 or later); a stream that wired rooms also use stays multicast,
+so give the Wi-Fi room its own. Set the wire's latency to 100-200 ms.
+</details>
+
+<details><summary><b>A node went quiet after a move or a reboot</b></summary>
+
+The node fixes what it can by itself: `owl-node-netwatch` reconnects its network when neither the hub nor the router
+answers (after 2 minutes; NetworkManager is restarted after 5 and the machine rebooted after 15, twice in a row at
+most), and the hub finds it again at a new address once it proves it is the node you paired. Health lists what is
+left: *does not answer* (still off the network: plug in a cable to reach it), or *… is missing* (a USB sound card
+or receiver that is unplugged, or on a USB hub without power). On the node, `journalctl -b -1 -u NetworkManager`
+shows why the network did not come up last boot, and `journalctl -u owl-node-netwatch` what the watchdog did.
 </details>
 
 <details><summary><b>A node's sound card is silent or crackles (DAC HATs)</b></summary>
@@ -365,6 +404,21 @@ then `systemctl --user restart wireplumber` (the node re-makes its links). A big
 receiver drops audio when the card's delay is longer than its own buffer: the node's audio log then repeats
 *Delay to device (N) is higher than the target buffer size*. Raise the latency of the wire into that card (its
 inspector; 20 ms is enough for 1024 frames of headroom), or the design's **Network latency**.
+</details>
+
+<details><summary><b>A capture stick's audio sits on a DC offset (Easycap / MacroSilicon MS210x)</b></summary>
+
+The MS210x "EasierCAP" sticks (USB `534d:0021`) deliver their audio on a fixed digital bias of about half of full
+scale: the meter shows a loud, flat level, and wired straight to a speaker it costs half the DAC's headroom (clipping)
+and thumps when the chain starts. The capture gain does not move it. Remove it where it enters, on that machine, with a
+PipeWire filter that makes a clean source of its own (it needs neither owl-node nor the network):
+`~/.config/pipewire/filter-chain.conf.d/<name>.conf` with a `libpipewire-module-filter-chain` of two `bq_highpass`
+nodes (`"Freq" = 20.0 "Q" = 0.707`), `capture.props = { target.object = "<the stick's alsa_input node>"
+node.dont-fallback = true node.dont-reconnect = true }` and `playback.props = { node.name = "<name>" media.class =
+Audio/Source }`, then `systemctl --user enable filter-chain` and `systemctl --user restart filter-chain`. Wire the new
+source in the designer instead of the stick. Keep `node.dont-fallback`: without it, unplugging the stick makes
+WirePlumber feed the filter from the default source instead, usually the room mic, and the room hears itself (feedback).
+These sticks record at about 13 bits with a floor near -74 dBFS: give them a strong line level, or hiss follows.
 </details>
 
 <details><summary><b>The wake word stops working</b></summary>
@@ -389,7 +443,10 @@ with `install.sh --hub`.
 ## Status and roadmap
 
 Used every day in one house — a hub, a Raspberry Pi 5 node, a PC node and Home Assistant — and still young. Planned:
-access control for the designer and the APIs (today they are open on your LAN; the HA sidebar is behind HA's login),
+a login for the designer and the APIs on the LAN (since 0.14 nodes take orders only from their paired hub and no web
+page can drive the APIs through a browser, but a device on the LAN can still change the design through the hub's API;
+the HA sidebar is behind HA's login), casting from phones (AirPlay, Spotify Connect, DLNA, Bluetooth; the plan:
+[docs/improvement-plan.md](docs/improvement-plan.md)),
 sample-aligned (timestamp-locked) playout between rooms, a local-engine mode for powerful Home Assistant hosts, and a zero-config MQTT link from the
 add-on. Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md); how it is built:
 [docs/architecture.md](docs/architecture.md).

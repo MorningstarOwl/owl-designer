@@ -1,0 +1,31 @@
+# Stream out: whatever is wired into it, served from the hub as an endless WAV stream over HTTP, for players that are
+# not owl-nodes and pull a URL instead: an ESPHome speaker (Home Assistant Connect AUX-2, a Voice PE), a media player
+# in Home Assistant, VLC, a browser. Engine stream, hub only: owlnode/dsp/stream_out.py makes the block's input a
+# PipeWire sink (owl-<id>) through a pipe tunnel, and serves
+#
+#   http://<hub>:<port>/<path>.wav     48 kHz, 16-bit, stereo PCM in a WAV header (about 1.5 Mbit/s per listener)
+#   http://<hub>:<port>/status         JSON: listeners, buffer, underruns
+#
+# The stream never stops while the block is deployed: silence fills it when nothing plays, so a player that was told to
+# play the URL keeps it open instead of reaching the end and going idle. Players buffer what they pull (an ESPHome
+# speaker about a second), so this is for music and announcements in a room of its own, not for lip-sync or for
+# speakers that must play in step with an AES67 receiver.
+type: streamout
+label: Stream out
+group: Outputs
+description: "Serves its input as an endless WAV stream over HTTP (http://<hub>:<port>/<path>.wav) for players that pull a URL: an ESPHome speaker such as the Connect AUX-2, a Home Assistant media player."
+engine: stream
+hub_only: true
+inputs:
+  - {id: in, label: in, channels: 2}
+outputs: []
+params:
+  path: {label: Stream name, type: text, default: "",
+         help: "The URL is http://<hub>:<port>/<name>.wav. Empty = the block id. Letters, digits, - and _ only."}
+  port: {label: HTTP port, type: int, default: 8370, min: 1024, max: 65535,
+         help: "Each Stream out block needs its own port. Players reach the hub on it: open it in a host firewall if there is one."}
+  buffer_ms: {label: Buffer (ms), type: int, default: 80, min: 20, max: 1000, step: 10,
+              help: "Audio held back before a listener gets it after a gap. Raise it if the source stutters; the player adds its own buffer on top."}
+restart_on: [path, port, buffer_ms]
+nodes:
+  in: {node: "owl-${id}", dir: in}

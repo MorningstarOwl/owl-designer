@@ -11,7 +11,8 @@ inputs: []
 outputs:
   - {id: out, label: out, channels: $p.channels}
 params:
-  name: {label: Sink name (apps play into it), type: text, default: "", help: "Empty = owl-<block id>"}
+  name: {label: Sink name (apps play into it), type: text, default: "", help: "Empty = owl-<block id>",
+         pattern: "[A-Za-z0-9_.-]{1,63}", pattern_help: "letters, digits, '.', '_' and '-' only (it is a PipeWire node name)"}
   channels: {label: Channels, type: int, default: 2, min: 1, max: 2}
 engine: pipewire
 restart_on: [name, channels]
