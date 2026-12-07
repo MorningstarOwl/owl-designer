@@ -314,6 +314,11 @@ export function App() {
   // (design.layout[id]), the card's as design.layout["card:<host>"]; design.canvas.cards says the layout is by card
   const [dimsTick, setDimsTick] = useState(0);          // a block was measured anew: its card fits around it again
   const tickT = useRef(null);
+  const reTick = () => { if (!tickT.current) tickT.current = requestAnimationFrame(() => { tickT.current = null; setDimsTick((t) => t + 1); }); };
+  // how wide each card's header is with nothing cut off (CardNode measures it): a card is never narrower (cards.js fit)
+  const headW = useRef({});
+  const head = (host) => headW.current[host] || 0;
+  const onHead = useCallback((host, w) => { if (Math.abs((headW.current[host] || 0) - w) >= 1) { headW.current[host] = w; reTick(); } }, []);
   const dragging = useRef(new Set());                   // blocks being dragged: their card keeps its size meanwhile
   const [dropCard, setDropCard] = useState(null);       // the card a dragged block would move to: {host, ok, why}
   const cardMode = !!(design && design.canvas && design.canvas.cards);
@@ -361,7 +366,7 @@ export function App() {
       const pos = OwlCards.layoutCard(ns, ws.filter((e) => byId[e.s].card === c.host && byId[e.t].card === c.host),
         ws.filter((e) => byId[e.t].card === c.host && byId[e.s].card !== c.host));
       Object.assign(rel, pos);
-      size[c.host] = OwlCards.fit(ns.map((n) => ({ ...pos[n.id], w: n.w, h: n.h })));
+      size[c.host] = OwlCards.fit(ns.map((n) => ({ ...pos[n.id], w: n.w, h: n.h })), head(c.host));
     }
     const py = (g_, k, id) => (g_.ports[k + ":" + id] != null ? g_.ports[k + ":" + id] : g_.h / 2);
     const links = ws.filter((e) => byId[e.s].card !== byId[e.t].card).map((e) => ({ s: byId[e.s].card, sx: rel[e.s].x + geo[e.s].w, sy: rel[e.s].y + py(geo[e.s], "s", e.sp),
@@ -376,12 +381,14 @@ export function App() {
   const geom = useMemo(() => {
     if (!design || !inv) return null;
     const L = cardMode ? (design.layout || {}) : provisional;
-    const rel = {}, cardSize = {};
+    const rel = {}, cardSize = {}, openSize = {};
     for (const c of cardList) {
       if (c.folded) {                                   // only its inputs and outputs, one under the other
-        const cp = OwlCards.compact(c.members.filter((b) => b.kind !== "proc").map((b) => ({ id: b.id, ...sizeOf(b), side: sideOfBlock(b), label: b.label || "" })));
+        const cp = OwlCards.compact(c.members.filter((b) => b.kind !== "proc").map((b) => ({ id: b.id, ...sizeOf(b), side: sideOfBlock(b), label: b.label || "" })), head(c.host));
         for (const b of c.members) rel[b.id] = cp.pos[b.id] || L[b.id] || { x: OwlCards.C.pad, y: OwlCards.C.head };
         cardSize[c.host] = { w: cp.w, h: cp.h };
+        // ... and how big it is unfolded: what was drawn in it then (a box, a note) folds with it
+        openSize[c.host] = OwlCards.fit(c.members.filter((b) => L[b.id]).map((b) => ({ ...L[b.id], ...sizeOf(b) })), head(c.host));
         continue;
       }
       const rects = [], fresh = [];
@@ -396,10 +403,12 @@ export function App() {
         rel[b.id] = q; rects.push({ ...q, ...sz });
         if (cardMode && design.layout) design.layout[b.id] = q;
       }
-      cardSize[c.host] = OwlCards.fit(rects);
+      cardSize[c.host] = openSize[c.host] = OwlCards.fit(rects, head(c.host));
     }
     const stored = {}; for (const c of cardList) { const q = L[c.id]; if (q) stored[c.host] = q; }
-    return { rel, cardSize, cardPos: OwlCards.stack(cardList.map((c) => ({ host: c.host, ...cardSize[c.host] })), stored) };
+    const at = (sz) => OwlCards.stack(cardList.map((c) => ({ host: c.host, ...sz[c.host] })), stored);
+    const cardPos = at(cardSize), openPos = cardList.some((c) => c.folded) ? at(openSize) : cardPos;
+    return { rel, cardSize, cardPos, open: cardList.map((c) => ({ host: c.host, ...openPos[c.host], ...openSize[c.host] })) };
   }, [design, inv, cardMode, provisional, cardList, positions, dimsTick, portUse, view.transport, view.transportHosts]);
   const geomRef = useRef(null); geomRef.current = geom;
   const cardAt = (x, y) => {
@@ -419,15 +428,19 @@ export function App() {
     const cv = (design && design.canvas) || {};
     const annots = [];
     const sized = (n) => { const d = dims.current[n.id]; if (d) { n.width = d.width; n.height = d.height; } return n; };
-    for (const bx of cv.boxes || []) annots.push({ id: bx.id, type: "box", position: positions[bx.id] || layout[bx.id] || { x: 0, y: 0 }, style: { width: bx.w, height: bx.h }, zIndex: -1,
-      draggable: !run, deletable: !run, dragHandle: ".cbox-hd", selected: selNodes.includes(bx.id), data: { title: bx.title, color: bx.color, run } });
-    for (const nt of cv.notes || []) annots.push({ id: nt.id, type: "note", position: positions[nt.id] || layout[nt.id] || { x: 0, y: 0 }, style: { width: nt.w, height: nt.h },
-      draggable: !run, deletable: !run, selected: selNodes.includes(nt.id), data: { text: nt.text, color: nt.color, run } });
+    // a box or a note in a card (cards.js holder) folds with it: hidden while the card is folded, as its blocks are
+    const foldsAway = (a, p) => { const host = OwlCards.holder({ ...p, w: a.w, h: a.h }, geom.open); return !!host && !!folded[host]; };
+    for (const bx of cv.boxes || []) { const p = positions[bx.id] || layout[bx.id] || { x: 0, y: 0 };
+      annots.push({ id: bx.id, type: "box", position: p, style: { width: bx.w, height: bx.h }, zIndex: -1, hidden: foldsAway(bx, p),
+        draggable: !run, deletable: !run, dragHandle: ".cbox-hd", selected: selNodes.includes(bx.id), data: { title: bx.title, color: bx.color, run } }); }
+    for (const nt of cv.notes || []) { const p = positions[nt.id] || layout[nt.id] || { x: 0, y: 0 };
+      annots.push({ id: nt.id, type: "note", position: p, style: { width: nt.w, height: nt.h }, hidden: foldsAway(nt, p),
+        draggable: !run, deletable: !run, selected: selNodes.includes(nt.id), data: { text: nt.text, color: nt.color, run } }); }
     const cards = cardList.map((c) => {
       const dz = dropCard && dropCard.host === c.host ? dropCard : null;
       return sized({ id: c.id, type: "card", position: geom.cardPos[c.host], style: { width: geom.cardSize[c.host].w, height: geom.cardSize[c.host].h }, zIndex: -2,
         draggable: false, selectable: false, deletable: false, focusable: false,
-        data: { card: c, run, onFold: () => setFold(c.host, !c.folded), drop: dz ? (dz.ok ? "ok" : "no") : null, why: dz && dz.why } });
+        data: { card: c, run, onFold: () => setFold(c.host, !c.folded), onHead, drop: dz ? (dz.ok ? "ok" : "no") : null, why: dz && dz.why } });
     });
     // children come after their card (React Flow wants a parent before what it holds)
     return cards.concat(annots.map(sized), blocks.map((b) => {
@@ -624,8 +637,7 @@ export function App() {
         const o = dims.current[c.id], d = c.dimensions;
         dims.current[c.id] = d;
         // a block that changed size: its card fits around it again (cards and annotations do not count: no loop)
-        if (!c.id.startsWith("card:") && !isAnnot(c.id) && (!o || Math.abs(o.width - d.width) > 0.5 || Math.abs(o.height - d.height) > 0.5) && !tickT.current)
-          tickT.current = requestAnimationFrame(() => { tickT.current = null; setDimsTick((t) => t + 1); });
+        if (!c.id.startsWith("card:") && !isAnnot(c.id) && (!o || Math.abs(o.width - d.width) > 0.5 || Math.abs(o.height - d.height) > 0.5)) reTick();
       }
       if (c.type === "position" && c.position) {
         let pos = c.position;

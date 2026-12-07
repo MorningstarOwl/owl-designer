@@ -147,6 +147,30 @@ assert.strictEqual(K.hostOf(K.id("sleepy-owl")), "sleepy-owl");
   noOverlap(rectsOf([node("a", "in"), node("b", "in", "device", 180, 60), node("s", "out")], c.pos));
   assert.ok(c.h >= c.pos.b.y + 60);
 }
+// a card is never narrower than its header: a folded one with one device used to cut "2 blocks folded" off at 300 px
+{
+  const one = [node("spk", "out")];
+  assert.strictEqual(K.compact(one).w, C.minW);
+  assert.strictEqual(K.compact(one, 358.4).w, 359, "as wide as the header");
+  assert.strictEqual(K.compact(one, 120).w, C.minW, "a short header changes nothing");
+  const both = [node("a", "in"), node("s", "out")], c = K.compact(both);
+  assert.strictEqual(K.compact(both, c.w + 80).w, c.w + 80);
+  assert.deepStrictEqual(K.compact(both, c.w + 80).pos, c.pos, "what is in it stays where it was");
+  const rs = [{ x: 24, y: 50, w: 220, h: 100 }];
+  assert.strictEqual(K.fit(rs, 410).w, 410);
+  assert.strictEqual(K.fit(rs, 100).w, K.fit(rs).w);
+  assert.deepStrictEqual(K.fit([], 410), { w: 410, h: C.minH });
+}
+// a box or a note folds with the card it is in (where its middle is, the cards as they are unfolded): the hub's Voice
+// box with the hub; one beside a card, or across two, with none
+{
+  const cards = [{ host: "hub", x: 0, y: 0, w: 2660, h: 540 }, { host: "kitchen", x: 1200, y: 620, w: 900, h: 200 }, { host: "office", x: 0, y: 900, w: 300, h: 100 }];
+  assert.strictEqual(K.holder({ x: 312, y: 343, w: 859, h: 172 }, cards), "hub");
+  assert.strictEqual(K.holder({ x: 1300, y: 660, w: 300, h: 120 }, cards), "kitchen");
+  assert.strictEqual(K.holder({ x: 320, y: 905, w: 260, h: 70 }, cards), null, "a note beside the Office card");
+  assert.strictEqual(K.holder({ x: 100, y: 400, w: 300, h: 400 }, cards), null, "middle between two cards");
+  assert.strictEqual(K.holder({ x: 0, y: 0, w: 10, h: 10 }, []), null);
+}
 
 // a free spot never overlaps; inputs go left, outputs right
 {

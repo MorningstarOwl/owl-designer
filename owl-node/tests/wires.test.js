@@ -188,5 +188,21 @@ assert.deepStrictEqual(W.separate([]), {});
     }
   }
 }
+// 13. a box's title bar is in the way like a block (tests/fixtures: the demo house's hub, its Voice box around the echo
+// canceller and the assistant). The speaker's way back to the AEC's reference used to run right through the title, the
+// music's wire 3 px above it. Now no wire crosses it or comes closer than a lane keeps to a block (8 px, wires.js PAD)
+{
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "canvas-voice-box-2026-12-06.json"), "utf8"));
+  const title = W.titleOf(fx.boxes[0], fx.boxes[0].title_w);
+  assert.deepStrictEqual(title, { id: "box:1#title", x: 312, y: 600, w: 59, h: W.BOX.title });
+  assert.ok(hits(W.route(fx.nodes, fx.edges).get("w10"), title), "the fixture still shows the old drawing when the title is left out");
+  const R = routeOk(fx.nodes.concat([title]), fx.edges);
+  const gap = (r) => Math.min(...segs(r).map(([a, b]) => Math.max(title.x - Math.max(a[0], b[0]), Math.min(a[0], b[0]) - title.x - title.w,
+    title.y - Math.max(a[1], b[1]), Math.min(a[1], b[1]) - title.y - title.h)));
+  for (const [id, r] of R) assert.ok(gap(r) >= 8, `${id} keeps clear of the title: ${JSON.stringify(r.pts)}`);
+  // a title as wide as its text, never wider than its box
+  assert.strictEqual(W.titleOf({ id: "b", x: 0, y: 0, w: 400 }, 58.2).w, 59);
+  assert.strictEqual(W.titleOf({ id: "b", x: 0, y: 0, w: 120 }, 300).w, 120);
+}
 assert.deepStrictEqual(W.organize([], []), {});
 console.log("wires: ok");

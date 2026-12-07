@@ -97,6 +97,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 - `/api/dsp/status` `patches` covers every receiver the deployed design patches (also those patched with the design's
   own SDP: a camera's video, an announced AES67 stream, as `sdp: true`), each with `wires`: the wire ids it carries
   and their two ends by label (`text`, `detail` with the port where a block has several, `from`/`to`).
+- **Folded cards draw right.** View ▾ → *Fold all machines* left the hub's *Voice* box (around the echo canceller and
+  the assistant) drawn at full size outside its folded card: a box or a note in a card now folds with it, hidden until
+  the card is unfolded (one outside every card stays). A folded card cut its header off ("2 blo…" in 300 px): a card is
+  now at least as wide as its header. Wires go around a box's title bar as they go around a block; the speaker's way
+  back to the AEC's reference ran right through the *Voice* title.
 
 ## 0.14.1
 Only the hub changes (its voice satellite); nodes can stay on 0.14.0.

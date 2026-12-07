@@ -7,13 +7,14 @@
 //   hubOnly(type)               a block type that only runs on the hub (voice, RTSP, Stream out, `hub_only` types)
 //   layoutCard(nodes, edges, from)  places inside one card: its inputs on the left, processing in the middle (laid out
 //                               by wires.js organize), its outputs on the right; relative to the card's top left corner
-//   fit(rects)                  the size of a card around what it holds
+//   fit(rects, head)            the size of a card around what it holds, at least as wide as its header (head px)
 //   place(cards, links)         where each card goes: stacked in a column, the hub's first; the cards with the most wires
 //                               to what is placed go next to it (below, then above, ...), each moved sideways (never
 //                               past the widest card) so its wires to the others are short
 //   stack(cards, stored)        the cards where they were placed, pushed down where one grew into the next
-//   compact(nodes)              a folded card: only its inputs (left) and outputs (right), one under the other
+//   compact(nodes, head)        a folded card: only its inputs (left) and outputs (right), one under the other
 //   freeSpot(rects, w, h, side) a place in a card for something new: inputs left, outputs right, the rest in between
+//   holder(rect, cards)         the card a box or a note is in (where its middle is), so that it folds with that card
 "use strict";
 (function (root) {
   const W = typeof module !== "undefined" && module.exports ? require("./wires.js") : root.OwlWires;
@@ -85,10 +86,13 @@
     return pos;
   }
 
-  function fit(rects) {
-    if (!rects.length) return { w: C.minW, h: C.minH };
+  // head: how wide the card's header is (its name, status chips and, folded, "N blocks folded"; designer.js measures
+  // it): a card is never narrower, so nothing in the header is cut off
+  function fit(rects, head) {
+    const hw = Math.ceil(head || 0);
+    if (!rects.length) return { w: Math.max(C.minW, hw), h: C.minH };
     const r = Math.max(...rects.map((q) => q.x + q.w)), b = Math.max(...rects.map((q) => q.y + q.h));
-    return { w: Math.round(Math.max(C.minW, r + C.pad)), h: Math.round(Math.max(C.minH, b + C.pad)) };
+    return { w: Math.round(Math.max(C.minW, r + C.pad, hw)), h: Math.round(Math.max(C.minH, b + C.pad)) };
   }
 
   // cards: [{host, w, h, hub, label}]. links: [{s, sx, sy, t, tx, ty}]: a wire from a port of card s (sx, sy inside it)
@@ -143,8 +147,8 @@
   }
 
   // a folded card: its inputs one under the other on the left, its outputs on the right. nodes: [{id, w, h, side, label}]
-  // (processing blocks are not shown). -> {pos: {id: {x, y}}, w, h}
-  function compact(nodes) {
+  // (processing blocks are not shown); head: how wide its header is (fit). -> {pos: {id: {x, y}}, w, h}
+  function compact(nodes, head) {
     const ins = nodes.filter((n) => n.side === "in").sort(byLabel), outs = nodes.filter((n) => n.side === "out").sort(byLabel);
     const mids = nodes.filter((n) => n.side !== "in" && n.side !== "out").sort(byLabel);
     const inW = ins.length ? Math.max(...ins.map((n) => n.w)) : 0, midW = mids.length ? Math.max(...mids.map((n) => n.w)) : 0;
@@ -156,7 +160,7 @@
     col(outs, xm + (mids.length ? midW + 60 : ins.length ? 60 : 0), false);
     const rects = nodes.filter((n) => pos[n.id]).map((n) => ({ ...pos[n.id], w: n.w, h: n.h }));
     const f = fit(rects);
-    return { pos, w: Math.max(f.w, ins.length && outs.length ? 0 : C.minW), h: rects.length ? f.h : C.head + 10 };
+    return { pos, w: Math.max(f.w, ins.length && outs.length ? 0 : C.minW, Math.ceil(head || 0)), h: rects.length ? f.h : C.head + 10 };
   }
 
   function freeSpot(rects, w, h, side) {
@@ -168,12 +172,20 @@
     return { x, y };
   }
 
+  // rect: {x, y, w, h} of a box or a note; cards: [{host, x, y, w, h}], where the cards are when unfolded (a box is drawn
+  // around blocks as they sit in an unfolded card). -> the host of the card its middle is in, or null (outside every card)
+  function holder(rect, cards) {
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    const c = (cards || []).find((q) => cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h);
+    return c ? c.host : null;
+  }
+
   // how far what a card holds must move to clear its header and its left edge (a block dragged up or left out of it)
   function overflow(rects) {
     if (!rects.length) return { dx: 0, dy: 0 };
     return { dx: Math.max(0, C.pad - Math.min(...rects.map((q) => q.x))), dy: Math.max(0, C.head - Math.min(...rects.map((q) => q.y))) };
   }
 
-  const api = { C, hubOnly, id, hostOf, layoutCard, fit, place, linkCost, stack, compact, freeSpot, overflow };
+  const api = { C, hubOnly, id, hostOf, layoutCard, fit, place, linkCost, stack, compact, freeSpot, holder, overflow };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.OwlCards = api;
 })(typeof window !== "undefined" ? window : globalThis);

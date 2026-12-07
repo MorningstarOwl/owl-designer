@@ -1,5 +1,5 @@
 // Owl Designer: what the canvas draws: blocks, boxes, notes, the machine cards, and the routed wires.
-import { h, Handle, OwlWires, Position, RF } from "./lib.js";
+import { h, Handle, OwlWires, Position, RF, useLayoutEffect, useRef } from "./lib.js";
 import { fmtDb, portsOf, rtspSummary, streamSummary, TINTS, voiceOf } from "./model.js";
 
 // ------------------------------------------------------------------ nodes
@@ -114,14 +114,21 @@ export function Guides({ guides }) {                 // the lines a dragged bloc
 // ------------------------------------------------------------------ machine cards
 // One card per machine (cards.js): its header says which machine and how it is; the blocks inside are its devices and
 // the processing blocks that run on it. A folded card shows only its inputs and outputs; wires to what it folds away
-// end at its edge (the two handles).
+// end at its edge (the two handles). The header says how wide it is with nothing cut off (onHead): the card is made at
+// least that wide (cards.js fit).
 function CardNode({ data }) {
-  const { card: c, run, onFold, drop } = data, m = c.m, st = m ? m.status : { level: "ok", chips: [] };
+  const { card: c, run, onFold, onHead, drop } = data, m = c.m, st = m ? m.status : { level: "ok", chips: [] };
   const n = c.members.filter((b) => b.kind === "proc").length;
+  const hd = useRef(null);
+  useLayoutEffect(() => {                 // its items do not shrink: the last one's right edge is where the header ends
+    const el = hd.current, last = el && el.lastElementChild, card = el && el.parentElement;
+    if (!last || !onHead) return;
+    onHead(c.host, last.offsetLeft + last.offsetWidth + parseFloat(getComputedStyle(el).paddingRight) + card.offsetWidth - card.clientWidth);
+  });
   return h("div", { className: `mcard${c.hub ? " hub" : ""}${c.folded ? " folded" : ""}${drop ? " drop-" + drop : ""} lv-${st.level}` },
     h(Handle, { type: "target", position: Position.Left, id: "in", className: "card-port", isConnectable: false }),
     h(Handle, { type: "source", position: Position.Right, id: "out", className: "card-port", isConnectable: false }),
-    h("div", { className: "mcard-hd" },
+    h("div", { className: "mcard-hd", ref: hd },
       h("button", { className: "caret nodrag", title: c.folded ? "Unfold: show the blocks that run here" : "Fold: only its inputs and outputs", onClick: onFold }, c.folded ? "▸" : "▾"),
       h("span", { className: `dot ${st.level}` }),
       h("b", { title: c.host }, c.label),
@@ -145,11 +152,29 @@ export const blockGeometry = (n) => {
   for (const b of hb.target || []) ports["t:" + b.id] = { x: b.x, y: b.y + b.height / 2 };
   return { id: n.id, x: p.x, y: p.y, w: n.width, h: n.height, ports };
 };
+// how wide a box's title bar is: its text in the title's font, and its padding (designer.css .cbox-hd)
+const titleWidths = new Map();
+let titleCtx = null;
+const titleWidth = (text) => {
+  if (titleWidths.has(text)) return titleWidths.get(text);
+  if (!titleCtx) { titleCtx = document.createElement("canvas").getContext("2d"); titleCtx.font = `650 13px ${getComputedStyle(document.body).fontFamily}`; }
+  const w = titleCtx.measureText(text).width + 2 * 12 + 2;
+  titleWidths.set(text, w);
+  return w;
+};
 let routeMemo = { nodes: null, edges: null, sig: "", routes: new Map() };
 const routesOf = (s) => {
   if (routeMemo.nodes === s.nodeInternals && routeMemo.edges === s.edges) return routeMemo.routes;
   const ns = [], geo = {};
-  for (const n of s.nodeInternals.values()) if (n.width && n.height && !n.hidden && n.type !== "box" && n.type !== "note") { const g_ = blockGeometry(n); geo[n.id] = g_; if (n.type !== "card") ns.push(g_); }
+  for (const n of s.nodeInternals.values()) {
+    if (!n.width || !n.height || n.hidden || n.type === "note") continue;
+    if (n.type === "box") {                                   // a box is no obstacle, its title bar is (wires.js titleOf)
+      const p = n.positionAbsolute || n.position;
+      ns.push(OwlWires.titleOf({ id: n.id, x: p.x, y: p.y, w: n.width }, titleWidth((n.data && n.data.title) || "Group")));
+      continue;
+    }
+    const g_ = blockGeometry(n); geo[n.id] = g_; if (n.type !== "card") ns.push(g_);
+  }
   const es = [];
   for (const e of s.edges) {
     if (e.data && e.data.signal != null) continue;           // drawn as two name tags, not routed
