@@ -156,7 +156,7 @@ class Player:
         b, bt, ctx = self._block(bid)
         sound = ctx.params.get("sound")
         if not sound:
-            raise SoundError(f"{ctx.label}: no sound chosen (its inspector, or upload one in the Design panel)")
+            raise SoundError(f"{ctx.label}: no sound chosen (its inspector, or upload one in Design ▾ > Sounds)")
         path = self.lib.path(sound)
         sink = bt.node_map(ctx)["sink"]["node"]
         self.stop(bid, quiet=True)                         # a new trigger restarts the sound

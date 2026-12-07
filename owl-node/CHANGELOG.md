@@ -4,6 +4,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Messages name today's buttons.** `install.sh`, a node that is not paired, a node found at a new address that
+  cannot prove it is the one paired, and a Sound player with no sound still sent you to *Nodes → Add* and *the Design
+  panel*; they now say **Devices → ＋ Add a device…** and **Design ▾ → Sounds**. A user guide is in
+  [docs/guide](../docs/guide/README.md).
 - **Two wires with one id are refused.** A plan, a deploy and the designer's draft refuse a design in which two wires
   share an id (`duplicate wire id wbv4`), as they already did for blocks. The house design had two `wbv4` (edited
   outside the canvas): the designer drew both on one route, deleting one deleted both, and the page added copies of

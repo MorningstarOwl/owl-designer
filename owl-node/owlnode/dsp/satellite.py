@@ -116,7 +116,7 @@ def http_error(e):
         return f"HTTP {e.code}"
 
 
-NOT_PAIRED = "not paired with this hub: add it in Nodes with its pairing code"
+NOT_PAIRED = "not paired with this hub: add it with + Add a device... and its pairing code"
 
 
 class SatClient(threading.Thread):

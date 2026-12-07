@@ -1,0 +1,111 @@
+# 13. Running the house
+
+[← Block reference](12-blocks.md) · [Guide](README.md) · **Running the house** · [Troubleshooting →](14-troubleshooting.md)
+
+## Updating
+
+1. **The hub first**: `git pull` in the checkout, then the same `owl-node/install.sh --hub` command as before. Add
+   `--dry-run` to see the difference first.
+2. **Then each node**: `git pull`, `owl-node/install.sh`. A node of 0.14 or later cannot be paired by an older hub.
+3. **The Home Assistant add-on**: Home Assistant offers the update by itself when a version is released.
+
+A re-run keeps the machine's name, roles, senders, receivers, MQTT settings and start-at-boot choice. Versions are
+plain `X.Y.Z` everywhere (the add-on, the image, the release tag `vX.Y.Z`); the add-on's changelog says which hub
+version it needs. The status strip names any node whose version differs from the hub's.
+
+## Monitoring
+
+The hub watches itself and every node. The same list of issues is in three places:
+
+- **Home Assistant**: the hub's device has a **Needs attention** problem sensor; its attributes list what is wrong.
+  Build a notification automation on it.
+- **Prometheus / Grafana**: `http://<hub>:8362/metrics`: PTP lock and offset per node, packets and losses per
+  receiver, block restarts, meter levels, the health issues by kind.
+- **The API**: `GET http://<hub>:8362/api/dsp/health` returns the issues as JSON.
+
+What counts as an issue: a node whose PTP is not locked; packet loss on a receiver in the last minute; a patched
+receiver that gets no packets; a block that restarted in the last 10 minutes; a node that does not answer; a sound
+card a wire waits for that is missing on a machine that is up; a Meter block with *Expect signal* that is silent; a
+design that does not apply.
+
+In the designer, the status strip, the [Network tab](09-network.md) and the 🔔 events show the same from the inside.
+
+**Logs.** Each role is a container; on the hub, `docker logs -f owl-node-dsp-1` follows the engine (deploys, blocks,
+the voice satellite) and `docker logs -f owl-node-audio-1` the AES67 senders and receivers. On a node,
+`journalctl -u owl-node-netwatch` shows what its network watchdog did.
+
+## Backups
+
+The hub keeps a backup of everything that is not on a node already: the running design with its panels and presets,
+the previous design, the canvas draft, the list of nodes, the wake-word switch and the MQTT settings (without the
+password). **Every paired node keeps a copy**, refreshed within about 30 seconds of any change, so losing the hub does
+not lose the house.
+
+- `GET http://<hub>:8362/api/dsp/backup` downloads it at any time; `POST :8362/api/dsp/restore` restores one.
+- **Design ▾ → Export** saves just the design as a file (see [Deploying](06-deploy.md#export-and-import)).
+- Not in the backup: the sound library (**Design ▾ → Sounds**: keep your originals), the MQTT password, and custom
+  wake-word models.
+
+## If the hub fails
+
+**While it is off**, streams between nodes keep playing: each node keeps its own patches and its part of the design,
+and with PTP hardware clocks one node takes over as the clock (`--ptp backup`, a node's default), so they stay in
+step. What stops is what runs on the hub: its own sound devices and the blocks on it, wires that pass through it, the
+designer, Home Assistant controls, the voice assistant and the camera relay.
+
+### Replacing the hub
+
+On the replacement machine, restore from any node's copy:
+
+```bash
+owl-node/install.sh --hub --restore-from 192.0.2.21      # a node's address; it asks for that node's pairing code
+```
+
+or turn a node into the hub, from the copy it holds:
+
+```bash
+owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json
+```
+
+The designs come back and every node is paired with the new hub: the copy a node keeps carries the house key, so the
+nodes accept the new hub. (A backup downloaded from the API does not carry the key: add each node again with its
+pairing code.) Then redo what the backup leaves out:
+
+- the MQTT password (`--mqtt …`);
+- wires to the old hub's own sound devices, if the new machine's are different (they show as missing until re-wired);
+- in Home Assistant, the Wyoming satellite's address.
+
+## Network ports
+
+| Port | What | Where |
+|---|---|---|
+| 8361/tcp | the designer | hub |
+| 8362/tcp | the engine's API | hub and nodes |
+| 8360/tcp | NMOS node API | every machine |
+| 8010-8011/tcp | NMOS registry | hub |
+| 5004/udp, 239.69.x.x | AES67 audio (multicast; unicast to a Wi-Fi node) | every machine |
+| PTP | layer 2 (Ethernet); with `--ptp-udp` also 319-320/udp | every machine |
+| 9875/udp, 239.255.255.255 | SAP stream announcements | every machine |
+| 10700/tcp (10701 and up) | the voice satellite, one port per room's assistant | hub |
+| 8370/tcp (and up) | Stream out blocks, one port per block | hub |
+| 8889/tcp, 8189/udp | browser previews (WebRTC) | hub |
+| 8890/udp | SRT (video, camera relay) | hub and video nodes |
+| 1883/tcp | MQTT, to your broker | hub |
+
+## Security
+
+- **Nodes obey only their hub.** A node is paired with a pairing code and from then on accepts its share of the design
+  only from the hub that holds the house key. A share carries block types, labels and parameters, never code or
+  configuration of its own.
+- **Other web pages cannot drive the designer.** The designer and the APIs answer only requests that name the machine
+  by its address or a local name (`.local`, `.lan`, `.home.arpa`, `.internal`, a single-label name), and refuse
+  writes and WebSockets that another site's page sends through your browser. Behind a reverse proxy or Tailscale's
+  names, allow the name: `install.sh --hub --allowed-host owl.example.org`.
+- **The voice satellite answers only Home Assistant** (the first address that connects; `--voice-allow` adds
+  another).
+- **Secrets stay put**: camera links are masked and never logged; the MQTT password is never shown or copied; state
+  files are readable by their owner only.
+- **No login on the LAN yet.** Anyone on your network who can reach the hub's port 8361 or 8362 can change the design.
+  Home Assistant's sidebar is behind Home Assistant's login; for anything more, keep the hub on a trusted network.
+
+Next: [Troubleshooting →](14-troubleshooting.md)

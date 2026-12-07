@@ -1,4 +1,4 @@
-# Sound player: plays a sound from the library (uploaded in the designer's Design panel: doorbells, chimes, alarms,
+# Sound player: plays a sound from the library (uploaded in the designer under Design ▾ > Sounds: doorbells, chimes, alarms,
 # notification sounds) when its Play control is triggered: a Panels button, a Home Assistant button
 # (button.owl_dsp_<hub>_<block id>_play), or POST /api/dsp/controls/set {"key": "<block>.play"}. Wire its output anywhere: a
 # speaker, the ducker's sidechain (it ducks the music like an announcement), another room. The block itself is a
@@ -13,7 +13,7 @@ inputs: []
 outputs:
   - {id: out, label: out, channels: 2}
 params:
-  sound: {label: Sound, type: sound, default: "", live: true, help: "Upload sounds in the Design panel (Sounds)"}
+  sound: {label: Sound, type: sound, default: "", live: true, help: "Upload sounds in Design ▾ > Sounds"}
   gain_db: {label: Volume (dB), type: number, default: -6, min: -60, max: 12, step: 0.5, live: true}
   loop: {label: Loop until stopped (alarms), type: bool, default: false, live: true}
 triggers:
