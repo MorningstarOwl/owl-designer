@@ -13,6 +13,18 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 - **A dropped role's containers stop.** Re-running `install.sh` with fewer roles (a hub turned into a node) left the
   old role's containers running (the designer, registry and camera relay), since compose does not count a service in
   a profile it was not asked for as an orphan. They are now stopped and removed.
+- **A role change restarts the engine.** The containers read node.yaml only when they start, and compose recreates a
+  container only when its own definition changes, so a hub turned into a node kept running the hub's engine (its MQTT
+  bridge, voices and deployer) next to the new hub's, and a node turned into the hub stayed a satellite. `install.sh`
+  now recreates the containers whenever node.yaml changes (comments aside), and `--restore-from` waits for the hub's
+  engine, not just any engine, before it restores.
+- **The clock and registry follow the hub role.** A machine that becomes the hub turns its own PTP backup or follower
+  into grandmaster, and a hub that becomes a node turns its grandmaster into backup and drops its own registry, unless
+  `--ptp` / `--registry` say otherwise. Before, `--ptp` kept the installed role, so a promoted node stayed a backup
+  and the house had no grandmaster.
+- **`install.sh --restore-from … --old-hub-stays`** (`POST /api/dsp/restore {backup, keep_names: true}`): when the
+  old hub stays on as a node, its devices and the blocks placed on it keep their name. A restore renamed them to the
+  new hub (right when the old hub is gone), which put the old hub's speaker chain on the new one.
 - **Messages name today's buttons.** `install.sh`, a node that is not paired, a node found at a new address that
   cannot prove it is the one paired, and a Sound player with no sound still sent you to *Nodes → Add* and *the Design
   panel*; they now say **Devices → ＋ Add a device…** and **Design ▾ → Sounds**. A user guide is in

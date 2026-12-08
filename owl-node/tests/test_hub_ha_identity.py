@@ -109,5 +109,57 @@ class InstallSh(unittest.TestCase):
         self.assertEqual(self.run_snippet([], 'name: "loud-owl"\n').strip(), "")
 
 
+
+class InstallRoleChange(unittest.TestCase):
+    """A hub that becomes a node (or a node that becomes the hub) changes its PTP role with it, and a node.yaml change
+    recreates the containers (they read it only when they start)."""
+
+    def src(self):
+        with open(os.path.join(HERE, "..", "install.sh")) as f:
+            return f.read()
+
+    def ptp(self, hub, was_hub, unit_cfg):
+        src = self.src()
+        fn = src[src.index("ptp_default() {"):src.index('if [ -z "$PTP" ]; then\n  ptp_default')]
+        unit = f"ExecStart=/usr/sbin/ptp4l -f /etc/linuxptp/{unit_cfg} -i eth0" if unit_cfg else ""
+        script = (f'systemctl() {{ [ -n "$UNIT" ] && printf "%s\\n" "$UNIT"; }}\nUNIT="{unit}" PHC_IF=eth0 HUB={hub} '
+                  f'WAS_HUB={was_hub}\n{fn}\nptp_default\necho "$PTP"')
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_a_node_that_becomes_the_hub_turns_grandmaster(self):
+        self.assertEqual(self.ptp(1, 0, "owl-aes67-backup.cfg"), "grandmaster")
+        self.assertEqual(self.ptp(1, 0, "owl-aes67-follower.cfg"), "grandmaster")
+
+    def test_a_hub_that_becomes_a_node_turns_backup(self):
+        self.assertEqual(self.ptp(0, 1, "owl-aes67-grandmaster.cfg"), "backup")
+
+    def test_no_role_change_keeps_the_clock(self):
+        self.assertEqual(self.ptp(1, 1, "owl-aes67-grandmaster.cfg"), "keep")
+        self.assertEqual(self.ptp(0, 0, "owl-aes67-grandmaster.cfg"), "keep")   # a node kept as the clock on purpose
+        self.assertEqual(self.ptp(1, 0, "my-own-ptp4l.cfg"), "keep")             # a unit install.sh did not write
+
+    def test_no_unit_yet(self):
+        self.assertEqual(self.ptp(1, 0, ""), "grandmaster")
+        self.assertEqual(self.ptp(0, 0, ""), "backup")
+
+    def digest(self, text):
+        src = self.src()
+        fn = next(l for l in src.splitlines() if l.startswith("cfg_digest() {"))
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write(text)
+        try:
+            return subprocess.run(["bash", "-c", f'{fn}\ncfg_digest "$1"', "x", f.name], capture_output=True, text=True,
+                                  check=True).stdout.strip()
+        finally:
+            os.unlink(f.name)
+
+    def test_digest_ignores_comments_but_not_roles(self):
+        a = self.digest('# written by install.sh\nroles: [agent, audio, hub]\nregistry: []   # none: paired\n')
+        b = self.digest('# a newer comment\nroles: [agent, audio, hub]\nregistry: []   # none: the hub pairs it\n')
+        c = self.digest('# written by install.sh\nroles: [agent, audio, dsp]\nregistry: []   # none: paired\n')
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        self.assertEqual(len(a), 16)
+
 if __name__ == "__main__":
     unittest.main()

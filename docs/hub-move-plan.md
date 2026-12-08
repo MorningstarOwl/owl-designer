@@ -86,19 +86,53 @@ Streams that cross the network afterwards:
 During this phase both voice assistants are offline, and the living room speakers are silent between steps 7 and 9.
 loud-owl and sleepy-owl keep playing their own parts.
 
-7. **Demote the media machine:** `owl-node/install.sh --roles agent,audio,dsp,video-enc --ptp backup --registry none`
-   (streams kept). Its registry, designer, MQTT bridge, MediaMTX and the hub-only blocks stop (`install.sh` now stops
-   the containers of a dropped role; before, compose left them running). `--registry none` drops its own registry
-   address; parliament gives it one when it pairs. `--ptp backup` is essential: left as
-   it is, it stays grandmaster and the house has two.
-8. **Make parliament the hub.** Copy `mqtt.json` from the media machine straight to parliament over SSH (the
-   password is never displayed), check that parliament's `hub-backup.json` holds the Phase 0 design, then
-   `owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json --ha-name livingroom --ha-label "Living Room"`.
-   It becomes grandmaster, restores the designs and re-pairs loud-owl, sleepy-owl and wiseowl with the house key.
+7. **Demote the media machine:** `owl-node/install.sh --roles agent,audio,dsp,video-enc` (streams kept). Its
+   registry, designer, MQTT bridge, MediaMTX and the hub-only blocks stop, its engine restarts as a node, its clock
+   turns backup and it drops its own registry (all automatic since the fixes after the first attempt; check for the
+   lines "node.yaml changed: recreating the containers", "its PTP grandmaster turns backup" and "dropping this
+   machine's own registry", and `curl :8362/healthz` saying `"mode": "satellite"`).
+8. **Make parliament the hub.** Copy `mqtt.json` and `dsp-mqtt.json` from the media machine straight to parliament
+   over SSH (the password is never displayed), check that parliament's `hub-backup.json` holds the Phase 0 design, then
+   `owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json --old-hub-stays --ha-name livingroom --ha-label "Living Room"`.
+   It becomes grandmaster ("its PTP backup turns grandmaster"), restores the designs without renaming `livingroom`
+   and re-pairs loud-owl, sleepy-owl and wiseowl with the house key.
 9. **Pair the media machine with the new hub** (its pairing code, `install.sh --pairing-code` there). The design's
    `livingroom` blocks start on it, and the speakers come back.
 10. **Clock.** parliament grandmaster; livingroom, loud-owl, sleepy-owl (system clock, Wi-Fi) and wiseowl following
     it; the media machine as backup.
+
+### Phase 1 attempt (2026-12-07, 20:31–20:40): rolled back
+
+Steps 7–9 ran (parliament hub and grandmaster, the backup restored, the four nodes paired), then were rolled back:
+the media machine is the hub and grandmaster again with the Phase 0 design, and parliament is a plain node. The
+living room speakers and both assistants were off for about 9 minutes. What it found:
+
+1. **Blocker, still open: stream moves work on the hub only.** `w1` and `w2` *move* the squeezelite players' streams (Music
+   Assistant's living room player and the announcements) into `duck1`. With `duck1` on the media machine as a node
+   the engine refuses: "stream moves work on the hub only (satellites have no WirePlumber hook yet)", so living
+   room music cannot reach the speakers. Before retrying, pick one: moves on satellites (a WirePlumber hook in the
+   node's dsp role); squeezelite playing straight into a sink the node's share creates (like the bedroom player's
+   `-o owl-bedroom-park`), wired without a move; or the players running on parliament and reaching the media
+   machine over AES67.
+2. **A role change did not restart the engine** (fixed: install.sh recreates the containers when node.yaml changes). Compose sees the same `dsp` service definition, so `owl-node-dsp-1`
+   kept its old mode: after step 7 the media machine still ran the *hub* engine (MQTT bridge, voices, deployer)
+   next to parliament's, and parliament's engine stayed a satellite, so `--restore-from` got a 404 on
+   `/api/dsp/restore`. Worked around with `docker restart owl-node-dsp-1` on both. install.sh should recreate
+   the containers when the roles change, and its restore should wait for the hub-mode engine.
+3. **Restore renamed the old hub** (fixed: `--old-hub-stays`). `restore()` rewrites `pw:livingroom:*` to the new hub's name and drops
+   `host: livingroom`, which is right when the old hub is gone but wrong here, where it stays on as a node. Worked
+   around by restoring a copy of the bundle whose `hub` is `parliament` (no rename). A restore option that keeps
+   the names is needed.
+4. **`--hub` kept an existing PTP role** (fixed: the clock follows a hub role change; a demoted hub also drops its
+   own registry). parliament already had `owl-ptp4l.service` as backup, and `--ptp`
+   defaults to `keep`, so step 8 needs `--ptp grandmaster` (it was passed; the plan and the operations guide lack it).
+5. **Not diagnosed:** while `w1` failed, the recompile also reported "no free AES67 receiver on the hub" and
+   "parliament has no AES67 sender", and parliament's PipeWire showed its two senders but no receiver nodes. It may
+   only follow from the failed compile; check it on a dry run before the next attempt.
+
+Left in place for the next attempt (mode 600, they hold the house key or the MQTT password): parliament's
+`/var/lib/owl-node/mqtt.json` and `dsp-mqtt.json`, `~/hub-restore-keep-names.json` on parliament, and
+`~/hub-backup-livingroom-phase0.json` on parliament and on the media machine.
 
 ## Phase 2: Home Assistant and the house
 
