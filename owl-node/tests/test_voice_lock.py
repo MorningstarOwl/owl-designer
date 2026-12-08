@@ -20,6 +20,7 @@ class FakeVoice:
         self.lock, self._halt = threading.RLock(), threading.Event()
         self._links, self._link, self._link_lost_at, self._last_probe_at = set(), None, 0, 0
         self.state_file, self.wake_wanted, self.wake_model, self.wake = state_file, False, "hey_jarvis", False
+        self.wake_model_2 = "none"
         self.ha_ip, self.ha_allow = ha_ip, set(allow)
         self.ha_connected, self.ha_peer = False, None
         self.bus = type("Bus", (), {"publish": lambda self, e: None})()

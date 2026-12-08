@@ -35,8 +35,11 @@ detected HERE: the clean mic feeds pyopen-wakeword (openWakeWord's models on the
 openWakeWord add-on) and nothing leaves the box until it fires. Then the satellite sends HA `detection` + run-pipeline
 {start_stage: asr} and streams only the command; HA does STT, the conversation and TTS as for PTT. HA runs no wake stage
 for us at all, so the stacked-wake-run failure (fe0403b) cannot happen. The word is the voice.wake_model control (a
-select in HA via MQTT): the built-in models plus any custom <name>.tflite in /var/lib/owl-node/wake-models; persisted
-with the switch. If the engine cannot load, the satellite falls back to HA's wake stage (OWL_VOICE_WAKE_ENGINE=ha
+select in HA via MQTT): the built-in models plus any custom model in /var/lib/owl-node/wake-models, either an
+openWakeWord <name>.tflite or a microWakeWord <name>.json manifest next to its .tflite (run with pymicro-wakeword, the
+engine of linux-voice-assistant; the same files the Voice PE's firmware takes, so one trained word serves both);
+persisted with the switch. voice.wake_model_2 (default "none") listens for a second word at the same time, like the
+Voice PE's "Wake word 2": a new word can be tried next to the old one before it replaces it. If the engine cannot load, the satellite falls back to HA's wake stage (OWL_VOICE_WAKE_ENGINE=ha
 forces that), where the word is the pipeline's "Wake word" setting in HA.
 
 Audible cue. A wake-word detection plays two short ascending blips (90 ms + 110 ms, ~660 Hz then a raised fifth) into
@@ -118,6 +121,7 @@ WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      #
 WAKE_REFRACTORY_S = 2.0
 DEFAULT_WAKE_MODEL = os.environ.get("OWL_VOICE_WAKE_MODEL") or "hey_mycroft"
 BUILTIN_WAKE_MODELS = ("okay_nabu", "hey_jarvis", "hey_mycroft", "alexa", "hey_rhasspy")
+NO_WAKE_MODEL = "none"        # voice.wake_model_2's off value
 STATE_FILE = None             # /var/lib/owl-node/dsp-voice.json (set at import from config)
 PRIMARY_PORT = int(os.environ.get("OWL_VOICE_PORT") or 10700)   # the hub's original satellite (voice.* controls)
 SYNC_S = 5.0                  # VoiceSet: how often the satellites are matched to the deployed design
@@ -206,16 +210,42 @@ def wake_models_dir():
     return os.path.join(config.STATE_DIR, "wake-models")
 
 
+def _micro_manifest(model_id):
+    """The microWakeWord manifest wake-models/<model_id>.json (type "micro"), or None."""
+    path = os.path.join(wake_models_dir(), f"{model_id}.json")
+    m = read_json(path, None) if os.path.isfile(path) else None
+    return path if isinstance(m, dict) and m.get("type") == "micro" else None
+
+
 def available_wake_models():
-    """Built-in openWakeWord models, then custom <name>.tflite files in /var/lib/owl-node/wake-models."""
+    """Built-in openWakeWord models, then custom models in /var/lib/owl-node/wake-models: microWakeWord <name>.json
+    manifests (type "micro") and openWakeWord <name>.tflite files. A .tflite a manifest names is that manifest's."""
     out = list(BUILTIN_WAKE_MODELS)
     try:
-        for f in sorted(os.listdir(wake_models_dir())):
-            if f.endswith(".tflite") and f[:-7] not in out:
-                out.append(f[:-7])
+        files = sorted(os.listdir(wake_models_dir()))
     except OSError:
-        pass
+        return out
+    owned = set()
+    for f in files:
+        if f.endswith(".json") and _micro_manifest(f[:-5]):
+            m = read_json(os.path.join(wake_models_dir(), f), {}) or {}
+            owned.add(os.path.basename(str(m.get("model") or f[:-5] + ".tflite")))
+            if f[:-5] not in out:
+                out.append(f[:-5])
+    for f in files:
+        if f.endswith(".tflite") and f not in owned and f[:-7] not in out:
+            out.append(f[:-7])
     return out
+
+
+def wake_label(model_id):
+    """hey_nyx -> Hey Nyx (a microWakeWord manifest's own wake_word when it has one)."""
+    path = _micro_manifest(model_id)
+    if path:
+        word = (read_json(path, {}) or {}).get("wake_word")
+        if word:
+            return str(word)
+    return model_id.replace("_", " ").title()
 
 
 def ha_identity(cfg):
@@ -225,21 +255,32 @@ def ha_identity(cfg):
 
 
 class LocalWake:
-    """On-device openWakeWord for one model: 16 kHz s16 mono in, True when the word is heard. Same scoring as HA's
-    openWakeWord add-on (wyoming-openwakeword 2.x): a probability over WAKE_THRESHOLD fires once, then WAKE_REFRACTORY_S
-    of silence. Used from the mic pump thread only."""
+    """On-device wake word for one model: 16 kHz s16 mono in, True when the word is heard. openWakeWord models score
+    as HA's openWakeWord add-on (wyoming-openwakeword 2.x): a probability over WAKE_THRESHOLD fires once, then
+    WAKE_REFRACTORY_S of silence. microWakeWord models (a <name>.json manifest) score as the Voice PE and
+    linux-voice-assistant do: the mean of the last sliding_window_size probabilities over the manifest's
+    probability_cutoff. Used from the mic pump thread only."""
 
     def __init__(self, model_id, threshold=WAKE_THRESHOLD):
-        from pyopen_wakeword import Model, OpenWakeWord, OpenWakeWordFeatures
+        manifest = _micro_manifest(model_id)
         custom = os.path.join(wake_models_dir(), f"{model_id}.tflite")
-        if os.path.isfile(custom):
-            self.model = OpenWakeWord.from_model(custom)
-        elif model_id in BUILTIN_WAKE_MODELS:
-            self.model = OpenWakeWord.from_builtin(Model(model_id))
+        if manifest:
+            from pymicro_wakeword import MicroWakeWord, MicroWakeWordFeatures
+            self.kind = "micro"
+            self.model = MicroWakeWord.from_config(manifest)
+            self.features = MicroWakeWordFeatures()
+            threshold = self.model.probability_cutoff
         else:
-            raise ValueError(f"no wake word model {model_id!r} (built in: {', '.join(BUILTIN_WAKE_MODELS)}; custom: "
-                             f"{wake_models_dir()}/<name>.tflite)")
-        self.features = OpenWakeWordFeatures.from_builtin()
+            from pyopen_wakeword import Model, OpenWakeWord, OpenWakeWordFeatures
+            self.kind = "oww"
+            if os.path.isfile(custom):
+                self.model = OpenWakeWord.from_model(custom)
+            elif model_id in BUILTIN_WAKE_MODELS:
+                self.model = OpenWakeWord.from_builtin(Model(model_id))
+            else:
+                raise ValueError(f"no wake word model {model_id!r} (built in: {', '.join(BUILTIN_WAKE_MODELS)}; custom: "
+                                 f"{wake_models_dir()}/<name>.tflite or <name>.json + .tflite)")
+            self.features = OpenWakeWordFeatures.from_builtin()
         self.id, self.threshold = model_id, threshold
         self.last, self.peak, self.score = 0.0, 0.0, 0.0
 
@@ -247,13 +288,21 @@ class LocalWake:
         self.features.reset()
         self.model.reset()
 
+    def _probs(self, pcm):
+        for feats in self.features.process_streaming(pcm):
+            if self.kind == "micro":
+                p = self.model.process_streaming_prob(feats)
+                if p is not None:
+                    yield p
+            else:
+                yield from self.model.process_streaming(feats)
+
     def process(self, pcm):
         hit = False
-        for feats in self.features.process_streaming(pcm):
-            for p in self.model.process_streaming(feats):
-                self.peak = max(self.peak, p)
-                if p > self.threshold and time.monotonic() - self.last >= WAKE_REFRACTORY_S:
-                    self.last, self.score, hit = time.monotonic(), p, True
+        for p in self._probs(pcm):
+            self.peak = max(self.peak, p)
+            if p > self.threshold and time.monotonic() - self.last >= WAKE_REFRACTORY_S:
+                self.last, self.score, hit = time.monotonic(), p, True
         return hit
 
     def close(self):
@@ -262,6 +311,36 @@ class LocalWake:
                 x.close()
             except Exception:
                 pass
+
+
+class WakeSet:
+    """The satellite's detectors: voice.wake_model and, when set, voice.wake_model_2, fed the same audio. id is the
+    tuple of model ids; after process() returns True, hit is the LocalWake that heard its word."""
+
+    def __init__(self, ids):
+        self.dets = []
+        try:
+            for i in ids:
+                self.dets.append(LocalWake(i))
+        except Exception:
+            self.close()
+            raise
+        self.id, self.hit = tuple(ids), None
+
+    def reset(self):
+        for d in self.dets:
+            d.reset()
+
+    def process(self, pcm):
+        self.hit = None
+        for d in self.dets:
+            if d.process(pcm) and self.hit is None:
+                self.hit = d
+        return self.hit is not None
+
+    def close(self):
+        for d in self.dets:
+            d.close()
 
 
 class _Link:
@@ -514,6 +593,7 @@ class Voice(threading.Thread):
         saved = read_json(self.state_file, {}) or {}
         self.wake_wanted = bool(saved.get("wake"))   # persisted switch
         self.wake_model = saved.get("wake_model") or DEFAULT_WAKE_MODEL
+        self.wake_model_2 = saved.get("wake_model_2") or NO_WAKE_MODEL
         # 0.14: the address Home Assistant first ran the satellite from; only it (and OWL_VOICE_ALLOW) may hold the
         # control link. Forget it (forget_ha, while HA is offline) when HA moves.
         self.ha_ip = saved.get("ha_ip") or None
@@ -598,12 +678,12 @@ class Voice(threading.Thread):
                     "wired_by": ("override" if self.mic_override else "block" if self._block() is not None else "guess"),
                     "block": (self._block() or {}).get("block"),
                     "timings": dict(self.timings), "run_started": self.run_started, "max_listen_s": self.max_listen_s,
-                    "wake": self.wake, "wake_wanted": self.wake_wanted, "wake_word": (f"{self.wake_model.replace('_', ' ').title()} (on this device)" if self.wake_engine == "local"
+                    "wake": self.wake, "wake_wanted": self.wake_wanted, "wake_word": (f"{' / '.join(wake_label(m) for m in self.wake_ids())} (on this device)" if self.wake_engine == "local"
                                   and not self._wake_engine_note else self.wake_word), "wake_max_min": self.wake_max_min,
                     "wake_ends_in_s": (round(self.wake_until - time.time()) if self.wake_until != float("inf") else None) if self.wake else None,
                     "wake_detections": self.wake_detections,
                     "wake_engine": self.wake_engine, "wake_engine_note": self._wake_engine_note,
-                    "wake_model": self.wake_model, "wake_models": available_wake_models(),
+                    "wake_model": self.wake_model, "wake_model_2": self.wake_model_2, "wake_models": available_wake_models(),
                     "streaming_to_ha": bool(self._rec is not None and (self._phase == "command" or (self.wake and self._phase is None))),
                     "link": ({"peer": self._link.peer, "queued": len(self._link.q), "sent": self._link.sent,
                               "dropped_audio": self._link.dropped} if self._link is not None else None)}
@@ -713,8 +793,8 @@ class Voice(threading.Thread):
         return {"ok": True, "wake": True, "ends_in_s": self.wake_max_min * 60 if self.wake_max_min > 0 else None}
 
     def _persist(self):
-        atomic_write(self.state_file, {"wake": self.wake_wanted, "wake_model": self.wake_model, "changed": time.time(),
-                                       "ha_ip": self.ha_ip})
+        atomic_write(self.state_file, {"wake": self.wake_wanted, "wake_model": self.wake_model,
+                                       "wake_model_2": self.wake_model_2, "changed": time.time(), "ha_ip": self.ha_ip})
 
     def _remember(self, on):
         """The switch survives restarts and reboots: a listening satellite comes back listening."""
@@ -765,6 +845,25 @@ class Voice(threading.Thread):
         self._log(f"wake word model -> {name!r} ({source})" + ("" if self.wake_engine == "local" else
                                                          " (only used by the on-device engine; HA's wake stage is active)"))
         return {"ok": True, "wake_model": name}
+
+    def set_wake_model_2(self, name, source="api"):
+        """Choose a second on-device wake word (voice.wake_model_2), heard alongside wake_model; "none" turns it off."""
+        name = str(name or "").strip() or NO_WAKE_MODEL
+        if name != NO_WAKE_MODEL and name not in available_wake_models():
+            raise RuntimeError(f"no wake word model {name!r}; choose none or one of {', '.join(available_wake_models())}")
+        if name != NO_WAKE_MODEL and self.wake_engine == "local":
+            LocalWake(name).close()
+        with self.lock:
+            self.wake_model_2 = name
+        self._remember(self.wake_wanted)
+        self._set()
+        self._log(f"second wake word model -> {name!r} ({source})")
+        return {"ok": True, "wake_model_2": name}
+
+    def wake_ids(self):
+        """The model ids the on-device engine listens for: wake_model, then wake_model_2 when it is set and differs."""
+        second = getattr(self, "wake_model_2", NO_WAKE_MODEL)
+        return (self.wake_model,) + ((second,) if second not in (NO_WAKE_MODEL, "", None, self.wake_model) else ())
 
     def _resume_if_wanted(self, why):
         """After HA connects and enables us: back to listening if the switch was on. A skipped resume is logged (it
@@ -817,10 +916,10 @@ class Voice(threading.Thread):
         self._phase = None
         if self.wake_engine == "local":
             try:
-                if self._detector is None or self._detector.id != self.wake_model:
+                if self._detector is None or self._detector.id != self.wake_ids():
                     if self._detector is not None:
                         self._detector.close()
-                    self._detector = LocalWake(self.wake_model)
+                    self._detector = WakeSet(self.wake_ids())
                 self._detector.reset()
                 self._phase, self._wake_engine_note = "wake", ""
             except Exception as e:
@@ -918,15 +1017,19 @@ class Voice(threading.Thread):
                        droppable=True)
             return
         det = self._detector
-        if det is None or det.id != self.wake_model:
+        if det is None or det.id != self.wake_ids():
             try:
                 if det is not None:
                     det.close()
-                det = self._detector = LocalWake(self.wake_model)
+                det = self._detector = WakeSet(self.wake_ids())
             except Exception as e:
-                self._log(f"wake word model {self.wake_model!r}: {type(e).__name__}: {e}")
+                self._log(f"wake word models {self.wake_ids()!r}: {type(e).__name__}: {e}")
                 self._detector = None
-                self.wake_model = det.id if det is not None else DEFAULT_WAKE_MODEL
+                if det is not None and det.id:
+                    self.wake_model = det.id[0]
+                    self.wake_model_2 = det.id[1] if len(det.id) > 1 else NO_WAKE_MODEL
+                else:
+                    self.wake_model, self.wake_model_2 = DEFAULT_WAKE_MODEL, NO_WAKE_MODEL
                 return
         if self._play is not None:
             return
@@ -967,6 +1070,7 @@ class Voice(threading.Thread):
         return {"ok": True, "state": "listening", "run": self.runs, "via": "wake"}
 
     def _local_detected(self, det):
+        det = getattr(det, "hit", None) or det      # a WakeSet: the model that heard its word
         with self.lock:
             self.wake_detections += 1
         self._log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
