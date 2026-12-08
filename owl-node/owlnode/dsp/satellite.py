@@ -207,6 +207,15 @@ class SatClient(threading.Thread):
     def share_digest(self):
         return ((self.status or {}).get("share") or {}).get("digest")
 
+    def note_share_digest(self, digest):
+        """The digest a live set on the node answered with: the node's share as of now, newer than the last poll."""
+        if not digest:
+            return
+        with self.lock:
+            st = dict(self.status or {})
+            st["share"] = dict(st.get("share") or {}, digest=digest)
+            self.status = st
+
     def public(self):
         st = self.status or {}
         return {"host": self.host, "url": self.url, "ok": self.ok, "error": self.error, "version": self.version,
