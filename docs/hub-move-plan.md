@@ -199,6 +199,50 @@ What this run needed:
   word (the voice reports listening, 0 detections). Left as is: the user plans to move the living room voice
   assistant onto parliament itself later.
 
+### After the move: bedroom music, and Loud-Owl's mixed feed (2026-12-07, 22:35–22:50)
+
+- **Bedroom music has a path again.** Music Assistant's *Master Bedroom* squeezelite (media machine) plays into its
+  own null sink `squeezelite-bedroom` (the living room players' pattern; the `owl-bedroom-park` sink is gone), and
+  wire `wbm1` takes its monitor into `duckt|in` on sleepy-owl, next to the TV, so replies duck it and the bedroom
+  AEC's reference includes it. It travels on a sender of its own, *Living Room to Bedroom* (`tx4`), unicast to
+  sleepy-owl's new `rx2`. A −50 dBFS tone into the sink read −54.5 dBFS at `duckt.out` and 12 dB less at `volb.out`
+  (its gain was −12 dB: four presses of the dashboard's bedroom Quieter). sleepy-owl then took 2000 datagrams/s, no
+  errors.
+- **Loud-Owl had been getting the box speaker chain mixed in since Phase 1.** The media machine had two 2-channel
+  senders for three stereo sources off the machine (mic, `lim1` out, `duckr` out), so the compiler's last resort put
+  `owl-lim1-out` and `owl-duckr-out` on the same channels of *Living Room*, which also fed Loud-Owl RX 1: Loud-Owl
+  played the box's music whatever its source router said. The compiler gave no warning. A third sender (`tx3`,
+  *Living Room 3*) now carries `duckr` alone, which needs a fourth hub receiver (`rx4`, *Parliament RX 4*).
+- **Streams added** by one line in each node's `/etc/owl-node/node.yaml` (backups `node.yaml.before-<id>`) and a
+  restart of its audio, agent and dsp containers: a re-run of install.sh with `--tx`/`--rx` would rewrite every
+  stream, video included. Each restart dropped that machine's audio for a few seconds; the hub re-made the links.
+- **A stale patch removed:** *Living Room RX 2* still took sleepy-owl's sender from when the media machine was the
+  hub (not in the hub's patch list); unpatched through the designer's `/api/patch`.
+
+### The living room voice on parliament's Whisplay HAT+ (2026-12-08)
+
+The user decided the media machine leaves the owl-designer setup entirely. As the first step, the living room voice
+assistant now uses a PiSugar **Whisplay HAT+** on parliament: ES8389 codec (speaker and two mics), a 2.8″ ST7701P
+480×640 DSI screen and GT911 touch.
+
+- **Drivers:** PiSugar's `whisplay-plus` installer (github.com/PiSugar/whisplay-plus, cloned at
+  `~/vendor/whisplay-plus` on parliament), run by the user, then a reboot. It builds two out-of-tree modules for the
+  running kernel (`st7701p_pisugar`, `snd-soc-whisplay-soundcard`), so after a kernel upgrade it has to be run again.
+  Its `/etc/asound.conf`, which made the HAT the raw ALSA default and bypassed PipeWire, was deleted.
+- **In PipeWire** (the host's, which Owl uses on parliament): `alsa_output.platform-sound.stereo-fallback` and
+  `alsa_input.platform-sound.stereo-fallback`. The codec's own `speaker` and `mic` controls are at 80 of 100, and
+  WirePlumber set the sink to 40%. A −40 dBFS tone through the speaker came back on the mic about 43 dB above the
+  background.
+- **Design:** `wwm1` (Whisplay mic → `aec1|mic`) replaces `w8` (the box mic, whose stream to parliament RX 2 stopped);
+  `wws1` (`vrep` → Whisplay speaker) and `wwr1` (`vrep` → `aec1|reference`) add the replies. `w7` and `wr5` stay in
+  the reference while the box and Loud-Owl still play in the room. `duckb` no longer mixes the replies into the box
+  speakers (`mix_sidechain` off), so they come only from the HAT; the music still ducks under them. Afterwards: mic
+  −43.6 dBFS, clean −47.3 dBFS, listening for the wake word. Spoken test (the user): "Hey Mycroft" near parliament
+  gets a reply from the HAT.
+- **Boot race found on the reboot:** the primary satellite tried to resume wake mode three seconds before the design
+  was restored, failed with "no microphone" and never retried, so the living room assistant stayed idle. It was put
+  back with the `voice.wake_word` control; the code fix is a separate task.
+
 ## Checks
 
 - The living room: "Hey Mycroft", a reply heard clean, and music ducked under it. Same for the bedroom.
