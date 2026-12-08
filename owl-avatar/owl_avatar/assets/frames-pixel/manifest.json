@@ -1,0 +1,152 @@
+{
+ "alpha": "alpha.png",
+ "format": "jpg",
+ "frames": {
+  "confused-1": [
+   0,
+   166
+  ],
+  "confused-1.closed": [
+   0,
+   166
+  ],
+  "confused-1.half": [
+   0,
+   166
+  ],
+  "error-1": [
+   0,
+   166
+  ],
+  "excited-1": [
+   0,
+   166
+  ],
+  "happy-1": [
+   0,
+   166
+  ],
+  "neutral-1": [
+   0,
+   166
+  ],
+  "neutral-1.closed": [
+   0,
+   166
+  ],
+  "neutral-1.half": [
+   0,
+   166
+  ],
+  "neutral-1.talk1": [
+   0,
+   166
+  ],
+  "neutral-1.talk1.closed": [
+   0,
+   166
+  ],
+  "neutral-1.talk2": [
+   0,
+   166
+  ],
+  "neutral-1.talk2.closed": [
+   0,
+   166
+  ],
+  "neutral-1.talk3": [
+   0,
+   166
+  ],
+  "neutral-1.talk3.closed": [
+   0,
+   166
+  ],
+  "sad-1": [
+   0,
+   166
+  ],
+  "sad-1.closed": [
+   0,
+   166
+  ],
+  "sad-1.half": [
+   0,
+   166
+  ],
+  "shy-1": [
+   0,
+   166
+  ],
+  "shy-1.closed": [
+   0,
+   166
+  ],
+  "shy-1.half": [
+   0,
+   166
+  ],
+  "smug-1": [
+   0,
+   166
+  ],
+  "smug-1.closed": [
+   0,
+   166
+  ],
+  "smug-1.half": [
+   0,
+   166
+  ],
+  "surprised-1": [
+   0,
+   166
+  ],
+  "surprised-1.closed": [
+   0,
+   166
+  ],
+  "surprised-1.half": [
+   0,
+   166
+  ],
+  "talking-1": [
+   0,
+   166
+  ],
+  "talking-1.closed": [
+   0,
+   166
+  ],
+  "talking-1.half": [
+   0,
+   166
+  ],
+  "thinking-1": [
+   0,
+   166
+  ],
+  "thinking-1.closed": [
+   0,
+   166
+  ],
+  "thinking-1.half": [
+   0,
+   166
+  ],
+  "wink-1": [
+   0,
+   166
+  ]
+ },
+ "head": [
+  266,
+  399
+ ],
+ "set": "pixel",
+ "size": [
+  480,
+  640
+ ],
+ "source": "expressions-pixel.jpg"
+}
