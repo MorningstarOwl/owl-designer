@@ -269,5 +269,67 @@ class EarlyWakeSwitch(StateDir):
         self.assertEqual(said, ["[Bedroom assistant] hello", "hello"])
 
 
+class WakeResumeWaitsForTheMic(StateDir):
+    """The hub's boot: the original satellite is up and Home Assistant runs it before the deployer restores the design,
+    so the resume of the persisted wake switch finds no mic. It must listen once the restore wires one, without HA
+    having to reconnect (2026-12-08: the living room stayed idle after every reboot)."""
+
+    def setUp(self):
+        super().setUp()
+        self._env = os.environ.pop("OWL_VOICE_MIC", None)
+        config.atomic_write(os.path.join(config.STATE_DIR, "dsp-voice.json"), {"wake": True})   # the switch was on
+        FakeSat.made = []
+        self.dep = Dep()                                                   # nothing restored yet
+        self.v = V.Voice(cfg(), self.dep, SimpleNamespace(publish=lambda e: None))
+        self.started = []
+        self.v._start_wake_stream = self.started.append                   # no pw-record, no Wyoming link
+        self.v.ha_connected = self.v.ha_enabled = True                     # HA linked and sent run-satellite
+        self.vs = V.VoiceSet(cfg(), self.dep, None,
+                             make=lambda *a, **kw: self.v if kw.get("block") is None else FakeSat(*a, **kw))
+
+    def tearDown(self):
+        if self._env is not None:
+            os.environ["OWL_VOICE_MIC"] = self._env
+        super().tearDown()
+
+    def test_ha_enables_before_the_design_then_the_restore_wires_the_mic(self):
+        self.assertTrue(self.v.wake_wanted)
+        self.v._resume_if_wanted("HA enabled the satellite")
+        self.assertFalse(self.v.wake)
+        self.assertEqual(self.started, [])
+        self.vs.sync(notify=False)                                         # a sync with no design: still waiting
+        self.assertFalse(self.v.wake)
+        self.dep.desired = compile_design(rooms_design(), FakeInv(), TYPES)  # the deployer restores the design
+        self.vs.sync(notify=False)
+        self.assertTrue(self.v.wake)
+        self.assertEqual(self.started, ["owl-aecl-clean"])
+        self.vs.sync(notify=False)                                         # once: later syncs leave it alone
+        self.assertEqual(self.started, ["owl-aecl-clean"])
+
+    def test_another_failure_after_the_mic_arrives_is_not_retried(self):
+        self.v._resume_if_wanted("HA enabled the satellite")
+        calls = []
+
+        def broken(on, source="api"):
+            calls.append(source)
+            raise RuntimeError("something else")
+        self.v.set_wake = broken
+        self.dep.desired = compile_design(rooms_design(), FakeInv(), TYPES)
+        self.vs.sync(notify=False)
+        self.vs.sync(notify=False)
+        self.assertFalse(self.v.mic_wired())
+        self.assertEqual(len(calls), 1, calls)
+
+    def test_an_explicit_off_drops_the_waiting_resume(self):
+        self.v._resume_if_wanted("HA enabled the satellite")
+        self.v.wake = True                                                 # (on in some other way, then switched off)
+        self.v._stop_listening = self.v._abort_play = lambda *a, **kw: None
+        self.v.set_wake(False, source="panel")
+        self.dep.desired = compile_design(rooms_design(), FakeInv(), TYPES)
+        self.vs.sync(notify=False)
+        self.assertFalse(self.v.wake)
+        self.assertEqual(self.started, [])
+
+
 if __name__ == "__main__":
     unittest.main()

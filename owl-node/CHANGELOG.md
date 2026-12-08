@@ -4,6 +4,12 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The living room listens again after a hub reboot.** The original voice satellite starts before the deployer
+  restores the design, and Home Assistant runs it within a second, so resuming the saved wake word switch found no
+  microphone, failed and was never retried: the assistant stayed idle with its mic off until someone turned
+  `voice.wake_word` back on (parliament, 2026-12-08). A resume that finds no mic now waits, and the satellite starts
+  listening as soon as a deploy or restore wires one into its block's "listen" input, without HA reconnecting. Other
+  resume errors are still logged once, not retried.
 - **A hub keeps its Home Assistant name on a new machine.** `install.sh --ha-name NAME --ha-label LABEL` (node.yaml
   `ha_name` / `ha_label`, kept on a re-run) sets the name Home Assistant knows a hub by: the MQTT device, entity ids and
   topics (`owl_dsp_<name>_…`, `owl-dsp/<name>`) and the voice satellites' mDNS and HA names (`owl-dsp-<name>`,
