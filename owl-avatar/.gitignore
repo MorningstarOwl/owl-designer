@@ -1,0 +1,5 @@
+# The full-size scene and outfit pictures (Gemini's, picked by the user) stay out of the repo: they live in
+# ~/Desktop/Avatar-images/ and are copied here by art/build_scenes.py --import. The built frames are committed.
+art/source/scenes/*.jpg
+art/source/scenes/*.png
+art/source/outfits/

@@ -64,6 +64,24 @@ draw. What's built so far:
   uses Hermes's Home Assistant address and token: `install.sh --to` copies `HASS_URL` and `HASS_TOKEN` from
   `~/.hermes/.env` into `~/.config/owl-avatar.env` the first time (that file is readable only by its owner).
 
+**Scene pictures.** `art/scene-prompts.md` has a Gemini prompt for every picture. `art/build_scenes.py --import
+~/Desktop/Avatar-images/scenes` copies the finished pictures into `art/source/scenes/` and builds
+`assets/frames-scenes/`. It puts each picture at her usual distance: a first guess from her head and hair, then a
+search for the size and place where her head best matches her standing frame. `--sheet OUT.png` shows each frame next
+to the same frame laid over her standing one, to check the fit. `art/source/scenes/fit.json` corrects a frame by hand.
+A scene plays with its own pictures once all of them are built, and before that only with stand-ins.
+
+**Making the pictures with Gemini.** `art/gemini_scenes.py NAME --n 3` sends a picture's prompt and reference to
+Gemini's image model (Nano Banana Pro, `gemini-3-pro-image`). It saves the versions in
+`~/Desktop/Avatar-images/candidates/`. `--sheet NAME...` lays them side by side, and `--pick NAME K` keeps one (in
+`scenes/` or `outfits/`). The API key is read from `~/.config/owlhouse/gemini.env` and never printed. Each request's
+usage goes to `candidates/log.jsonl`.
+
+**Outfits.** `art/build_outfits.py` builds `assets/frames-body-<outfit>/` from `art/source/outfits/<outfit>-stand.jpg`.
+That picture is Gemini's edit of `down-worried.jpg` with only the clothes changed, so `build_body.py` builds every
+conversation frame on it as it does on the everyday body. The cheer and hand-on-head frames use the standing pose
+instead: thinking turns her visible eye up to the side.
+
 To try it in a window: `python3 -m owl_avatar --windowed --placeholders`. Press `n` for the next scene now and `t` for
 the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a wake reaction.
 

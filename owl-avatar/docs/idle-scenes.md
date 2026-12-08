@@ -1,6 +1,6 @@
 # Nyx's idle scenes
 
-**Status: agreed with the user 2026-12-08. Step 1 of the build (the rotation, effects, weather and ribbon) is in; the pictures are still to draw.** This is the plan for what Nyx does while nobody is talking to
+**Status: agreed with the user 2026-12-08. Built and live on parliament the same day: the rotation, effects, weather and ribbon, and every picture (all 15 scenes and 5 outfits) made with Gemini (art/gemini_scenes.py) and picked by the user. The stand-ins are off.** This is the plan for what Nyx does while nobody is talking to
 her: small everyday scenes that change with the time of day and the weather, each with its own outfit and its own
 wake reaction. The user draws the pictures. Claude builds everything else: slicing, effects, the scene rotation and
 deploys.
@@ -45,7 +45,7 @@ cheer pictures for an outfit can be drawn later if wanted.
 
 | Outfit | Worn for | Ideas (the user's call) | Standing picture |
 |---|---|---|---|
-| **Everyday** (today's) | reading, music, dancing, snack, dozing, sketching, phone, bubble gum, rain | white tee, black jeans | exists |
+| **Everyday** (today's) | reading, music, dancing, snack (banana or celery), dozing, sketching, phone, bubble gum, rain | white tee, black jeans | exists |
 | **Fluffy bathrobe** | morning coffee | pastel pink, fluffy, maybe a hood with little bunny ears, hair in a loose clip | 1 |
 | **Workout set** | workout | sports bra and leggings in pastel lavender/pink, high ponytail, a sweatband | 1 |
 | **Snow coat** | snow | fluffy white or pastel coat with a fur-trimmed hood, earmuffs, scarf, mittens | 1 |
@@ -126,6 +126,8 @@ Each one: what she's doing, when, the loop, the wake reaction, and the pictures 
 - **Wake:** caught mid-bite, cheeks full, eyes wide, blushing (0.5 s), then a quick swallow into listening.
 - **Draw (3):** `snack-hold` · `snack-bite` biting, eyes closed in delight · `snack-wake` cheeks puffed, eyes wide on
   the viewer, blushing.
+- **Two snacks:** the user chose a banana (`snack-*`) and celery (`celery-*`) over a rice ball: two scenes with half
+  the weight each, so one of them plays at random as often as one snack scene would.
 
 ### 5. Dozing off (everyday + owl plushie)
 - **When:** after lunch (13:00–16:00) and late evening. It's more likely in the last half hour before night.
@@ -251,10 +253,12 @@ an animation.
 
 ## Building it
 
-Pictures go in `art/source/scenes/<scene>/<name>.jpg` (the names above) and the standing pictures in
-`art/source/outfits/<outfit>-stand.jpg`. `art/build_body.py` (or a sibling script) fits, crops and matches them like
-the body pictures, makes blink variants, draws the effects, and builds each outfit's conversation frames from its
-standing picture. The scenes are data in `director.py`: outfit, day parts, weight, loop steps, wake steps and effects.
+`art/scene-prompts.md` has a Gemini prompt for every picture (editing a reference picture of her, so her face,
+style and distance stay the same). Finished pictures are saved in `~/Desktop/Avatar-images/scenes/` under the names
+above. `art/build_scenes.py --import` copies them to `art/source/scenes/`, fits each one to her usual distance, and
+builds `assets/frames-scenes/`. The standing pictures go in `art/source/outfits/<outfit>-stand.jpg`. Building each
+outfit's conversation frames from its standing picture comes with the first one (build_body.py's face laying, with
+that picture as the body). The scenes are data in `director.py`: outfit, day parts, weight, loop steps, wake steps and effects.
 
 Order:
 1. **The rotation engine** with placeholder scenes made from today's frames plus effects (the closed-eye frame plus
