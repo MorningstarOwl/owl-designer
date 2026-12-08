@@ -215,6 +215,12 @@ def available_wake_models():
     return out
 
 
+def ha_identity(cfg):
+    """(name, label) Home Assistant knows the hub by: node.yaml ha_name / ha_label (install.sh --ha-name, --ha-label)
+    when the hub moved to a machine with another hostname, else the node's own."""
+    return (getattr(cfg, "ha_name", None) or cfg.name), (getattr(cfg, "ha_label", None) or cfg.label)
+
+
 class LocalWake:
     """On-device openWakeWord for one model: 16 kHz s16 mono in, True when the word is heard. Same scoring as HA's
     openWakeWord add-on (wyoming-openwakeword 2.x): a probability over WAKE_THRESHOLD fires once, then WAKE_REFRACTORY_S
@@ -486,9 +492,10 @@ class Voice(threading.Thread):
         self.cfg, self.dep, self.bus = cfg, dep, bus
         self.port = int(port or PRIMARY_PORT)
         self.prefix = "voice" if block is None else f"voice.{block}"
-        self.mdns = f"owl-dsp-{cfg.name}" if block is None else f"owl-dsp-{cfg.name}-{safe_id(block)}"
+        ha, hl = ha_identity(cfg)        # Home Assistant's name for the hub (install.sh --ha-name), not the hostname
+        self.mdns = f"owl-dsp-{ha}" if block is None else f"owl-dsp-{ha}-{safe_id(block)}"
         self.label, self.area = label, area
-        self.name = f"Owl DSP {cfg.label}" if block is None else f"Owl DSP {cfg.label} {label or block}"
+        self.name = f"Owl DSP {hl}" if block is None else f"Owl DSP {hl} {label or block}"
         # the env overrides predate the blocks: they steer the original satellite only
         self.mic_override = (os.environ.get("OWL_VOICE_MIC") or None) if block is None else None
         self.reply_override = (os.environ.get("OWL_VOICE_REPLY") or None) if block is None else None
@@ -1527,7 +1534,7 @@ class VoiceSet:
                     log(f"voice assistant {w.get('label') or bid!r}: satellite {v.name!r} on :{v.port} (mDNS {v.mdns})")
                 elif (w.get("label"), w.get("area")) != (v.label, v.area):
                     v.label, v.area = w.get("label"), w.get("area")
-                    v.name = f"Owl DSP {self.cfg.label} {v.label or bid}"
+                    v.name = f"Owl DSP {ha_identity(self.cfg)[1]} {v.label or bid}"
                     changed = True
         if changed and notify and self.on_change:
             try:

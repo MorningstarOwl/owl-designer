@@ -4,6 +4,15 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A hub keeps its Home Assistant name on a new machine.** `install.sh --ha-name NAME --ha-label LABEL` (node.yaml
+  `ha_name` / `ha_label`, kept on a re-run) sets the name Home Assistant knows a hub by: the MQTT device, entity ids and
+  topics (`owl_dsp_<name>_…`, `owl-dsp/<name>`) and the voice satellites' mDNS and HA names (`owl-dsp-<name>`,
+  `Owl DSP <label> …`). It defaults to the machine's own name and label, so nothing changes unless it is set. A hub
+  moved to another machine passes the old one's name, and Home Assistant keeps every entity and satellite. See
+  *Moving the hub to another machine* in the guide.
+- **A dropped role's containers stop.** Re-running `install.sh` with fewer roles (a hub turned into a node) left the
+  old role's containers running (the designer, registry and camera relay), since compose does not count a service in
+  a profile it was not asked for as an orphan. They are now stopped and removed.
 - **Messages name today's buttons.** `install.sh`, a node that is not paired, a node found at a new address that
   cannot prove it is the one paired, and a Sound player with no sound still sent you to *Nodes → Add* and *the Design
   panel*; they now say **Devices → ＋ Add a device…** and **Design ▾ → Sounds**. A user guide is in

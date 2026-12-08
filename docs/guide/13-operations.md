@@ -75,6 +75,28 @@ pairing code.) Then redo what the backup leaves out:
 - wires to the old hub's own sound devices, if the new machine's are different (they show as missing until re-wired);
 - in Home Assistant, the Wyoming satellite's address.
 
+### Moving the hub to another machine
+
+Home Assistant knows the hub by the hub's name: its MQTT entities (`owl_dsp_<name>_…`) and its voice satellites
+(`owl-dsp-<name>`) carry it. A new machine with another name would show up as a new device with new entities. To keep
+them, give the new hub the old one's name for Home Assistant:
+
+```bash
+owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json --ha-name livingroom --ha-label "Living Room"
+```
+
+Do it in this order, so the house never has two hubs or two clocks:
+
+1. On the old hub, deploy the design with its own blocks marked as running on it (`host` = its name), so they stay
+   with its sound devices once it is a node.
+2. Turn the old hub into a node: `owl-node/install.sh --roles agent,audio,dsp --ptp backup --registry none` (with its
+   video roles, if any). Its designer, registry and camera relay stop; `--registry none` drops its own registry, and the
+   new hub gives it one when it pairs. Its MQTT bridge goes offline before the new one starts, so the two never fight
+   over the same entities.
+3. Copy `/var/lib/owl-node/mqtt.json` to the new machine, then install the new hub as above.
+4. Add the old hub on the new one as a node (**Devices → ＋ Add a device…**, its pairing code).
+5. In Home Assistant, point the Wyoming satellites at the new address if it has not followed them itself.
+
 ## Network ports
 
 | Port | What | Where |

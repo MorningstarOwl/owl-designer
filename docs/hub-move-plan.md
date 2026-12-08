@@ -1,0 +1,130 @@
+# Moving the hub to parliament
+
+Plan of 2026-12-07. The Owl Designer hub and house clock move from the media machine (`livingroom`, 192.168.1.126,
+Ryzen 7 8745HS) to **parliament** (Raspberry Pi 5, 192.168.1.241, wired `eth0` with the PTP hardware clock `ptp0`).
+The media machine stays in service as a node: it keeps its speakers, mic, TV input, Squeezelite players and video
+sender.
+
+Decisions (user, 2026-12-07):
+
+- **Home Assistant keeps the old names.** The hub's HA identity stays `livingroom`: the 139 MQTT entities
+  (`owl_dsp_livingroom_*`) and the voice satellites (`owl-dsp-livingroom`, `owl-dsp-livingroom-assistb`) do not change.
+- **The Bedroom stream block (`bedso`) is dropped.** It has had no listeners since sleepy-owl took over the bedroom.
+
+Checked before planning:
+
+- Two Hey Mycroft engines use **13% of one Pi 5 core** (60 s of audio in 8 s, measured on parliament with the 0.14.1
+  image). The engine on the media machine uses ~30% of one Ryzen core in total; the AECs run in PipeWire and are light.
+- parliament already holds a hub backup (`/var/lib/owl-node/hub-backup.json`), paired with the house key.
+- Nothing on the old hub is left out of the backup except `mqtt.json` (the MQTT password): the sound library is
+  empty and there are no custom wake-word models.
+
+## Where everything runs afterwards
+
+| Machine | Blocks | Why |
+|---|---|---|
+| **parliament** (hub, PTP grandmaster) | `aec1`, `m2`, `assist1`, `vrep` (living room voice); `aecb`, `refgb`, `assistb`, `vrepb` (bedroom voice) | Voice assistants run on the hub only, and their listen input must come from an AEC on the hub |
+| **livingroom** (node: agent, audio, dsp, video-enc; PTP backup) | `duck1`, `vol1`, `duckb`, `lim1`, `m1`, `m4`, `srclo`, `duckr` | They touch only the media machine's own devices: the speaker chain keeps playing if the hub is down |
+| **loud-owl** | `eqlo`, `limlo`, `vollo`, **`mlo`** (moved from the hub) | The meter sits next to what it measures, no stream to the hub for it |
+| **sleepy-owl** | `duckt`, `volb` | Unchanged |
+
+Streams that cross the network afterwards:
+
+| From → to | What | Sender |
+|---|---|---|
+| livingroom → parliament | built-in mic (1 ch) and the AEC reference (`lim1` + `duckr`, 4 ch) | livingroom tx (multicast) |
+| parliament → livingroom | living room replies (`vrep`, 2 ch) into `duckb` / `duckr` sidechains | parliament tx 1 (multicast) |
+| parliament → sleepy-owl | bedroom replies (`vrepb`, 2 ch, latency 200 ms) | parliament **tx 2, its own**: a sender that also feeds a wired receiver stays multicast, which Wi-Fi loses |
+| sleepy-owl → parliament | bedroom mic and reference (4 ch) | sleepy-owl tx (as today) |
+| livingroom → loud-owl | `duckr` out into `eqlo` | livingroom tx (as today) |
+
+## Phase 0: preparation (no downtime)
+
+1. **Code: a hub's Home Assistant identity.** `install.sh --ha-name livingroom --ha-label "Living Room"` (node.yaml
+   `ha: {name, label}`), used for the MQTT device and object ids, the base topic and the voice satellites' mDNS
+   names and HA names, instead of the hostname. Tests; a release (0.14.2 or later, together with the stalled-AES67
+   health work on `claude/pensive-jennings-920562` if that lands first, since it covers the hub → sleepy-owl reply
+   path that stalled silently on 2026-12-05).
+2. **Images.** Build the new arm64 image on parliament and amd64 for the media machine; update loud-owl, sleepy-owl
+   and wiseowl to the same version.
+3. **Streams on parliament** (still a plain node, harmless):
+   `install.sh --tx 'Parliament|channels=8' --tx 'Parliament to Bedroom' --rx 'Parliament RX 1' --rx 'Parliament RX 2'`.
+4. **Re-place the blocks on the old hub first.** Deploy the design with `host: livingroom` on `duck1`, `vol1`, `duckb`,
+   `lim1`, `m1`, `m4`, `srclo`, `duckr`, with `mlo` on `loud-owl` and `bedso` and its wire `wb1` removed. On the old
+   hub `livingroom` *is* the hub, so nothing moves today except `mlo`. After the switch the same design puts those
+   blocks on the media machine with no further edit. Check the deploy and the living room assistant afterwards.
+5. **Backups for rollback.** `GET :8362/api/dsp/backup` and Design ▾ → Export from the old hub, plus a tarball of
+   the media machine's `/var/lib/owl-node` (kept on wiseowl).
+6. **Note Home Assistant's side:** the pipeline each Wyoming satellite uses, and whether the HA add-on is installed
+   (its `engine_url` points at the hub).
+
+### What Phase 0 found (2026-12-07)
+
+- **Backups** are in `~/owl-hub-backups/2026-12-07-before-move/` on wiseowl (mode 700, they hold the house key and
+  the MQTT password): `hub-backup.json` (`GET :8362/api/dsp/backup`), `design.json` (the deployed design, 23 blocks,
+  36 wires), and tarballs of the media machine's `/var/lib/owl-node` and `/opt/owl-node`.
+- **Home Assistant's Wyoming entries:** "Owl DSP Living Room" (assist1, pipeline *Hermes Living Room*, area Living
+  Room) and "Owl DSP Living Room Bedroom assistant" (assistb, pipeline *Hermes*, area Master Bedroom, wake word
+  hey_mycroft). The other Wyoming entries (openwakeword ×2, faster-whisper, piper, chatterbox-turbo) do not involve
+  the hub. `owl_router` talks to Ollama, not to the hub.
+- **Add-on:** Owl Designer 0.14.1 is installed and started, `engine_url: 192.168.1.126` (step 12).
+- **The dropped Bedroom stream** still has HA parts: `automation.master_bedroom_owl_stream` (on, last fired
+  2026-11-29; it played `http://192.168.1.126:8370/bedroom.wav` on the Connect AUX-2, whose output is now
+  unavailable) and `sensor.owl_dsp_living_room_bedroom_stream_listeners` (0). The automation will fail quietly once
+  `bedso` is gone: turn it off, and take it and the sensor out of `build-audio.py`'s Grown-ups view (step 13).
+- **Its player** `owl-squeezelite-bedroom.service` (Music Assistant's "Master Bedroom") now plays into its parking
+  null sink `owl-bedroom-park` (autoconnect off), so it is silent rather than leaking into the living room. Stop and
+  disable it, or give it a new destination, when tidying Home Assistant (step 13).
+- **Done on 2026-12-07:** owl-node 0.14.1 with the `hub-ha-identity` branch (uncommitted) on the media machine,
+  parliament, loud-owl and sleepy-owl (wiseowl: waiting for its sudo password); parliament's tx1 (8 ch), tx2, rx1,
+  rx2; the re-placed design deployed on the old hub (22 blocks, 35 wires, every wire ok but `w2`, the announcement
+  player, pending until it plays as before; health clean; both Wyoming satellites answer with their old names). The
+  designer's draft got the same edits and keeps its undeployed `aec2` block and Loud-Owl volume of -21 dB.
+
+## Phase 1: the switch (about 30–45 minutes)
+
+During this phase both voice assistants are offline, and the living room speakers are silent between steps 7 and 9.
+loud-owl and sleepy-owl keep playing their own parts.
+
+7. **Demote the media machine:** `owl-node/install.sh --roles agent,audio,dsp,video-enc --ptp backup --registry none`
+   (streams kept). Its registry, designer, MQTT bridge, MediaMTX and the hub-only blocks stop (`install.sh` now stops
+   the containers of a dropped role; before, compose left them running). `--registry none` drops its own registry
+   address; parliament gives it one when it pairs. `--ptp backup` is essential: left as
+   it is, it stays grandmaster and the house has two.
+8. **Make parliament the hub.** Copy `mqtt.json` from the media machine straight to parliament over SSH (the
+   password is never displayed), check that parliament's `hub-backup.json` holds the Phase 0 design, then
+   `owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json --ha-name livingroom --ha-label "Living Room"`.
+   It becomes grandmaster, restores the designs and re-pairs loud-owl, sleepy-owl and wiseowl with the house key.
+9. **Pair the media machine with the new hub** (its pairing code, `install.sh --pairing-code` there). The design's
+   `livingroom` blocks start on it, and the speakers come back.
+10. **Clock.** parliament grandmaster; livingroom, loud-owl, sleepy-owl (system clock, Wi-Fi) and wiseowl following
+    it; the media machine as backup.
+
+## Phase 2: Home Assistant and the house
+
+11. **Voice satellites.** If HA has not followed them to 192.168.1.241 by itself (same names, re-announced over
+    mDNS), change both Wyoming entries' host to 192.168.1.241 (ports 10700 and 10701). Check their pipelines and
+    that both wake switches are on.
+12. **MQTT.** Same device and entities: check they are available again. Set the Owl Designer add-on's
+    `engine_url` to `192.168.1.241` (it holds a bare address today).
+13. **owlhouse repo.** About a dozen scripts call the hub's API at 192.168.1.126 (`scripts/checks/*`,
+    `scripts/ha/dashboards/build-audio.py` and `audio.json`, `scripts/ha/setup-*.py`,
+    `scripts/audio/living-room-routes.py`, `.claude/launch.json`). Point the ones for the designer and engine
+    (`:8361`, `:8362`, the voice ports) at parliament; addresses meant for the media machine itself stay.
+
+## Checks
+
+- The living room: "Hey Mycroft", a reply heard clean, and music ducked under it. Same for the bedroom.
+- Squeezelite music plays in the living room and on Loud-Owl; an announcement ducks it.
+- A test tone from parliament to sleepy-owl arrives whole (the Wi-Fi unicast path).
+- The designer's health strip and events are clean; parliament's CPU and memory over a day.
+
+## Rollback (keep for a week)
+
+The media machine's state stays in place. `owl-node/install.sh --hub --ptp grandmaster` there, re-pair the nodes
+(`--restore-from` its own backup), demote parliament (`--ptp backup`), and put HA's satellites back on 192.168.1.126.
+
+## Not part of this move
+
+- The media machine's video test pattern sender (`vtx1`, H.265) uses ~67% of a Ryzen core all the time; remove it
+  if nothing watches it.

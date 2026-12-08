@@ -63,6 +63,10 @@
 #                          /var/lib/owl-node/mqtt.json {host, port, username, password} instead; neither = bridge off
 #   --pairing-code         show this node's pairing code (the hub's designer asks for it in + Add a device...) and exit
 #   --restore-code CODE    with --restore-from NODE: that node's pairing code (asked for when not given)
+#   --ha-name NAME         hub: the name Home Assistant knows it by (MQTT device and entity ids, the voice satellites'
+#                          mDNS names), default its own name. A hub moved to a new machine passes the old hub's name so
+#                          Home Assistant keeps its entities and satellites (kept on a re-run; ha_name in node.yaml)
+#   --ha-label LABEL       hub: the label Home Assistant shows ("Owl DSP <label>"), default the node's label
 #   --allowed-host NAME    a name besides addresses and local names (.local, .lan, ...) the designer may be opened by:
 #                          a reverse proxy's or Tailscale's (repeatable; kept on a re-run; OWL_ALLOWED_HOSTS in .env)
 #   --voice-allow IP       an address besides Home Assistant's first one that may run the voice satellite (repeatable;
@@ -79,12 +83,13 @@
 # Never touches the host's PipeWire/WirePlumber daemons or their config.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="" LABEL="" AREA="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
+NAME="" LABEL="" AREA="" HA_NAME="" HA_LABEL="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
 TX=() RX=() VTX=() VRX=() VDEV=() DRY=0 REMOVE=0 ENABLE="" START=1 REPLACE_N1=0 YES=0 MODE="" BUILD=auto PTP_UDP="" RESTORE_FROM=""
 WIFI=0 SHOW_CODE=0 RESTORE_CODE="" ALLOWED_HOSTS=() VOICE_ALLOW=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="$2"; shift 2;; --label) LABEL="$2"; shift 2;; --area) AREA="$2"; shift 2;;
+    --ha-name) HA_NAME="$2"; shift 2;; --ha-label) HA_LABEL="$2"; shift 2;;
     --roles) ROLES="$2"; shift 2;; --media-if) MEDIA_IF="$2"; shift 2;; --phc-if) PHC_IF="$2"; shift 2;;
     --ptp-udp) PTP_UDP=1; shift;; --no-ptp-udp) PTP_UDP=0; shift;; --restore-from) RESTORE_FROM="$2"; shift 2;;
     --registry) REGISTRY="$2"; shift 2;; --ptp) PTP="$2"; shift 2;; --image) IMAGE="$2"; shift 2;; --mqtt) MQTT_URL="$2"; shift 2;;
@@ -190,6 +195,8 @@ yget() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *\"\{0,1\}\([^\"#]*
 if [ -z "$NAME" ] && [ -n "$(yget name)" ]; then NAME=$(yget name); say "keeping the installed name $NAME (--name to change it)"; fi
 [ -n "$LABEL" ] || LABEL=$(yget label)
 [ -n "$AREA" ] || AREA=$(yget area)
+[ -n "$HA_NAME" ] || HA_NAME=$(yget ha_name)
+[ -n "$HA_LABEL" ] || HA_LABEL=$(yget ha_label)
 [ -n "$NAME" ] || NAME=$(hostname -s)
 [ -n "$LABEL" ] || LABEL="$NAME"
 wired_ok() { # a real wired interface (not loopback, Wi-Fi, Docker/VM bridges, VPNs)
@@ -354,6 +361,8 @@ vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (
   echo "name: \"$(yq "$NAME")\""
   echo "label: \"$(yq "$LABEL")\""
   echo "area: \"$(yq "$AREA")\""
+  [ -z "$HA_NAME" ] || echo "ha_name: \"$(yq "$HA_NAME")\"   # Home Assistant's name for this hub (--ha-name)"
+  [ -z "$HA_LABEL" ] || echo "ha_label: \"$(yq "$HA_LABEL")\""
   echo "roles: [$(echo "$ROLES" | sed 's/,/, /g')]"
   echo "interfaces: {media: $MEDIA_IF}"
   echo "clock: {phc_if: $PHC_IF}"
@@ -602,6 +611,16 @@ if [ "$START" = 1 ]; then
     [ "$PTP" = keep ] || run sudo systemctl restart owl-ptp4l.service
     [ "$PTP_UDP" = 1 ] && run sudo systemctl restart owl-ptp4l-udpv4.service
     run sudo systemctl restart owl-node-ptpstat.service
+  fi
+  # a role this machine no longer has (a hub turned into a node): compose does not count its containers as orphans
+  # (their services are still in the file, in a profile not asked for), so they would keep running. Stop them by name.
+  ALLP="--profile audio --profile hub --profile dsp --profile video-enc --profile video-dec"
+  svc_all=$($DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $ALLP config --services 2>/dev/null | sort || true)
+  svc_want=$($DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $PROFILES config --services 2>/dev/null | sort || true)
+  drop=$(comm -23 <(printf '%s\n' "$svc_all") <(printf '%s\n' "$svc_want") | tr '\n' ' ')
+  if [ -n "$svc_want" ] && [ -n "${drop// }" ]; then
+    say "stopping the containers of roles this machine no longer has: $drop"
+    run $DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $ALLP rm -s -f $drop
   fi
   compose up -d --remove-orphans
   if [ $HUB = 0 ]; then run sudo systemctl restart owl-node-netwatch.service; fi
