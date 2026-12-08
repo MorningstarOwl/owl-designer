@@ -4,6 +4,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Push-to-talk works in wake-word mode.** `voice.ptt` used to be refused while the wake word was on ("switch
+  voice.wake_word off to use push-to-talk"), and the living room's assistant always has it on. With the on-device wake
+  word engine it now starts the same command run hearing the wake word does (the chime, then speech to text); it is
+  still refused while a run is in flight (the reply not back or still playing) and with Home Assistant's own wake word
+  stage. The living room avatar (`owl-avatar/`) uses it for tap to talk.
 - **Live controls on a node no longer restart its blocks.** A live value set on a block that runs on another node
   (volume, mute, a router's input) updated the hub's copy of that node's share without the block's parameters, which
   the node renders its configs from. After any one re-push the node ran the old value, its share never matched the
