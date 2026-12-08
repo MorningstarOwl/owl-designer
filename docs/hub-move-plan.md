@@ -24,7 +24,7 @@ Checked before planning:
 | Machine | Blocks | Why |
 |---|---|---|
 | **parliament** (hub, PTP grandmaster) | `aec1`, `m2`, `assist1`, `vrep` (living room voice); `aecb`, `refgb`, `assistb`, `vrepb` (bedroom voice) | Voice assistants run on the hub only, and their listen input must come from an AEC on the hub |
-| **livingroom** (node: agent, audio, dsp, video-enc; PTP backup) | `duck1`, `vol1`, `duckb`, `lim1`, `m1`, `m4`, `srclo`, `duckr` | They touch only the media machine's own devices: the speaker chain keeps playing if the hub is down |
+| **livingroom** (node: agent, audio, dsp, video-enc; PTP backup) | `duck1`, `vol1`, `duckb`, `lim1`, `m1`, `m4`, `srclo`, `duckr` | They touch only the media machine's own devices (the speaker, the TV input, the two squeezelite sinks): the speaker chain keeps playing if the hub is down |
 | **loud-owl** | `eqlo`, `limlo`, `vollo`, **`mlo`** (moved from the hub) | The meter sits next to what it measures, no stream to the hub for it |
 | **sleepy-owl** | `duckt`, `volb` | Unchanged |
 
@@ -107,7 +107,7 @@ Steps 7–9 ran (parliament hub and grandmaster, the backup restored, the four n
 the media machine is the hub and grandmaster again with the Phase 0 design, and parliament is a plain node. The
 living room speakers and both assistants were off for about 9 minutes. What it found:
 
-1. **Blocker, still open: stream moves work on the hub only.** `w1` and `w2` *move* the squeezelite players' streams (Music
+1. **Blocker (resolved 2026-12-07, after the attempt): stream moves work on the hub only.** The living room players now play into their own null sinks on the media machine (`squeezelite-living-room`, `squeezelite-announce`, made by owlhouse's `media-machine/owl-squeezelite*.service`), and `w1`/`w2` are plain links from the sinks' monitors into `duck1`, deployed on the old hub with every wire ok; a -30 dBFS test tone ducked by an announcement tone measured -33.0 → -42.4 → recovering at `duck1`'s output. The design no longer has a move wire. What the attempt said: `w1` and `w2` *move* the squeezelite players' streams (Music
    Assistant's living room player and the announcements) into `duck1`. With `duck1` on the media machine as a node
    the engine refuses: "stream moves work on the hub only (satellites have no WirePlumber hook yet)", so living
    room music cannot reach the speakers. Before retrying, pick one: moves on satellites (a WirePlumber hook in the
