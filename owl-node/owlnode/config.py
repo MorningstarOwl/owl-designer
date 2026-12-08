@@ -156,6 +156,11 @@ class Node:
         self.name = slug(y.get("name") or socket.gethostname())
         self.label = y.get("label") or y.get("name") or self.name
         self.area = y.get("area", "")
+        # the name Home Assistant knows a hub by: its MQTT device, entity ids and topics, and its voice satellites'
+        # mDNS and HA names. The node's own name unless node.yaml keeps another (install.sh --ha-name), so a hub that
+        # moves to a new machine keeps its entities and satellites (docs/guide/13-operations.md, Moving the hub)
+        self.ha_name = slug(str(y.get("ha_name") or "")) or self.name
+        self.ha_label = y.get("ha_label") or (self.label if self.ha_name == self.name else self.ha_name)
         self.roles = y.get("roles") or ["agent"]
         ifs = y.get("interfaces") or {}
         self.media_if = ifs.get("media") or "eth0"

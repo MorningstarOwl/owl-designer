@@ -164,6 +164,8 @@ and start-at-boot choice.
 | `--allowed-host NAME` | A name, besides addresses and local names, the designer may be opened by (a reverse proxy, Tailscale). Repeatable. |
 | `--voice-allow IP` | An address, besides Home Assistant's first one, that may use the voice satellite. Repeatable. |
 | `--restore-from NODE\|FILE`, `--restore-code CODE` | Hub: restore the previous hub's backup from a node (its address and pairing code) or a file. See [Replacing the hub](13-operations.md#replacing-the-hub). |
+| `--old-hub-stays` | With `--restore-from`: the old hub stays on as a node, so its devices and the blocks on it keep their names. See [Moving the hub to another machine](13-operations.md#moving-the-hub-to-another-machine). |
+| `--ha-name NAME`, `--ha-label LABEL` | Hub: the name and label Home Assistant knows it by (MQTT entities, the voice satellites), when it is not the machine's own. See [Moving the hub to another machine](13-operations.md#moving-the-hub-to-another-machine). |
 | `--registry none` | A node: drop the registry of an install from before pairing existed. |
 | `--image TAG`, `--build`, `--no-build` | Use a given image, always build it here, or never build it. |
 

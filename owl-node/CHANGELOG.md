@@ -4,6 +4,35 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A hub keeps its Home Assistant name on a new machine.** `install.sh --ha-name NAME --ha-label LABEL` (node.yaml
+  `ha_name` / `ha_label`, kept on a re-run) sets the name Home Assistant knows a hub by: the MQTT device, entity ids and
+  topics (`owl_dsp_<name>_…`, `owl-dsp/<name>`) and the voice satellites' mDNS and HA names (`owl-dsp-<name>`,
+  `Owl DSP <label> …`). It defaults to the machine's own name and label, so nothing changes unless it is set. A hub
+  moved to another machine passes the old one's name, and Home Assistant keeps every entity and satellite. See
+  *Moving the hub to another machine* in the guide.
+- **A dropped role's containers stop.** Re-running `install.sh` with fewer roles (a hub turned into a node) left the
+  old role's containers running (the designer, registry and camera relay), since compose does not count a service in
+  a profile it was not asked for as an orphan. They are now stopped and removed.
+- **A role change restarts the engine.** The containers read node.yaml only when they start, and compose recreates a
+  container only when its own definition changes, so a hub turned into a node kept running the hub's engine (its MQTT
+  bridge, voices and deployer) next to the new hub's, and a node turned into the hub stayed a satellite. `install.sh`
+  now recreates the containers whenever node.yaml changes (comments aside), and `--restore-from` waits for the hub's
+  engine, not just any engine, before it restores.
+- **The clock and registry follow the hub role.** A machine that becomes the hub turns its own PTP backup or follower
+  into grandmaster, and a hub that becomes a node turns its grandmaster into backup and drops its own registry, unless
+  `--ptp` / `--registry` say otherwise. Before, `--ptp` kept the installed role, so a promoted node stayed a backup
+  and the house had no grandmaster.
+- **A Wi-Fi room gets an AES67 sender of its own.** The compiler packed cross-host sources onto senders already in use,
+  so a stream for a node on Wi-Fi could share a sender with a wired room; such a sender stays multicast, and Wi-Fi
+  delivered ~5% of it (parliament's bedroom replies, 2026-12-07: 55 packets/s). A source headed for a Wi-Fi node now
+  takes a sender that feeds no other machine, and other sources keep off it, when the pool allows; with one sender
+  they still share, as before, with the existing warning.
+- **The original voice satellite takes its block's area.** Only the extra rooms' assistants used the `area` of their
+  Voice assistant block; the one on port 10700 always announced the node's own area, so a hub with none (or in another
+  room) told Home Assistant nothing. Its block's `area` now wins, and the node's area stays the fallback.
+- **`install.sh --restore-from … --old-hub-stays`** (`POST /api/dsp/restore {backup, keep_names: true}`): when the
+  old hub stays on as a node, its devices and the blocks placed on it keep their name. A restore renamed them to the
+  new hub (right when the old hub is gone), which put the old hub's speaker chain on the new one.
 - **Messages name today's buttons.** `install.sh`, a node that is not paired, a node found at a new address that
   cannot prove it is the one paired, and a Sound player with no sound still sent you to *Nodes → Add* and *the Design
   panel*; they now say **Devices → ＋ Add a device…** and **Design ▾ → Sounds**. A user guide is in

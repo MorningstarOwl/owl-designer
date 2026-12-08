@@ -34,7 +34,8 @@ D2, named controls:
   GET  /metrics                     Prometheus metrics of the whole system (health.py)
   GET  /api/dsp/history             the last deployed designs; GET /api/dsp/history/<id> one of them
   GET  /api/dsp/backup              this hub's backup bundle (backup.py); it is also pushed to every satellite
-  POST /api/dsp/restore             {backup}: restore a bundle on this hub (re-pairs the nodes, re-applies the design)
+  POST /api/dsp/restore             {backup, keep_names?}: restore a bundle on this hub (re-pairs the nodes, re-applies the
+                                    design; keep_names: the old hub stays on as a node, its names are kept)
 D3, satellites (a node without the hub role runs this server in satellite mode: the PipeWire executor of its share,
 see satellite.py; the hub's dsp finds it on :8362 through the registry):
   GET  /api/dsp/graph               this host's PipeWire graph for the hub's inventory
@@ -560,10 +561,11 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         except INJ.InjectError as e:
             return self._send(404, {"ok": False, "error": str(e)})
 
-    def _restore(self, bundle):
-        """A hub backup -> this hub: files, nodes re-paired with this hub's registry, design re-applied."""
+    def _restore(self, bundle, keep_names=False):
+        """A hub backup -> this hub: files, nodes re-paired with this hub's registry, design re-applied. keep_names: the
+        old hub stays on as a node, so the design keeps its name (its blocks wait for it until it is paired)."""
         hub = self.dep.cfg.name
-        summary = BK.restore(bundle, hub)
+        summary = BK.restore(bundle, hub, keep_names=keep_names)
         book = NodeBook()
         Handler.book = self.inv.book = book
         me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", hub}
@@ -637,7 +639,9 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if p.startswith("/api/dsp/inject/"):
                 return self._inject_level(p[len("/api/dsp/inject/"):], b.get("level_db"))
             if p == "/api/dsp/restore":
-                return self._send(200, self._restore(b.get("backup") if "backup" in b else b))
+                if "backup" in b:
+                    return self._send(200, self._restore(b["backup"], keep_names=bool(b.get("keep_names"))))
+                return self._send(200, self._restore(b))
             if p == "/api/dsp/plan":
                 design = b.get("design") or b
                 r = self.dep.plan(design, strict=not b.get("allow_missing"))

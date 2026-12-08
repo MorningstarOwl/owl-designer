@@ -99,6 +99,27 @@ class SenderAllocation(unittest.TestCase):
         self.assertEqual(len(tx_links(d)), 2)
         self.assertEqual(len(d.patches), 2)                 # both kitchen receivers, one per stream
 
+    def test_a_wifi_room_gets_a_sender_of_its_own(self):
+        # parliament, 2026-12-07: an 8-channel first sender took the living room's replies, the bedroom's (to sleepy-owl,
+        # on Wi-Fi) were packed beside them, the sender stayed multicast and Wi-Fi lost ~95% of it
+        inv = FakeInv(hub_ch=8)
+        wired = compile_design(design(("music|out", "pw:kitchen:spk|in"), ("news|out", "pw:bedroom:spk|in")), inv, TYPES)
+        self.assertEqual(tx_links(wired), {"aes67-tx-hub": {"owl-music-out", "owl-news-out"}})   # packed: both wired
+        inv.nmos = {"status": {"n1": {"name": "bedroom", "link": "wifi"}, "n2": {"name": "kitchen", "link": "wired"}}}
+        for order in ((("music|out", "pw:kitchen:spk|in"), ("news|out", "pw:bedroom:spk|in")),
+                      (("news|out", "pw:bedroom:spk|in"), ("music|out", "pw:kitchen:spk|in"))):
+            d = compile_design(design(*order), inv, TYPES, prev_tx_alloc=wired.tx_alloc)   # even against the last slots
+            links = tx_links(d)
+            self.assertEqual(len(links), 2, links)
+            self.assertTrue(any(v == {"owl-news-out"} for v in links.values()), links)
+
+    def test_a_wifi_room_shares_when_there_is_one_sender(self):
+        inv = FakeInv(hub_tx=1, hub_ch=8)
+        inv.nmos = {"status": {"n1": {"name": "bedroom", "link": "wifi"}}}
+        d = compile_design(design(("music|out", "pw:kitchen:spk|in"), ("news|out", "pw:bedroom:spk|in")), inv, TYPES)
+        self.assertEqual(tx_links(d), {"aes67-tx-hub": {"owl-music-out", "owl-news-out"}})
+        self.assertFalse(d.errors)
+
     def test_exhausted_pool_falls_back_to_mixing_with_a_warning(self):
         d = compile_design(design(("music|out", "pw:kitchen:spk|in"), ("news|out", "pw:bedroom:spk|in")), FakeInv(hub_tx=1), TYPES)
         self.assertEqual(tx_links(d), {"aes67-tx-hub": {"owl-music-out", "owl-news-out"}})

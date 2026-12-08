@@ -43,6 +43,8 @@
 #                          HEVC decoder (rpi-hevc-dec + /dev/media*) is found automatically
 #   --ptp keep|grandmaster|backup|follower|none   keep (default) = use the host's existing owl-ptp4l.service (N1's);
 #                          grandmaster/backup/follower = install it like N1 does (L2 transport, hardware timestamps).
+#                          A machine that becomes the hub turns its own backup/follower into grandmaster, and a hub that
+#                          becomes a node turns its grandmaster into backup, unless --ptp says otherwise
 #                          backup (a fresh node's default) follows the hub but takes over as grandmaster when the hub
 #                          is gone, so the nodes stay aligned; follower never leads (aes67/README.md)
 #   --ptp-udp / --no-ptp-udp   hub: also serve PTP over UDPv4 (a second ptp4l, server-only, same NIC and clock:
@@ -52,8 +54,12 @@
 #   --restore-from NODE|FILE   hub: after starting, restore the backup of the previous hub, which every paired node
 #                          keeps (NODE = its address, e.g. 192.0.2.20 or 192.0.2.20:8362), or from a file (e.g. on a
 #                          node being promoted to hub: /var/lib/owl-node/hub-backup.json). Designs, panels, presets and
-#                          nodes come back; the nodes are paired with this hub (see the README: Replacing the hub)
+#                          nodes come back; the nodes are paired with this hub (see the README: Replacing the hub).
+#                          The old hub's own devices and blocks are renamed to this hub, for a hub that is gone
+#   --old-hub-stays        with --restore-from: the old hub stays on as a node under its own name, so its devices and
+#                          the blocks placed on it keep their names (pair it with this hub afterwards)
 #   --registry none        a node: drop the registry of an earlier install; the hub pairs it from the designer instead
+#                          (a hub that becomes a node drops its own registry by itself)
 #   --image TAG            owl-node image already loaded on this host (default owl-node:0.14.1)
 #                          When it is not on this host, the released image is pulled from ghcr.io/morningstarowl/owl-node
 #                          (amd64 and arm64; OWL_NODE_REGISTRY to use another), else it is built here from this checkout
@@ -63,6 +69,10 @@
 #                          /var/lib/owl-node/mqtt.json {host, port, username, password} instead; neither = bridge off
 #   --pairing-code         show this node's pairing code (the hub's designer asks for it in + Add a device...) and exit
 #   --restore-code CODE    with --restore-from NODE: that node's pairing code (asked for when not given)
+#   --ha-name NAME         hub: the name Home Assistant knows it by (MQTT device and entity ids, the voice satellites'
+#                          mDNS names), default its own name. A hub moved to a new machine passes the old hub's name so
+#                          Home Assistant keeps its entities and satellites (kept on a re-run; ha_name in node.yaml)
+#   --ha-label LABEL       hub: the label Home Assistant shows ("Owl DSP <label>"), default the node's label
 #   --allowed-host NAME    a name besides addresses and local names (.local, .lan, ...) the designer may be opened by:
 #                          a reverse proxy's or Tailscale's (repeatable; kept on a re-run; OWL_ALLOWED_HOSTS in .env)
 #   --voice-allow IP       an address besides Home Assistant's first one that may run the voice satellite (repeatable;
@@ -79,14 +89,15 @@
 # Never touches the host's PipeWire/WirePlumber daemons or their config.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="" LABEL="" AREA="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
-TX=() RX=() VTX=() VRX=() VDEV=() DRY=0 REMOVE=0 ENABLE="" START=1 REPLACE_N1=0 YES=0 MODE="" BUILD=auto PTP_UDP="" RESTORE_FROM=""
+NAME="" LABEL="" AREA="" HA_NAME="" HA_LABEL="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
+TX=() RX=() VTX=() VRX=() VDEV=() DRY=0 REMOVE=0 ENABLE="" START=1 REPLACE_N1=0 YES=0 MODE="" BUILD=auto PTP_UDP="" RESTORE_FROM="" OLD_HUB_STAYS=0
 WIFI=0 SHOW_CODE=0 RESTORE_CODE="" ALLOWED_HOSTS=() VOICE_ALLOW=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="$2"; shift 2;; --label) LABEL="$2"; shift 2;; --area) AREA="$2"; shift 2;;
+    --ha-name) HA_NAME="$2"; shift 2;; --ha-label) HA_LABEL="$2"; shift 2;;
     --roles) ROLES="$2"; shift 2;; --media-if) MEDIA_IF="$2"; shift 2;; --phc-if) PHC_IF="$2"; shift 2;;
-    --ptp-udp) PTP_UDP=1; shift;; --no-ptp-udp) PTP_UDP=0; shift;; --restore-from) RESTORE_FROM="$2"; shift 2;;
+    --ptp-udp) PTP_UDP=1; shift;; --no-ptp-udp) PTP_UDP=0; shift;; --restore-from) RESTORE_FROM="$2"; shift 2;; --old-hub-stays) OLD_HUB_STAYS=1; shift;;
     --registry) REGISTRY="$2"; shift 2;; --ptp) PTP="$2"; shift 2;; --image) IMAGE="$2"; shift 2;; --mqtt) MQTT_URL="$2"; shift 2;;
     --tx) TX+=("$2"); shift 2;; --rx) RX+=("$2"); shift 2;;
     --vtx) VTX+=("$2"); shift 2;; --vrx) VRX+=("$2"); shift 2;; --video-dev) VDEV+=("$2"); shift 2;;
@@ -110,6 +121,10 @@ ask() { # ask "question" default(y|n) [answer-without-a-terminal] -> 0 for yes
   a="${a:-$d}"; [[ "$a" =~ ^[Yy] ]]
 }
 # ---------------------------------------------------------------- E2: roles from --node / --hub
+# what the last install made this machine: a hub that becomes a node (or the other way) changes the PTP and registry
+# defaults below
+OLD_ROLES=$(sed -n 's/^roles: *\[\(.*\)\].*/\1/p' /etc/owl-node/node.yaml 2>/dev/null | tr -d ' ' | head -1)
+WAS_HUB=0; [[ ",$OLD_ROLES," == *",hub,"* ]] && WAS_HUB=1
 # a re-run over an existing install with no role/stream flags keeps its roles and its audio/video sections verbatim
 KEEP_STREAMS=0
 if [ -r /etc/owl-node/node.yaml ] && [ "$REMOVE" = 0 ] && [ ${#TX[@]} = 0 ] && [ ${#RX[@]} = 0 ] && [ ${#VTX[@]} = 0 ] && [ ${#VRX[@]} = 0 ]; then
@@ -190,6 +205,8 @@ yget() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *\"\{0,1\}\([^\"#]*
 if [ -z "$NAME" ] && [ -n "$(yget name)" ]; then NAME=$(yget name); say "keeping the installed name $NAME (--name to change it)"; fi
 [ -n "$LABEL" ] || LABEL=$(yget label)
 [ -n "$AREA" ] || AREA=$(yget area)
+[ -n "$HA_NAME" ] || HA_NAME=$(yget ha_name)
+[ -n "$HA_LABEL" ] || HA_LABEL=$(yget ha_label)
 [ -n "$NAME" ] || NAME=$(hostname -s)
 [ -n "$LABEL" ] || LABEL="$NAME"
 wired_ok() { # a real wired interface (not loopback, Wi-Fi, Docker/VM bridges, VPNs)
@@ -251,17 +268,33 @@ HUB=0; [[ ",$ROLES," == *",hub,"* ]] && HUB=1
 if [ "$REGISTRY" = none ]; then REGISTRY=""; REG_NONE=1; else REG_NONE=0; fi
 if [ -z "$REGISTRY" ] && [ "$REG_NONE" = 0 ] && [ $HUB = 0 ] && [ -r "$ETC/node.yaml" ]; then
   REGISTRY=$(sed -n 's/^registry: *\(https\?:\/\/[^ #]*\).*/\1/p' "$ETC/node.yaml" | head -1)
+  if [ "$WAS_HUB" = 1 ] && [ "$REGISTRY" = "http://$IP:8010" ]; then
+    REGISTRY=""; say "dropping this machine's own registry: it is no longer the hub (the new hub gives it one when it pairs)"
+  fi
   [ -n "$REGISTRY" ] && say "keeping the registry of the existing node.yaml ($REGISTRY)"
 fi
 if [ -z "$ENABLE" ] && [ -r "$OPT/.env" ] && grep -q '^OWL_RESTART=unless-stopped' "$OPT/.env"; then
   ENABLE=1; say "keeping start-at-boot (enabled by the last install; --no-enable to turn it off)"
 fi
 [ -n "$REGISTRY" ] || { [ $HUB = 1 ] && REGISTRY="http://$IP:8010"; } || true
+ptp_default() { # no --ptp: sets PTP (and PTP_WHY when a hub role change changes this machine's clock role)
+  local cur
+  PTP_WHY=""
+  if [ "$PHC_IF" = none ]; then PTP=none; return; fi
+  if ! systemctl cat owl-ptp4l.service >/dev/null 2>&1; then
+    if [ $HUB = 1 ]; then PTP=grandmaster; else PTP=backup; fi; return
+  fi
+  PTP=keep
+  cur=$(systemctl cat owl-ptp4l.service 2>/dev/null | sed -n 's/.*owl-aes67-\(grandmaster\|backup\|follower\)\.cfg.*/\1/p' | head -1)
+  if [ $HUB = 1 ] && [ "$WAS_HUB" = 0 ] && [ -n "$cur" ] && [ "$cur" != grandmaster ]; then
+    PTP=grandmaster; PTP_WHY="this machine becomes the hub: its PTP $cur turns grandmaster (--ptp keep leaves it)"
+  elif [ $HUB = 0 ] && [ "$WAS_HUB" = 1 ] && [ "$cur" = grandmaster ]; then
+    PTP=backup; PTP_WHY="this machine is no longer the hub: its PTP grandmaster turns backup (--ptp keep leaves it)"
+  fi
+}
 if [ -z "$PTP" ]; then
-  if [ "$PHC_IF" = none ]; then PTP=none
-  elif systemctl cat owl-ptp4l.service >/dev/null 2>&1; then PTP=keep
-  elif [ $HUB = 1 ]; then PTP=grandmaster
-  else PTP=backup; fi
+  ptp_default
+  [ -z "$PTP_WHY" ] || say "$PTP_WHY"
 fi
 case "$PTP" in keep|grandmaster|backup|follower|none) ;; *) echo "--ptp must be keep, grandmaster, backup, follower or none" >&2; exit 2;; esac
 if [ "$PTP" = none ] && [ "$PHC_IF" != none ]; then PHC_IF=none; PHC_DEV=/dev/null; fi
@@ -269,6 +302,9 @@ if [ -z "$PTP_UDP" ]; then [ -e "$PTP_UDP_UNIT" ] && PTP_UDP=1 || PTP_UDP=0; fi 
 if [ -n "$RESTORE_FROM" ]; then
   [ $HUB = 1 ] || { echo "--restore-from is for a hub (it restores the previous hub's designs and nodes)" >&2; exit 2; }
   [ "$START" = 1 ] || { echo "--restore-from needs the hub started (drop --no-start)" >&2; exit 2; }
+fi
+if [ "$OLD_HUB_STAYS" = 1 ] && [ -z "$RESTORE_FROM" ]; then echo "--old-hub-stays goes with --restore-from" >&2; exit 2; fi
+if [ -n "$RESTORE_FROM" ]; then
   # read a file now (as this user, before anything is reinstalled); a node address is fetched once the hub runs
   if [ -f "$RESTORE_FROM" ]; then
     RESTORE_FILE=$(mktemp); cp "$RESTORE_FROM" "$RESTORE_FILE" 2>/dev/null || sudo cat "$RESTORE_FROM" > "$RESTORE_FILE"
@@ -331,6 +367,11 @@ for p in 8360 $([ $HUB = 1 ] && echo 8361 8010 8011 8889 9997) $([[ ",$ROLES," =
 done
 
 # ---------------------------------------------------------------- node.yaml
+# the containers read node.yaml only when they start, and compose recreates a container only when its own definition
+# changes: a digest of node.yaml (comments left out) before and after tells the start section to recreate them
+cfg_digest() { [ -r "$1" ] && grep -v '^ *#' "$1" | sed 's/ \{1,\}# .*$//' | sha256sum | cut -c1-16; }
+OLD_CFG=$(cfg_digest "$ETC/node.yaml" || true)
+NODE_NEW=$(mktemp)
 LAST=${IP##*.}
 yq() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (N3 video)
@@ -354,6 +395,8 @@ vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (
   echo "name: \"$(yq "$NAME")\""
   echo "label: \"$(yq "$LABEL")\""
   echo "area: \"$(yq "$AREA")\""
+  [ -z "$HA_NAME" ] || echo "ha_name: \"$(yq "$HA_NAME")\"   # Home Assistant's name for this hub (--ha-name)"
+  [ -z "$HA_LABEL" ] || echo "ha_label: \"$(yq "$HA_LABEL")\""
   echo "roles: [$(echo "$ROLES" | sed 's/,/, /g')]"
   echo "interfaces: {media: $MEDIA_IF}"
   echo "clock: {phc_if: $PHC_IF}"
@@ -381,7 +424,10 @@ vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (
     if [ $i = 0 ]; then echo "    []"; fi
   fi
   fi
-} | put 0644 "$ETC/node.yaml"
+} > "$NODE_NEW"
+NEW_CFG=$(cfg_digest "$NODE_NEW" || true)
+put 0644 "$ETC/node.yaml" < "$NODE_NEW"
+rm -f "$NODE_NEW"
 if [ $HUB = 1 ]; then
   put 0644 "$ETC/registry.json" <<EOF
 {"pri": 10, "logging_level": 0, "http_port": 8010, "query_ws_port": 8011, "registration_expiry_interval": 12,
@@ -603,13 +649,30 @@ if [ "$START" = 1 ]; then
     [ "$PTP_UDP" = 1 ] && run sudo systemctl restart owl-ptp4l-udpv4.service
     run sudo systemctl restart owl-node-ptpstat.service
   fi
-  compose up -d --remove-orphans
+  # a role this machine no longer has (a hub turned into a node): compose does not count its containers as orphans
+  # (their services are still in the file, in a profile not asked for), so they would keep running. Stop them by name.
+  ALLP="--profile audio --profile hub --profile dsp --profile video-enc --profile video-dec"
+  svc_all=$($DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $ALLP config --services 2>/dev/null | sort || true)
+  svc_want=$($DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $PROFILES config --services 2>/dev/null | sort || true)
+  svc_have=$($DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $ALLP ps -a --services 2>/dev/null | sort || true)
+  drop=$(comm -23 <(printf '%s\n' "$svc_all") <(printf '%s\n' "$svc_want") | comm -12 - <(printf '%s\n' "$svc_have") | tr '\n' ' ')
+  if [ -n "$svc_want" ] && [ -n "${drop// }" ]; then
+    say "stopping the containers of roles this machine no longer has: $drop"
+    run $DOCKER compose --project-directory "$OPT" $CFILES --env-file "$OPT/.env" $ALLP rm -s -f $drop
+  fi
+  if [ -n "$OLD_CFG" ] && [ "$OLD_CFG" != "$NEW_CFG" ]; then
+    # e.g. a hub turned into a node: its dsp engine would otherwise keep running as the hub
+    say "node.yaml changed: recreating the containers, which read it only when they start"
+    compose up -d --force-recreate --remove-orphans
+  else
+    compose up -d --remove-orphans
+  fi
   if [ $HUB = 0 ]; then run sudo systemctl restart owl-node-netwatch.service; fi
   if [ -n "$RESTORE_FROM" ] && [ "$DRY" = 0 ]; then
     say "restoring the previous hub's backup from $RESTORE_FROM"
-    python3 - "$RESTORE_FROM" "${RESTORE_FILE:-}" "$RESTORE_CODE" <<'PY' || { echo "restore failed: run it again later with: owl-node/install.sh --hub --restore-from $RESTORE_FROM" >&2; exit 1; }
+    python3 - "$RESTORE_FROM" "${RESTORE_FILE:-}" "$RESTORE_CODE" "$OLD_HUB_STAYS" <<'PY' || { echo "restore failed: run it again later with: owl-node/install.sh --hub --restore-from $RESTORE_FROM" >&2; exit 1; }
 import json, sys, time, urllib.error, urllib.request
-src, path, code = sys.argv[1], sys.argv[2], sys.argv[3]
+src, path, code, stays = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 def get(url, timeout=5, headers=None):
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
@@ -620,14 +683,16 @@ def get(url, timeout=5, headers=None):
         except ValueError:
             why = None
         sys.exit(f"{url}: HTTP {e.code}" + (f": {why}" if why else ""))
-for _ in range(90):                     # the dsp role answers once its container is up
+for _ in range(90):                     # the hub's dsp engine answers once its container is up
     try:
-        get("http://127.0.0.1:8362/healthz", 2)
-        break
+        up = get("http://127.0.0.1:8362/healthz", 2).get("mode") != "satellite"   # a node's engine says satellite
     except Exception:
-        time.sleep(2)
+        up = False
+    if up:
+        break
+    time.sleep(2)
 else:
-    sys.exit("the hub's dsp role did not come up on :8362")
+    sys.exit("the hub's dsp engine did not come up on :8362")
 if path:
     bundle = json.load(open(path))
 else:
@@ -635,7 +700,7 @@ else:
     if url.count(":") < 2:
         url += ":8362"
     bundle = get(url.rstrip("/") + "/api/dsp/hub-backup", 10, {"X-Owl-Pairing-Code": code})
-req = urllib.request.Request("http://127.0.0.1:8362/api/dsp/restore", data=json.dumps({"backup": bundle}).encode(),
+req = urllib.request.Request("http://127.0.0.1:8362/api/dsp/restore", data=json.dumps({"backup": bundle, "keep_names": stays}).encode(),
                              method="POST", headers={"Content-Type": "application/json"})
 with urllib.request.urlopen(req, timeout=120) as r:
     res = json.loads(r.read())
