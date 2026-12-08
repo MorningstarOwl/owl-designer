@@ -15,6 +15,9 @@ voice-started/voice-stopped (its VAD), transcript {text}, synthesize {text}, the
 WAV (22.05 kHz, 16-bit mono) and expects `played` when we are done; ping/pong keep the link alive; error ends a run.
 HA picks the Assist pipeline per satellite device (the device's "Assistant" select).
 
+In wake-word mode with the on-device engine, voice.ptt starts the command run a detection would (a tap on the living
+room avatar's screen); it is refused while a run is in flight.
+
 Named controls (controls.py, kind "voice"): voice.ptt (trigger), voice.ptt_hold (bool: held while on), read-only
 voice.state (idle | listening | processing | responding), voice.mic_live, voice.last_text, voice.last_reply, voice.ha.
 
@@ -612,14 +615,19 @@ class Voice(threading.Thread):
         self.bus.publish(dict({"type": "voice"}, **self.status()))
 
     def ptt(self, source="api"):
-        """Start a PTT window (a trigger: ends at the end of the utterance, or after max_listen_s)."""
+        """Start a PTT window (a trigger: ends at the end of the utterance, or after max_listen_s). In wake-word mode with
+        the on-device engine it starts a command run as if the wake word had been heard (a tap on the avatar's screen)."""
+        tap = None
         with self.lock:
             if not self.ha_connected:
                 raise RuntimeError("Home Assistant is not connected to the voice satellite (Wyoming on :%d)" % self.port)
             if not self.ha_enabled:
                 raise RuntimeError("the satellite is paused in Home Assistant (muted or disabled)")
             if self.wake:
-                raise RuntimeError("wake word test mode is on (the mic already streams); switch voice.wake_word off to use push-to-talk")
+                tap = self._tap_ok()
+        if tap is not None:
+            return self._tap(source) if tap is True else tap
+        with self.lock:
             if self.state == "listening":
                 return {"ok": True, "state": self.state, "note": "already listening"}
             mic = self.mic_node()
@@ -935,16 +943,44 @@ class Voice(threading.Thread):
         if det.process(buf):
             self._local_detected(det)
 
+    def _tap_ok(self):
+        """In wake-word mode (lock held): True when a tap may start a command run now, a result dict when there is
+        nothing to do (the command is already streaming); raises when it cannot."""
+        if self._phase == "command" or self.state == "listening":
+            return {"ok": True, "state": "listening", "note": "already listening"}
+        if self._phase != "wake":
+            raise RuntimeError("wake word mode streams the mic to Home Assistant's own wake word stage; push-to-talk "
+                               "works with the on-device engine (OWL_VOICE_WAKE_ENGINE=local) or with voice.wake_word off")
+        if self.state in ("processing", "responding") or self._play is not None:
+            # the same rule as a wake word heard now: a second run would make HA cancel this one's answer
+            raise RuntimeError("a run is in flight (waiting for or playing the reply): try again when it is done")
+        return True
+
+    def _tap(self, source):
+        """Push-to-talk in wake-word mode: the command run a detection starts, without the detection."""
+        with self.lock:
+            self.runs += 1
+        self._log(f"PTT ({source}) in wake word mode: starting a command run")
+        self._start_command(self.wake_model)
+        if self.state != "listening":
+            raise RuntimeError(self.last_error or "could not start the run")
+        return {"ok": True, "state": "listening", "run": self.runs, "via": "wake"}
+
     def _local_detected(self, det):
-        now = time.time()
         with self.lock:
             self.wake_detections += 1
+        self._log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
+        self._start_command(det.id)
+
+    def _start_command(self, name):
+        """Wake-word mode: switch the pump to the command phase and start HA's pipeline at speech to text."""
+        now = time.time()
+        with self.lock:
             self.run_started = now
             self.timings = {"wake_on": self.timings.get("wake_on"), "detection": now}
             self._phase, self._cmd_until = "command", now + self.max_listen_s
-        self._log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
         try:
-            self._send("detection", {"name": det.id, "timestamp": 0})
+            self._send("detection", {"name": name, "timestamp": 0})
             self._send("run-pipeline", {"start_stage": "asr", "end_stage": "tts", "restart_on_end": False,
                                         "snd_format": {"rate": 22050, "width": 2, "channels": 1}})
             self._send("audio-start", {"rate": MIC_RATE, "width": MIC_WIDTH, "channels": MIC_CH, "timestamp": 0})

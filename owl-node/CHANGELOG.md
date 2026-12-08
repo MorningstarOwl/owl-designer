@@ -10,6 +10,18 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   `voice.wake_word` back on (parliament, 2026-12-08). A resume that finds no mic now waits, and the satellite starts
   listening as soon as a deploy or restore wires one into its block's "listen" input, without HA reconnecting. Other
   resume errors are still logged once, not retried.
+- **Push-to-talk works in wake-word mode.** `voice.ptt` used to be refused while the wake word was on ("switch
+  voice.wake_word off to use push-to-talk"), and the living room's assistant always has it on. With the on-device wake
+  word engine it now starts the same command run hearing the wake word does (the chime, then speech to text); it is
+  still refused while a run is in flight (the reply not back or still playing) and with Home Assistant's own wake word
+  stage. The living room avatar (`owl-avatar/`) uses it for tap to talk.
+- **Live controls on a node no longer restart its blocks.** A live value set on a block that runs on another node
+  (volume, mute, a router's input) updated the hub's copy of that node's share without the block's parameters, which
+  the node renders its configs from. After any one re-push the node ran the old value, its share never matched the
+  hub's again, and the hub re-pushed it every few seconds: each time the block restarted at the old value and then
+  jumped to the new one (heard as Loud-Owl's volume cutting out and jumping while the TV remote changed it). The hub
+  now keeps the parameters current, and takes the node's share digest from its answer to the set instead of waiting
+  for the next status poll.
 - **A hub keeps its Home Assistant name on a new machine.** `install.sh --ha-name NAME --ha-label LABEL` (node.yaml
   `ha_name` / `ha_label`, kept on a re-run) sets the name Home Assistant knows a hub by: the MQTT device, entity ids and
   topics (`owl_dsp_<name>_…`, `owl-dsp/<name>`) and the voice satellites' mDNS and HA names (`owl-dsp-<name>`,

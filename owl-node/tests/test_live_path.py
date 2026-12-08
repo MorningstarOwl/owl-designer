@@ -92,6 +92,39 @@ class LivePath(unittest.TestCase):
         self.assertEqual(ap.call_args[0][0]["blocks"][0]["params"]["channels"], 1)
         self.assertEqual(d.ops.sent, [])
 
+    def test_a_block_on_a_node_keeps_the_share_consistent(self):
+        """2026-12-08: a live set on a node's block updated the share's procs and controls but not its block params.
+        The node re-renders procs from those params on every apply, so after one re-push the node ran the old value
+        and its digest never matched the hub's again: a re-push (block restart, value jump) every few seconds."""
+        from owlnode.dsp.satellite import SatClient, share_digest
+        d = deployer()
+        bt = TYPES["gain"]
+        ctx0 = bt.ctx("vol", None, {"gain_db": 0})
+        sh = {"blocks": {"vol": {"type": "gain", "label": None, "params": {"gain_db": 0}}},
+              "procs": {"vol": bt.render_conf(ctx0)}, "controls": [list(c) for c in bt.controls(ctx0)],
+              "links": [], "taps": {}, "block_nodes": {"vol": []}}
+        sh["digest"] = share_digest(sh)
+        d.desired = SimpleNamespace(block_host={"vol": "node"}, procs={}, shares={"node": sh}, _design=None)
+        c = SatClient.__new__(SatClient)
+        c.lock, c.ok, c.status = threading.Lock(), True, {"share": {"digest": sh["digest"]}}
+        calls = []
+
+        def control(sets, procs=None, params=None):
+            calls.append(params)
+            return True, {"ok": True, "controls_set": len(sets), "digest": "node-now"}
+        c.control = control
+        d.sats = {"node": c}
+        old_blocks = sh["blocks"]
+        d.set_param("vol", "gain_db", -12.5, persist=False)
+        new = d.desired.shares["node"]
+        self.assertEqual(calls[0]["vol"]["gain_db"], -12.5)
+        self.assertEqual(new["blocks"]["vol"]["params"]["gain_db"], -12.5)
+        spec = new["blocks"]["vol"]                          # what the node renders on the next apply
+        self.assertEqual(bt.render_conf(bt.ctx("vol", spec.get("label"), spec["params"])), new["procs"]["vol"])
+        self.assertEqual(new["digest"], share_digest(new))
+        self.assertEqual(old_blocks["vol"]["params"]["gain_db"], 0)         # copied, not edited in place
+        self.assertEqual(c.share_digest(), "node-now")                      # the node's answer, not the old poll
+
 
 if __name__ == "__main__":
     unittest.main()

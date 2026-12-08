@@ -1263,6 +1263,9 @@ class Deployer:
                 ok, r = c.control([list(x) for x in controls], {bid: conf}, params={bid: ctx.params})
                 if not ok:
                     raise DeployError(f"satellite {host}: {r}")
+                # the node's share digest as of this set: the reconcile compares against the last status poll, which
+                # can be seconds old, and a mismatch there re-pushes the whole share (2026-12-08)
+                c.note_share_digest((r or {}).get("digest"))
                 done = (r or {}).get("controls_set", 0)
             else:
                 done = self.ops.send_controls(controls)
@@ -1286,6 +1289,13 @@ class Deployer:
                         sh = self.desired.shares.get(host)
                         if sh:
                             sh["procs"][bid] = conf
+                            # the node re-renders a block's config from these params on every apply: left at the
+                            # deployed values, a re-push restarted the block at its old value and the node's digest
+                            # never matched again, so the hub re-pushed every SHARE_RETRY s (2026-12-08: Loud-Owl's
+                            # volume cut out and jumped on every TV remote press)
+                            spec = (sh.get("blocks") or {}).get(bid)
+                            if spec is not None:
+                                sh["blocks"] = dict(sh["blocks"], **{bid: dict(spec, params=dict(ctx.params))})
                             new_ctl = {(n_, c_): v_ for n_, c_, v_ in controls}
                             sh["controls"] = [c_ for c_ in sh["controls"] if (c_[0], c_[1]) not in new_ctl] + [[n_, c_, v_] for (n_, c_), v_ in new_ctl.items()]
                             sh["digest"] = share_digest(sh)
