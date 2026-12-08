@@ -161,6 +161,20 @@ class Set(unittest.TestCase):
         self.assertIsNone(self.vs.get("assistb"))
         self.assertEqual(len(self.changes), 3)
 
+    def test_the_original_satellite_takes_its_blocks_area(self):
+        # parliament (no area of its own) took over the living room's assistant on 2026-12-07 and announced no area
+        self.vs.sync()                                       # starts the bedroom's
+        self.assertFalse(self.vs.sync())                     # no area on its block: the node's own, nothing changes
+        self.assertIsNone(self.vs.primary.area)
+        design = rooms_design()
+        next(b for b in design["blocks"] if b["id"] == "assistl")["params"] = {"area": "Living Room"}
+        self.dep.desired = compile_design(design, FakeInv(), TYPES)
+        self.assertTrue(self.vs.sync())
+        self.assertEqual(self.vs.primary.area, "Living Room")
+        self.dep.desired = compile_design(rooms_design(), FakeInv(), TYPES)
+        self.assertTrue(self.vs.sync())
+        self.assertIsNone(self.vs.primary.area)
+
     def test_a_dead_satellite_is_retried_after_a_pause(self):
         self.vs.sync()
         self.vs.get("assistb").alive = False                       # its port was taken: run() returned

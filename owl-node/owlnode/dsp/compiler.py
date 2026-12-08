@@ -433,6 +433,12 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             explicit_tx.add((dev or {}).get("node") or b_.split(":", 2)[2])
     tx_by_src = {}               # host -> {source key: Slot}
     tx_chan = {}                 # host -> {sender id: [source key or None per channel]}
+    tx_dst = {}                  # sender id -> the far-end hosts it carries to in this design
+    # nodes on Wi-Fi (their agent reports link: wifi): a sender aimed at one goes unicast only while that node is its
+    # only listener (deploy._wifi_targets), so a stream for it gets a sender of its own when there is one
+    nm = getattr(inv, "nmos", None)
+    nm_status = (nm.get("status") or {}) if isinstance(nm, dict) else {}
+    wifi_hosts = {st.get("name") for st in nm_status.values() if isinstance(st, dict) and st.get("link") == "wifi"}
 
     def sender_pool(host):
         """The host's AES67 senders (with their PipeWire node as pw_node and channel count), in a stable order."""
@@ -481,6 +487,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
         mine, chans = tx_by_src.setdefault(host, {}), tx_chan.setdefault(host, {})
         if key in mine:
             sl = mine[key]
+            tx_dst.setdefault(sl.tx["id"], set()).add(dst_host)
             if whole and sl.offset:
                 d.warnings.append(f"wire {wid}: {key} is on channels {sl.span()} of AES67 sender {sl.tx.get('label')}; "
                                   f"{dst_host or 'the receiver'} gets the whole stream and may play channels 1-2 instead")
@@ -509,7 +516,11 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 own = bool(mine_before and mine_before.get("sender") == t["id"] and (mine_before.get("offset") or 0) == off)
                 taken = bool(held.get(t["id"], set()) & set(range(off, off + width)))
                 used = any(x is not None for x in occ)
-                cands.append(((not own, taken, not has, not used, order, off), t, off, width))
+                # a Wi-Fi node and another machine on one sender keep it multicast, which Wi-Fi mostly loses: avoid
+                # that before anything else (even keeping the last deploy's slot), but share rather than fail
+                others = tx_dst.get(t["id"], set()) - {dst_host}
+                mixes_wifi = bool(others) and (dst_host in wifi_hosts or bool(others & wifi_hosts))
+                cands.append(((mixes_wifi, not own, taken, not has, not used, order, off), t, off, width))
         if cands:
             _, tx, off, width = min(cands, key=lambda c: c[0])
             if width < w:
@@ -535,6 +546,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                                   f"{', '.join(sorted({k for k, o in mine.items() if o == sl}))}: {why}; whoever receives "
                                   f"them hears the sum")
         mine[key] = sl
+        tx_dst.setdefault(sl.tx["id"], set()).add(dst_host)
         d.tx_alloc[f"{host}|{key}"] = {"sender": sl.tx["id"], "offset": sl.offset, "channels": sl.width}
         return sl
 

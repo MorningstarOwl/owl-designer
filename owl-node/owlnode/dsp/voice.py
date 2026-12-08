@@ -1536,6 +1536,15 @@ class VoiceSet:
                     v.label, v.area = w.get("label"), w.get("area")
                     v.name = f"Owl DSP {ha_identity(self.cfg)[1]} {v.label or bid}"
                     changed = True
+            # the original satellite's block may name its area too (a hub moved to a machine in another room, or with
+            # no area of its own, still tells Home Assistant where its assistant is); none: the node's own area
+            d = self.dep.desired
+            vs = (getattr(d, "voices", None) or {}) if d else {}
+            prim = next((w for w in vs.values() if int(w.get("port") or PRIMARY_PORT) == self.primary.port), None)
+            area = (prim or {}).get("area") or None
+            if getattr(self.primary, "area", None) != area:
+                self.primary.area = area
+                changed = True
         if changed and notify and self.on_change:
             try:
                 self.on_change()
