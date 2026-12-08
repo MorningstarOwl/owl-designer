@@ -523,6 +523,9 @@ class Voice(threading.Thread):
         self._wake_engine_note = ""
         self.wake_word = os.environ.get("OWL_VOICE_WAKE_WORD") or "Hey Mycroft"
         self._off_reason, self._off_at, self._wd_resume_at = None, 0.0, 0.0   # why wake went off (watchdog resume)
+        # a resume HA asked for before the design wired a mic (the hub's boot: the satellite is up and HA runs it
+        # before the deployer restores the design): mic_wired() applies it once the design gives us one
+        self._wake_waits_for_mic = False
         self.lock = threading.RLock()
         self._link = None                  # HA's control link (a _Link that carried run-satellite), or None
         self._links = set()                # every open connection (control link, probes, stale links being reaped)
@@ -676,6 +679,7 @@ class Voice(threading.Thread):
                 self._set(state="idle")
                 if not source.startswith("time limit") and source not in ("HA disconnected", "paused by HA", "mic ended", "no mic in the design"):
                     self._remember(False)              # an explicit off; a disconnect or pause keeps the wish
+                    self._wake_waits_for_mic = False
                 self._log(f"wake word mode OFF ({source}) after {self.wake_detections} detection(s)")
                 return {"ok": True, "wake": False}
             if self.wake:
@@ -770,10 +774,28 @@ class Voice(threading.Thread):
         if not (self.ha_connected and self.ha_enabled):
             self._log(f"wake word mode not resumed ({why}): HA connected={self.ha_connected} enabled={self.ha_enabled}")
             return
+        if not self.mic_node():
+            # no mic yet (the design is not restored, or nothing is wired into 'listen'): not a failure to give up on;
+            # the wish is kept and mic_wired() resumes as soon as the design wires one
+            with self.lock:
+                self._wake_waits_for_mic = True
+            self._log(f"wake word mode waits for a microphone ({why}): it resumes once the design wires one into the "
+                      f"Voice assistant block's \"listen\" input")
+            return
         try:
             self.set_wake(True, source=f"resume ({why})")
         except Exception as e:
             self._log(f"resume of the wake mode failed ({why}): {e}")
+
+    def mic_wired(self, why="the design wired a microphone"):
+        """A deploy or restore (VoiceSet.sync) or the watchdog: if a resume is waiting for a mic and the design now
+        has one, resume. Once per wait: a resume that then fails for another reason is logged, not retried."""
+        with self.lock:
+            if not self._wake_waits_for_mic or not self.mic_node():
+                return False
+            self._wake_waits_for_mic = False
+        self._resume_if_wanted(why)
+        return True
 
     def _rearm_wake(self, why):
         """HA stops its pipeline after an announcement, a started conversation or an error and then waits for the
@@ -1445,6 +1467,8 @@ class Voice(threading.Thread):
                     except Exception as e:
                         self._log(f"retarget to {want}: {type(e).__name__}: {e}")
             now = time.time()
+            if self._wake_waits_for_mic and not self.wake:
+                self.mic_wired("watchdog: the design wired a microphone")   # backstop for a mic set outside a sync
             if (not self.wake and self.wake_wanted and self._off_reason == "no mic in the design" and rec is None
                     and st == "idle" and self.mic_node() and self._link is not None and self.ha_connected and self.ha_enabled
                     and now - self._wd_resume_at > 10):
@@ -1581,6 +1605,15 @@ class VoiceSet:
             if getattr(self.primary, "area", None) != area:
                 self.primary.area = area
                 changed = True
+            sats = [self.primary] + list(self.extra.values())
+        # a satellite HA enabled before the design gave it a mic (the original one at boot) listens now; outside our
+        # lock, since a resume takes the satellite's own and publishes
+        for v in sats:
+            if hasattr(v, "mic_wired"):
+                try:
+                    v.mic_wired()
+                except Exception as e:
+                    log(f"voice {getattr(v, 'name', v)!r}: resume after the mic was wired: {type(e).__name__}: {e}")
         if changed and notify and self.on_change:
             try:
                 self.on_change()

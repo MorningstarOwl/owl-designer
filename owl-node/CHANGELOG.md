@@ -4,6 +4,12 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The living room listens again after a hub reboot.** The original voice satellite starts before the deployer
+  restores the design, and Home Assistant runs it within a second, so resuming the saved wake word switch found no
+  microphone, failed and was never retried: the assistant stayed idle with its mic off until someone turned
+  `voice.wake_word` back on (parliament, 2026-12-08). A resume that finds no mic now waits, and the satellite starts
+  listening as soon as a deploy or restore wires one into its block's "listen" input, without HA reconnecting. Other
+  resume errors are still logged once, not retried.
 - **Push-to-talk works in wake-word mode.** `voice.ptt` used to be refused while the wake word was on ("switch
   voice.wake_word off to use push-to-talk"), and the living room's assistant always has it on. With the on-device wake
   word engine it now starts the same command run hearing the wake word does (the chime, then speech to text); it is
