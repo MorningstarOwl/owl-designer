@@ -4,6 +4,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Live controls on a node no longer restart its blocks.** A live value set on a block that runs on another node
+  (volume, mute, a router's input) updated the hub's copy of that node's share without the block's parameters, which
+  the node renders its configs from. After any one re-push the node ran the old value, its share never matched the
+  hub's again, and the hub re-pushed it every few seconds: each time the block restarted at the old value and then
+  jumped to the new one (heard as Loud-Owl's volume cutting out and jumping while the TV remote changed it). The hub
+  now keeps the parameters current, and takes the node's share digest from its answer to the set instead of waiting
+  for the next status poll.
 - **A hub keeps its Home Assistant name on a new machine.** `install.sh --ha-name NAME --ha-label LABEL` (node.yaml
   `ha_name` / `ha_label`, kept on a re-run) sets the name Home Assistant knows a hub by: the MQTT device, entity ids and
   topics (`owl_dsp_<name>_…`, `owl-dsp/<name>`) and the voice satellites' mDNS and HA names (`owl-dsp-<name>`,
