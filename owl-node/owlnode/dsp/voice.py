@@ -1172,6 +1172,8 @@ class Voice(threading.Thread):
         self._advertise()
         threading.Thread(target=self._watchdog, daemon=True).start()
         threading.Thread(target=self._thinker, daemon=True, name="voice-think").start()
+        # the timer sound renders in pure Python (about 1.5 s on a Pi 5): do it now, not when a timer finishes
+        threading.Thread(target=chimes.pcm, args=(self.timer_sound,), daemon=True, name="voice-chimes").start()
         while not self._halt.is_set():
             try:
                 conn, addr = self.srv.accept()
