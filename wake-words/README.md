@@ -38,7 +38,7 @@ the NAS has a GPU for sample synthesis and 16 threads for training.
    "the knicks" (see `training/lab/hey_nyx.env`).
 3. **Augmentation** as microWakeWord's notebook: AudioSet and FMA background at -5..10 dB SNR, MIT room impulse
    responses, EQ, distortion, pitch and gain.
-4. **Training**: microWakeWord's MixedNet (the notebook's settings, batch 16, 40,000 steps), with the standard
+4. **Training**: microWakeWord's MixedNet (the notebook's settings; run 1 batch 16 x 40,000 steps, run 2 batch 128 x 12,000), with the standard
    negative sets (speech, dinner party, no speech) weighted as in the March run, plus the near misses.
 5. **Export**: the quantized streaming model; the cutoff is the lowest one with no false accepts on the ambient test
    set (dinner party audio).
@@ -51,7 +51,31 @@ for personal, non-commercial use.
 
 ### Measurements
 
-RESULTS_PLACEHOLDER
+Run 1 (2026-12-09; batch 16, 40,000 steps, 21 near-miss phrases), which is the model in `hey_nyx/` now. Held-out
+sets, none of them seen in training: 96 Piper clips (24 voices x 4 phrasings), 30 clips of the house voice (Chatterbox,
+spelled "Hey Nix"/"Hey Nicks" so it says it right), 160 sound-alikes (8 Piper voices x 20 phrases), and 5.4 h of
+LibriSpeech test-clean read speech for false wakes. "Music" mixes FMA music in at 10 dB SNR.
+
+| Cutoff | Piper | House voice | Piper, music | House, music | Sound-alikes woke it | False wakes/h (LibriSpeech) |
+|---|---|---|---|---|---|---|
+| 0.98 (the export's choice) | 65% | 37% | 56% | 10% | 12% | 0.00 |
+| 0.96 | 75% | 60% | 67% | 40% | 15% | 0.37 |
+| **0.95 (shipped, trial)** | **76%** | **73%** | **70%** | **40%** | **16%** | **0.74** |
+| 0.93 | 80% | 77% | 73% | 57% | 18% | 1.11 |
+| 0.90 | 83% | 83% | 78% | 60% | 19% | 2.22 |
+| 0.83 | 89% | 87% | 81% | 70% | 23% | 3.70 |
+
+For scale, on the same LibriSpeech hours: stock Hey Mycroft 0.19/h, the March Nocturna model 16.1/h.
+
+- The sound-alikes that wake it are "phoenix", "hey mix", "hey next" and "hey necks" (the last is close to the same
+  word). "Onyx", "the Knicks", "ask Nyx", "Hey Siri", "Okay Nabu", "Hey Jarvis" and "Hey Alex" never did.
+- Its LibriSpeech false wakes are ordinary words ending in "-is"/"-iks" ("fingers", "goddess", "the sea is",
+  "knave"): it learned part of "Nyx" without "hey".
+- The training run's own streaming test (augmented clips, 5 h of dinner party audio): 0.98 misses 54% with no false
+  accepts; 0.83 misses 26% at 0.19/h; 0.60 misses 14% at 1.1/h (`hey_nyx/hey_nyx.roc.txt`).
+
+Run 2 trains with the notebook's batch 128 (12,000 steps) and 18 more near misses of that "-is/-iks" kind
+(`training/lab/hey_nyx.env`).
 
 ### Installing
 
