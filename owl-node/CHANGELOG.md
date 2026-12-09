@@ -4,6 +4,12 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Timers ring.** Home Assistant keeps a voice timer ("set a timer for 5 minutes") and tells the satellite when it
+  starts, changes, is cancelled and finishes, but plays nothing itself when it runs out: the satellite has to. owl-node
+  ignored those events, so a timer ran out in silence (living room, 2026-12-08). A finished timer now rings an alarm
+  through the assistant's reply speakers (ducking the music, like a reply) for up to 5 minutes
+  (`OWL_VOICE_TIMER_RING_S`); the wake word, a tap or push-to-talk silences it. The satellite's status carries the
+  running timers (`timers`: name, time left, paused, ringing), and the living room avatar shows their countdown.
 - **The living room listens again after a hub reboot.** The original voice satellite starts before the deployer
   restores the design, and Home Assistant runs it within a second, so resuming the saved wake word switch found no
   microphone, failed and was never retried: the assistant stayed idle with its mic off until someone turned

@@ -24,6 +24,7 @@ from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from .scenes import PLACEHOLDERS
+from .timers import TimerCards, demo as demo_timers, frame_interval
 from .weather import HomeAssistant
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -451,6 +452,23 @@ def shots(out, art="auto"):
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: scene {p.scene}, frame {p.frame}, effects {[e[0] for e in p.effects]}, "
             f"bubble {p.bubble and round(p.bubble[0], 2)}, twirl {p.twirl and round(p.twirl, 2)}")
+    # the timers' countdown (timers.py) over a calm frame: counting (one paused), and one ringing
+    d = make_director(rig, rng=random.Random(4))
+    t = 1000.0
+    v = dict(up, state="wake", last_error="")
+    for _ in range(6):
+        t += 0.1
+        d.next_blink = 1e12
+        p = d.pose(t, v, True)
+    cards = TimerCards(rig.size)
+    done = [{"id": "c", "name": "cookies", "total_s": 720, "ringing": True, "active": False}]
+    for name, ts in (("timers", demo_timers(t)), ("timer-done", done + demo_timers(t)[:1])):
+        rig.cur = None
+        rig.fx.clear()
+        rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
+        surf.blit(cards.surface(t, ts), (0, 0))
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+        log(f"{name}: {len(ts)} timers")
     pygame.quit()
 
 
@@ -477,9 +495,11 @@ def main():
     ha.start()
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
     ribbon = make_ribbon()
+    cards = TimerCards(screen.get_size())
     backlight = Backlight()
     clock = pygame.time.Clock()
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
+    last_cards, last_timers = None, ()
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
         f"display {pygame.display.get_driver()} {screen.get_size()}")
     running = True
@@ -506,14 +526,27 @@ def main():
                 director.tapped(now)
                 if not (connected and v.get("ha") == "connected" and feed.send_ptt()):
                     director.oops(now)
-                log(f"tap: asked for a run ({feed.ptt_key})")
+                log(f"tap: asked to silence the timer ({feed.ptt_key})" if TimerCards.ringing(v.get("timers"))
+                    else f"tap: asked for a run ({feed.ptt_key})")
         v, connected = feed.snapshot()
         if getattr(feed, "refused_at", 0) > last_refusal:
             last_refusal = feed.refused_at
             director.oops(now)
         pose = director.pose(now, v, connected)
-        backlight.set(a.night_brightness if pose.asleep else
-                      max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
+        timers = (v.get("timers") or []) if connected else []
+        ringing = TimerCards.ringing(timers)
+        level = (a.night_brightness if pose.asleep else
+                 max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
+        if ringing:
+            level = a.day_brightness                         # a finished timer lights the screen up
+        elif timers:
+            level = max(level, a.day_brightness * 0.3)       # the countdown stays readable at night
+        backlight.set(level)
+        tkey = tuple((t.get("id"), t.get("ringing"), t.get("active")) for t in timers)
+        if tkey != last_timers:
+            names = ", ".join(str(t.get("name") or t.get("id")) for t in timers)
+            log(f"timers: {names or 'none'}" + (" (ringing)" if ringing else ""))
+            last_timers = tkey
         if pose.mood != last_mood:
             log(f"mood {pose.mood} (assistant {v.get('state') if connected else 'unreachable'})")
             last_mood = pose.mood
@@ -522,13 +555,18 @@ def main():
             last_scene = pose.scene
         rig.use_outfit(pose.outfit)
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
+        cs = cards.surface(now, timers)
         k = pose.key()
         busy = rig.busy(pose)
-        if k != last_key or busy or rs is not last_ribbon:
+        if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
             rig.draw(screen, pose, now, rs)
+            if cs is not None:
+                screen.blit(cs, (0, 0))                  # over everything, the night's dimming too
             pygame.display.flip()
-            last_key, last_ribbon = k, rs
-        clock.tick(30 if rig.fading or pose.twirl is not None else 20 if busy else pose.fps)
+            last_key, last_ribbon, last_cards = k, rs, cs
+        fps = 30 if rig.fading or pose.twirl is not None else 20 if busy else pose.fps
+        step = frame_interval(timers)
+        clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()
     if not a.demo:
         feed.stop()
