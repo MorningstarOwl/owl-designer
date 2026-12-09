@@ -11,6 +11,7 @@ ap.add_argument("--id", required=True)
 ap.add_argument("--label", required=True)
 ap.add_argument("--log", required=True, help="the training log with the 'Cutoff x: frr=y; faph=z' table")
 ap.add_argument("--cutoff", type=float)
+ap.add_argument("--model-dir", default="model")
 a = ap.parse_args()
 
 rows = [tuple(map(float, m)) for m in re.findall(r"Cutoff ([0-9.]+): frr=([0-9.]+); faph=([0-9.]+)", open(a.log).read())]
@@ -18,7 +19,7 @@ if not rows and a.cutoff is None:
     raise SystemExit("no cutoff table in the log: pass --cutoff")
 zero = [r for r in rows if r[2] == 0.0]
 cutoff = a.cutoff if a.cutoff is not None else (min(zero)[0] if zero else max(rows)[0])
-src = f"{a.work}/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite"
+src = f"{a.work}/{a.model_dir}/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite"
 shutil.copy(src, f"{a.out}/{a.id}.tflite")
 with open(f"{a.out}/{a.id}.roc.txt", "w") as f:
     f.write("cutoff  false_reject_rate  false_accepts_per_hour (ambient test set)\n")

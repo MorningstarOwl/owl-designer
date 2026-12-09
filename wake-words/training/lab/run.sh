@@ -86,20 +86,22 @@ $PY /lab/recipe/trim_ambient.py --src /lab/data/negative_datasets/dinner_party_e
 
 # --- 3. train ---
 stamp "train ($TRAINING_STEPS steps)"
-$PY /lab/recipe/make_config.py --work "$W" --data /lab/data --steps "$TRAINING_STEPS" > "$W/training_parameters.yaml"
-if [ ! -f "$W/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite" ]; then
+MODEL_DIR=${MODEL_DIR:-model}; BATCH_SIZE=${BATCH_SIZE:-16}
+$PY /lab/recipe/make_config.py --work "$W" --data /lab/data --steps "$TRAINING_STEPS" --batch "$BATCH_SIZE" \
+  --model-dir "$MODEL_DIR" > "$W/training_parameters.yaml"
+if [ ! -f "$W/$MODEL_DIR/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite" ]; then
   (cd "$W" && CUDA_VISIBLE_DEVICES="" $PY -m microwakeword.model_train_eval --training_config="$W/training_parameters.yaml" \
     --train 1 --restore_checkpoint 1 --test_tf_nonstreaming 0 --test_tflite_nonstreaming 0 \
     --test_tflite_nonstreaming_quantized 0 --test_tflite_streaming 0 --test_tflite_streaming_quantized 1 \
     --use_weights best_weights \
     mixednet --pointwise_filters "64,64,64,64" --repeat_in_block "1,1,1,1" \
     --mixconv_kernel_sizes '[5], [7,11], [9,15], [23]' --residual_connection "0,0,0,0" \
-    --first_conv_filters 32 --first_conv_kernel_size 5 --stride 3) 2>&1 | tee "$LOG/$WORD_ID-train.log"
+    --first_conv_filters 32 --first_conv_kernel_size 5 --stride 3) 2>&1 | tee "$LOG/$WORD_ID-$MODEL_DIR-train.log"
 fi
 
 # --- 4. export: the .tflite and its manifest (cutoff from the streaming test) ---
 stamp "export"
-$PY /lab/recipe/export.py --work "$W" --out "$OUT" --id "$WORD_ID" --label "$WORD_LABEL" --log "$LOG/$WORD_ID-train.log"
+$PY /lab/recipe/export.py --work "$W" --out "$OUT" --id "$WORD_ID" --label "$WORD_LABEL" --log "$LOG/$WORD_ID-$MODEL_DIR-train.log" --model-dir "$MODEL_DIR"
 chown -R 950:950 /lab/out /lab/logs 2>/dev/null || true
 chmod -R a+rX /lab/out /lab/logs
 stamp "done: $OUT"
