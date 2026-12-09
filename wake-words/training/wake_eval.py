@@ -33,6 +33,7 @@ class Det:
             self.f, self.cut = OpenWakeWordFeatures.from_builtin(), 0.5
         if cutoff is not None:
             self.cut = cutoff
+            self.name = f"{self.name}@{cutoff:.2f}"
         self.reset()
 
     def reset(self):
