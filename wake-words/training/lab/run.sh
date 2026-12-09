@@ -62,18 +62,27 @@ for set in positive near_miss; do
 done
 
 # --- 2b. a smaller validation set ---
-# The trainer loads the whole validation split into RAM as float32 (each clip 10 times, shifted by a frame), and copies
-# it: all 10 shards of 50,000 positives alone is ~2.5 GB, which with the rest broke the app's 9 GB at the first
-# validation. Validate on shards 0-1 of each phrase (1,000 positive clips); the rest are renamed so the loader, which
-# reads every *_mmap folder, skips them. Training and testing keep every shard.
+# The trainer loads the whole validation split into RAM as float32 (each clip 10 times, shifted by a frame) and holds
+# it as a list, an array and a TensorFlow copy at once; with the dinner party ambient windows on top, the full sets
+# broke the app's 9 GB at the first validation. Validate on shards 0-1 of each phrase (1,000 positive clips). The
+# rest move to validation_unused/, beside the split: the trainer finds every **/*_mmap folder UNDER validation/.
 VALIDATION_SHARDS=${VALIDATION_SHARDS:-2}
 for set in positive near_miss; do
-  for d in "$W/features/$set/validation"/*_mmap; do
+  V="$W/features/$set/validation"; U="$W/features/$set/validation_unused"; mkdir -p "$U"
+  for d in "$V"/*_mmap.unused; do            # an earlier layout of this step
+    [ -d "$d" ] || continue
+    n=$(basename "$d" .unused); rm -rf "${d:?}/$n" "${U:?}/$n"; mv "$d" "$U/$n"
+  done
+  for d in "$V"/*_mmap; do
     [ -d "$d" ] || continue
     digit=${d%_mmap}; digit=${digit##*_}
-    [ "$digit" -ge "$VALIDATION_SHARDS" ] && mv "$d" "$d.unused"
+    if [ "$digit" -ge "$VALIDATION_SHARDS" ]; then rm -rf "${U:?}/$(basename "$d")"; mv "$d" "$U/"; fi
   done
 done
+# ... and one ~2 h recording of the dinner party ambient set for validation (the trainer cuts it into overlapping
+# float32 windows in RAM: ~0.8 GB, instead of ~3.6 GB for all 9 h). The final test uses the whole testing_ambient set.
+rm -rf "${W:?}/ambient_eval/validation_ambient"
+$PY /lab/recipe/trim_ambient.py --src /lab/data/negative_datasets/dinner_party_eval --dst "$W/ambient_eval" --hours 1.5
 
 # --- 3. train ---
 stamp "train ($TRAINING_STEPS steps)"

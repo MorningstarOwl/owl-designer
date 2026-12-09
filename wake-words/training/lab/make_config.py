@@ -25,7 +25,7 @@ print(yaml.safe_dump({
         feat(f"{neg}/speech", 12.0, False, "random"),
         feat(f"{neg}/dinner_party", 12.0, False, "random"),
         feat(f"{neg}/no_speech", 5.0, False, "random"),
-        feat(f"{neg}/dinner_party_eval", 0.0, False, "split"),     # validation/testing ambient only
+        feat(f"{a.work}/ambient_eval", 0.0, False, "split"),       # dinner_party_eval: ~2 h to validate, all to test
     ],
     "training_steps": [a.steps],
     "positive_class_weight": [1],

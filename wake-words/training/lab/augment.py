@@ -17,7 +17,12 @@ def shard(job):
     from microwakeword.audio.clips import Clips
     from microwakeword.audio.spectrograms import SpectrogramGeneration
     name = f"{tag}_{digit}_mmap"
-    if all(os.path.isdir(os.path.join(out, s, name)) for s, *_ in SPLITS):
+
+    def done(split_dir):       # run.sh moves the validation shards it leaves out to validation_unused/
+        return any(os.path.isdir(p) for p in (os.path.join(out, split_dir, name),
+                                              os.path.join(out, split_dir + "_unused", name),
+                                              os.path.join(out, split_dir, name + ".unused")))
+    if all(done(s) for s, *_ in SPLITS):
         return name, "kept"
     clips = Clips(input_directory=clips_dir, file_pattern=f"*{digit}.wav", max_clip_duration_s=None,
                   remove_silence=False, random_split_seed=10, split_count=0.1)
@@ -30,7 +35,7 @@ def shard(job):
                        background_min_snr_db=-5, background_max_snr_db=10, min_jitter_s=0.195, max_jitter_s=0.205)
     for split_dir, split, repeat, slide in SPLITS:
         target = os.path.join(out, split_dir, name)
-        if os.path.isdir(target):
+        if done(split_dir):
             continue
         spec = SpectrogramGeneration(clips=clips, augmenter=aug, slide_frames=slide, step_ms=10)
         tmp = target + ".partial"
