@@ -180,7 +180,7 @@ class Controls:
             vc = {}
             sats = self.satellites()
             if sats:                           # D3: push-to-talk voice; 0.14: one set per room's satellite
-                from .voice import available_wake_models
+                from .voice import NO_WAKE_MODEL, available_wake_models
                 models = available_wake_models()
             for v in sats:
                 room = v.block_id is not None
@@ -200,7 +200,7 @@ class Controls:
                                "block_label": v.label or v.block_id if room else "Voice", "field": field,
                                "satellite": v.block_id, "help": help_, "readonly": not live}
                 vc[f"{v.prefix}.wake_model"]["options"] = models
-                vc[f"{v.prefix}.wake_model_2"]["options"] = ["none"] + models
+                vc[f"{v.prefix}.wake_model_2"]["options"] = [NO_WAKE_MODEL] + models
             aliases = dict((self.dep.state.get("aliases") or {}))
             self._cache = {"by_key": by_key, "by_name": by_name, "meters": meters, "presets": pc, "voice": vc, "aliases": aliases}
             return self._cache

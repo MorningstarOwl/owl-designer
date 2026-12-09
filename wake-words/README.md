@@ -17,6 +17,9 @@ engine cannot load; it has no Hey Nyx model.
 
 `hey_nyx/`: trained 2026-12-08 for the voice assistant Nyx. Said "hey nicks".
 
+Since 2026-12-09 it is the only wake word of the house's three satellites (living room and bedroom assistant on
+parliament, the bedroom Voice PE), after a by-ear trial next to Hey Mycroft in all three rooms; Hey Mycroft is off.
+
 ### Why microWakeWord
 
 - The Voice PE can only run microWakeWord, and the owl-node satellites can run either once owl-node loads

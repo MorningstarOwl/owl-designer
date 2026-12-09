@@ -38,7 +38,7 @@ for us at all, so the stacked-wake-run failure (fe0403b) cannot happen. The word
 select in HA via MQTT): the built-in models plus any custom model in /var/lib/owl-node/wake-models, either an
 openWakeWord <name>.tflite or a microWakeWord <name>.json manifest next to its .tflite (run with pymicro-wakeword, the
 engine of linux-voice-assistant; the same files the Voice PE's firmware takes, so one trained word serves both);
-persisted with the switch. voice.wake_model_2 (default "none") listens for a second word at the same time, like the
+persisted with the switch. voice.wake_model_2 (default "no_wake_word") listens for a second word at the same time, like the
 Voice PE's "Wake word 2": a new word can be tried next to the old one before it replaces it. If the engine cannot load, the satellite falls back to HA's wake stage (OWL_VOICE_WAKE_ENGINE=ha
 forces that), where the word is the pipeline's "Wake word" setting in HA.
 
@@ -121,7 +121,7 @@ WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      #
 WAKE_REFRACTORY_S = 2.0
 DEFAULT_WAKE_MODEL = os.environ.get("OWL_VOICE_WAKE_MODEL") or "hey_mycroft"
 BUILTIN_WAKE_MODELS = ("okay_nabu", "hey_jarvis", "hey_mycroft", "alexa", "hey_rhasspy")
-NO_WAKE_MODEL = "none"        # voice.wake_model_2's off value
+NO_WAKE_MODEL = "no_wake_word"  # voice.wake_model_2's off value (as the Voice PE; HA's MQTT select reads "none" as no value)
 STATE_FILE = None             # /var/lib/owl-node/dsp-voice.json (set at import from config)
 PRIMARY_PORT = int(os.environ.get("OWL_VOICE_PORT") or 10700)   # the hub's original satellite (voice.* controls)
 SYNC_S = 5.0                  # VoiceSet: how often the satellites are matched to the deployed design
@@ -594,6 +594,8 @@ class Voice(threading.Thread):
         self.wake_wanted = bool(saved.get("wake"))   # persisted switch
         self.wake_model = saved.get("wake_model") or DEFAULT_WAKE_MODEL
         self.wake_model_2 = saved.get("wake_model_2") or NO_WAKE_MODEL
+        if self.wake_model_2 == "none":        # the first trial build's off value
+            self.wake_model_2 = NO_WAKE_MODEL
         # 0.14: the address Home Assistant first ran the satellite from; only it (and OWL_VOICE_ALLOW) may hold the
         # control link. Forget it (forget_ha, while HA is offline) when HA moves.
         self.ha_ip = saved.get("ha_ip") or None
@@ -847,8 +849,10 @@ class Voice(threading.Thread):
         return {"ok": True, "wake_model": name}
 
     def set_wake_model_2(self, name, source="api"):
-        """Choose a second on-device wake word (voice.wake_model_2), heard alongside wake_model; "none" turns it off."""
+        """Choose a second on-device wake word (voice.wake_model_2), heard alongside wake_model; "no_wake_word" turns it off."""
         name = str(name or "").strip() or NO_WAKE_MODEL
+        if name == "none":
+            name = NO_WAKE_MODEL
         if name != NO_WAKE_MODEL and name not in available_wake_models():
             raise RuntimeError(f"no wake word model {name!r}; choose none or one of {', '.join(available_wake_models())}")
         if name != NO_WAKE_MODEL and self.wake_engine == "local":

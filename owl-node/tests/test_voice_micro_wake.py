@@ -67,7 +67,7 @@ class Slots(unittest.TestCase):
         class Fake:
             wake_ids = V.Voice.wake_ids
         v = Fake()
-        v.wake_model, v.wake_model_2 = "hey_mycroft", "none"
+        v.wake_model, v.wake_model_2 = "hey_mycroft", "no_wake_word"
         self.assertEqual(v.wake_ids(), ("hey_mycroft",))
         v.wake_model_2 = "hey_nyx"
         self.assertEqual(v.wake_ids(), ("hey_mycroft", "hey_nyx"))
