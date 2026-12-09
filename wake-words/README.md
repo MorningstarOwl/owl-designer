@@ -63,7 +63,7 @@ LibriSpeech test-clean read speech for false wakes. "Music" mixes FMA music in a
 |---|---|---|---|---|---|---|
 | 0.98 (the export's choice) | 65% | 37% | 56% | 10% | 12% | 0.00 |
 | 0.96 | 75% | 60% | 67% | 40% | 15% | 0.37 |
-| **0.95 (shipped, trial)** | **76%** | **73%** | **70%** | **40%** | **16%** | **0.74** |
+| **0.95 (shipped)** | **76%** | **73%** | **70%** | **40%** | **16%** | **0.74** |
 | 0.93 | 80% | 77% | 73% | 57% | 18% | 1.11 |
 | 0.90 | 83% | 83% | 78% | 60% | 19% | 2.22 |
 | 0.83 | 89% | 87% | 81% | 70% | 23% | 3.70 |
@@ -77,8 +77,22 @@ For scale, on the same LibriSpeech hours: stock Hey Mycroft 0.19/h, the March No
 - The training run's own streaming test (augmented clips, 5 h of dinner party audio): 0.98 misses 54% with no false
   accepts; 0.83 misses 26% at 0.19/h; 0.60 misses 14% at 1.1/h (`hey_nyx/hey_nyx.roc.txt`).
 
-Run 2 trains with the notebook's batch 128 (12,000 steps) and 18 more near misses of that "-is/-iks" kind
-(`training/lab/hey_nyx.env`).
+Run 2 (2026-12-09; the notebook's batch 128 x 12,000 steps, plus 18 more near misses of that "-is/-iks" kind, as
+`training/lab/hey_nyx.env` has it now), on the same sets, with run 1 at 0.95 for comparison:
+
+| Model @ cutoff | Piper | House voice | Piper, music | House, music | Sound-alikes woke it | False wakes/h (LibriSpeech) |
+|---|---|---|---|---|---|---|
+| run 1 @ 0.95 (shipped) | 76% | 73% | 70% | 40% | 16% | 0.74 |
+| run 2 @ 0.97 | 67% | 27% | 67% | 17% | 6% | 0.19 |
+| run 2 @ 0.95 | 74% | 43% | 72% | 23% | 9% | 0.37 |
+| run 2 @ 0.91 (the export's choice) | 83% | 57% | 77% | 40% | 13% | 0.56 |
+| run 2 @ 0.85 | 88% | 67% | 82% | 57% | 16% | 1.30 |
+| run 2 @ 0.80 | 89% | 67% | 84% | 70% | 18% | 1.85 |
+
+Run 2 is better on Piper voices and on what it must ignore (its own streaming test: 0.91 misses 29% with no false
+accepts, against run 1's 54% at 0.98), but at comparable false wakes it hears clean house-voice clips worse (57-67% against 73-83%),
+and run 1 already works in both rooms, so run 1 stays the shipped model. Run 2's files are not kept here; to get
+run 1 again, set `TRAINING_STEPS=40000`, `BATCH_SIZE=16` and `MODEL_DIR=model` and drop the run 2 near misses.
 
 ### Installing
 
