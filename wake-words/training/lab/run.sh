@@ -20,15 +20,19 @@ stamp "start $WORD_ID ($WORD_LABEL) on $(nproc) CPUs"
 export UV_CACHE_DIR=/lab/cache/uv PIP_CACHE_DIR=/lab/cache/pip HF_HOME=/lab/cache/hf
 if [ ! -f /lab/venv/.ok ]; then
   stamp "venv"
-  apt-get update -qq && apt-get install -y -qq --no-install-recommends espeak-ng libsndfile1 >/dev/null || true
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git libsndfile1 >/dev/null
   uv venv -q -p 3.12 /lab/venv
-  VIRTUAL_ENV=/lab/venv uv pip install -q --index-url https://download.pytorch.org/whl/cu128 torch==2.8.0 torchaudio==2.8.0
-  VIRTUAL_ENV=/lab/venv uv pip install -q "tensorflow-cpu==2.20.0" "piper-tts==1.3.0" "numpy<2.3" scipy soundfile \
-      "audiomentations==0.40.0" mmap_ninja pymicro-features webrtcvad-wheels ai-edge-litert pyyaml datasets \
+  # the versions of the house's March 2026 run (Nocturna era), torch from the CUDA 12.8 index for the RTX 5070
+  VIRTUAL_ENV=/lab/venv uv pip install -q --index-url https://download.pytorch.org/whl/cu128 torch==2.9.1 torchaudio==2.9.1
+  VIRTUAL_ENV=/lab/venv uv pip install -q tensorflow==2.20.0 keras==3.12.0 piper-tts==1.4.1 numpy==2.3.5 scipy==1.17.1 \
+      soundfile audiomentations==0.43.1 mmap_ninja==0.8.2 pymicro-features==2.0.2 webrtcvad-wheels==2.0.14 \
+      ai-edge-litert==2.1.2 pyyaml datasets==3.6.0 librosa==0.10.2.post1 \
       "git+https://github.com/whatsnowplaying/audio-metadata@d4ebb238e6a401bb1a5aaaac60c9e2b3cb30929f"
   VIRTUAL_ENV=/lab/venv uv pip install -q --no-deps -e /lab/tools/microWakeWord
   touch /lab/venv/.ok
 fi
+# datasets 4.x decodes audio with torchcodec (and FFmpeg); 3.6 uses soundfile, which microWakeWord's Clips needs
+VIRTUAL_ENV=/lab/venv uv pip install -q datasets==3.6.0 librosa==0.10.2.post1
 PY=/lab/venv/bin/python
 GEN=/lab/tools/piper-sample-generator/generate_samples.py
 GENMODEL=/lab/tools/piper-sample-generator/models/en_US-libritts_r-medium.pt
@@ -52,14 +56,30 @@ for i in "${!NEGATIVES[@]}"; do gen "${NEGATIVES[$i]}" "$NEGATIVE_SAMPLES_EACH" 
 
 # --- 2. augmentation -> spectrogram features (RaggedMmap) ---
 stamp "augment"
-$PY /lab/recipe/augment.py --clips "$W/positive" --out "$W/features/positive" --data /lab/data
-$PY /lab/recipe/augment.py --clips "$W/near_miss" --out "$W/features/near_miss" --data /lab/data
+# 8 workers: each imports TensorFlow (~0.5 GB), and the app may use 9 GB; no GPU (the generator is done with it)
+for set in positive near_miss; do
+  CUDA_VISIBLE_DEVICES="" $PY /lab/recipe/augment.py --clips "$W/$set" --out "$W/features/$set" --data /lab/data --workers 8
+done
+
+# --- 2b. a smaller validation set ---
+# The trainer loads the whole validation split into RAM as float32 (each clip 10 times, shifted by a frame), and copies
+# it: all 10 shards of 50,000 positives alone is ~2.5 GB, which with the rest broke the app's 9 GB at the first
+# validation. Validate on shards 0-1 of each phrase (1,000 positive clips); the rest are renamed so the loader, which
+# reads every *_mmap folder, skips them. Training and testing keep every shard.
+VALIDATION_SHARDS=${VALIDATION_SHARDS:-2}
+for set in positive near_miss; do
+  for d in "$W/features/$set/validation"/*_mmap; do
+    [ -d "$d" ] || continue
+    digit=${d%_mmap}; digit=${digit##*_}
+    [ "$digit" -ge "$VALIDATION_SHARDS" ] && mv "$d" "$d.unused"
+  done
+done
 
 # --- 3. train ---
 stamp "train ($TRAINING_STEPS steps)"
 $PY /lab/recipe/make_config.py --work "$W" --data /lab/data --steps "$TRAINING_STEPS" > "$W/training_parameters.yaml"
 if [ ! -f "$W/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite" ]; then
-  (cd "$W" && $PY -m microwakeword.model_train_eval --training_config="$W/training_parameters.yaml" \
+  (cd "$W" && CUDA_VISIBLE_DEVICES="" $PY -m microwakeword.model_train_eval --training_config="$W/training_parameters.yaml" \
     --train 1 --restore_checkpoint 1 --test_tf_nonstreaming 0 --test_tflite_nonstreaming 0 \
     --test_tflite_nonstreaming_quantized 0 --test_tflite_streaming 0 --test_tflite_streaming_quantized 1 \
     --use_weights best_weights \

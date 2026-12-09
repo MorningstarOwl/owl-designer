@@ -4,7 +4,7 @@ in parallel shards. --clips holds one sub-directory per phrase (0/, 1/, ...); ea
 last digit of the file name, and every shard writes its own <phrase>_<digit>_mmap RaggedMmap into training/,
 validation/ and testing/ (the trainer reads every *_mmap folder of a split). Augmentation: background noise from
 AudioSet + FMA at -5..10 dB SNR, MIT room impulse responses, EQ, distortion, pitch, gain, as the notebook."""
-import argparse, os, sys
+import argparse, os, shutil, sys
 from multiprocessing import Pool
 
 SPLITS = (("training", "train", 2, 10), ("validation", "validation", 1, 10), ("testing", "test", 1, 1))
@@ -34,6 +34,8 @@ def shard(job):
             continue
         spec = SpectrogramGeneration(clips=clips, augmenter=aug, slide_frames=slide, step_ms=10)
         tmp = target + ".partial"
+        if os.path.isdir(tmp):              # left by a stopped run
+            shutil.rmtree(tmp)
         RaggedMmap.from_generator(out_dir=tmp, sample_generator=spec.spectrogram_generator(split=split, repeat=repeat),
                                   batch_size=100, verbose=False)
         os.rename(tmp, target)

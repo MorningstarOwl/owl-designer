@@ -79,10 +79,14 @@ radio on a shelf) is heard as if someone spoke.
    stays on across restarts and reboots.
 4. Say the wake word. Two short rising blips say it heard you; then speak your command.
 
-The wake word is detected on the hub (openWakeWord), so nothing goes to Home Assistant until it fires, and then only
-the command. Choose the word with the **Wake word model** control (on a Panels page, or the select in Home
-Assistant); custom models go in `/var/lib/owl-node/wake-models/<name>.tflite` on the hub. Without the wake word, the
-**Push to talk** button (Panels, Home Assistant) opens the mic for one command.
+The wake word is detected on the hub (openWakeWord, or microWakeWord for a custom microWakeWord model), so nothing
+goes to Home Assistant until it fires, and then only the command. Choose the word with the **Wake word model** control
+(on a Panels page, or the select in Home Assistant). Custom models go in `/var/lib/owl-node/wake-models/` on the hub:
+an openWakeWord `<name>.tflite`, or a microWakeWord `<name>.json` manifest with the `.tflite` it names (the same two
+files a Home Assistant Voice PE takes, so one trained word can serve both; see `wake-words/` in the repository). The
+select picks new files up when the voice controls are rebuilt (a deploy or a dsp restart). **Wake word model 2**
+(default *none*) listens for a second word at the same time, to try a new word next to the old one. Without the wake
+word, the **Push to talk** button (Panels, Home Assistant) opens the mic for one command.
 
 If Home Assistant takes long to answer (a large language model loading), the satellite plays two soft pulses every few
 seconds until the reply starts, so nobody says the wake word again. `OWL_VOICE_THINK=0` in the hub's environment turns
