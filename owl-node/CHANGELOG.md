@@ -10,6 +10,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   through the assistant's reply speakers (ducking the music, like a reply) for up to 5 minutes
   (`OWL_VOICE_TIMER_RING_S`); the wake word, a tap or push-to-talk silences it. The satellite's status carries the
   running timers (`timers`: name, time left, paused, ringing), and the living room avatar shows their countdown.
+- **Pick the timer's sound.** Each voice assistant has a *Timer sound* select (`voice.timer_sound`, also in Home
+  Assistant): a music-box lullaby (the default), a kalimba wake-up, starlight bells, a sparkle harp, or plain beeps,
+  all synthesized on the hub (`dsp/chimes.py`). Choosing one plays it once; the choice survives restarts.
+  `OWL_VOICE_TIMER_SOUND` sets the default.
 - **The living room listens again after a hub reboot.** The original voice satellite starts before the deployer
   restores the design, and Home Assistant runs it within a second, so resuming the saved wake word switch found no
   microphone, failed and was never retried: the assistant stayed idle with its mic off until someone turned

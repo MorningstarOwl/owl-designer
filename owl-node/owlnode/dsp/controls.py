@@ -192,12 +192,16 @@ class Controls:
                         ("state", "Voice state", "text", False, "idle, listening, processing, responding"),
                         ("mic_live", "Mic live", "bool", False, "True only inside a PTT window"),
                         ("last_text", "Heard", "text", False, ""), ("last_reply", "Reply", "text", False, ""),
-                        ("ha", "Assist link", "text", False, "Home Assistant's Wyoming connection")):
+                        ("ha", "Assist link", "text", False, "Home Assistant's Wyoming connection"),
+                        ("timer_sound", "Timer sound", "select", True, "What a finished voice timer rings with (choosing one plays it once)")):
                     key = f"{v.prefix}.{field}"
                     vc[key] = {"key": key, "name": key, "label": f"{v.label or v.block_id}: {label}" if room else label,
                                "type": typ, "kind": "voice", "live": live, "block": v.block_id if room else "voice",
                                "block_label": v.label or v.block_id if room else "Voice", "field": field,
                                "satellite": v.block_id, "help": help_, "readonly": not live}
+                    if field == "timer_sound":
+                        from .chimes import NAMES
+                        vc[key]["options"] = list(NAMES)
                 vc[f"{v.prefix}.wake_model"]["options"] = models
             aliases = dict((self.dep.state.get("aliases") or {}))
             self._cache = {"by_key": by_key, "by_name": by_name, "meters": meters, "presets": pc, "voice": vc, "aliases": aliases}
@@ -326,6 +330,8 @@ class Controls:
             if v is None:
                 raise DeployError(f"{c['name']}: that voice assistant is not running")
             try:
+                if c["field"] == "timer_sound":
+                    return dict(v.set_timer_sound(value, source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt":
                     return dict(v.ptt(source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt_hold":

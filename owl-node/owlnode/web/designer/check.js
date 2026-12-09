@@ -8,7 +8,7 @@ import { newId, slug, uniqueWires } from "./model.js";
 // The controls a design has (controls.py): every block parameter (not secret, not text), trigger and audio output meter
 // (a Meter block's own .level), its presets, the voice fields of the hub's and each room's satellite, and the system values
 const SYSTEM_KEYS = ["design.name", "design.state", "ptp.state", "ptp.offset_ns", "registry.nodes"];
-const VOICE_FIELDS = new Set(["ptt", "ptt_hold", "wake_word", "wake_model", "state", "mic_live", "last_text", "last_reply", "ha"]);
+const VOICE_FIELDS = new Set(["ptt", "ptt_hold", "wake_word", "wake_model", "state", "mic_live", "last_text", "last_reply", "ha", "timer_sound"]);
 const controlKeys = (d, types) => {
   const keys = new Set(SYSTEM_KEYS);
   for (const b of d.blocks || []) {

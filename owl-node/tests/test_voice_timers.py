@@ -5,17 +5,20 @@ that the wake word, a tap / PTT, a cancel or the time limit silences it."""
 import os, subprocess, sys, tempfile, threading, time, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from owlnode.dsp import voice as V  # noqa: E402
+from owlnode.dsp import chimes, voice as V  # noqa: E402
 
-# a fake pw-play: reads stdin as fast as it comes; argv[1] gets the byte count
+# a fake pw-play: reads stdin as fast as it comes; argv[1] gets the byte count, argv[1].head the first 64 KiB
 PLAYER = r"""
 import os, sys
-n, out = 0, sys.argv[1]
+n, out, head = 0, sys.argv[1], b""
 f = sys.stdin.buffer
 while True:
     b = f.read1(65536)
     if not b:
         break
+    if len(head) < 65536:
+        head += b[:65536 - len(head)]
+        open(out + ".head", "wb").write(head)
     n += len(b)
     open(out + ".tmp", "w").write(str(n))
     os.replace(out + ".tmp", out)
@@ -26,13 +29,14 @@ class FakeVoice:
     _handle = V.Voice._handle
     _timer_list, _timer_event, _ring = V.Voice._timer_list, V.Voice._timer_event, V.Voice._ring
     _silence_alarm, _alarm_done, _drop_finished = V.Voice._silence_alarm, V.Voice._alarm_done, V.Voice._drop_finished
-    ptt = V.Voice.ptt
+    ptt, set_timer_sound = V.Voice.ptt, V.Voice.set_timer_sound
 
     def __init__(self, outdir):
         self.lock = threading.RLock()
         self.state, self.timings, self.wake, self._phase = "wake", {}, True, None
         self.wake_detections, self.run_started = 0, None
-        self.timers, self._alarm = {}, None
+        self.timers, self._alarm, self.timer_sound, self.wake_wanted = {}, None, "beeps", True
+        self.remembered, self.cues = [], []
         self.ha_connected = self.ha_enabled = True
         self.players, self.logs, self.published, self.cmds = [], [], [], []
         self._outdir = outdir
@@ -60,6 +64,12 @@ class FakeVoice:
 
     def _tap(self, source):
         return {"ok": True, "state": "listening", "via": "wake"}
+
+    def _remember(self, on):
+        self.remembered.append((on, self.timer_sound))
+
+    def _play_cue(self, pcm, volume, what):
+        self.cues.append((len(pcm), what))
 
     def reply_node(self):
         return "owl-test-sc"
@@ -128,7 +138,7 @@ class Timers(unittest.TestCase):
         self.assertEqual(cmd[0], "pw-play")
         self.assertEqual(cmd[cmd.index("--target") + 1], "owl-test-sc")
         with open(self.v.players[0]) as f:
-            self.assertGreater(int(f.read()), len(V.alarm_pcm()), "it loops")
+            self.assertGreater(int(f.read()), len(chimes.pcm("beeps")), "it loops")
         # a second finish while ringing does not start a second player
         self.start("b", 1)
         self.v._handle("timer-finished", {"id": "b"}, b"")
@@ -165,10 +175,47 @@ class Timers(unittest.TestCase):
         self.assertEqual(self.v._timer_list(), [], "a finished timer leaves once the alarm stops")
         self.assertTrue(any("rang for" in m for m in self.v.logs), self.v.logs)
 
-    def test_alarm_pcm_shape(self):
-        pcm = V.alarm_pcm()
-        self.assertEqual(len(pcm) % 2, 0)
-        self.assertAlmostEqual(len(pcm) / 2 / V.CUE_RATE, 1.5, delta=0.01)
+    def test_rings_with_the_chosen_sound(self):
+        self.v.timer_sound = "kalimba-wake-up"
+        self.v._handle("timer-finished", {"id": "a"}, b"")
+        time.sleep(0.5)
+        with open(self.v.players[0] + ".head", "rb") as f:
+            head = f.read()
+        self.assertEqual(len(head), 65536)
+        self.assertEqual(head, chimes.pcm("kalimba-wake-up")[:65536], "the kalimba, not the beeps")
+        self.assertTrue(any("kalimba-wake-up" in m for m in self.v.logs))
+
+    def test_set_timer_sound_persists_and_previews(self):
+        r = self.v.set_timer_sound("starlight-bells", source="test")
+        self.assertEqual(r["timer_sound"], "starlight-bells")
+        self.assertEqual(self.v.remembered, [(True, "starlight-bells")], "persisted with the wake switch")
+        end = time.time() + 5
+        while not self.v.cues and time.time() < end:
+            time.sleep(0.02)
+        self.assertEqual(self.v.cues[0][0], len(chimes.pcm("starlight-bells")), "one cycle as a preview")
+        with self.assertRaises(RuntimeError):
+            self.v.set_timer_sound("air-horn")
+        self.assertEqual(self.v.timer_sound, "starlight-bells")
+
+    def test_no_preview_during_a_run_or_a_ringing_alarm(self):
+        self.v.state = "responding"
+        self.v.set_timer_sound("sparkle-harp")
+        time.sleep(0.3)
+        self.assertEqual(self.v.cues, [])
+
+
+class Chimes(unittest.TestCase):
+    def test_every_sound_is_a_loopable_cycle(self):
+        self.assertEqual(chimes.DEFAULT, "music-box-lullaby")
+        self.assertEqual(V.TIMER_SOUND, os.environ.get("OWL_VOICE_TIMER_SOUND") or chimes.DEFAULT)
+        for name in chimes.NAMES:
+            pcm = chimes.pcm(name)
+            self.assertEqual(len(pcm) % 2, 0, name)
+            secs = len(pcm) / 2 / chimes.RATE
+            self.assertTrue(1.0 <= secs <= 5.0, (name, secs))
+            peak = max(abs(x) for x in __import__("struct").unpack(f"<{len(pcm) // 2}h", pcm))
+            self.assertTrue(16000 < peak <= 32767, (name, peak))
+            self.assertIs(chimes.pcm(name), pcm, "rendered once")
 
 
 if __name__ == "__main__":
