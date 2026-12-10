@@ -273,13 +273,14 @@ def shifted(data, src_pt, dst_pt):
 def harmonize(name, body, pose):
     """The pose picture wearing the body's ear, earring, necklace and watch strap."""
     out = pose.copy()
-    for box in EXTRA_EARRING.get(name, []):            # other earrings out, the hair filled in around them
+    for box in EXTRA_EARRING.get(name, []):            # other earrings out (their pale yellow shine too), the hair
+                                                       # filled in around them
         hole = Image.new("L", out.size, 0)
         hp, px = hole.load(), out.load()
         for y in range(box[1], box[3] + 1):
             for x in range(box[0], box[2] + 1):
                 h, s, v = hsv(px[x, y])
-                if is_gold(px[x, y]) or v < 0.4 or (0.5 < h < 0.6 and s > 0.5):
+                if is_gold(px[x, y]) or v < 0.4 or (0.5 < h < 0.6 and s > 0.5) or (0.1 < h < 0.2 and s > 0.15):
                     hp[x, y] = 255
         hole = hole.filter(ImageFilter.MaxFilter(5))
         out = fill_from(out, hole, ImageChops.invert(hole))

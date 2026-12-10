@@ -513,6 +513,8 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - **The app**: a frame is a pose picture plus a face patch; scene pictures load when their scene starts (10 kept);
   dance steps and jumping jacks switch almost without a cross-fade (two of her showed otherwise). 300 MB, about 11% of
   a core, 29 °C.
-- **Known nit**: a few expressions (confused, surprised, thinking) show a dangling earring instead of the hoop; it
-  comes from parliament's waist-up composites.
+- **Earring (v0.4.1)**: the confused, surprised and thinking frames showed a drop earring instead of the hoop. Gemini had
+  drawn one on the puzzled (hand in her hair) pick; the standing pick's hoop is grafted onto it now
+  (`gemini_full.py --graft puzzled stand 618 380 660 452`; the pick as it was is in `picks-replaced/`). Parliament's
+  puzzled frames had specks of the cut-out drop earring's shine left below the hoop; `build_body.py` cuts those too.
 
