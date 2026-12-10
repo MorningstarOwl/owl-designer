@@ -31,7 +31,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
 TAP_GAP_S = 1.5
 SETTINGS = os.path.join(ASSETS, "settings")     # the painted places behind her (art/build_full.py, as on the phone)
-SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom"}
+SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom",
+                 "coffee": "kitchen", "snack": "kitchen", "celery": "kitchen",
+                 "reading": "living", "sketching": "living", "dozing": "living", "workout": "gym", "jumping": "gym"}
+INDOOR = {"room", "kitchen", "living", "gym"}     # these turn into the night room in the evening and at night
 OUTFIT_SETTING = {"nightgown": "bedroom", "bikini": "beach", "snowcoat": "snow"}
 SETTING_FADE_S = 1.0
 
@@ -200,7 +203,7 @@ class Rig:
 
     def _place_for(self, pose):
         name = SCENE_SETTING.get(pose.scene) or OUTFIT_SETTING.get(self.outfit) or "room"
-        if name == "room" and pose.dark:                 # the evening and the night: her room with the lamps on
+        if name in INDOOR and pose.dark:                 # the evening and the night: her room with the lamps on
             name = "bedroom"
         return name if name in self.places else next(iter(self.places))
 

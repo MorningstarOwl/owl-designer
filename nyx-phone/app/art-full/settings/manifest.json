@@ -9,6 +9,21 @@
   "file": "bedroom.webp",
   "ground": "floor"
  },
+ "gym": {
+  "far": 1580,
+  "file": "gym.webp",
+  "ground": "floor"
+ },
+ "kitchen": {
+  "far": 1820,
+  "file": "kitchen.webp",
+  "ground": "floor"
+ },
+ "living": {
+  "far": 1700,
+  "file": "living.webp",
+  "ground": "floor"
+ },
  "rain": {
   "far": 1250,
   "file": "rain.webp",

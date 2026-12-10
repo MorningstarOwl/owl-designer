@@ -123,8 +123,13 @@ final class Rig {
     }
 
     /** The scenes that play somewhere of their own; then her outfit says; else her room. */
-    private static final Map<String, String> SCENE_SETTING = Map.of("rain", "rain", "snow", "snow", "sunny", "beach",
-            "sleep", "bedroom");
+    private static final Map<String, String> SCENE_SETTING = Map.ofEntries(Map.entry("rain", "rain"),
+            Map.entry("snow", "snow"), Map.entry("sunny", "beach"), Map.entry("sleep", "bedroom"),
+            Map.entry("coffee", "kitchen"), Map.entry("snack", "kitchen"), Map.entry("celery", "kitchen"),
+            Map.entry("reading", "living"), Map.entry("sketching", "living"), Map.entry("dozing", "living"),
+            Map.entry("workout", "gym"), Map.entry("jumping", "gym"));
+    /** These turn into the night room in the evening and at night (no night versions of their own yet). */
+    private static final java.util.Set<String> INDOOR = java.util.Set.of("room", "kitchen", "living", "gym");
     private static final Map<String, String> OUTFIT_SETTING = Map.of("nightgown", "bedroom", "bikini", "beach",
             "snowcoat", "snow");
     private static final double SETTING_FADE_S = 1.0;
@@ -233,7 +238,7 @@ final class Rig {
         String s = pose.scene != null ? SCENE_SETTING.get(pose.scene) : null;
         if (s == null) s = OUTFIT_SETTING.get(set.name);
         if (s == null) s = "room";
-        return s.equals("room") && pose.dark ? "bedroom" : s;     // the evening and the night: her room, lamps on
+        return INDOOR.contains(s) && pose.dark ? "bedroom" : s;   // the evening and the night: her room, lamps on
     }
 
     /** The setting (cross-fading from the last one) over the whole screen; the one now, or null if there are none. */

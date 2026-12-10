@@ -582,3 +582,7 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   that colour. Parliament got the same settings and cutouts the same day.
 - v0.6.5: her room is the night version (bedroom) in the evening too, from 18:00 (the scenes' "evening") to the
   morning, and in the night hours (Pose.dark), so it matches the screen dimming. Same on parliament.
+- v0.6.6: three more places, picked by the user: a kitchen (coffee, snack, celery), a living room (reading,
+  sketching, dozing) and a workout corner (workout, jumping jacks). The first candidates had furniture too big for
+  her; gemini_settings.py now sends a size guide (her silhouette where and as big as the phone draws her: her
+  standing picture at its own size, 422 px down). In the evening and at night these too become the night room.

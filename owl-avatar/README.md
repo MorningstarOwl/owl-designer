@@ -83,7 +83,9 @@ conversation frame on it as it does on the everyday body. The cheer and hand-on-
 instead: thinking turns her visible eye up to the side.
 
 **Settings (2026-12-10).** She stands in a painted place, the phone's (`art/gemini_settings.py`, the user picked each):
-her room, the same room at night (sleep), a rainy park (rain), that park in snow (snow) and a beach (sunny). Her scene
+her room, the same room at night (sleep), a rainy park (rain), that park in snow (snow), a beach (sunny), a kitchen
+(coffee, snack, celery), a living room (reading, sketching, dozing) and a workout corner with a mat (workout, jumping
+jacks; these three are drawn to her scale from a size guide, her silhouette where the phone draws her). Her scene
 picks the place, else her outfit (nightgown, bikini, snow coat), else her room (its night version from 18:00 to the
 morning and in the night hours: the pose's `dark`); a change cross-fades over a second.
 `art/build_full.py settings` writes `assets/settings/`: parliament's waist-up view of each place (`PARL_VIEW`, found by

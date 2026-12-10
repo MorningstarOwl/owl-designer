@@ -5,6 +5,15 @@
  "bedroom": {
   "file": "bedroom.jpg"
  },
+ "gym": {
+  "file": "gym.jpg"
+ },
+ "kitchen": {
+  "file": "kitchen.jpg"
+ },
+ "living": {
+  "file": "living.jpg"
+ },
  "rain": {
   "file": "rain.jpg"
  },
