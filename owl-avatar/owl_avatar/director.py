@@ -54,6 +54,7 @@ class Pose:
     twirl: float = None       # 0..1 through the sparkle twirl of an outfit change
     outfit: str = "everyday"
     fade: float = None        # the cross-fade into this frame, when slower than usual (a scene starting or ending)
+    at: tuple = (0.0, 0.0)    # where she's drawn (head x, body y), unrounded: for the physics (app.Soft)
 
     def key(self):
         return (tuple(sorted(self.layers.items(), key=lambda kv: kv[0])), self.head, self.body, self.hair, self.fx,
@@ -264,6 +265,7 @@ class Director:
         hdx += self.cur_tilt
         p.head = (round(hdx), round(hdy))
         p.body = (0, round(bdy))
+        p.at = (hdx, bdy)
         lag = now - 0.25
         p.hair = (round(2.4 * math.sin(2 * math.pi * lag / 7.3)), round(hdy * 0.8))
         p.fx = (p.head[0], p.head[1] + round(fxdy))

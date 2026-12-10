@@ -498,6 +498,200 @@
   234,
   260
  ],
+ "heads": {
+  "calm+o.jpg": [
+   238,
+   235
+  ],
+  "calm+open.jpg": [
+   238,
+   235
+  ],
+  "calm+osmall.jpg": [
+   238,
+   235
+  ],
+  "calm+smile.jpg": [
+   238,
+   235
+  ],
+  "calm+talk.jpg": [
+   238,
+   235
+  ],
+  "cheer-closed+grin.jpg": [
+   232,
+   249
+  ],
+  "cheer-closed+o.jpg": [
+   232,
+   249
+  ],
+  "cheer-closed+open.jpg": [
+   232,
+   245
+  ],
+  "cheer-weary+grin.jpg": [
+   236,
+   241
+  ],
+  "cheer-weary+o.jpg": [
+   236,
+   241
+  ],
+  "cheer-weary+open.jpg": [
+   236,
+   241
+  ],
+  "cheer-wide+grin.jpg": [
+   232,
+   249
+  ],
+  "cheer-wide+o.jpg": [
+   232,
+   245
+  ],
+  "cheer-wide+open.jpg": [
+   236,
+   241
+  ],
+  "closed+frown+drops.jpg": [
+   238,
+   235
+  ],
+  "closed+frown.jpg": [
+   238,
+   235
+  ],
+  "closed+grin.jpg": [
+   238,
+   235
+  ],
+  "closed+o+drops.jpg": [
+   238,
+   235
+  ],
+  "closed+o.jpg": [
+   238,
+   235
+  ],
+  "closed+open.jpg": [
+   238,
+   235
+  ],
+  "closed+osmall.jpg": [
+   238,
+   235
+  ],
+  "closed+sad+drops.jpg": [
+   238,
+   235
+  ],
+  "closed+smile.jpg": [
+   238,
+   235
+  ],
+  "closed+smug.jpg": [
+   238,
+   235
+  ],
+  "closed+talk.jpg": [
+   238,
+   235
+  ],
+  "closed+wavy+drops.jpg": [
+   238,
+   235
+  ],
+  "puzzled-own+own+drops.jpg": [
+   236,
+   233
+  ],
+  "puzzled-own+own.jpg": [
+   236,
+   233
+  ],
+  "puzzled-up-l+flat.jpg": [
+   236,
+   233
+  ],
+  "puzzled-up-l+own.jpg": [
+   236,
+   233
+  ],
+  "puzzled-up-r+flat.jpg": [
+   236,
+   233
+  ],
+  "puzzled-up-r+wavy.jpg": [
+   236,
+   233
+  ],
+  "weary+frown+drops.jpg": [
+   238,
+   235
+  ],
+  "weary+frown.jpg": [
+   238,
+   235
+  ],
+  "weary+o+drops.jpg": [
+   238,
+   235
+  ],
+  "weary+osmall.jpg": [
+   238,
+   235
+  ],
+  "weary+sad+drops.jpg": [
+   238,
+   235
+  ],
+  "weary+smile.jpg": [
+   238,
+   235
+  ],
+  "weary+smug.jpg": [
+   238,
+   235
+  ],
+  "weary+talk.jpg": [
+   238,
+   235
+  ],
+  "weary+wavy+drops.jpg": [
+   238,
+   235
+  ],
+  "wide+smile.jpg": [
+   238,
+   235
+  ],
+  "wide+wavy+drops.jpg": [
+   238,
+   235
+  ],
+  "worried+frown+drops.jpg": [
+   238,
+   235
+  ],
+  "worried+frown.jpg": [
+   238,
+   235
+  ],
+  "worried+o+drops.jpg": [
+   238,
+   235
+  ],
+  "worried+sad+drops.jpg": [
+   238,
+   235
+  ],
+  "worried+wavy+drops.jpg": [
+   238,
+   235
+  ]
+ },
  "opaque": true,
  "set": "body",
  "size": [

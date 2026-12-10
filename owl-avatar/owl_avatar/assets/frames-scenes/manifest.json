@@ -190,6 +190,196 @@
    0
   ]
  },
+ "heads": {
+  "celery-bite.jpg": [
+   240,
+   237
+  ],
+  "celery-hold.jpg": [
+   240,
+   233
+  ],
+  "celery-wake.jpg": [
+   240,
+   237
+  ],
+  "coffee-hold.jpg": [
+   240,
+   233
+  ],
+  "coffee-sip.jpg": [
+   236,
+   237
+  ],
+  "coffee-wake.jpg": [
+   240,
+   237
+  ],
+  "dance-1.jpg": [
+   236,
+   237
+  ],
+  "dance-2.jpg": [
+   236,
+   237
+  ],
+  "dance-3.jpg": [
+   240,
+   229
+  ],
+  "dance-4.jpg": [
+   240,
+   233
+  ],
+  "dance-caught.jpg": [
+   236,
+   237
+  ],
+  "doze-deep.jpg": [
+   224,
+   229
+  ],
+  "doze-wake.jpg": [
+   240,
+   237
+  ],
+  "doze.jpg": [
+   240,
+   233
+  ],
+  "gum-blow.jpg": [
+   240,
+   233
+  ],
+  "gum-chew.jpg": [
+   240,
+   233
+  ],
+  "gum-wake.jpg": [
+   240,
+   237
+  ],
+  "music-left.jpg": [
+   236,
+   237
+  ],
+  "music-right.jpg": [
+   236,
+   237
+  ],
+  "music-wake.jpg": [
+   240,
+   233
+  ],
+  "phone-giggle.jpg": [
+   240,
+   233
+  ],
+  "phone-wake.jpg": [
+   240,
+   233
+  ],
+  "phone.jpg": [
+   240,
+   233
+  ],
+  "rain-catch.jpg": [
+   240,
+   233
+  ],
+  "rain-wake.jpg": [
+   240,
+   233
+  ],
+  "rain.jpg": [
+   240,
+   233
+  ],
+  "read-page.jpg": [
+   240,
+   233
+  ],
+  "read-wake.jpg": [
+   240,
+   233
+  ],
+  "read.jpg": [
+   240,
+   237
+  ],
+  "sketch-judge.jpg": [
+   240,
+   233
+  ],
+  "sketch-wake.jpg": [
+   240,
+   233
+  ],
+  "sketch.jpg": [
+   240,
+   233
+  ],
+  "sleep-deep.jpg": [
+   240,
+   237
+  ],
+  "sleep-wake.jpg": [
+   236,
+   237
+  ],
+  "sleep.jpg": [
+   240,
+   237
+  ],
+  "snack-bite.jpg": [
+   236,
+   237
+  ],
+  "snack-hold.jpg": [
+   240,
+   233
+  ],
+  "snack-wake.jpg": [
+   240,
+   233
+  ],
+  "snow-breath.jpg": [
+   240,
+   237
+  ],
+  "snow-wake.jpg": [
+   240,
+   233
+  ],
+  "snow.jpg": [
+   240,
+   233
+  ],
+  "sun-fan.jpg": [
+   240,
+   237
+  ],
+  "sun-sip.jpg": [
+   240,
+   237
+  ],
+  "sun-wake.jpg": [
+   238,
+   235
+  ],
+  "workout-down.jpg": [
+   240,
+   233
+  ],
+  "workout-up.jpg": [
+   240,
+   233
+  ],
+  "workout-wake.jpg": [
+   240,
+   237
+  ]
+ },
  "opaque": true,
  "set": "scenes",
  "size": [

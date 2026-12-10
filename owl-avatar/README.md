@@ -133,6 +133,19 @@ glitch. New expressions cross-fade over 0.16 s.
 older face-in-parts art from `art/build.py`. `art/LAYERS.md` describes that art; its effects (zzz, thought dots,
 sound arcs, heart) still draw over the frames.
 
+**Her earring.** A medium gold hoop (`art/source/jewelry/hoop.png`, cut from the phone's full-body art and picked by
+the user on 2026-12-10). `build_body.py` paints out the small hoop drawn in the body pictures and hangs this one from
+her earlobe, behind the lobe. The snow coat's earmuffs and the workout picture's own gold hoop are left as they are.
+
+**Physics.** When she moves, so do her hair, her chest and her earring (`owl_avatar/soft.py`, a port of the phone's
+`Physics.java`). Her body's motion drives them: the director's sway and the bounces of her moods, and the scenes'
+own moves (`soft.MOVES`: side steps in the dance, toe taps, a dip per workout rep). Each jolt kicks two damped springs
+(her chest mostly up and down, her hair mostly sideways) and a pendulum (the hoop). The rig bends each picture with
+numpy in three soft regions hung off her face's centre (`"heads"` in each manifest, found by `art/soft.py` when the
+frames are built) and swings the earring about its top; her face never bends. It takes about 13 ms a frame on
+parliament while something moves, and nothing when she's still. Two pictures of a scene (a dance step) cross-fade
+in 0.05 s, nearly a cut.
+
 ## Night: dimming the backlight
 
 The Whisplay overlay drives the backlight as on/off by default, so the app can only darken the picture. The

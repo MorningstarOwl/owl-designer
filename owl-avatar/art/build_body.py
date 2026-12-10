@@ -579,6 +579,8 @@ def build(sheet=None):
     man = {"set": "body", "size": [W, H], "frames": frames, "files": files, "opaque": True, "head": head,
            "alpha": "alpha.png", "format": "jpg",
            "fx": fx, "fx_nudge": {"fx-listen": [0, -150], "fx-zzz": [0, 50]}, "source": "source/body/" + BASE + ".jpg"}
+    import soft
+    man["heads"] = soft.heads(OUT, files.values(), os.path.join(OUT, names[table["neutral-1"]]))
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
     print(f"body: {len(frames)} frames from {len(cache)} pictures ([<pose>-]<eye>+<mouth>.jpg), head at {head}")

@@ -540,4 +540,6 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - **Measured** (`tools/nyx face status` reports the springs, fps and draw time): 30 fps while anything moves, about
   1 ms a frame; jumping jacks move her chest and hair about ±5 units and the hoop a few degrees, the dance swings the
   hoop about ±10°, everything settles within a second or two of her stopping.
-- Parliament has the new hoop but no physics yet (pygame would need the same mesh warp).
+- Parliament got the same physics the same day (`owl-avatar/owl_avatar/soft.py`, numpy: about 13 ms a frame on the Pi 5
+  while she moves; the region shapes are cached per face position), with the phone's short step fade between scene
+  pictures. Its earrings are drawn in, so they swing as the phone's scene pictures' do.

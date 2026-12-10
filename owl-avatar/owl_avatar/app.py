@@ -23,6 +23,7 @@ import pygame
 from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
+from . import soft
 from .scenes import PLACEHOLDERS
 from .weather import HomeAssistant
 
@@ -36,6 +37,7 @@ def log(*a):
 
 
 FADE_S = 0.16          # frame mode: the cross-fade between two expressions
+STEP_FADE_S = 0.05                     # between two pictures of a scene (the phone does the same)
 FX_NUDGE = {"fx-listen": (0, -170)}   # frame mode: the arcs go above her head (her hair fills the sides)
 
 
@@ -64,6 +66,8 @@ class Rig:
         self.prev, self.cur, self.fade_t0, self.fade_len = None, None, -1e9, FADE_S
         self.fx, self.stars, self.outfit, self.cut = FX(), None, "everyday", {}
         self.scene_frames = {}
+        self.heads = {}                          # frame -> her face's centre on its picture (the soft parts hang off it)
+        self.phys, self.twirling = soft.Physics(), False
         if art != "layers":
             self._load_frames(os.path.join(ASSETS, f"frames-{art}"))
             sd = os.path.join(ASSETS, "frames-scenes")       # the scenes' pictures, whatever she wears
@@ -111,6 +115,7 @@ class Rig:
         opaque = m.get("opaque", False)       # full-screen pictures: no soft edge to apply
         mask = None if opaque else pygame.image.load(os.path.join(d, m["alpha"])).convert_alpha()
         files = m.get("files", {})              # frame -> picture, when frames share pictures (loaded once)
+        heads = m.get("heads", {})
         loaded = {}
         if not extra:
             self.frames, self.fpos = dict(self.scene_frames), {k: (0, 0) for k in self.scene_frames}
@@ -131,6 +136,8 @@ class Rig:
                     bg = bg or s.get_at((4, 4))
                     self.cut[id(s)] = self._cutout(s, bg)
             self.frames[fid], self.fpos[fid] = loaded[fn], tuple(pos)
+            if fn in heads:
+                self.heads[fid] = tuple(heads[fn])
             if extra:
                 self.scene_frames[fid] = loaded[fn]
         if extra:
@@ -166,7 +173,22 @@ class Rig:
 
     def busy(self, pose):
         """Something on screen moves by itself (particles, the bubble, the twirl, a fade): keep redrawing."""
-        return self.fading or self.fx.live or bool(pose.effects) or pose.bubble is not None or pose.twirl is not None
+        return (self.fading or self.fx.live or bool(pose.effects) or pose.bubble is not None or pose.twirl is not None
+                or self.moving())
+
+    def moving(self):
+        """Her hair, chest or earring still moving (or she is, in a scene's move)."""
+        return self.phys.moving(time.monotonic())
+
+    def _soft(self, fid):
+        """The frame's picture with her soft parts where the physics has them."""
+        pic = self.frames[fid]
+        base = fid.split(".")[0]
+        scene = fid in self.scene_frames or base in self.scene_frames
+        if scene and base not in soft.MOVES:
+            return pic
+        return soft.bend(pic, self.heads.get(fid, (238, 235)), self.phys, chest=base not in soft.NO_CHEST,
+                         earring=scene or self.outfit != "snowcoat")
 
     FALLBACK = {"bg-night": "bg", "eyes-wide": "eyes-open-c", "eyes-half": "eyes-closed", "eyes-happy": "eyes-closed",
                 "blush-strong": "blush-soft", "mouth-grin": "mouth-mid", "mouth-wide": "mouth-mid", "mouth-small": "mouth-mid",
@@ -231,24 +253,34 @@ class Rig:
         mono = time.monotonic()
         base = fid.split(".")[0]                     # blinks and mouths are the same picture: no fade for those
         if self.cur is not None and self.cur[0].split(".")[0] != base:
-            self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or FADE_S
-        self.cur = (fid, (pose.head[0], pose.body[1]))
+            # between two scene pictures (a dance step) nearly a cut: her whole body moves, a cross-fade shows two
+            steps = base in self.scene_frames and self.cur[0].split(".")[0] in self.scene_frames
+            self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or (STEP_FADE_S if steps else FADE_S)
+        self.phys.frame(base, mono)
+        if pose.twirl is None and self.twirling:
+            self.phys.spun()
+        self.twirling = pose.twirl is not None
+        self.phys.update(mono, *pose.at)
+        mx, my = self.phys.offset(mono)
+        at = (round(pose.at[0] + mx), round(pose.at[1] + my))
+        self.cur = (fid, at)
         dst.blit(self.frame_bg, (0, 0))
         k = (mono - self.fade_t0) / self.fade_len
         shown = []                                   # (picture, where, alpha): for the cutouts over the ribbon
         if self.prev is not None and k < 1:
             pid, poff = self.prev
             x, y = self.fpos[pid]
-            dst.blit(self.frames[pid], (x + poff[0], y + poff[1]))
+            dst.blit(self._soft(pid), (x + poff[0], y + poff[1]))
             shown.append((self.frames[pid], (x + poff[0], y + poff[1]), 255))
-            pic = self.frames[fid].copy()
+            pic = self._soft(fid)
+            pic = pic.copy() if pic is self.frames[fid] else pic
             pic.set_alpha(int(255 * k))
             alpha = int(255 * k)
         else:
-            pic, alpha = self.frames[fid], 255
+            pic, alpha = self._soft(fid), 255
         x, y = self.fpos[fid]
-        dst.blit(pic, (x + pose.head[0], y + pose.body[1]))
-        shown.append((self.frames[fid], (x + pose.head[0], y + pose.body[1]), alpha))
+        dst.blit(pic, (x + at[0], y + at[1]))
+        shown.append((self.frames[fid], (x + at[0], y + at[1]), alpha))
         if ribbon is not None:
             dst.blit(ribbon, (0, 0))
             for src, (px, py), al in shown:
@@ -528,7 +560,7 @@ def main():
             rig.draw(screen, pose, now, rs)
             pygame.display.flip()
             last_key, last_ribbon = k, rs
-        clock.tick(30 if rig.fading or pose.twirl is not None else 20 if busy else pose.fps)
+        clock.tick(30 if rig.fading or pose.twirl is not None or rig.moving() else 20 if busy else pose.fps)
     ha.stop()
     if not a.demo:
         feed.stop()

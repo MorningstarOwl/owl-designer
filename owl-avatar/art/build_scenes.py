@@ -223,6 +223,8 @@ def build(sheet=None):
         print(f"  {name}: scale {s:.3f}, head top at {anchor_scr[1]:.0f}{note}")
     Image.new("RGB", (W, H), bg).save(os.path.join(OUT, "bg.png"))
     man = {"set": "scenes", "size": [W, H], "frames": frames, "opaque": True, "format": "jpg", "source": "source/scenes"}
+    import soft
+    man["heads"] = soft.heads(OUT, [n + ".jpg" for n in frames])
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
     missing = [n for n in NAMES if n not in frames]
