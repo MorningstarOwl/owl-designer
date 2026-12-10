@@ -5,8 +5,8 @@
      to give up device ownership use POST /admin/dev?cmd=release (see README). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="house.owl.nyx"
-    android:versionCode="2"
-    android:versionName="0.2.0">
+    android:versionCode="3"
+    android:versionName="0.3.0">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
 
@@ -23,7 +23,8 @@
         android:label="Nyx"
         android:icon="@drawable/icon"
         android:allowBackup="false"
-        android:extractNativeLibs="true">
+        android:extractNativeLibs="true"
+        android:networkSecurityConfig="@xml/network_security">
 
         <activity
             android:name=".HomeActivity"

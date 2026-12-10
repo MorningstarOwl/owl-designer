@@ -16,6 +16,10 @@ as the everyday brain (prompt read in about 0.5 s), rule-based routing to the bi
 Base for STT, Kokoro v1.0 for the voice (needs a phonemizer); the user picked Heart + Xiaoyi (50/50 blend, 1.10×,
 +1.3 st; spec in `docs/bakeoff.md`, "Nyx's voice"). The wake word port and the barge-in test move to Phase 3.
 
+Status (2026-12-10, later): **Phase 2 under way** (see "Phase 2 record"). App v0.3 shows the real face: owl-avatar's
+director, scenes, outfits, effects and ribbon ported to Java, every mood and an idle scene checked on the phone.
+Left: art rebuilt at 1080 wide (now the 480×640 pictures scaled 2.25×) and the side-by-side check with parliament.
+
 ## 1. What the phone is
 
 Read over adb on 2026-12-09 (full detail in the appendix).
@@ -453,3 +457,34 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   and USB adb still authorized.
 - The adb "Allow" prompt is hidden by the kiosk. If adb ever needs authorizing again: `tools/nyx dev unlock` puts
   Settings in front, the prompt can then be seen and tapped, and `tools/nyx dev lock` returns to the kiosk.
+
+## Phase 2 record (2026-12-10)
+
+- **The port** (`app/src/house/owl/nyx/face/`): `Director` (director.py, line for line), `Rig` (app.py's frame-mode
+  Rig: cross-fades, the set's think bubbles, the layer effects, the night's blue multiply), `Fx` (fx.py's particles,
+  gum bubble and sparkle twirl, drawn as shapes so they stay sharp), `Ribbon` (weather, time, mood, the same icons),
+  `Weather` (weather.py), `FaceView` (layout, frame loop at the pose's fps, taps, drift, tests). Java and Android's
+  Canvas rather than Kotlin and Compose: the app is built without Gradle, and the drawing maps one to one.
+- **One Nyx, two screens**: `app/build.sh` copies owl-avatar's art into the APK (everyday frames, the five outfits,
+  the 47 scene pictures, the effect pieces) and `tools/export-avatar.py` exports scenes.py and director.py's tables
+  to JSON, so a new scene or timing change in owl-avatar reaches the phone at its next build. (The plan's shared
+  JSON file in owl-avatar isn't needed: its Python stays the source.)
+- **Layout**: everything is drawn in owl-avatar's 480×640 space, scaled 2.25× to the screen's width. Her picture
+  stands on the bottom edge, since it cuts off at her waist; the ribbon sits under the camera cutout and the caption
+  stage is the room between them (the plan's sketch had the stage below her).
+- **Home Assistant**: `files/ha.json` on the phone (url and token, copied from Hermes's `.env` like owl-avatar's
+  install.sh does; never in git or the APK, never logged). Plain HTTP is allowed to 192.168.1.172 only
+  (`res/xml/network_security.xml`).
+- **Night and burn-in**: night hours 22:00–07:00 (`files/face.json` can change them); she falls asleep 30 s after the
+  last activity, in her nightgown, the screen multiplied towards blue and the panel at 1%; awake at night 50% at
+  most; by day the system's auto-brightness. The whole screen drifts up to 8 px every minute.
+- **Tests**: `tools/nyx face CMD [ARG]` (state, error, demo, tap, oops, twirl, next, scene, night, say) through
+  `POST /admin/face`. Checked on the phone with screenshots: calm, listening, processing, responding with a caption,
+  happy (wink), oops, offline, the twirl into the bathrobe, coffee with steam, the coffee wake reaction, asleep with
+  zzz. The weather showed partly cloudy, 34 °F.
+- **Cost**: about 12% of one core while idle-animating, 430 MB (PSS; 240 MB of decoded pictures, 164 MB of
+  textures), frames load in 0.1 s, battery 30 °C. RGB_565 or loading scene pictures on demand would halve the memory
+  if the brain needs it.
+- **Left**: rebuild the art at 1080×1440 (owl-avatar's art scripts work at 1500×2000 and shrink at the end, so a
+  `--size` option there; the renderer already takes any picture size); the user's side-by-side check with parliament.
+

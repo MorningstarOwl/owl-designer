@@ -1,0 +1,379 @@
+package house.owl.nyx.face;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.util.Log;
+import android.view.DisplayCutout;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Locale;
+import java.util.Random;
+import java.util.function.Consumer;
+
+/**
+ * Nyx's face on the phone: owl-avatar's director, art, effects and ribbon, laid out for a tall screen.
+ *
+ *   ┌───────────── width ─────────────┐
+ *   │ (camera cutout)                 │
+ *   │ ribbon: weather · time · mood   │  44 avatar px
+ *   │ stage: captions                 │
+ *   │ ┌─────────────────────────────┐ │
+ *   │ │ Nyx, 480x640 avatar space,  │ │  scaled to the width (2.25x on this phone)
+ *   │ │ standing on the bottom edge │ │
+ *   └─┴─────────────────────────────┴─┘
+ *
+ * Her picture stands on the bottom edge because it cuts off at her waist; the stage is the room above her head.
+ * The whole screen drifts a few pixels every minute and the night dims it, for the AMOLED's sake.
+ *
+ * Until the voice loop exists (Phase 3) the assistant's state is local: "wake", or what a test sets (command()).
+ */
+public final class FaceView extends View {
+    private static final int BG = 0xFF333F4F;                 // the frames' own background (51, 63, 79)
+    private static final double TAP_GAP_S = 1.5;
+    private static final int DRIFT = 8;                        // px each way
+    private static final long DRIFT_EVERY_MS = 60_000;
+    private static final Object[][] DEMO = {{"wake", 6}, {"listening", 3}, {"processing", 3}, {"responding", 5},
+            {"wake", 4}, {"idle", 4}, {"error", 1}, {"wake", 4}, {"night", 6}, {"offline", 5}};
+    private static volatile WeakReference<FaceView> shown = new WeakReference<>(null);
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Random rnd = new Random();
+    private Director director;
+    private Rig rig;
+    private Ribbon ribbon;
+    private Weather weather;
+    private Director.Pose pose;
+    private String lastKey, lastMood, lastScene;
+    private boolean running;
+    private String failure;
+
+    private String state = "wake", error = "";
+    private boolean ok = true;
+    private Double demoT0;
+    private double lastTap = -1e9;
+    private int dx, dy;
+    private long lastDrift;
+    private String caption;
+    private double captionAt, captionUntil;
+    private String ribbonKey;
+    private Consumer<Float> brightness;
+    private Float lastBrightness;
+
+    private final Paint fill = new Paint();
+    private final TextPaint capText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint capBox = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF screen = new RectF(), logical = new RectF(), box = new RectF();
+
+    private final Runnable tick = this::tick;
+
+    public FaceView(Context c) {
+        super(c);
+        fill.setColor(BG);
+        capText.setColor(0xFF3A3150);
+        capText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        capBox.setColor(0xF0FFF4FA);
+        try {
+            JSONObject cfg = config(c);
+            Avatar a = Avatar.load(c.getAssets());
+            rig = new Rig(c.getAssets(), a);
+            weather = new Weather(c);
+            weather.start();
+            director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
+                    weather::kind, sc -> rig.hasFrames(sc.frames()), rig::hasOutfit);
+            ribbon = new Ribbon(cfg.optBoolean("clock24", false));
+        } catch (Exception e) {
+            failure = e.getClass().getSimpleName() + ": " + e.getMessage();
+            Log.e(Rig.TAG, "face failed to load", e);
+        }
+    }
+
+    /** files/face.json: {"night": "22:00-07:00" or "off", "clock24": false}; optional. */
+    private static JSONObject config(Context c) {
+        try {
+            File f = new File(c.getFilesDir(), "face.json");
+            if (f.isFile()) return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.w(Rig.TAG, "face.json: " + e.getMessage());
+        }
+        return new JSONObject();
+    }
+
+    /** Called with the window brightness to use (0..1), or -1 for the system's own. */
+    public void onBrightness(Consumer<Float> b) {
+        brightness = b;
+    }
+
+    private static double now() {
+        return System.currentTimeMillis() / 1000.0;
+    }
+
+    public void resume() {
+        if (running) return;
+        running = true;
+        shown = new WeakReference<>(this);
+        h.post(tick);
+    }
+
+    public void pause() {
+        running = false;
+        h.removeCallbacks(tick);
+    }
+
+    // ------------------------------------------------------------------ the assistant's state (local for now)
+    private String[] snapshot(double now) {         // {state or null, ok, error}
+        if (demoT0 == null) return new String[]{state, String.valueOf(ok), error};
+        double total = 0;
+        for (Object[] d : DEMO) total += (int) d[1];
+        double t = (now - demoT0) % total;
+        String name = "wake";
+        for (Object[] d : DEMO) {
+            if (t < (int) d[1]) {
+                name = (String) d[0];
+                break;
+            }
+            t -= (int) d[1];
+        }
+        switch (name) {
+            case "offline":
+                return new String[]{null, "false", ""};
+            case "error":
+                return new String[]{"wake", "true", "stt-no-text-recognized: " + demoT0.longValue()};
+            case "night":
+                return new String[]{"wake", "true", ""};
+            default:
+                return new String[]{name, "true", ""};
+        }
+    }
+
+    private void tick() {
+        if (!running) return;
+        int fps = 1;
+        if (director != null) {
+            double now = now();
+            String[] s = snapshot(now);
+            pose = director.pose(now, s[0], s[0] != null && Boolean.parseBoolean(s[1]), s[2]);
+            if (!pose.mood.equals(lastMood)) {
+                Log.i(Rig.TAG, "mood " + pose.mood + " (assistant " + (s[0] == null ? "unreachable" : s[0]) + ")");
+                lastMood = pose.mood;
+            }
+            if (!java.util.Objects.equals(pose.scene, lastScene)) {
+                Log.i(Rig.TAG, "scene " + (pose.scene == null ? "none" : pose.scene) + " (outfit " + pose.outfit + ")");
+                lastScene = pose.scene;
+            }
+            if (pose.twirl != null) rig.prepare(director.twirlTo);
+            rig.useOutfit(pose.outfit);
+            long up = SystemClock.uptimeMillis();
+            if (up - lastDrift > DRIFT_EVERY_MS) {
+                lastDrift = up;
+                dx = rnd.nextInt(2 * DRIFT + 1) - DRIFT;
+                dy = rnd.nextInt(DRIFT + 1);
+                lastKey = null;
+            }
+            String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
+                    + weather.mood() + "|" + (director.night != null && director.night.at(now));
+            boolean capMoving = caption != null && now < captionUntil + 0.6;
+            boolean busy = rig.busy(pose) || capMoving;
+            String key = pose.key();
+            if (!key.equals(lastKey) || busy || !rk.equals(ribbonKey)) {
+                lastKey = key;
+                ribbonKey = rk;
+                invalidate();
+            }
+            if (caption != null && now >= captionUntil + 0.6) caption = null;
+            fps = rig.fading() || pose.twirl != null ? 30 : busy ? 20 : pose.fps;
+            float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
+            if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
+                lastBrightness = b;
+                brightness.accept(b);
+            }
+        } else {
+            invalidate();
+        }
+        h.postDelayed(tick, 1000 / Math.max(1, fps));
+    }
+
+    // ------------------------------------------------------------------ drawing
+    private int topInset() {
+        WindowInsets wi = getRootWindowInsets();
+        DisplayCutout dc = wi == null ? null : wi.getDisplayCutout();
+        return dc == null ? 0 : dc.getSafeInsetTop();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int w = getWidth(), hgt = getHeight();
+        c.drawRect(0, 0, w, hgt, fill);
+        screen.set(0, 0, w, hgt);
+        if (director == null || pose == null) {
+            capText.setTextSize(w * 0.04f);
+            capText.setColor(0xFFFFFFFF);
+            c.drawText(failure != null ? failure : "…", w * 0.05f, hgt * 0.5f, capText);
+            return;
+        }
+        double now = now();
+        float s = w / Rig.W;
+        float x0 = dx, y0 = hgt - Rig.H * s + dy;
+
+        c.save();
+        c.translate(x0, y0);
+        c.scale(s, s);
+        logical.set(-x0 / s, -y0 / s, (w - x0) / s, (hgt - y0) / s);
+        rig.draw(c, pose, now, logical);
+        c.restore();
+
+        int top = topInset();
+        float ribbonTop = top + dy * 0.5f;
+        c.save();
+        c.translate(dx, ribbonTop);
+        c.scale(s, s);
+        ribbon.draw(c, now, weather.condition(), weather.temperature(), weather.mood(),
+                director.night != null && director.night.at(now));
+        c.restore();
+
+        drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + 90 * s);
+        rig.dim(c, pose.dim, screen);
+    }
+
+    /** The stage: what she's saying, in a soft bubble between the ribbon and her head; fades in and out. */
+    private void drawCaption(Canvas c, double now, int w, float top, float bottom) {
+        if (caption == null) return;
+        double a = Math.min(1.0, Math.min((now - captionAt) / 0.3, (captionUntil + 0.6 - now) / 0.6));
+        if (a <= 0) return;
+        capText.setColor(0xFF3A3150);
+        capText.setTextSize(w * 0.052f);
+        int tw = (int) (w * 0.78f);
+        StaticLayout lay = StaticLayout.Builder.obtain(caption, 0, caption.length(), capText, tw)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(6)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+        float pad = w * 0.045f, bh = lay.getHeight() + 2 * pad;
+        float cy = top + (bottom - top) * 0.5f;
+        box.set((w - tw) / 2f - pad + dx, cy - bh / 2, (w + tw) / 2f + pad + dx, cy + bh / 2);
+        int alpha = (int) (255 * a);
+        capBox.setAlpha((int) (0xF0 * a));
+        c.drawRoundRect(box, w * 0.05f, w * 0.05f, capBox);
+        capText.setAlpha(alpha);
+        c.save();
+        c.translate(box.left + pad, box.top + pad);
+        lay.draw(c);
+        c.restore();
+    }
+
+    // ------------------------------------------------------------------ touch and tests
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() != MotionEvent.ACTION_DOWN || director == null) return true;
+        Log.i(Rig.TAG, String.format(Locale.US, "touch at %.0f,%.0f (pressure %.2f, size %.2f, tool %d)",
+                e.getX(), e.getY(), e.getPressure(), e.getSize(), e.getToolType(0)));
+        double now = now();
+        if (now - lastTap < TAP_GAP_S) return true;
+        lastTap = now;
+        String st = snapshot(now)[0];
+        if (st != null && (st.equals("listening") || st.equals("processing") || st.equals("responding"))) return true;
+        director.tapped(now);
+        lastKey = null;
+        return true;
+    }
+
+    private void say(String text) {
+        double now = now();
+        caption = text;
+        captionAt = now;
+        captionUntil = now + Math.max(3.0, 0.45 * text.split("\\s+").length + 1.5);
+    }
+
+    /**
+     * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
+     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, night=on|off|auto, say=TEXT. Returns a short
+     * JSON answer.
+     */
+    public static String command(String cmd, String arg) throws InterruptedException {
+        FaceView v = shown.get();
+        if (v == null || v.director == null) return "{\"error\":\"the face isn't running\"}";
+        String[] out = {null};
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        v.h.post(() -> {
+            try {
+                out[0] = v.run(cmd, arg == null ? "" : arg);
+            } catch (RuntimeException e) {
+                out[0] = "{\"error\":" + house.owl.nyx.Json.str(e.toString()) + "}";
+            }
+            done.countDown();
+        });
+        done.await(3, java.util.concurrent.TimeUnit.SECONDS);
+        return out[0] != null ? out[0] : "{\"error\":\"timed out\"}";
+    }
+
+    private String run(String cmd, String arg) {
+        double now = now();
+        switch (cmd) {
+            case "state":
+                demoT0 = null;
+                ok = !arg.equals("offline");
+                state = ok ? arg : null;
+                error = "";
+                break;
+            case "error":
+                error = "test: " + (long) now;
+                break;
+            case "demo":
+                demoT0 = arg.equals("off") ? null : now;
+                if (demoT0 == null) {
+                    state = "wake";
+                    ok = true;
+                }
+                break;
+            case "tap":
+                director.tapped(now);
+                break;
+            case "oops":
+                director.oops(now);
+                break;
+            case "twirl":
+                director.twirl(now, arg.isEmpty() ? null : arg);
+                break;
+            case "next":
+                director.nextScene(now);
+                break;
+            case "scene":
+                if (!director.sceneNames().contains(arg)) return "{\"error\":\"no scene " + arg + "\"}";
+                director.startScene(arg, now);
+                break;
+            case "night":
+                if (director.night == null) return "{\"error\":\"night hours are off\"}";
+                director.night.force = arg.equals("on") ? Boolean.TRUE : arg.equals("off") ? Boolean.FALSE : null;
+                break;
+            case "say":
+                say(arg);
+                break;
+            default:
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night or say\"}";
+        }
+        lastKey = null;
+        Director.Pose p = pose;
+        return String.format(Locale.US, "{\"ok\":true,\"mood\":%s,\"scene\":%s,\"outfit\":%s,\"frame\":%s}",
+                house.owl.nyx.Json.str(p == null ? "" : p.mood), house.owl.nyx.Json.str(p == null || p.scene == null ? "" : p.scene),
+                house.owl.nyx.Json.str(rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame));
+    }
+
+    public void release() {
+        pause();
+        if (weather != null) weather.finish();
+    }
+}

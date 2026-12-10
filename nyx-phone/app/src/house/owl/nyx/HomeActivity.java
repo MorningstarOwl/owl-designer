@@ -6,24 +6,21 @@ import android.app.admin.DevicePolicyManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.view.PixelCopy;
-import android.content.IntentFilter;
-import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.text.format.DateFormat;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
+import house.owl.nyx.face.FaceView;
+
 import java.io.ByteArrayOutputStream;
 import java.lang.ref.WeakReference;
-import java.util.Date;
-import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -36,33 +33,13 @@ import java.util.concurrent.TimeUnit;
  */
 public class HomeActivity extends Activity {
     static final String EXTRA_DEV = "dev";
-    private static final long DIM_AFTER_MS = 2 * 60 * 1000;
-    private static final long DRIFT_EVERY_MS = 60 * 1000;
 
     private static volatile WeakReference<HomeActivity> shown = new WeakReference<>(null);
     private final Handler h = new Handler(Looper.getMainLooper());
-    private NyxView face;
-    private long lastTouch = SystemClock.uptimeMillis();
-    private long lastDrift = SystemClock.uptimeMillis();
+    private FaceView face;
     private long noRelockUntil;
     private int cornerTaps;
     private long cornerStart;
-    private boolean dimmed;
-
-    private final Runnable tick = new Runnable() {
-        @Override
-        public void run() {
-            long now = SystemClock.uptimeMillis();
-            String time = DateFormat.getTimeFormat(HomeActivity.this).format(new Date());
-            face.setText(time, statusLine());
-            if (now - lastDrift > DRIFT_EVERY_MS) {
-                lastDrift = now;
-                face.drift();
-            }
-            setDimmed(now - lastTouch > DIM_AFTER_MS);
-            h.postDelayed(this, 1000);
-        }
-    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -73,7 +50,8 @@ public class HomeActivity extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         setShowWhenLocked(true);
         setTurnScreenOn(true);
-        face = new NyxView(this);
+        face = new FaceView(this);
+        face.onBrightness(this::setBrightness);
         setContentView(face);
         NyxService.start(this);
         Owner.apply(this);
@@ -94,16 +72,19 @@ public class HomeActivity extends Activity {
         if (SystemClock.uptimeMillis() > noRelockUntil) lock();
         shown = new WeakReference<>(this);
         face.resume();
-        h.removeCallbacks(tick);
-        h.post(tick);
     }
 
     @Override
     protected void onPause() {
         if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
-        h.removeCallbacks(tick);
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        face.release();
+        super.onDestroy();
     }
 
     @Override
@@ -116,8 +97,6 @@ public class HomeActivity extends Activity {
     public boolean dispatchTouchEvent(MotionEvent e) {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             long now = SystemClock.uptimeMillis();
-            lastTouch = now;
-            setDimmed(false);
             float corner = getResources().getDisplayMetrics().widthPixels * 0.18f;
             if (e.getX() < corner && e.getY() < corner) {
                 if (now - cornerStart > 4000) {
@@ -202,25 +181,10 @@ public class HomeActivity extends Activity {
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
-    /** Nobody has touched her for a while: turn the panel nearly all the way down. */
-    private void setDimmed(boolean dim) {
-        if (dim == dimmed) return;
-        dimmed = dim;
+    /** The face's brightness for the panel: 0..1, or -1 for the system's own (auto) brightness. */
+    private void setBrightness(float b) {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = dim ? 0.02f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        lp.screenBrightness = b < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : b;
         getWindow().setAttributes(lp);
-        face.setAlpha(dim ? 0.55f : 1f);
-    }
-
-    private String statusLine() {
-        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (b == null) return "";
-        int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-        int st = b.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
-        float temp = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
-        String charge = st == BatteryManager.BATTERY_STATUS_CHARGING ? "charging"
-                : b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 ? "plugged in" : "on battery";
-        String owner = Owner.isOwner(this) ? "" : "  ·  not device owner";
-        return String.format(Locale.US, "%d%%  %s  ·  %.0f°C%s", level, charge, temp, owner);
     }
 }

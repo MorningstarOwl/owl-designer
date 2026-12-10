@@ -1,11 +1,11 @@
 package house.owl.nyx;
 
 /** Just enough JSON writing for the API's hand-built answers. */
-final class Json {
+public final class Json {
     private Json() {}
 
     /** s as a quoted JSON string ("null" for null). */
-    static String str(String s) {
+    public static String str(String s) {
         if (s == null) return "null";
         StringBuilder b = new StringBuilder(s.length() + 2).append('"');
         for (int i = 0; i < s.length(); i++) {

@@ -10,6 +10,9 @@
 #   nyx logcat [LINES]              the app's log
 #   nyx shot [FILE.png]             screenshot of Nyx's window (default: ./nyx-shot.png)
 #   nyx dev unlock|lock|apply|reboot|release
+#   nyx face CMD [ARG]              test the face: state wake|idle|listening|processing|responding|offline,
+#                                   error, demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
+#                                   night on|off|auto, say TEXT
 #
 # NYX_HOST (default 192.168.1.247) picks the phone; the token is ~/.config/nyx-phone/api.token, made by build.sh.
 set -euo pipefail
@@ -61,5 +64,6 @@ case $cmd in
     logcat) api GET "/logcat?lines=${1:-300}" ;;
     shot) out=${1:-nyx-shot.png}; api GET /screenshot -o "$out" && echo "saved $out" ;;
     dev) api POST "/dev?cmd=${1:?unlock, lock, apply, reboot or release}" | pretty ;;
-    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+    face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
+    *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

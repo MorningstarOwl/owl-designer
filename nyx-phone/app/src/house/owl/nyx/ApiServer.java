@@ -258,6 +258,10 @@ final class ApiServer extends Thread {
         if (m.equals("GET") && p.equals("/logcat")) return logcat(q);
         if (m.equals("GET") && p.equals("/screenshot")) return screenshot();
         if (m.equals("POST") && p.equals("/dev")) return dev(q);
+        if (m.equals("POST") && p.equals("/face")) {
+            return Res.json(200, house.owl.nyx.face.FaceView.command(q.query.getOrDefault("cmd", ""),
+                    q.query.get("arg")));
+        }
         return Res.json(404, "{\"error\":\"not found\"}");
     }
 
