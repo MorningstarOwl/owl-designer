@@ -499,7 +499,9 @@ def build_settings():
         im.save(os.path.join(out, name + ".webp"), "WEBP", quality=88, method=4)
         man[name] = {"file": name + ".webp", "far": far, "ground": ground}
         im.crop(PARL_VIEW).resize((480, 640), Image.LANCZOS).save(os.path.join(PARL, name + ".jpg"), quality=90)
-        parl[name] = {"file": name + ".jpg"}
+        # its ground's far edge on parliament's screen (the weather lands on it; it is all behind her there)
+        parl[name] = {"file": name + ".jpg", "ground": ground,
+                      "far": round((far - PARL_VIEW[1]) * 640 / (PARL_VIEW[3] - PARL_VIEW[1]))}
     for d, m in ((out, man), (PARL, parl)):
         with open(os.path.join(d, "manifest.json"), "w") as f:
             json.dump(m, f, indent=1, sort_keys=True)

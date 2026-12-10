@@ -80,9 +80,12 @@ class Rig:
         self.cutouts = False                     # the set's pictures are her alone: a setting goes behind her
         self._mix = None                         # the dissolve's second screen
         self.places, self.place, self.place_prev, self.place_t0 = {}, None, None, -1e9
+        self.grounds = {}                        # place -> (what its ground is, its far edge's y), for the weather
         if os.path.isfile(os.path.join(SETTINGS, "manifest.json")):
             with open(os.path.join(SETTINGS, "manifest.json")) as f:
-                self.places = {k: v["file"] for k, v in json.load(f).items()}
+                m = json.load(f)
+            self.places = {k: v["file"] for k, v in m.items()}
+            self.grounds = {k: (v.get("ground"), v.get("far")) for k, v in m.items()}
         if art != "layers":
             self._load_frames(os.path.join(ASSETS, f"frames-{art}"))
             sd = os.path.join(ASSETS, "frames-scenes")       # the scenes' pictures, whatever she wears
@@ -219,6 +222,7 @@ class Rig:
         want = self._place_for(pose)
         if want != self.place:
             self.place_prev, self.place, self.place_t0 = self.place, want, mono
+            self.fx.ground(*self.grounds.get(want, (None, None)))
         k = (mono - self.place_t0) / SETTING_FADE_S
         if self.place_prev is not None and k < 1:
             dst.blit(self._place(self.place_prev), (0, 0))
@@ -315,7 +319,7 @@ class Rig:
         self.cur = (fid, at)
         k = (mono - self.fade_t0) / self.fade_len
         if self.cutouts:
-            self._draw_cutout(dst, pose, fid, at, k, mono, ribbon)
+            self._draw_cutout(dst, pose, fid, at, k, mono, ribbon, now)
         else:
             self._draw_opaque(dst, fid, at, k, ribbon)
         own_fx = pose.mood in OWN_FX or base.startswith(("wink", "excited"))
@@ -334,9 +338,10 @@ class Rig:
         self._extras(dst, pose, now)
         self._dim(dst, pose)
 
-    def _draw_cutout(self, dst, pose, fid, at, k, mono, ribbon):
+    def _draw_cutout(self, dst, pose, fid, at, k, mono, ribbon, now):
         """Her alone in her setting, over the ribbon (her raised hands go over it)."""
         self._draw_place(dst, pose, mono)
+        self.fx.draw(dst, now, back=True)      # the weather landing behind her
         if ribbon is not None:
             dst.blit(ribbon, (0, 0))
         x, y = self.fpos[fid]
