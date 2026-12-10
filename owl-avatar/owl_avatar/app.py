@@ -24,7 +24,7 @@ from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from . import soft
-from .scenes import PLACEHOLDERS
+from .scenes import BY_NAME, PLACEHOLDERS
 from .weather import HomeAssistant
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -486,6 +486,20 @@ def shots(out, art="auto"):
     pygame.quit()
 
 
+PLAY_FILE = os.path.expanduser("~/.cache/owl-avatar/play")
+
+
+def take_play_request():
+    """A scene name (or "twirl") written to PLAY_FILE, to play now: `echo dance > ~/.cache/owl-avatar/play`."""
+    try:
+        with open(PLAY_FILE) as f:
+            want = f.read().strip()
+        os.remove(PLAY_FILE)
+        return want
+    except OSError:
+        return None
+
+
 def main():
     a = args()
     if a.shots:
@@ -512,6 +526,7 @@ def main():
     backlight = Backlight()
     clock = pygame.time.Clock()
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
+    last_play_check = 0.0
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
         f"display {pygame.display.get_driver()} {screen.get_size()}")
     running = True
@@ -539,6 +554,16 @@ def main():
                 if not (connected and v.get("ha") == "connected" and feed.send_ptt()):
                     director.oops(now)
                 log(f"tap: asked for a run ({feed.ptt_key})")
+        if now - last_play_check > 1.0:                     # a scene asked for from the shell (PLAY_FILE)
+            last_play_check = now
+            want = take_play_request()
+            if want == "twirl":
+                director.twirl(now)
+            elif want in BY_NAME:
+                director.start_scene(want, now)
+                log(f"play: {want} (asked for)")
+            elif want:
+                log(f"play: no scene {want!r}")
         v, connected = feed.snapshot()
         if getattr(feed, "refused_at", 0) > last_refusal:
             last_refusal = feed.refused_at
