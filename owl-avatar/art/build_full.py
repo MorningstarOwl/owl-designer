@@ -469,7 +469,8 @@ SETTINGS_HOME = os.path.expanduser("~/Desktop/Avatar-images/settings/picks")
 SW, SH = 1080, 2340             # the phone's screen: a setting covers it all (she stands on its floor)
 # where each setting's ground starts (its far edge, y on the 1080x2340 picture), and what it is: the weather lands on it
 SETTINGS = {"room": (1480, "floor"), "bedroom": (1480, "floor"), "rain": (1250, "wet"), "snow": (1250, "snow"),
-            "beach": (1500, "sand"), "kitchen": (1820, "floor"), "living": (1700, "floor"), "gym": (1580, "floor")}
+            "beach": (1500, "sand"), "kitchen": (1820, "floor"), "living": (1700, "floor"), "gym": (1580, "floor"),
+            "kitchen-night": (1820, "floor"), "living-night": (1700, "floor")}
 
 
 PARL = os.path.join(HERE, "..", "owl_avatar", "assets", "settings")

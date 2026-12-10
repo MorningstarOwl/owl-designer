@@ -11,8 +11,14 @@
  "kitchen": {
   "file": "kitchen.jpg"
  },
+ "kitchen-night": {
+  "file": "kitchen-night.jpg"
+ },
  "living": {
   "file": "living.jpg"
+ },
+ "living-night": {
+  "file": "living-night.jpg"
  },
  "rain": {
   "file": "rain.jpg"

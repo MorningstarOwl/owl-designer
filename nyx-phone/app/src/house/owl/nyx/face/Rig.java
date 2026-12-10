@@ -128,7 +128,7 @@ final class Rig {
             Map.entry("coffee", "kitchen"), Map.entry("snack", "kitchen"), Map.entry("celery", "kitchen"),
             Map.entry("reading", "living"), Map.entry("sketching", "living"), Map.entry("dozing", "living"),
             Map.entry("workout", "gym"), Map.entry("jumping", "gym"));
-    /** These turn into the night room in the evening and at night (no night versions of their own yet). */
+    /** In the evening and at night these are their NAME-night if there is one, else the night room. */
     private static final java.util.Set<String> INDOOR = java.util.Set.of("room", "kitchen", "living", "gym");
     private static final Map<String, String> OUTFIT_SETTING = Map.of("nightgown", "bedroom", "bikini", "beach",
             "snowcoat", "snow");
@@ -238,7 +238,8 @@ final class Rig {
         String s = pose.scene != null ? SCENE_SETTING.get(pose.scene) : null;
         if (s == null) s = OUTFIT_SETTING.get(set.name);
         if (s == null) s = "room";
-        return INDOOR.contains(s) && pose.dark ? "bedroom" : s;   // the evening and the night: her room, lamps on
+        if (!INDOOR.contains(s) || !pose.dark) return s;
+        return settings.containsKey(s + "-night") ? s + "-night" : "bedroom";   // the evening and the night: lamps on
     }
 
     /** The setting (cross-fading from the last one) over the whole screen; the one now, or null if there are none. */

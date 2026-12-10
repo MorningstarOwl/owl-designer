@@ -34,7 +34,7 @@ SETTINGS = os.path.join(ASSETS, "settings")     # the painted places behind her 
 SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom",
                  "coffee": "kitchen", "snack": "kitchen", "celery": "kitchen",
                  "reading": "living", "sketching": "living", "dozing": "living", "workout": "gym", "jumping": "gym"}
-INDOOR = {"room", "kitchen", "living", "gym"}     # these turn into the night room in the evening and at night
+INDOOR = {"room", "kitchen", "living", "gym"}     # in the evening and at night: their <name>-night, else the night room
 OUTFIT_SETTING = {"nightgown": "bedroom", "bikini": "beach", "snowcoat": "snow"}
 SETTING_FADE_S = 1.0
 
@@ -203,8 +203,8 @@ class Rig:
 
     def _place_for(self, pose):
         name = SCENE_SETTING.get(pose.scene) or OUTFIT_SETTING.get(self.outfit) or "room"
-        if name in INDOOR and pose.dark:                 # the evening and the night: her room with the lamps on
-            name = "bedroom"
+        if name in INDOOR and pose.dark:                 # the evening and the night: the lamps on
+            name = name + "-night" if name + "-night" in self.places else "bedroom"
         return name if name in self.places else next(iter(self.places))
 
     def _place(self, name):

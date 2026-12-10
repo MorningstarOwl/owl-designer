@@ -19,9 +19,19 @@
   "file": "kitchen.webp",
   "ground": "floor"
  },
+ "kitchen-night": {
+  "far": 1820,
+  "file": "kitchen-night.webp",
+  "ground": "floor"
+ },
  "living": {
   "far": 1700,
   "file": "living.webp",
+  "ground": "floor"
+ },
+ "living-night": {
+  "far": 1700,
+  "file": "living-night.webp",
   "ground": "floor"
  },
  "rain": {

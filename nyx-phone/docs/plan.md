@@ -585,4 +585,5 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - v0.6.6: three more places, picked by the user: a kitchen (coffee, snack, celery), a living room (reading,
   sketching, dozing) and a workout corner (workout, jumping jacks). The first candidates had furniture too big for
   her; gemini_settings.py now sends a size guide (her silhouette where and as big as the phone draws her: her
-  standing picture at its own size, 422 px down). In the evening and at night these too become the night room.
+  standing picture at its own size, 422 px down). In the evening and at night they use their own evening version
+  (kitchen-night, living-night, v0.6.7, the user's picks: lamps on, a dusky window), else the night room.

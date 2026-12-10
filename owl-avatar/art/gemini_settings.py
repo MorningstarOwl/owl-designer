@@ -4,7 +4,9 @@ as gemini_full.py: Claude makes candidates and a contact sheet, the user picks o
 
   python3 art/gemini_settings.py NAME... [--n 3]        generate n candidates of each (in parallel)
   python3 art/gemini_settings.py --pick NAME K          keep candidate K (copied to picks/NAME.<ext>)
-  python3 art/gemini_settings.py --fix NAME K "CHANGE"  n new candidates: candidate K with only CHANGE made
+  python3 art/gemini_settings.py --fix NAME K "CHANGE" [--as NEW]
+                                                        n new candidates: candidate K with only CHANGE made (of NEW:
+                                                        e.g. kitchen-night, the kitchen in the evening)
 
 Folders: ~/Desktop/Avatar-images/settings/candidates/<name>/<name>-<k>.<ext>, picks/. build_full.py makes the phone's
 pictures from the picks (art-full/settings/). Her standing picture goes along as the style reference only, and a
@@ -101,9 +103,10 @@ def main():
         print(dst)
     elif a[:1] == ["--fix"]:
         name, k, change = a[1], a[2], a[3]
+        out = a[a.index("--as") + 1] if "--as" in a else name      # --as NEW: the edits as candidates of NEW
         src = glob.glob(os.path.join(GF.CAND, name, f"{name}-{k}.*"))[0]
         prompt = f"Edit the attached picture. Change only this, keep everything else exactly the same: {change}."
-        GF.run([(name, [src], prompt)], n, "gemini-3-pro-image", "2K")
+        GF.run([(out, [src], prompt)], n, "gemini-3-pro-image", "2K")
     else:
         names = a or list(SETTINGS)
         guide = size_guide()

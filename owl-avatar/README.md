@@ -87,7 +87,8 @@ her room, the same room at night (sleep), a rainy park (rain), that park in snow
 (coffee, snack, celery), a living room (reading, sketching, dozing) and a workout corner with a mat (workout, jumping
 jacks; these three are drawn to her scale from a size guide, her silhouette where the phone draws her). Her scene
 picks the place, else her outfit (nightgown, bikini, snow coat), else her room (its night version from 18:00 to the
-morning and in the night hours: the pose's `dark`); a change cross-fades over a second.
+morning and in the night hours: the pose's `dark`; the kitchen and living room have evening versions of their own,
+`kitchen-night` and `living-night`); a change cross-fades over a second.
 `art/build_full.py settings` writes `assets/settings/`: parliament's waist-up view of each place (`PARL_VIEW`, found by
 matching her face on both screens). For that every picture of her is a cutout: `build_body.py`, `build_outfits.py` and
 `build_scenes.py` write JPEGs on her flat backdrop and then `art/cutout_frames.py` turns each set into WebPs with alpha
