@@ -1,0 +1,65 @@
+#!/bin/bash
+# Manage Nyx's phone over the LAN, through her admin API (port 8370). No adb needed.
+#
+#   nyx health                      open health facts
+#   nyx info                        build, storage, paths
+#   nyx install [APK]               silent install (default: nyx-phone/app/build/nyx.apk), then wait for the result
+#   nyx push LOCAL REMOTE [--exec]  copy a file into the app's files dir (models etc.); checks the sha256
+#   nyx ls [DIR] | nyx rm PATH      list / delete under the files dir
+#   nyx exec 'CMD' [TIMEOUT_S]      run a shell command as the app (cwd = files dir, $NYX_LIB = native libs)
+#   nyx logcat [LINES]              the app's log
+#   nyx shot [FILE.png]             screenshot of Nyx's window (default: ./nyx-shot.png)
+#   nyx dev unlock|lock|apply|reboot|release
+#
+# NYX_HOST (default 192.168.1.247) picks the phone; the token is ~/.config/nyx-phone/api.token, made by build.sh.
+set -euo pipefail
+HOST=${NYX_HOST:-192.168.1.247}
+BASE=http://$HOST:8370
+TOKEN_FILE=${NYX_TOKEN_FILE:-$HOME/.config/nyx-phone/api.token}
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+
+auth() {
+    [ -r "$TOKEN_FILE" ] || { echo "no token at $TOKEN_FILE (run nyx-phone/app/build.sh)" >&2; exit 1; }
+    # the header goes in through a file descriptor so the token never shows in `ps`
+    printf 'Authorization: Bearer %s' "$(tr -d '\n' < "$TOKEN_FILE")"
+}
+api() {  # api METHOD PATH [curl args...]
+    local m=$1 p=$2; shift 2
+    curl -sS --fail-with-body -X "$m" -H @<(auth) "$@" "$BASE/admin$p"
+}
+pretty() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), indent=2))' 2>/dev/null || cat; }
+
+cmd=${1:-help}; shift || true
+case $cmd in
+    health) curl -sS "$BASE/health" | pretty ;;
+    info) api GET /info | pretty ;;
+    install)
+        apk=${1:-$HERE/app/build/nyx.apk}
+        api POST /install -H 'Content-Type: application/vnd.android.package-archive' --data-binary @"$apk" | pretty
+        echo "waiting for the result..."
+        for _ in $(seq 1 60); do
+            sleep 2
+            r=$(api GET /install/status 2>/dev/null) || continue
+            case $r in *'"committing"'*) continue ;; esac
+            echo "$r" | pretty; exit 0
+        done
+        echo "no result after 2 minutes" >&2; exit 1 ;;
+    push)
+        [ $# -ge 2 ] || { echo "usage: nyx push LOCAL REMOTE [--exec]" >&2; exit 2; }
+        q=""; [ "${3:-}" = "--exec" ] && q="?exec=1"
+        r=$(api PUT "/files/${2#/}$q" -H 'Content-Type: application/octet-stream' --data-binary @"$1")
+        echo "$r" | pretty
+        want=$(sha256sum "$1" | cut -d' ' -f1)
+        case $r in *"$want"*) echo "sha256 ok" ;; *) echo "sha256 MISMATCH (local $want)" >&2; exit 1 ;; esac ;;
+    ls) api GET "/files/${1#/}" | pretty ;;
+    rm) api DELETE "/files/${1#/}" | pretty ;;
+    exec)
+        [ $# -ge 1 ] || { echo "usage: nyx exec 'CMD' [TIMEOUT_S]" >&2; exit 2; }
+        t=${2:-120}
+        r=$(api POST "/exec?timeout=$t" -m $((t + 30)) -H 'Content-Type: text/plain' --data-binary "$1")
+        python3 -c 'import json,sys; d=json.load(sys.stdin); sys.stdout.write(d["output"]); sys.stderr.write("[exit %s%s, %d ms]\n" % (d["code"], ", timed out" if d["timed_out"] else "", d["ms"])); sys.exit(0 if d["code"]==0 else 1)' <<<"$r" ;;
+    logcat) api GET "/logcat?lines=${1:-300}" ;;
+    shot) out=${1:-nyx-shot.png}; api GET /screenshot -o "$out" && echo "saved $out" ;;
+    dev) api POST "/dev?cmd=${1:?unlock, lock, apply, reboot or release}" | pretty ;;
+    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

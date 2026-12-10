@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nyx on the phone, Phase 0: the device-owner skeleton. It is the home screen and the only app in lock-task
-     (kiosk) mode, keeps a foreground service alive and answers GET /health on port 8370.
-     testOnly lets `adb shell dpm remove-active-admin` take device ownership back without a factory reset. -->
+<!-- Nyx on the phone. She is the device owner, the home screen and the only app in lock-task (kiosk) mode, keeps
+     a foreground service alive and serves the LAN API on port 8370 (open /health; token-guarded /admin, which can
+     install updates of her silently). Not testOnly since v0.2, because PackageInstaller refuses testOnly APKs:
+     to give up device ownership use POST /admin/dev?cmd=release (see README). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="house.owl.nyx"
-    android:versionCode="1"
-    android:versionName="0.1.0">
+    android:versionCode="2"
+    android:versionName="0.2.0">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
 
@@ -16,12 +17,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:label="Nyx"
         android:icon="@drawable/icon"
         android:allowBackup="false"
-        android:testOnly="true">
+        android:extractNativeLibs="true">
 
         <activity
             android:name=".HomeActivity"
@@ -67,6 +69,8 @@
                 <action android:name="house.owl.nyx.DEV" />
             </intent-filter>
         </receiver>
+
+        <receiver android:name=".InstallReceiver" android:exported="false" />
 
         <service
             android:name=".NyxService"

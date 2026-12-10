@@ -10,10 +10,10 @@ import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 import android.util.Log;
 
-/** Keeps Nyx's process alive (a foreground service) and runs the health endpoint. */
+/** Keeps Nyx's process alive (a foreground service) and runs the LAN API (ApiServer). */
 public class NyxService extends Service {
     private static final String CHANNEL = "nyx";
-    private HealthServer health;
+    private ApiServer api;
 
     static void start(Context c) {
         try {
@@ -34,8 +34,8 @@ public class NyxService extends Service {
                 .setOngoing(true)
                 .build();
         startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        health = new HealthServer(this, 8370);
-        health.start();
+        api = new ApiServer(this, 8370);
+        api.start();
     }
 
     @Override
@@ -45,7 +45,7 @@ public class NyxService extends Service {
 
     @Override
     public void onDestroy() {
-        if (health != null) health.shutdown();
+        if (api != null) api.shutdown();
         super.onDestroy();
     }
 

@@ -56,4 +56,38 @@ final class Owner {
             Log.e(TAG, "owner setup failed", e);
         }
     }
+
+    /** Restart the phone, a second from now so the API's answer gets out first. */
+    static void reboot(Context c) {
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            android.os.SystemClock.sleep(1000);
+            try {
+                app.getSystemService(DevicePolicyManager.class).reboot(admin(app));
+            } catch (RuntimeException e) {
+                Log.e(TAG, "reboot failed", e);
+            }
+        }, "nyx-reboot").start();
+    }
+
+    /**
+     * Give up device ownership: the phone becomes an ordinary phone with Nyx as an ordinary app, and can then
+     * be factory-reset from Settings. Since v0.2 is not testOnly, this is the only way short of a reset.
+     */
+    static boolean release(Context c) {
+        if (!isOwner(c)) return false;
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        ComponentName a = admin(c);
+        try {
+            dpm.setKeyguardDisabled(a, false);
+            dpm.clearPackagePersistentPreferredActivities(a, c.getPackageName());
+            dpm.setLockTaskPackages(a, new String[0]);
+            dpm.setSystemUpdatePolicy(a, null);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "release: undoing policies failed", e);
+        }
+        dpm.clearDeviceOwnerApp(c.getPackageName());
+        Log.i(TAG, "device ownership released");
+        return !isOwner(c);
+    }
 }

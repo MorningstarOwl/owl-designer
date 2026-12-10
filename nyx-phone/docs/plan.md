@@ -8,7 +8,8 @@ does what, the phases with their exit tests, the risks, and the decisions that a
 Status (2026-12-09): **Phase 0 done** (see "Phase 0 record" at the end). The phone runs One UI 9 / Android 17, Nyx is
 its device owner and locked home screen, it charges to 80%, and it's on Wi-Fi at 192.168.1.247. The user chose the
 reset + Device Owner route (decision 1) and then handed the rest of the project over ("make the best decisions on
-your own").
+your own"). **App v0.2** adds a token-guarded admin API on the LAN (silent self-update, file push, exec, logs,
+screenshots, kiosk control, reboot), so the phone no longer depends on USB adb; see "v0.2 record".
 
 ## 1. What the phone is
 
@@ -428,3 +429,22 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
     tap Allow. v0.2 of the app adds its own authenticated admin API on the LAN so day-to-day work doesn't depend on
     adb.
   - At 100% charge on the charger the phone sat at 40–41 °C with thermal status "moderate": the 80% cap matters.
+
+## v0.2 record (2026-12-09)
+
+- The app serves one HTTP API on port 8370 (`ApiServer`): `/health` stays open; everything under `/admin` needs the
+  bearer token from `~/.config/nyx-phone/api.token`, made by `build.sh` and compiled in (not in git). The host client
+  is `tools/nyx`. Routes: info, install (PackageInstaller, silent as device owner; the result is kept in preferences
+  because a self-update kills the process), files (put/list/delete under the app's files dir, sha256 checked, no
+  escaping the dir), exec (shell as the app, cwd = files dir, `$NYX_LIB` = native libs), logcat, screenshot (PixelCopy
+  of Nyx's window), dev (unlock, lock, apply, reboot, release).
+- The app is no longer testOnly, because PackageInstaller refuses testOnly APKs. Giving up device ownership is now
+  `tools/nyx dev release` (`clearDeviceOwnerApp`), not `dpm remove-active-admin`.
+- Native programs ship inside the APK (`app/jni/arm64-v8a/lib*.so`, `extractNativeLibs`), because Android 10+ won't let
+  an app execute files it wrote itself.
+- Tested on the phone: no token / wrong token → 401; `../` and `%2e%2e` paths refused; a 5 MB push with matching
+  sha256; exec and its timeout; logcat; a 1080×2340 screenshot; `install` over Wi-Fi → `INSTALL_SUCCEEDED`, back up and
+  locked in 6 s; unlock → Settings in front, lock → back in kiosk; `dev reboot` → `/health` answering in 39 s, locked,
+  and USB adb still authorized.
+- The adb "Allow" prompt is hidden by the kiosk. If adb ever needs authorizing again: `tools/nyx dev unlock` puts
+  Settings in front, the prompt can then be seen and tapped, and `tools/nyx dev lock` returns to the kiosk.

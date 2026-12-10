@@ -7,21 +7,26 @@ record of what's done.
 | Path | What it is |
 |---|---|
 | `docs/plan.md` | the plan: hardware, architecture, phases, decisions, and the record of each phase |
-| `app/` | the Android app (`house.owl.nyx`): device owner, home screen, kiosk, health endpoint. Plain Java, no Gradle. |
+| `app/` | the Android app (`house.owl.nyx`): device owner, home screen, kiosk, LAN API. Plain Java, no Gradle. |
 | `app/build.sh` | builds `app/build/nyx.apk` with aapt2/javac/d8 (`--install` also installs it over adb) |
+| `tools/nyx` | manages the phone over Wi-Fi through the app's admin API: install, push, exec, logs, screenshot, kiosk, reboot |
 | `setup/phase0.sh` | sets up a freshly reset phone: install, device owner, debloat, charging, Doze; `--check` only reports |
 
 ## Day to day
 
 - The phone: **192.168.1.247** on TheOwlsNest (its own MAC, bc:10:7b:76:ff:36). `curl http://192.168.1.247:8370/health`
   says whether Nyx is up, device owner, locked in kiosk mode, the battery, heat and free memory.
-- Build and install: `nyx-phone/app/build.sh --install` (USB adb). The signing key is
-  `~/.config/nyx-phone/nyx-release.jks` (not in the repository; back it up: a device-owner app can only be updated with
-  the key it was installed with).
+- Build and install: `nyx-phone/app/build.sh && nyx-phone/tools/nyx install` (over Wi-Fi, silent, she restarts in a
+  few seconds). `build.sh --install` does the same over USB adb.
+- Secrets live in `~/.config/nyx-phone/`, never in the repository: the signing key `nyx-release.jks` (back it up: a
+  device-owner app can only be updated with the key it was installed with) and the admin API token `api.token`.
+- `nyx-phone/tools/nyx` with no arguments lists its commands: `health`, `info`, `install`, `push`, `ls`, `rm`, `exec`,
+  `logcat`, `shot`, `dev unlock|lock|apply|reboot|release`. `NYX_HOST` picks another address.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.
-  From adb: `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock` (or `lock`).
-- Take device ownership back without a reset (the app is testOnly):
-  `adb shell dpm remove-active-admin house.owl.nyx/.NyxAdminReceiver`.
+  Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
+  `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.
+- If USB adb needs authorizing again, the kiosk hides the Allow prompt: `tools/nyx dev unlock`, tap Allow, `dev lock`.
+- Give up device ownership (the phone becomes ordinary and can be reset from Settings): `tools/nyx dev release`.
 - Re-enable something `phase0.sh` disabled: `adb shell pm enable <package>`; the list is in the run's log in
   `~/.cache/nyx-phone/`.
 

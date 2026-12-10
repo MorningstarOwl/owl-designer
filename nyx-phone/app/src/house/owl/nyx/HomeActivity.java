@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.view.PixelCopy;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Bundle;
@@ -18,8 +20,12 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
+import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The home screen and the kiosk. While Nyx is the device owner she runs in lock-task mode: no notification
@@ -33,6 +39,7 @@ public class HomeActivity extends Activity {
     private static final long DIM_AFTER_MS = 2 * 60 * 1000;
     private static final long DRIFT_EVERY_MS = 60 * 1000;
 
+    private static volatile WeakReference<HomeActivity> shown = new WeakReference<>(null);
     private final Handler h = new Handler(Looper.getMainLooper());
     private NyxView face;
     private long lastTouch = SystemClock.uptimeMillis();
@@ -85,6 +92,7 @@ public class HomeActivity extends Activity {
         super.onResume();
         hideBars();
         if (SystemClock.uptimeMillis() > noRelockUntil) lock();
+        shown = new WeakReference<>(this);
         face.resume();
         h.removeCallbacks(tick);
         h.post(tick);
@@ -92,6 +100,7 @@ public class HomeActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
         h.removeCallbacks(tick);
         super.onPause();
@@ -122,6 +131,32 @@ public class HomeActivity extends Activity {
             }
         }
         return super.dispatchTouchEvent(e);
+    }
+
+    /** A PNG of Nyx's window as it is now, or null if she isn't on screen. Call off the main thread. */
+    static byte[] capturePng(long timeoutMs) throws InterruptedException {
+        HomeActivity a = shown.get();
+        if (a == null || a.getWindow() == null) return null;
+        android.view.View d = a.getWindow().getDecorView();
+        if (d.getWidth() == 0) return null;
+        Bitmap bmp = Bitmap.createBitmap(d.getWidth(), d.getHeight(), Bitmap.Config.ARGB_8888);
+        CountDownLatch done = new CountDownLatch(1);
+        int[] result = {PixelCopy.ERROR_UNKNOWN};
+        a.h.post(() -> {
+            try {
+                PixelCopy.request(a.getWindow(), bmp, r -> {
+                    result[0] = r;
+                    done.countDown();
+                }, a.h);
+            } catch (RuntimeException e) {
+                done.countDown();
+            }
+        });
+        if (!done.await(timeoutMs, TimeUnit.MILLISECONDS) || result[0] != PixelCopy.SUCCESS) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+        bmp.recycle();
+        return out.toByteArray();
     }
 
     @Override

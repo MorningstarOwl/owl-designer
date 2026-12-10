@@ -10,6 +10,7 @@ import android.content.Intent;
  * unlock: leave kiosk mode and open Settings (pressing Home locks it again)
  * lock:   back to the face, in kiosk mode
  * apply:  run the owner setup again
+ * The same commands come over the LAN as POST /admin/dev (see ApiServer).
  */
 public class DevReceiver extends BroadcastReceiver {
     @Override
@@ -19,10 +20,13 @@ public class DevReceiver extends BroadcastReceiver {
             Owner.apply(c);
             return;
         }
-        if ("unlock".equals(cmd) || "lock".equals(cmd)) {
-            c.startActivity(new Intent(c, HomeActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(HomeActivity.EXTRA_DEV, cmd));
-        }
+        if ("unlock".equals(cmd) || "lock".equals(cmd)) run(c, cmd);
+    }
+
+    /** unlock or lock: handled by HomeActivity, which owns lock task. */
+    static void run(Context c, String cmd) {
+        c.startActivity(new Intent(c, HomeActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(HomeActivity.EXTRA_DEV, cmd));
     }
 }
