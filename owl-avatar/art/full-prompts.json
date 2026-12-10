@@ -128,10 +128,10 @@
   },
   "workout-down": {
    "refs": [
-    "workout",
+    "workout-up",
     "scenes/workout-down.jpg"
    ],
-   "prompt": "The first attached picture is Nyx's full body in her lavender workout set and hot pink sneakers; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: in a deep squat, knees bent and pointing over her toes, hips back, both hot pink sneakers flat on the floor, back straight. "
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change only her arms and expression: lowered in a bicep curl, a pink dumbbell in each fist at her hips, a small contented smile. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size (the rep is her arms only: her legs don't move)."
   },
   "rain": {
    "refs": [

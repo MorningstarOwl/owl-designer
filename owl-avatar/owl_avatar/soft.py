@@ -23,7 +23,7 @@ MOVES = {
     "dance-1": (-5, 1, 3, 0.22), "dance-2": (5, 1, 3, 0.22), "dance-3": (-2, -2, 6, 0.28),
     "dance-4": (4, 0, 3, 0.22), "dance-caught": (0, -2, 5, 0.25),
     "music-left": (-2, 0, 2, 0.2), "music-right": (2, 0, 2, 0.2), "music-wake": (0, 0, 0, 0),
-    "workout-up": (0, -2, 0, 0), "workout-down": (0, 4, 0, 0), "workout-wake": (0, 0, 0, 0),
+    "workout-up": (0, -1, 0, 0), "workout-down": (0, 1, 0, 0), "workout-wake": (0, 0, 0, 0),
     "pose-1": (-4, 0, 2, 0.25), "pose-2": (4, 1, 2, 0.25), "pose-3": (0, -1, 2, 0.25), "pose-wake": (0, 0, 0, 0),
 }
 NO_CHEST = {"pose-3", "pose-wake", "dance-caught"}      # her hands on her chest: it doesn't bounce under them

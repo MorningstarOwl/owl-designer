@@ -546,3 +546,7 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - App v0.5.1: dance-3's lowered arm ended at the wrist (drawn so by Gemini). The user picked candidate 5 of four
   with her hand drawn in; only its arm was grafted into the pick (the old one is in picks-replaced/). Parliament's
   waist-up dance-3 crops above the hand, so it needed nothing.
+- App v0.5.2: the workout rep was a squat (her whole body jumped between up and down). It's now a curl like
+  parliament's: workout-down and workout-wake are edits of workout-up with only her arms and face changed (user's
+  picks: candidates 4 and 4), and the prompt for workout-down says so. The rep's body move in Physics.java and
+  owl_avatar/soft.py is now a 1-unit bob instead of the squat's dip.
