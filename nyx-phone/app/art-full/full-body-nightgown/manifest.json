@@ -162,6 +162,23 @@
   234,
   260
  ],
+ "heads": {
+  "nightgown.jpg": [
+   540,
+   330
+  ]
+ },
+ "hoop": {
+  "at": [
+   615,
+   404
+  ],
+  "file": "hoop.png",
+  "pivot": [
+   24.07,
+   6.39
+  ]
+ },
  "map": [
   0.72222,
   67.87,
@@ -171,329 +188,329 @@
   "calm+o.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "calm+open.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "calm+osmall.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "calm+smile.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "calm+talk.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+frown+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+frown.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+grin.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+o+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+o.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+open.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+osmall.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+sad+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+smile.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+smug.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+talk.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+wavy+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "closed+wavy.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "up-l+flat.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "up-l+osmall.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "up-r+flat.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "up-r+wavy.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+frown+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+frown.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+grin.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+o+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+o.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+open.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+osmall.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+sad+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+smile.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+smug.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+talk.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+wavy+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "weary+wavy.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "wide+grin.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "wide+o.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "wide+open.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "wide+osmall.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "wide+smile.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "wide+wavy+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "worried+frown+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "worried+frown.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "worried+o+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "worried+sad+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "worried+wavy+drops.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   },
   "worried+wavy.jpg": {
    "at": [
     470,
-    177
+    201
    ],
    "base": "nightgown.jpg"
   }

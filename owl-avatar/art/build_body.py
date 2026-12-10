@@ -66,6 +66,13 @@ EAR_POLY = [(915, 830), (940, 805), (960, 797), (978, 806), (989, 835), (987, 88
             (925, 950), (904, 937), (903, 905), (910, 880), (904, 850)]       # the body's ear and hoop
 EAR_C = {"down-worried": (948, 872), "fists-calm": (962, 925), "hand-on-head": (930, 1060)}     # ear centres
 EXTRA_EARRING = {"hand-on-head": [(893, 1098, 930, 1168)]}                   # a drop earring hanging below the ear
+# her gold hoop (art/source/jewelry/hoop.png, cut from the phone's full-body picture): the small hoop in her earlobe
+# painted out to skin, the gold one hung where it was (the sprite's pivot, the top of the ring, on HOOP_AT)
+HOOP_ON = True                                       # build_outfits.py turns it off for outfits with their own
+HOOP_AT = (921, 924)
+HOOP_SCALE = 1.288                                   # picture pixels per sprite pixel (her distance in the pictures)
+HUGGIE = (904, 905, 934, 933)                        # the small hoop (its box; the skin in it is kept)
+HOOP_MASK = None                                     # where the hoop is on the body (set by rehoop(), for harmonize())
 NECK_BOX = {"down-worried": (600, 1070, 900, 1280), "fists-calm": (600, 1110, 920, 1340),
             "hand-on-head": (620, 1230, 900, 1420)}
 WATCH_BOX = {"fists-calm": (285, 1285, 385, 1360)}                           # a brown leather strap
@@ -270,6 +277,50 @@ def shifted(data, src_pt, dst_pt):
     return (a, b, c - a * dx - b * dy, d, e, f - d * dx - e * dy)
 
 
+def hoop_sprite():
+    with open(os.path.join(HERE, "source", "jewelry", "hoop.json")) as f:
+        meta = json.load(f)
+    return Image.open(os.path.join(HERE, "source", "jewelry", "hoop.png")).convert("RGBA"), meta["pivot"]
+
+
+def rehoop(img):
+    """img (a body picture) with its small hoop painted out and the gold hoop hung from her earlobe; sets HOOP_MASK."""
+    global HOOP_MASK
+    x0, y0, x1, y1 = HUGGIE
+    hole = Image.new("L", img.size, 0)
+    known = Image.new("L", img.size, 0)
+    hp, kp, px = hole.load(), known.load(), img.load()
+    for y in range(y0 - 30, y1 + 30):
+        for x in range(x0 - 30, x1 + 30):
+            if x0 <= x <= x1 and y0 <= y <= y1:        # all of it but her earlobe's outline below and left
+                if not (hsv(px[x, y])[2] < 0.45 and y > y1 - 7 and x < x0 + 6):
+                    hp[x, y] = 255
+            elif skin(px[x, y]):
+                kp[x, y] = 255
+    img = fill_from(img, hole, known)
+    img = Image.composite(img.filter(ImageFilter.GaussianBlur(2.5)), img, hole.filter(ImageFilter.GaussianBlur(1)))
+    sp, (pvx, pvy) = hoop_sprite()
+    w, h = round(sp.width * HOOP_SCALE), round(sp.height * HOOP_SCALE)
+    sp = sp.resize((w, h), Image.LANCZOS)
+    at = (round(HOOP_AT[0] - pvx * HOOP_SCALE), round(HOOP_AT[1] - pvy * HOOP_SCALE))
+    out = img.copy()
+    out.paste(sp, at, sp)
+    # her earlobe stays in front: the ring goes up behind it, through the piercing
+    lobe = Image.new("L", img.size, 0)
+    ImageDraw.Draw(lobe).polygon(EAR_POLY, fill=255)
+    lp, px = lobe.load(), img.load()
+    for y in range(at[1], at[1] + h):
+        for x in range(at[0], at[0] + w):
+            if lp[x, y] and not (skin(px[x, y]) or hsv(px[x, y])[2] < 0.45):
+                lp[x, y] = 0
+    lobe = lobe.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    out = Image.composite(img, out, lobe)
+    HOOP_MASK = Image.new("L", img.size, 0)
+    HOOP_MASK.paste(sp.split()[3], at)
+    HOOP_MASK = ImageChops.subtract(HOOP_MASK, lobe)
+    return out
+
+
 def harmonize(name, body, pose):
     """The pose picture wearing the body's ear, earring, necklace and watch strap."""
     out = pose.copy()
@@ -289,6 +340,8 @@ def harmonize(name, body, pose):
     ear = body.convert("RGBA")
     m = Image.new("L", body.size, 0)
     ImageDraw.Draw(m).polygon(EAR_POLY, fill=255)
+    if HOOP_MASK is not None:                          # and the hoop hanging from it
+        m = ImageChops.lighter(m, HOOP_MASK)
     ear.putalpha(m.filter(ImageFilter.GaussianBlur(1.5)))
     ear = ear.transform(out.size, Image.AFFINE, shifted(face, EAR_C[BASE], EAR_C[name]), resample=Image.BICUBIC)
     out.paste(ear, (0, 0), ear)
@@ -453,6 +506,10 @@ def build(sheet=None):
     for n in pics:                                            # one background colour for every picture: the body's
         pics[n] = match_bg(pics[n], bg_color(pics[BASE]))
     body, drops = split_drops(pics[BASE])
+    global HOOP_MASK
+    HOOP_MASK = None
+    if HOOP_ON:
+        body = rehoop(body)
     pix = pixel_cells()
     worn = {pose: body if pic == BASE else harmonize(pic, body, pics[pic]) for pose, pic in POSES.items()}
 

@@ -8,11 +8,13 @@ user picks one per picture.
   python3 art/gemini_full.py --sheet NAME... [--out F] a contact sheet of their candidates
   python3 art/gemini_full.py --pick NAME K             keep candidate K (copied to picks/NAME.<ext>)
   python3 art/gemini_full.py --fix NAME K "CHANGE"     n new candidates: candidate K with only CHANGE made
-  python3 art/gemini_full.py --graft NAME FROM X0 Y0 X1 Y1
+  python3 art/gemini_full.py --graft NAME FROM X0 Y0 X1 Y1 [--was OLD]
                                                        in the pick NAME, inside the box, what differs from the pick
                                                        FROM taken from FROM (its earring, say: the two must line up
-                                                       there). Box in the phone's 1080-wide frame; the pick as it was
-                                                       is kept in picks-replaced/
+                                                       there). With --was, only what differs between FROM and OLD
+                                                       (FROM an edit of OLD: the edit's change onto another pick).
+                                                       FROM/OLD: a pick's name or a file. Box in the phone's
+                                                       1080-wide frame; the pick as it was is kept in picks-replaced/
 
 Folders (~/Desktop/Avatar-images/full/): candidates/<name>/<name>-<k>.<ext>, picks/. A picture's "refs" in the prompt
 file name other pictures: a pick of this set (by name), or a file under art/source/ (a path with a slash).
@@ -111,16 +113,17 @@ def sheet(names, out=None):
     print(out)
 
 
-def graft(name, frm, box):
+def graft(name, frm, box, was=None):
     from PIL import Image, ImageChops, ImageFilter
-    dst_path, src_path = pick_of(name), pick_of(frm)
-    dst, src = Image.open(dst_path).convert("RGB"), Image.open(src_path).convert("RGB")
-    if src.size != dst.size:
-        raise SystemExit(f"{name} and {frm} aren't the same size")
+    dst_path = pick_of(name)
+    dst = Image.open(dst_path).convert("RGB")
+    src, old = (Image.open(p if os.path.isfile(p) else pick_of(p)).convert("RGB") if p else dst for p in (frm, was))
+    if src.size != dst.size or old.size != dst.size:
+        raise SystemExit(f"{name}, {frm} and {was} aren't the same size")
     k = dst.width / 1080                              # the phone frame: the pick at 1080 wide, its top 15 px cut
     top = round(dst.height / k) - 1920 if dst.height / k > 1920 else 0
     x0, y0, x1, y1 = (round(box[0] * k), round((box[1] + top) * k), round(box[2] * k), round((box[3] + top) * k))
-    d = ImageChops.difference(dst, src).convert("L").point(lambda v: 255 if v > 40 else 0)
+    d = ImageChops.difference(old, src).convert("L").point(lambda v: 255 if v > 40 else 0)
     inside = Image.new("L", dst.size, 0)
     inside.paste(255, (x0, y0, x1, y1))
     m = ImageChops.multiply(d, inside).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MaxFilter(11))
@@ -128,7 +131,11 @@ def graft(name, frm, box):
     keep = os.path.join(HOME, "picks-replaced")
     os.makedirs(keep, exist_ok=True)
     base, ext = os.path.splitext(os.path.basename(dst_path))
-    shutil.copy(dst_path, os.path.join(keep, f"{base}-before-graft{ext}"))
+    n, kept = 1, os.path.join(keep, f"{base}-before-graft{ext}")
+    while os.path.exists(kept):                       # never over an earlier one
+        n += 1
+        kept = os.path.join(keep, f"{base}-before-graft-{n}{ext}")
+    shutil.copy(dst_path, kept)
     Image.composite(src, dst, m).save(dst_path, quality=97)
     print(f"{dst_path}: {frm} grafted into {m.point(lambda v: 255 if v > 128 else 0).getbbox()}")
 
@@ -172,7 +179,8 @@ def main():
                   f"{change}. " + style)
         run([(name, [src] + refs_of(name, pics)[:1], " ".join(prompt.split()))], n, model, size)
     elif a[:1] == ["--graft"]:
-        graft(a[1], a[2], [float(v) for v in a[3:7]])
+        was = opt("--was", None)
+        graft(a[1], a[2], [float(v) for v in a[3:7]], was)
     else:
         run([(name, refs_of(name, pics), prompt_of(name, pics, style)) for name in a], n, model, size)
 

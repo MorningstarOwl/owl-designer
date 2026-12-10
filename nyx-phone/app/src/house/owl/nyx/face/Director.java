@@ -59,6 +59,7 @@ final class Director {
     static final class Pose {
         String bg = "bg", fx;
         int[] head = {0, 0}, body = {0, 0}, fxAt = {0, 0};
+        float[] at = {0, 0};                             // where she's drawn (head x, body y) unrounded: the physics
         int fxAlpha = 255;
         float dim;
         boolean asleep;
@@ -295,6 +296,7 @@ final class Director {
         hdx += curTilt;
         p.head = new int[]{(int) Math.round(hdx), (int) Math.round(hdy)};
         p.body = new int[]{0, (int) Math.round(bdy)};
+        p.at = new float[]{(float) hdx, (float) bdy};
         p.fxAt = new int[]{p.head[0], p.head[1] + (int) Math.round(fxdy)};
         return p;
     }

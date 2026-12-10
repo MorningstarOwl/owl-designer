@@ -49,6 +49,8 @@ final class Rig {
     static final class Pic {
         final Bitmap base, patch;
         final int ax, ay;
+        float hx = 540, hy = 330;                    // her face's centre (picture pixels): the soft parts hang off it
+        boolean soft, chest = true, hoop;            // her hair and chest move; her chest too; the set's hoop on her
 
         Pic(Bitmap base, Bitmap patch, int ax, int ay) {
             this.base = base;
@@ -57,6 +59,9 @@ final class Rig {
             this.ay = ay;
         }
     }
+
+    /** Pictures with her hands on her chest: it doesn't bounce under them. */
+    private static final Set<String> NO_CHEST = Set.of("pose-3", "pose-wake", "dance-caught");
 
     /** One loaded frame set (her conversation frames in one outfit). */
     static final class Set_ {
@@ -68,6 +73,8 @@ final class Rig {
         int[] fxShift = {0, 0};
         float[] map = {1, 0, 0};                     // waist-up space -> this one: scale, tx, ty
         int bg = 0xFF333F4F;
+        Bitmap hoop;                                 // her gold hoop, hung at hoopAt + pivot (picture pixels)
+        float[] hoopAt, hoopPivot;
 
         Set_(String name) {
             this.name = name;
@@ -79,6 +86,9 @@ final class Rig {
     private final Avatar avatar;
     private final Set<String> sceneNames = new HashSet<>();
     private final Map<String, int[]> sceneShift = new HashMap<>();
+    private final Map<String, float[]> sceneHeads = new HashMap<>();
+    final Physics physics = new Physics();
+    private boolean twirling;
     private final Map<String, Pic> sceneCache = Collections.synchronizedMap(
             new LinkedHashMap<String, Pic>(16, 0.75f, true) {
                 @Override
@@ -163,6 +173,13 @@ final class Rig {
         try {
             JSONObject m = json("avatar/full-scenes/manifest.json");
             for (Iterator<String> it = m.getJSONObject("frames").keys(); it.hasNext(); ) sceneNames.add(it.next());
+            JSONObject hd = m.optJSONObject("heads");
+            if (hd != null) {
+                for (Iterator<String> it = hd.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    sceneHeads.put(k, floats(hd.getJSONArray(k), null));
+                }
+            }
             JSONObject sh = m.optJSONObject("shift");
             if (sh != null) {
                 for (Iterator<String> it = sh.keys(); it.hasNext(); ) {
@@ -182,6 +199,13 @@ final class Rig {
         if (p != null || !sceneNames.contains(fid)) return p;
         try {
             p = new Pic(bitmap("avatar/full-scenes/" + fid + ".jpg"), null, 0, 0);
+            float[] h = sceneHeads.get(fid);
+            if (h != null) {
+                p.hx = h[0];
+                p.hy = h[1];
+            }
+            p.soft = Physics.MOVES.containsKey(fid);
+            p.chest = !NO_CHEST.contains(fid);
             sceneCache.put(fid, p);
         } catch (IOException e) {
             Log.w(TAG, "scene picture " + fid, e);
@@ -217,6 +241,13 @@ final class Rig {
         try {
             JSONObject m = json(d + "/manifest.json");
             JSONObject fr = m.getJSONObject("frames"), patches = m.getJSONObject("patches");
+            JSONObject heads = m.optJSONObject("heads");
+            JSONObject hoop = m.optJSONObject("hoop");
+            if (hoop != null) {
+                s.hoop = bitmap(d + "/" + hoop.getString("file"));
+                s.hoopAt = floats(hoop.getJSONArray("at"), null);
+                s.hoopPivot = floats(hoop.getJSONArray("pivot"), null);
+            }
             Map<String, Bitmap> loaded = new HashMap<>();
             Map<String, Pic> pics = new HashMap<>();
             for (Iterator<String> it = fr.keys(); it.hasNext(); ) {
@@ -229,6 +260,13 @@ final class Rig {
                     if (base == null) loaded.put(bn, base = bitmap(d + "/" + bn));
                     JSONArray at = pj.getJSONArray("at");
                     pics.put(pn, p = new Pic(base, bitmap(d + "/" + pn), at.getInt(0), at.getInt(1)));
+                    JSONArray h = heads == null ? null : heads.optJSONArray(bn);
+                    if (h != null) {
+                        p.hx = (float) h.getDouble(0);
+                        p.hy = (float) h.getDouble(1);
+                    }
+                    p.soft = true;
+                    p.hoop = s.hoop != null;
                 }
                 s.frames.put(fid, p);
             }
@@ -333,7 +371,12 @@ final class Rig {
     }
 
     boolean busy(Director.Pose p) {
-        return fading() || fx.live() || !p.effects.isEmpty() || p.bubble != null || p.twirl != null;
+        return fading() || fx.live() || !p.effects.isEmpty() || p.bubble != null || p.twirl != null || moving();
+    }
+
+    /** Whether her hair, chest or earring is still moving (or she is, in a scene's move). */
+    boolean moving() {
+        return physics.moving(mono());
     }
 
     /** Her head's top, in this space (the caption stage ends above it). */
@@ -344,12 +387,118 @@ final class Rig {
     private void pic(Canvas c, Pic p, float x, float y, int alpha) {
         if (p == null) return;
         paint.setAlpha(alpha);
-        dst.set(x, y, x + p.base.getWidth() * K, y + p.base.getHeight() * K);
-        c.drawBitmap(p.base, null, dst, paint);
-        if (p.patch != null) {
-            float px = x + p.ax * K, py = y + p.ay * K;
-            dst.set(px, py, px + p.patch.getWidth() * K, py + p.patch.getHeight() * K);
-            c.drawBitmap(p.patch, null, dst, paint);
+        boolean bent = p.soft && warp.set(p, physics);
+        if (bent) {
+            mesh(c, p.base, 0, 0, x, y, BASE_MESH);
+            if (p.patch != null) mesh(c, p.patch, p.ax, p.ay, x, y, PATCH_MESH);
+        } else {
+            dst.set(x, y, x + p.base.getWidth() * K, y + p.base.getHeight() * K);
+            c.drawBitmap(p.base, null, dst, paint);
+            if (p.patch != null) {
+                float px = x + p.ax * K, py = y + p.ay * K;
+                dst.set(px, py, px + p.patch.getWidth() * K, py + p.patch.getHeight() * K);
+                c.drawBitmap(p.patch, null, dst, paint);
+            }
+        }
+        if (p.hoop && set.hoop != null) {                // her hoop, swinging from her earlobe
+            c.save();
+            c.translate(x + (set.hoopAt[0] + set.hoopPivot[0]) * K, y + (set.hoopAt[1] + set.hoopPivot[1]) * K);
+            c.rotate((float) Math.toDegrees(-physics.theta));
+            dst.set(-set.hoopPivot[0] * K, -set.hoopPivot[1] * K, (set.hoop.getWidth() - set.hoopPivot[0]) * K,
+                    (set.hoop.getHeight() - set.hoopPivot[1]) * K);
+            c.drawBitmap(set.hoop, null, dst, paint);
+            c.restore();
+        }
+    }
+
+    // ------------------------------------------------------------------ the soft parts, bent
+    private static final int BASE_MESH = 27, PATCH_MESH = 8;     // cells across (and as square as fits down)
+    private final Warp warp = new Warp();
+    private float[] verts = new float[0];
+    private final float[] dxy = new float[2];
+
+    /** b drawn through a mesh whose points the soft parts move; (ox, oy) its place on the picture (pixels). */
+    private void mesh(Canvas c, Bitmap b, int ox, int oy, float x, float y, int across) {
+        int mw = across, mh = Math.max(1, Math.round(across * (float) b.getHeight() / b.getWidth()));
+        int n = (mw + 1) * (mh + 1) * 2;
+        if (verts.length < n) verts = new float[n];
+        int i = 0;
+        for (int r = 0; r <= mh; r++) {
+            float py = oy + b.getHeight() * (float) r / mh;
+            for (int q = 0; q <= mw; q++) {
+                float px = ox + b.getWidth() * (float) q / mw;
+                warp.at(px, py, dxy);
+                verts[i++] = px + dxy[0];
+                verts[i++] = py + dxy[1];
+            }
+        }
+        c.save();
+        c.translate(x, y);
+        c.scale(K, K);
+        c.drawBitmapMesh(b, mw, mh, verts, 0, null, 0, paint);
+        c.restore();
+    }
+
+    /**
+     * Where the soft parts are on one picture (picture pixels), hung off her face: her chest, her hair on each side
+     * (springs), and where the picture has her earring drawn in (no hoop of the set's), the earring swinging with
+     * the hoop's pendulum. Her face itself never bends (the soft parts fade out towards it).
+     */
+    static final class Warp {
+        private final float[] r = new float[3 * 6];  // cx, cy, rx, ry, dx, dy
+        private int n;
+        private float fx, fy, ex = Float.NaN, ey, ecx, ecy, eth;
+
+        /** Set up for p now; false if nothing on it is out of place enough to bend it. */
+        boolean set(Pic p, Physics ph) {
+            float cdx = ph.chest.x / K, cdy = ph.chest.y / K, hdx = ph.hair.x / K, hdy = ph.hair.y / K;
+            n = 0;
+            if (p.chest) add(p.hx - 20, p.hy + 370, 150, 95, cdx, cdy);
+            add(p.hx - 150, p.hy + 190, 80, 130, hdx, hdy);
+            add(p.hx + 140, p.hy + 170, 90, 130, hdx, hdy);
+            fx = p.hx;
+            fy = p.hy + 10;
+            ex = p.hoop ? Float.NaN : p.hx + 99;
+            ey = p.hy + 80;
+            ecx = p.hx + 100;
+            ecy = p.hy + 130;
+            eth = ph.theta;
+            float most = Math.max(Math.max(Math.abs(cdx), Math.abs(cdy)), Math.max(Math.abs(hdx), Math.abs(hdy)));
+            return most > 0.3f || (!p.hoop && Math.abs(eth) * 100 > 0.3f);
+        }
+
+        private void add(float cx, float cy, float rx, float ry, float dx, float dy) {
+            int o = n++ * 6;
+            r[o] = cx;
+            r[o + 1] = cy;
+            r[o + 2] = rx;
+            r[o + 3] = ry;
+            r[o + 4] = dx;
+            r[o + 5] = dy;
+        }
+
+        void at(float x, float y, float[] out) {
+            float dx = 0, dy = 0;
+            for (int i = 0; i < n; i++) {
+                int o = i * 6;
+                float u = (x - r[o]) / r[o + 2], v = (y - r[o + 1]) / r[o + 3], q = u * u + v * v;
+                if (q < 1) {
+                    float w = (1 - q) * (1 - q);
+                    dx += w * r[o + 4];
+                    dy += w * r[o + 5];
+                }
+            }
+            float u = (x - fx) / 115, v = (y - fy) / 135, q = (float) Math.sqrt(u * u + v * v);
+            float k = q <= 1 ? 0 : q >= 1.4f ? 1 : (q - 1) / 0.4f;
+            k = k * k * (3 - 2 * k);
+            dx *= k;
+            dy *= k;
+            if (!Float.isNaN(ex) && y > ey) {            // the earring drawn in: swung about its top
+                float a = (x - ecx) / 45, b = (y - ecy) / 70, e = a * a + b * b;
+                if (e < 1) dx += (1 - e) * (1 - e) * eth * (y - ey);
+            }
+            out[0] = dx;
+            out[1] = dy;
         }
     }
 
@@ -377,16 +526,22 @@ final class Rig {
             boolean steps = sceneNames.contains(base) && sceneNames.contains(cur[0].split("\\.")[0]);
             fadeLen = pose.fade != null ? pose.fade : steps ? STEP_FADE_S : FADE_S;
         }
-        cur = new String[]{fid, String.valueOf(pose.head[0]), String.valueOf(pose.body[1])};
+        physics.frame(base, mono);
+        if (pose.twirl == null && twirling) physics.spun();
+        twirling = pose.twirl != null;
+        physics.update(mono, pose.at[0], pose.at[1]);
+        float[] mv = physics.offset(mono);
+        float atx = pose.at[0] + mv[0], aty = pose.at[1] + mv[1];
+        cur = new String[]{fid, String.valueOf(atx), String.valueOf(aty)};
         bgPaint.setColor(set.bg);
         c.drawRect(screen, bgPaint);
         double k = (mono - fadeT0) / fadeLen;
         int ox = pose.head[0], oy = pose.body[1];
         if (prev != null && k < 1 && has(prev[0])) {
-            pic(c, frame(prev[0]), Integer.parseInt(prev[1]), Integer.parseInt(prev[2]), 255);
-            pic(c, frame(fid), ox, oy, (int) (255 * k));
+            pic(c, frame(prev[0]), Float.parseFloat(prev[1]), Float.parseFloat(prev[2]), 255);
+            pic(c, frame(fid), atx, aty, (int) (255 * k));
         } else {
-            pic(c, frame(fid), ox, oy, 255);
+            pic(c, frame(fid), atx, aty, 255);
         }
 
         // the effects, in the waist-up frames' space, onto her

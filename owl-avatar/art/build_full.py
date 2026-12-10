@@ -13,6 +13,14 @@ Every picture is 1080x1920 (the phone's width; the picks are 1536x2752, scaled a
                                      full-body face (her head found by matching), feathered in, colour-matched.
   full-scenes/                       the scene pictures, whole.
 
+Her gold hoop swings, so the pose pictures are saved without it: inside the hoop's footprint the earring-free
+standing picture (picks/stand-bare.jpg, the pick with the hoop taken off by Gemini) is laid in, and the hoop itself
+(art/source/jewelry/hoop.png, cut from the standing pick) goes in each set as hoop.png, with "hoop": {"file", "at"
+(its top-left on the pictures), "pivot" (the top of the ring, in its pixels)}: the app hangs it there and swings it.
+The poses all line up with the standing picture at her ear. An outfit in NO_HOOP keeps its pictures as they are.
+Every manifest also has "heads": each picture's face centre, where the app hangs her hair, chest and earring regions
+(the physics: nyx-phone Physics.java).
+
 Each manifest carries "map": [s, tx, ty], from the waist-up 480x640 frames' space (where every effect position in
 scenes.py and the director lives) to this set's 480-wide space (one picture pixel = 480/1080), so the app draws the
 effects where they belong on her; the scenes' "shift" moves a frame's effects with her head when it isn't where
@@ -35,7 +43,35 @@ LK = 480 / FW                                   # logical units per full picture
 WK = 0.4                                        # logical units per waist-up (1200x1600) pixel
 OUTFITS = ["bathrobe", "bikini", "nightgown", "snowcoat", "workout"]
 POSE_PIC = {"body": "stand", "cheer": "cheer", "puzzled": "puzzled"}
+HEAD = (540, 330)                               # her face's centre on the standing picture (the soft parts hang off it)
+NO_HOOP = {"snowcoat"}                          # earmuffs over her ears
 BG = None
+
+
+def hoop():
+    """The hoop sprite at the pictures' scale, its top-left on them, its pivot; and its footprint (L, full size)."""
+    with open(os.path.join(HERE, "source", "jewelry", "hoop.json")) as f:
+        meta = json.load(f)
+    sp = Image.open(os.path.join(HERE, "source", "jewelry", "hoop.png")).convert("RGBA")
+    k = FW / meta["pick_width"]                     # pick pixels -> picture pixels (and the top 15 cut, as in full())
+    top = 15
+    x, y = meta["pick_box"][0] * k, meta["pick_box"][1] * k - top
+    ix, iy = int(x), int(y)
+    w, h = round(sp.width * k), round(sp.height * k)
+    sp = sp.resize((w, h), Image.LANCZOS)
+    big = Image.new("RGBA", (w + 2, h + 2), (0, 0, 0, 0))   # the fraction of a pixel kept by drawing it 1 px off
+    big.paste(sp, (0, 0))
+    big = big.transform(big.size, Image.AFFINE, (1, 0, -(x - ix), 0, 1, -(y - iy)), resample=Image.BICUBIC)
+    foot = Image.new("L", (FW, FH), 0)
+    foot.paste(big.split()[3], (ix, iy))
+    foot = foot.point(lambda v: 255 if v > 8 else 0).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1.5))
+    pivot = [round(meta["pivot"][0] * k + (x - ix), 2), round(meta["pivot"][1] * k + (y - iy), 2)]
+    return big, [ix, iy], pivot, foot
+
+
+def unhooped(img):
+    """img (a pose picture lined up with the standing one) without the gold hoop."""
+    return Image.composite(full("stand-bare"), img, hoop()[3])
 
 
 def bg_of(img):
@@ -194,15 +230,19 @@ def build_set(setname, sheet_dir=None):
     tx, ty = x - hb[0] * s, y - hb[1] * s                        # full = s * waist + t
     print(f"  {setname}: head matched at scale {s:.3f}, ({tx:.0f}, {ty:.0f}), difference {score:.1f}")
     face = S.crop((380, 160, 700, 440))
+    heads = {}
     for pose in sorted(set(pose_of_fid.values())):
         pic = stand_name if pose == "body" else POSE_PIC[pose]
         F = S if pose == "body" else full(pic)
+        if setname not in NO_HOOP:
+            F = unhooped(F)
         F.save(os.path.join(out, pic + ".jpg"), quality=92, optimize=True)
         dx = dy = 0
         if pose != "body":                                     # the same head, maybe a little moved
             sc, _, fx_, fy_ = locate(face, F, [1.0], (300, 80, 460, 240), step=4)
             dx, dy = fx_ - 380, fy_ - 160
             print(f"    {pose}: head moved ({dx}, {dy}) from the standing picture, difference {sc:.1f}")
+        heads[pic + ".jpg"] = [HEAD[0] + dx, HEAD[1] + dy]
         aff = (1 / s, 0, -(tx + dx) / s, 0, 1 / s, -(ty + dy) / s)    # full point -> waist point
         union = Image.new("L", ref.size, 0)
         for fn in {fn for fid, fn in files.items() if pose_of_fid[fid] == pose}:
@@ -232,7 +272,12 @@ def build_set(setname, sheet_dir=None):
         wm = json.load(f)
     for k, v in wm.get("fx", {}).items():
         shutil.copy(os.path.join(src, v["file"]), os.path.join(out, v["file"]))
+    if setname not in NO_HOOP:
+        sp, at, pivot, _ = hoop()
+        sp.save(os.path.join(out, "hoop.png"))
     man = {"set": setname, "full": True, "size": [FW, FH], "frames": frames, "patches": patches,
+           "hoop": {"file": "hoop.png", "at": at, "pivot": pivot} if setname not in NO_HOOP else None,
+           "heads": heads,
            "bases": sorted({p["base"] for p in patches.values()}), "map": lmap, "fx": wm.get("fx", {}),
            "fx_nudge": wm.get("fx_nudge", {}), "head": wm.get("head"), "bg": list(BG), "format": "jpg"}
     with open(os.path.join(out, "manifest.json"), "w") as f:
@@ -279,7 +324,7 @@ def build_scenes():
     stand = full("stand")
     face = stand.crop((380, 160, 700, 440))                   # her face and the hair around it on the standing picture
     names = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames})
-    frames, shift, missing = {}, {}, []
+    frames, shift, missing, heads = {}, {}, [], {}
     for n in names:
         if not glob.glob(os.path.join(PICKS, n + ".*")):
             missing.append(n)
@@ -291,9 +336,10 @@ def build_scenes():
         dx, dy = round((x - 380) * LK), round((y - 160) * LK)
         if score < 40 and (abs(dx) > 3 or abs(dy) > 3):
             shift[n] = [dx, dy]
+        heads[n] = [HEAD[0] + x - 380, HEAD[1] + y - 160] if score < 40 else list(HEAD)
     with open(os.path.join(OUT, "full-body", "manifest.json")) as f:
         lmap = json.load(f)["map"]
-    man = {"set": "scenes", "full": True, "size": [FW, FH], "frames": frames, "shift": shift, "map": lmap,
+    man = {"set": "scenes", "full": True, "size": [FW, FH], "frames": frames, "shift": shift, "map": lmap, "heads": heads,
            "format": "jpg", "opaque": True}
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)

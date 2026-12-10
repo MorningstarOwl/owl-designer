@@ -518,3 +518,26 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   (`gemini_full.py --graft puzzled stand 618 380 660 452`; the pick as it was is in `picks-replaced/`). Parliament's
   puzzled frames had specks of the cut-out drop earring's shine left below the hoop; `build_body.py` cuts those too.
 
+## Hoop and physics record (2026-12-10, app v0.5)
+
+- **Bigger gold hoops**: the user picked candidate 16 of `gemini_full.py --fix stand 7` (a medium plain gold hoop,
+  about half her ear's height). The ring was cut out along a fitted ellipse into `owl-avatar/art/source/jewelry/
+  hoop.png` (+ `hoop.json`: its place on the standing pick and its pivot, the top of the ring, which passes behind her
+  earlobe). Parliament: `build_body.py rehoop()` paints out the small hoop of the waist-up pictures and hangs the
+  sprite (everyday, cheer, puzzled, bathrobe, bikini, nightgown; not the snow coat's earmuffs or the workout picture's
+  own gold hoop). Phone: the picks have it grafted in (`gemini_full.py --graft ... --was`, originals in
+  `picks-replaced/`), but `build_full.py` saves the pose pictures without it (an earring-free Gemini edit,
+  `picks/stand-bare.jpg`, laid into the hoop's footprint) and ships the sprite: the app hangs and swings it.
+- **Physics** (`app/src/house/owl/nyx/face/Physics.java`): her body's motion is the anchor: where the director draws
+  her (sway, breathing, the moods' bounces, now unrounded: `Pose.at`) followed through a short critically damped
+  spring, plus the scenes' own moves (`Physics.MOVES`: a hop on each jumping jack, side steps in the dance, a dip per
+  workout rep, toe-tap bobs, hip shifts in the poses). Each change in its velocity is an impulse on the soft parts:
+  her chest (2.6 Hz spring, mostly up-down), her hair (1.5 Hz, mostly sideways) and the hoop (a 2 Hz pendulum; at
+  1.4 Hz the jumping jacks pumped it to its limit). A twirl ends with a kick. Rig bends the pictures with a mesh
+  (`drawBitmapMesh`, 27 cells across; the face patch through the same field) in three soft regions hung off each
+  picture's face centre (`"heads"` in the manifests); her face never bends. Scene pictures have their earring drawn
+  in: there the region under it swings with the pendulum. Pictures with her hands on her chest don't bounce it.
+- **Measured** (`tools/nyx face status` reports the springs, fps and draw time): 30 fps while anything moves, about
+  1 ms a frame; jumping jacks move her chest and hair about ±5 units and the hoop a few degrees, the dance swings the
+  hoop about ±10°, everything settles within a second or two of her stopping.
+- Parliament has the new hoop but no physics yet (pygame would need the same mesh warp).

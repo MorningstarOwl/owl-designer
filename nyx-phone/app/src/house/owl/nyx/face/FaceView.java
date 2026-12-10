@@ -198,7 +198,7 @@ public final class FaceView extends View {
                 invalidate();
             }
             if (caption != null && now >= captionUntil + 0.6) caption = null;
-            fps = rig.fading() || pose.twirl != null ? 30 : busy ? 20 : pose.fps;
+            fps = rig.fading() || pose.twirl != null || rig.moving() ? 30 : busy ? 20 : pose.fps;
             float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
             if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
                 lastBrightness = b;
@@ -217,8 +217,30 @@ public final class FaceView extends View {
         return dc == null ? 0 : dc.getSafeInsetTop();
     }
 
+    private final long[] drawn = new long[32];         // when the last frames were drawn (ms), for status
+    private int drawnN;
+    private long drawMs;
+
     @Override
     protected void onDraw(Canvas c) {
+        long t0 = SystemClock.uptimeMillis();
+        drawn[drawnN++ % drawn.length] = t0;
+        try {
+            paint(c);
+        } finally {
+            drawMs = SystemClock.uptimeMillis() - t0;
+        }
+    }
+
+    /** Frames drawn in the last second. */
+    private int fpsNow() {
+        long now = SystemClock.uptimeMillis();
+        int n = 0;
+        for (long t : drawn) if (now - t < 1000) n++;
+        return n;
+    }
+
+    private void paint(Canvas c) {
         int w = getWidth(), hgt = getHeight();
         c.drawRect(0, 0, w, hgt, fill);
         screen.set(0, 0, w, hgt);
@@ -363,14 +385,20 @@ public final class FaceView extends View {
             case "say":
                 say(arg);
                 break;
+            case "status":
+                break;
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night or say\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night, say or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;
-        return String.format(Locale.US, "{\"ok\":true,\"mood\":%s,\"scene\":%s,\"outfit\":%s,\"frame\":%s}",
+        Physics ph = rig.physics;
+        return String.format(Locale.US, "{\"ok\":true,\"mood\":%s,\"scene\":%s,\"outfit\":%s,\"frame\":%s,"
+                        + "\"soft\":{\"chest\":[%.1f,%.1f],\"hair\":[%.1f,%.1f],\"hoop_deg\":%.1f},"
+                        + "\"fps\":%d,\"draw_ms\":%d}",
                 house.owl.nyx.Json.str(p == null ? "" : p.mood), house.owl.nyx.Json.str(p == null || p.scene == null ? "" : p.scene),
-                house.owl.nyx.Json.str(rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame));
+                house.owl.nyx.Json.str(rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame),
+                ph.chest.x, ph.chest.y, ph.hair.x, ph.hair.y, Math.toDegrees(ph.theta), fpsNow(), drawMs);
     }
 
     public void release() {

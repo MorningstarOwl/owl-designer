@@ -1,0 +1,12 @@
+{
+ "from": "full/candidates/stand/stand-16.jpg",
+ "pick_box": [
+  876,
+  597
+ ],
+ "pivot": [
+  32.9,
+  8.0
+ ],
+ "pick_width": 1536
+}

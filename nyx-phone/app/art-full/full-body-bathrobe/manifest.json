@@ -162,6 +162,23 @@
   234,
   260
  ],
+ "heads": {
+  "bathrobe.jpg": [
+   540,
+   330
+  ]
+ },
+ "hoop": {
+  "at": [
+   615,
+   404
+  ],
+  "file": "hoop.png",
+  "pivot": [
+   24.07,
+   6.39
+  ]
+ },
  "map": [
   0.72222,
   67.58,
@@ -171,329 +188,329 @@
   "calm+o.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "calm+open.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "calm+osmall.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "calm+smile.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "calm+talk.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+frown+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+frown.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+grin.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+o+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+o.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+open.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+osmall.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+sad+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+smile.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+smug.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+talk.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+wavy+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "closed+wavy.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "up-l+flat.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "up-l+osmall.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "up-r+flat.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "up-r+wavy.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+frown+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+frown.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+grin.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+o+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+o.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+open.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+osmall.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+sad+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+smile.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+smug.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+talk.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+wavy+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "weary+wavy.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "wide+grin.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "wide+o.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "wide+open.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "wide+osmall.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "wide+smile.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "wide+wavy+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "worried+frown+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "worried+frown.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "worried+o+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "worried+sad+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "worried+wavy+drops.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   },
   "worried+wavy.jpg": {
    "at": [
     470,
-    176
+    201
    ],
    "base": "bathrobe.jpg"
   }

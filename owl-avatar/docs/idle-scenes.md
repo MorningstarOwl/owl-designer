@@ -23,6 +23,9 @@ and a zzz.
   hands and umbrella tops may run off the top, but her hands should stay below about y 400.
 - **Same jewelry.** Keep her ear, hoop earring and gold necklace the way they are in the body pictures, so the build
   can match them across pictures as it does now. The watch and bracelets can come off where an outfit calls for it.
+  Her earring is a medium gold hoop since 2026-12-10 (the user's pick 16): `build_body.py` paints out the small hoop
+  drawn in the body pictures and hangs `art/source/jewelry/hoop.png` from her earlobe (not on the snow coat's
+  earmuffs; the workout picture keeps the gold hoop it was drawn with). The phone swings the same hoop live.
 - **The wake picture looks at you.** Each scene's wake reaction ends on a picture with her face toward the viewer and
   her eyes on them. That picture cross-fades into listening.
 - **Effects are Claude's.** Steam, music notes, raindrops, snowflakes, crumbs, hearts, sparkles, the gum bubble and
