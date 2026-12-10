@@ -10,6 +10,7 @@ record of what's done.
 | `app/` | the Android app (`house.owl.nyx`): device owner, home screen, kiosk, LAN API. Plain Java, no Gradle. |
 | `app/build.sh` | builds `app/build/nyx.apk` with aapt2/javac/d8 (`--install` also installs it over adb) |
 | `tools/nyx` | manages the phone over Wi-Fi through the app's admin API: install, push, exec, logs, screenshot, kiosk, reboot |
+| `tools/voice-lab.py` | a local page (http://127.0.0.1:8371) to hear any English Kokoro voice say any line, made on the phone over adb |
 | `setup/phase0.sh` | sets up a freshly reset phone: install, device owner, debloat, charging, Doze; `--check` only reports |
 
 ## Day to day
