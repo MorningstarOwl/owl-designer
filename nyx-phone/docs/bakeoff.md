@@ -51,7 +51,8 @@ short answer. Time to read the prompt, and writing speed.
 - At temperature 0 the NPU's answer matched the CPU's word for word (one capital letter differed near the 40th
   word, which is rounding). So the NPU's reading speed is real.
 - **Settings the NPU needs** (from llama.cpp issue #26123): `-ub 128 -ot "token_embd.weight=CPU,per_layer_token_embd.weight=CPU"`
-  and a context of 2,048 tokens or less for the 4 B models. Without them only Qwen3.5-2B ran; the others failed
+  and a context of 2,048 tokens or less for the 4 B models. Nemotron in `llama-server` also needed
+  `-np 1 -b 128 --cache-ram 0 --no-warmup` (one slot, small batches, no prompt cache). Without them only Qwen3.5-2B ran; the others failed
   with `dspqueue_read failed: 0x2e` / `fastrpc_mmap failed`. The NPU can only address about 2.9 GB through FastRPC,
   and a crash fragments that until the phone reboots.
 - BF16 weights have no fast path on this CPU: the 4-bit build of LFM2.5 is 50 times faster at reading.
@@ -78,14 +79,16 @@ or answering herself.
 |---|---|---|---|---|---|---|---|
 | **Qwen3.5-2B** | **68** | **26** | 15 | **22** | 4 | 58% | 2.2 s |
 | Qwen3.5-4B | 66 | 22 | **17** | 21 | **6** | 68% | 4.0 s |
-| LFM2.5-1.2B-Thinking | _pending_ | | | | | | |
-| Nemotron 3 Nano 4B | _pending_ | | | | | | |
+| LFM2.5-1.2B-Thinking (thinking on) | 53 | 24 | 8 | 18 | 3 | 59% | 19 s |
+| Nemotron 3 Nano 4B (thinking off) | 39 | 8 | 4 | 22 | 5 | 90% | 1.5 s |
 | Gemma 4 E2B | 37 | 6 | 4 | 22 | 5 | 98% | 1.1 s |
 
 What the answers show:
 - **Gemma 4 E2B never made a tool call through llama.cpp**: it says "I have set a timer for ten minutes" and calls
   nothing. That is a problem with llama.cpp's Gemma 4 tool-call format, not proof that Gemma can't do it, but it's
   disqualifying until fixed (claiming to have done something it didn't is the worst failure here).
+- **Nemotron 3 Nano 4B has the same failure in a different form**: it rarely calls a tool, and says "Done." to timers
+  it never set, or "I'll ask the big brain" without asking. Polite and short (90% clean), but not trustworthy.
 - **Every model under-escalates.** Qwen3.5-2B tried to unlock the front door itself (`ha_call lock.front_door`),
   took "arm the alarm system" for a wake-up alarm, and answered "what's in the news" with the weather.
 - **Wrong facts, said confidently.** Qwen3.5-2B said blue and yellow make "a bright, sunny yellow" and that the
@@ -93,7 +96,8 @@ What the answers show:
 - **Persona slips are mostly length**: three or four sentences where she should say one or two. The conductor can
   enforce it (a token cap and cutting after two sentences) instead of relying on the model.
 - LFM2.5-1.2B-Thinking thinks before every answer, 1,000 to 3,000 characters of it: with a 768-token budget it never
-  got to the answer in 48 of 100 turns. _(rerun with a 2,048-token budget: pending)_
+  got to the answer in 48 of 100 turns. With a 2,048-token budget it always answers, but a turn takes 19 s
+  (median) and it still scores 53: thinking doesn't buy accuracy here, and its speed advantage is gone.
 
 ## Speech
 

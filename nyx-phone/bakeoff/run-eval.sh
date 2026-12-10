@@ -13,7 +13,7 @@ esac
 $ADB shell "pkill llama-server; true"
 # adb on this phone waits for every child to exit, so the shell that runs the server stays in the background here
 $ADB shell "cd /data/local/tmp/nyx/$dir && LD_LIBRARY_PATH=. ADSP_LIBRARY_PATH=. exec ./llama-server -m ../models/$m --jinja \
-    -c ${CTX:-4096} -t ${THREADS:-5} --port 8080 --host 127.0.0.1 $extra > /data/local/tmp/nyx/server-$name.log 2>&1" < /dev/null &
+    -c ${CTX:-4096} -t ${THREADS:-5} --port 8080 --host 127.0.0.1 $extra ${EXTRA:-} > /data/local/tmp/nyx/server-$name.log 2>&1" < /dev/null &
 SERVER_SHELL=$!
 trap 'kill $SERVER_SHELL 2>/dev/null; $ADB shell "pkill llama-server" </dev/null >/dev/null 2>&1' EXIT
 $ADB forward tcp:8080 tcp:8080 >/dev/null

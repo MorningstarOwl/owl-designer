@@ -11,6 +11,11 @@ reset + Device Owner route (decision 1) and then handed the rest of the project 
 your own"). **App v0.2** adds a token-guarded admin API on the LAN (silent self-update, file push, exec, logs,
 screenshots, kiosk control, reboot), so the phone no longer depends on USB adb; see "v0.2 record".
 
+Status (2026-12-10): **Phase 1 bake-off measured** (`docs/bakeoff.md`): Qwen3.5-2B on llama.cpp's Hexagon NPU backend
+as the everyday brain (prompt read in about 0.5 s), rule-based routing to the big brain before the model, Moonshine
+Base for STT, Kokoro v1.0 for the voice (needs a phonemizer). Waiting on the user's voice pick from
+`bakeoff/samples/`; the wake word port and the barge-in test move to Phase 3.
+
 ## 1. What the phone is
 
 Read over adb on 2026-12-09 (full detail in the appendix).
