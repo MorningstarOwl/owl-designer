@@ -117,7 +117,8 @@ All three dropped the same words in a few clips ("minutes", "degrees", "what's")
 **Voice**: Kokoro v1.0 multi-language (int8, 82M), voice `af_heart`. Loading takes 2.1 s; after that it makes about
 0.5 to 0.8 s of compute per second of speech (2 or 6 threads make no difference). Her first sentence would take 0.8
 to 1.8 s to synthesize: too slow for the 0.3 s budget unless the conductor speaks the first short phrase while the
-rest is made. Samples of 7 voices: `bakeoff/samples/` (not in git), one line each, for the user to pick.
+rest is made. Samples of 7 voices: `bakeoff/samples/` (not in git), one line each. **The user picked
+Heart (`af_heart`, sid 3) on 2026-12-10.**
 
 Problems found:
 - sherpa-onnx 2.x removed the built-in espeak-ng phonemizer. Piper, Kitten and Kokoro v0.19 voices now make no
@@ -136,8 +137,8 @@ Problems found:
    controls.
 3. Tool calls through llama.cpp's grammar-constrained JSON, so a malformed call can't happen; and the conductor
    checks a claimed action against an actual tool call ("I've set a timer" with no call is rejected and retried).
-4. STT: **Moonshine Base**. Voice: **Kokoro v1.0** with a phonemizer, the first phrase spoken early, until the
-   house voice is trained as a Piper voice (plan §4).
+4. STT: **Moonshine Base**. Voice: **Kokoro v1.0, Heart** (`af_heart`, sid 3, the user's pick) with a phonemizer,
+   the first phrase spoken early, until the house voice is trained as a Piper voice (plan §4).
 5. Risks still open: everything above ran from `adb shell`. The NPU must also work from inside the app (an
    untrusted app needs `<uses-native-library android:name="libcdsprpc.so">` and the libraries in its APK). That's
    the first thing to check in Phase 3.
