@@ -63,6 +63,7 @@ final class Director {
         int fxAlpha = 255;
         float dim;
         boolean asleep;
+        boolean dark;                                    // evening or night (18:00 to the morning, or the night hours)
         int fps = 20;
         String mood = "calm";
         String frame;
@@ -232,6 +233,9 @@ final class Director {
         p.outfit = outfit;
         p.fade = now < fadeUntil ? A.sceneFade : null;
         p.bg = nightNow ? "bg-night" : "bg";
+        Calendar cal = calendar(now);
+        String part = A.dayPart(cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE));
+        p.dark = nightNow || part == null || part.equals("evening");
 
         double breathT = m.equals("asleep") || m.equals("drowsy") ? 6.0 : 4.2;
         double b = Math.sin(2 * Math.PI * now / breathT);

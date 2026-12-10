@@ -44,6 +44,7 @@ class Pose:
     fx_alpha: int = 255
     dim: float = 0.0          # 0 day .. 1 night (the frame is darkened by this much)
     asleep: bool = False
+    dark: bool = False        # evening or night (18:00 to the morning, or the night hours): her room's night version
     fps: int = 20
     mood: str = "calm"
     frame: str = None         # frame mode (whole-picture art): the frame to show, e.g. "talking-3"
@@ -189,7 +190,9 @@ class Director:
             self._end_scene(now, after=None)                 # a conversation (or the night) ends the scene
         if mood == "asleep":
             self._dress(now, "nightgown")
-        p = Pose(mood=mood, dim=self.dim, asleep=mood == "asleep")
+        lt = time.localtime(now)
+        p = Pose(mood=mood, dim=self.dim, asleep=mood == "asleep",
+                 dark=night_now or day_part(lt.tm_hour * 60 + lt.tm_min) in ("evening", None))
         self.cur_effects, self.cur_bubble, self.cur_tilt = (), None, 0.0
         p.frame = self._frame(mood, now)
         p.scene = (self.sub or self.scene).name if self.scene else None

@@ -580,3 +580,5 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - Backdrop trapped between strands of her hair (a shade bluer than the rest, so the cutout kept it: the user saw it
   in the lollipop scene) is cleared too: build_full.pockets(), above her waist only, since her jeans' highlights are
   that colour. Parliament got the same settings and cutouts the same day.
+- v0.6.5: her room is the night version (bedroom) in the evening too, from 18:00 (the scenes' "evening") to the
+  morning, and in the night hours (Pose.dark), so it matches the screen dimming. Same on parliament.

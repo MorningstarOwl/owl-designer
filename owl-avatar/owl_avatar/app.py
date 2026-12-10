@@ -200,6 +200,8 @@ class Rig:
 
     def _place_for(self, pose):
         name = SCENE_SETTING.get(pose.scene) or OUTFIT_SETTING.get(self.outfit) or "room"
+        if name == "room" and pose.dark:                 # the evening and the night: her room with the lamps on
+            name = "bedroom"
         return name if name in self.places else next(iter(self.places))
 
     def _place(self, name):

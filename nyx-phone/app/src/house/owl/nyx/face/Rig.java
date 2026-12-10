@@ -228,11 +228,12 @@ final class Rig {
         return st != null && st.bmp != null ? st : null;
     }
 
-    /** Where she is now: the scene's place, or her outfit's, or her room. */
+    /** Where she is now: the scene's place, or her outfit's, or her room (its night version in the evening). */
     private String settingFor(Director.Pose pose) {
         String s = pose.scene != null ? SCENE_SETTING.get(pose.scene) : null;
         if (s == null) s = OUTFIT_SETTING.get(set.name);
-        return s != null ? s : "room";
+        if (s == null) s = "room";
+        return s.equals("room") && pose.dark ? "bedroom" : s;     // the evening and the night: her room, lamps on
     }
 
     /** The setting (cross-fading from the last one) over the whole screen; the one now, or null if there are none. */
