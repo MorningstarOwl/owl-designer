@@ -29,8 +29,19 @@ V10 = ("af_alloy af_aoede af_bella af_heart af_jessica af_kore af_nicole af_nova
        "am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa "
        "bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis").split()
 V11 = ["af_maple", "af_sol", "bf_vale"]
+# Japanese and Chinese women reading English through the American dictionary: brighter, higher, accented.
+V10_ASIA = {"jf_alpha": 37, "jf_gongitsune": 38, "jf_nezumi": 39, "jf_tebukuro": 40,
+            "zf_xiaobei": 45, "zf_xiaoni": 46, "zf_xiaoxiao": 47, "zf_xiaoyi": 48}
 VOICES = {n: ("kokoro-int8-multi-lang-v1_0", i) for i, n in enumerate(V10)}
 VOICES.update({n: ("kokoro-int8-multi-lang-v1_1", i) for i, n in enumerate(V11)})
+VOICES.update({n: ("kokoro-int8-multi-lang-v1_0", i) for n, i in V10_ASIA.items()})
+# Heart mixed with the higher voices: phone pack speech/kokoro-lab, made by tools/voice-blends.py (same order).
+BLENDS = [("tebukuro", 0.5), ("tebukuro", 0.3), ("alpha", 0.5), ("gongitsune", 0.5), ("nezumi", 0.5), ("xiaoyi", 0.5)]
+LABELS = {}
+for i, (other, w) in enumerate(BLENDS):
+    vid = f"hx_{other}{int(w * 100)}"
+    VOICES[vid] = ("kokoro-lab", i)
+    LABELS[vid] = (f"Heart + {other.capitalize()}", f"{int((1 - w) * 100)} / {int(w * 100)} mix")
 
 lock = threading.Lock()
 _lex = {}
@@ -126,7 +137,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         try:
             if u.path == "/":
-                self.send(200, PAGE.replace("__VOICES__", json.dumps(list(VOICES))).replace("__PICKED__", PICKED)
+                self.send(200, PAGE.replace("__VOICES__", json.dumps(list(VOICES))).replace("__LABELS__", json.dumps(LABELS)).replace("__PICKED__", PICKED)
                           .encode(), "text/html; charset=utf-8")
             elif u.path == "/check":
                 body = json.dumps({"us": missing_words(clean(q.get("text", "")), "af_x"),
@@ -199,17 +210,22 @@ PAGE = r"""<!DOCTYPE html>
 
   <div class="row">
     <label>Speed <input type="range" id="speed" min="0.7" max="1.3" step="0.05" value="1"><span id="speedv">1.00×</span></label>
+    <label title="Plays faster while she talks slower: same pace, higher and younger voice">Pitch <input type="range" id="pitch" min="1" max="1.3" step="0.02" value="1"><span id="pitchv">+0 st</span></label>
     <button class="btn" id="all">Play every voice</button>
     <button class="btn ghost" id="stop">Stop</button>
   </div>
 
   <div id="groups"></div>
   <footer>Click a voice to hear it; clicking again replays it from the cache. Nyx's current voice is marked
-  <span class="tag">PICKED</span>. Voices from Kokoro v1.0, plus Maple, Sol and Vale from v1.1.</footer>
+  <span class="tag">PICKED</span>. Voices from Kokoro v1.0, plus Maple, Sol and Vale from v1.1. The Japanese and
+  Chinese voices read English with an accent; the blends mix Heart with them. Pitch raises the voice without changing
+  the pace (the app can do the same when it plays her voice).</footer>
 </main>
 <script>
-const VOICES = __VOICES__, PICKED = "__PICKED__";
-const GROUPS = [["af","American women"],["am","American men"],["bf","British women"],["bm","British men"]];
+const VOICES = __VOICES__, LABELS = __LABELS__, PICKED = "__PICKED__";
+const GROUPS = [["af","American women"],["hx","Heart blends (higher)"],["jf","Japanese women, speaking English"],
+  ["zf","Chinese women, speaking English"],["am","American men"],["bf","British women"],["bm","British men"]];
+const pitch = document.querySelector("#pitch");
 const LINES = ["Kitchen lights are off. You're welcome, gorgeous.",
   "Your pasta timer is set for eight minutes, so don't wander off.",
   "It's seventy two degrees and sunny, perfect weather to steal a nap.",
@@ -224,14 +240,15 @@ for (const l of LINES) {
   const b = document.createElement("button"); b.className = "chip"; b.textContent = l.length > 38 ? l.slice(0, 36) + "…" : l;
   b.title = l; b.onclick = () => { text.value = l; check(); }; $("#chips").append(b);
 }
-const label = v => v.slice(3).replace(/^./, c => c.toUpperCase());
+const label = v => LABELS[v] ? LABELS[v][0] : v.slice(3).replace(/^./, c => c.toUpperCase());
+const sub = v => LABELS[v] ? LABELS[v][1] : v;
 for (const [p, title] of GROUPS) {
   const h = document.createElement("h2"); h.textContent = title; $("#groups").append(h);
   const g = document.createElement("div"); g.className = "grid"; $("#groups").append(g);
   for (const v of VOICES.filter(v => v.startsWith(p))) {
     const c = document.createElement("button"); c.className = "card" + (v === PICKED ? " picked" : ""); c.dataset.voice = v;
     c.innerHTML = `<span class="play">▶</span><span><span class="name">${label(v)}</span>` +
-      (v === PICKED ? '<span class="tag">PICKED</span>' : "") + `<br><span class="meta">${v}</span></span>`;
+      (v === PICKED ? '<span class="tag">PICKED</span>' : "") + `<br><span class="meta">${sub(v)}</span></span>`;
     c.onclick = () => { stopAll = true; play(c); };
     g.append(c);
   }
@@ -244,14 +261,14 @@ async function play(card) {
   const v = card.dataset.voice, meta = card.querySelector(".meta");
   card.classList.add("busy"); meta.textContent = "making it on the phone…"; meta.classList.remove("err");
   try {
-    const r = await fetch(`/say?voice=${v}&speed=${speed.value}&text=${encodeURIComponent(text.value)}`);
+    const r = await fetch(`/say?voice=${v}&speed=${(speed.value / pitch.value).toFixed(3)}&text=${encodeURIComponent(text.value)}`);
     if (!r.ok) throw new Error(await r.text());
     const info = JSON.parse(r.headers.get("X-Info"));
     const url = URL.createObjectURL(await r.blob());
-    meta.textContent = info.cached ? `${v} · made in ${(info.synth_ms/1000).toFixed(1)} s (cached)` :
-      `${v} · made in ${(info.synth_ms/1000).toFixed(1)} s`;
+    meta.textContent = info.cached ? `${sub(v)} · made in ${(info.synth_ms/1000).toFixed(1)} s (cached)` :
+      `${sub(v)} · made in ${(info.synth_ms/1000).toFixed(1)} s`;
     card.classList.remove("busy"); card.classList.add("playing");
-    audio = new Audio(url);
+    audio = new Audio(url); audio.preservesPitch = false; audio.playbackRate = Number(pitch.value);
     await new Promise(res => { audio.onended = audio.onpause = res; audio.play().catch(res); });
     card.classList.remove("playing");
   } catch (e) {
@@ -266,6 +283,7 @@ $("#all").onclick = async () => {
 };
 $("#stop").onclick = () => { stopAll = true; stop(); };
 speed.oninput = () => $("#speedv").textContent = Number(speed.value).toFixed(2) + "×";
+pitch.oninput = () => $("#pitchv").textContent = "+" + (12 * Math.log2(pitch.value)).toFixed(1) + " st";
 
 let t;
 async function check() {
