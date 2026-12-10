@@ -56,10 +56,10 @@ mkdir -p "$OUT/gen/house/owl/nyx" "$OUT/classes" "$OUT/dex"
 AV=../../owl-avatar/owl_avatar/assets
 mkdir -p "$OUT/assets/avatar"
 cp "$AV/manifest.json" "$AV"/fx-*.png "$OUT/assets/avatar/"
-for d in "$AV"/frames-body "$AV"/frames-body-* "$AV"/frames-scenes; do
+# her full-body art (owl-avatar's art/build_full.py builds it here)
+for d in art-full/full-*; do
     mkdir -p "$OUT/assets/avatar/$(basename "$d")"
-    cp "$d"/*.jpg "$d"/manifest.json "$OUT/assets/avatar/$(basename "$d")/"
-    cp "$d"/bg.png "$d"/fx-*.png "$OUT/assets/avatar/$(basename "$d")/" 2>/dev/null || true
+    cp "$d"/* "$OUT/assets/avatar/$(basename "$d")/"
 done
 python3 ../tools/export-avatar.py "$OUT/assets/avatar/avatar.json"
 

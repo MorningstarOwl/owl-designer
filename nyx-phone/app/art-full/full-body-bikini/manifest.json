@@ -1,0 +1,506 @@
+{
+ "bases": [
+  "bikini.jpg"
+ ],
+ "bg": [
+  51,
+  63,
+  79
+ ],
+ "format": "jpg",
+ "frames": {
+  "confused-1": "worried+wavy.jpg",
+  "confused-1.closed": "closed+wavy.jpg",
+  "confused-1.half": "weary+wavy.jpg",
+  "confused-2": "worried+wavy+drops.jpg",
+  "confused-2.closed": "closed+wavy+drops.jpg",
+  "confused-2.half": "weary+wavy+drops.jpg",
+  "confused-3": "worried+frown+drops.jpg",
+  "confused-3.closed": "closed+frown+drops.jpg",
+  "confused-3.half": "weary+frown+drops.jpg",
+  "confused-4": "worried+wavy+drops.jpg",
+  "confused-4.closed": "closed+wavy+drops.jpg",
+  "confused-4.half": "weary+wavy+drops.jpg",
+  "error-1": "weary+frown+drops.jpg",
+  "error-1.closed": "closed+frown+drops.jpg",
+  "error-2": "worried+o+drops.jpg",
+  "error-2.closed": "closed+o+drops.jpg",
+  "error-2.half": "weary+o+drops.jpg",
+  "error-3": "wide+wavy+drops.jpg",
+  "error-3.closed": "closed+wavy+drops.jpg",
+  "error-3.half": "weary+wavy+drops.jpg",
+  "error-4": "worried+sad+drops.jpg",
+  "error-4.closed": "closed+sad+drops.jpg",
+  "error-4.half": "weary+sad+drops.jpg",
+  "excited-1": "wide+o.jpg",
+  "excited-1.closed": "closed+o.jpg",
+  "excited-1.half": "weary+o.jpg",
+  "excited-2": "wide+open.jpg",
+  "excited-2.closed": "closed+open.jpg",
+  "excited-2.half": "weary+open.jpg",
+  "excited-3": "closed+open.jpg",
+  "excited-4": "wide+grin.jpg",
+  "excited-4.closed": "closed+grin.jpg",
+  "excited-4.half": "weary+grin.jpg",
+  "happy-1": "wide+smile.jpg",
+  "happy-1.closed": "closed+smile.jpg",
+  "happy-1.half": "weary+smile.jpg",
+  "happy-2": "closed+smile.jpg",
+  "happy-3": "closed+grin.jpg",
+  "happy-4": "closed+open.jpg",
+  "neutral-1": "calm+smile.jpg",
+  "neutral-1.closed": "closed+smile.jpg",
+  "neutral-1.half": "weary+smile.jpg",
+  "neutral-1.talk1": "calm+talk.jpg",
+  "neutral-1.talk1.closed": "closed+talk.jpg",
+  "neutral-1.talk2": "calm+o.jpg",
+  "neutral-1.talk2.closed": "closed+o.jpg",
+  "neutral-1.talk3": "calm+osmall.jpg",
+  "neutral-1.talk3.closed": "closed+osmall.jpg",
+  "neutral-1.talk4": "calm+open.jpg",
+  "neutral-1.talk4.closed": "closed+open.jpg",
+  "neutral-2": "weary+smile.jpg",
+  "neutral-2.closed": "closed+smile.jpg",
+  "neutral-3": "closed+smile.jpg",
+  "sad-1": "worried+frown.jpg",
+  "sad-1.closed": "closed+frown.jpg",
+  "sad-1.half": "weary+frown.jpg",
+  "shy-1": "calm+smile.jpg",
+  "shy-1.closed": "closed+smile.jpg",
+  "shy-1.half": "weary+smile.jpg",
+  "shy-2": "weary+smile.jpg",
+  "shy-2.closed": "closed+smile.jpg",
+  "shy-3": "closed+smile.jpg",
+  "shy-4": "weary+smile.jpg",
+  "shy-4.closed": "closed+smile.jpg",
+  "smug-1": "calm+smile.jpg",
+  "smug-1.closed": "closed+smile.jpg",
+  "smug-1.half": "weary+smile.jpg",
+  "smug-2": "weary+smile.jpg",
+  "smug-2.closed": "closed+smile.jpg",
+  "smug-3": "weary+smug.jpg",
+  "smug-3.closed": "closed+smug.jpg",
+  "smug-4": "weary+smile.jpg",
+  "smug-4.closed": "closed+smile.jpg",
+  "surprised-1": "calm+osmall.jpg",
+  "surprised-1.closed": "closed+osmall.jpg",
+  "surprised-1.half": "weary+osmall.jpg",
+  "surprised-2": "wide+osmall.jpg",
+  "surprised-2.closed": "closed+osmall.jpg",
+  "surprised-2.half": "weary+osmall.jpg",
+  "talking-1": "calm+talk.jpg",
+  "talking-1.closed": "closed+talk.jpg",
+  "talking-1.half": "weary+talk.jpg",
+  "thinking-1": "up-r+flat.jpg",
+  "thinking-2": "up-l+flat.jpg",
+  "thinking-3": "up-r+wavy.jpg",
+  "thinking-4": "up-l+osmall.jpg",
+  "wink-1": "calm+smile.jpg",
+  "wink-1.closed": "closed+smile.jpg",
+  "wink-1.half": "weary+smile.jpg",
+  "wink-2": "weary+smile.jpg",
+  "wink-2.closed": "closed+smile.jpg",
+  "wink-3": "closed+smile.jpg",
+  "wink-4": "closed+grin.jpg"
+ },
+ "full": true,
+ "fx": {
+  "fx-think-1": {
+   "file": "fx-think-1.png",
+   "pos": [
+    338,
+    138
+   ]
+  },
+  "fx-think-2": {
+   "file": "fx-think-2.png",
+   "pos": [
+    338,
+    104
+   ]
+  },
+  "fx-think-3": {
+   "file": "fx-think-3.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-4": {
+   "file": "fx-think-4.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-5": {
+   "file": "fx-think-5.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-6": {
+   "file": "fx-think-6.png",
+   "pos": [
+    335,
+    20
+   ]
+  }
+ },
+ "fx_nudge": {
+  "fx-listen": [
+   0,
+   -150
+  ],
+  "fx-zzz": [
+   0,
+   50
+  ]
+ },
+ "head": [
+  234,
+  260
+ ],
+ "map": [
+  0.72222,
+  67.58,
+  -22.84
+ ],
+ "patches": {
+  "calm+o.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "calm+open.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "calm+osmall.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "calm+smile.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "calm+talk.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+frown+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+frown.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+grin.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+o+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+o.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+open.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+osmall.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+sad+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+smile.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+smug.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+talk.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+wavy+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "closed+wavy.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "up-l+flat.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "up-l+osmall.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "up-r+flat.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "up-r+wavy.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+frown+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+frown.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+grin.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+o+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+o.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+open.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+osmall.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+sad+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+smile.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+smug.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+talk.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+wavy+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "weary+wavy.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "wide+grin.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "wide+o.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "wide+open.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "wide+osmall.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "wide+smile.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "wide+wavy+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "worried+frown+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "worried+frown.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "worried+o+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "worried+sad+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "worried+wavy+drops.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  },
+  "worried+wavy.jpg": {
+   "at": [
+    470,
+    177
+   ],
+   "base": "bikini.jpg"
+  }
+ },
+ "set": "bikini",
+ "size": [
+  1080,
+  1920
+ ]
+}

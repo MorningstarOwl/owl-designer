@@ -35,11 +35,12 @@ import java.util.function.Consumer;
  *   │ ribbon: weather · time · mood   │  44 avatar px
  *   │ stage: captions                 │
  *   │ ┌─────────────────────────────┐ │
- *   │ │ Nyx, 480x640 avatar space,  │ │  scaled to the width (2.25x on this phone)
+ *   │ │ Nyx head to toe, 1080x1920, │ │  drawn in a 480-wide space scaled to the width
  *   │ │ standing on the bottom edge │ │
  *   └─┴─────────────────────────────┴─┘
  *
- * Her picture stands on the bottom edge because it cuts off at her waist; the stage is the room above her head.
+ * Her full-body picture stands on the bottom edge; the stage is the room between the ribbon and her head (a long
+ * caption grows down over her).
  * The whole screen drifts a few pixels every minute and the night dims it, for the AMOLED's sake.
  *
  * Until the voice loop exists (Phase 3) the assistant's state is local: "wake", or what a test sets (command()).
@@ -247,7 +248,7 @@ public final class FaceView extends View {
                 director.night != null && director.night.at(now));
         c.restore();
 
-        drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + 90 * s);
+        drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + rig.headTop() * s);
         rig.dim(c, pose.dim, screen);
     }
 

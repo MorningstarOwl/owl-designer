@@ -1,0 +1,251 @@
+{
+ "format": "jpg",
+ "frames": {
+  "celery-bite": [
+   0,
+   0
+  ],
+  "celery-hold": [
+   0,
+   0
+  ],
+  "celery-wake": [
+   0,
+   0
+  ],
+  "coffee-hold": [
+   0,
+   0
+  ],
+  "coffee-sip": [
+   0,
+   0
+  ],
+  "coffee-wake": [
+   0,
+   0
+  ],
+  "dance-1": [
+   0,
+   0
+  ],
+  "dance-2": [
+   0,
+   0
+  ],
+  "dance-3": [
+   0,
+   0
+  ],
+  "dance-4": [
+   0,
+   0
+  ],
+  "dance-caught": [
+   0,
+   0
+  ],
+  "doze": [
+   0,
+   0
+  ],
+  "doze-deep": [
+   0,
+   0
+  ],
+  "doze-wake": [
+   0,
+   0
+  ],
+  "gum-blow": [
+   0,
+   0
+  ],
+  "gum-chew": [
+   0,
+   0
+  ],
+  "gum-wake": [
+   0,
+   0
+  ],
+  "jj-closed": [
+   0,
+   0
+  ],
+  "jj-open": [
+   0,
+   0
+  ],
+  "lolly-savor": [
+   0,
+   0
+  ],
+  "lolly-think": [
+   0,
+   0
+  ],
+  "lolly-wake": [
+   0,
+   0
+  ],
+  "music-left": [
+   0,
+   0
+  ],
+  "music-right": [
+   0,
+   0
+  ],
+  "music-wake": [
+   0,
+   0
+  ],
+  "phone": [
+   0,
+   0
+  ],
+  "phone-giggle": [
+   0,
+   0
+  ],
+  "phone-wake": [
+   0,
+   0
+  ],
+  "pose-1": [
+   0,
+   0
+  ],
+  "pose-2": [
+   0,
+   0
+  ],
+  "pose-3": [
+   0,
+   0
+  ],
+  "pose-wake": [
+   0,
+   0
+  ],
+  "rain": [
+   0,
+   0
+  ],
+  "rain-catch": [
+   0,
+   0
+  ],
+  "rain-wake": [
+   0,
+   0
+  ],
+  "read": [
+   0,
+   0
+  ],
+  "read-page": [
+   0,
+   0
+  ],
+  "read-wake": [
+   0,
+   0
+  ],
+  "sketch": [
+   0,
+   0
+  ],
+  "sketch-judge": [
+   0,
+   0
+  ],
+  "sketch-wake": [
+   0,
+   0
+  ],
+  "sleep": [
+   0,
+   0
+  ],
+  "sleep-deep": [
+   0,
+   0
+  ],
+  "sleep-wake": [
+   0,
+   0
+  ],
+  "snack-bite": [
+   0,
+   0
+  ],
+  "snack-hold": [
+   0,
+   0
+  ],
+  "snack-wake": [
+   0,
+   0
+  ],
+  "snow": [
+   0,
+   0
+  ],
+  "snow-breath": [
+   0,
+   0
+  ],
+  "snow-wake": [
+   0,
+   0
+  ],
+  "sun-fan": [
+   0,
+   0
+  ],
+  "sun-sip": [
+   0,
+   0
+  ],
+  "sun-wake": [
+   0,
+   0
+  ],
+  "workout-down": [
+   0,
+   0
+  ],
+  "workout-up": [
+   0,
+   0
+  ],
+  "workout-wake": [
+   0,
+   0
+  ]
+ },
+ "full": true,
+ "map": [
+  0.72233,
+  68.17,
+  -22.86
+ ],
+ "opaque": true,
+ "set": "scenes",
+ "shift": {
+  "jj-closed": [
+   4,
+   10
+  ],
+  "jj-open": [
+   4,
+   10
+  ]
+ },
+ "size": [
+  1080,
+  1920
+ ]
+}

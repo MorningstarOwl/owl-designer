@@ -18,7 +18,7 @@ Base for STT, Kokoro v1.0 for the voice (needs a phonemizer); the user picked He
 
 Status (2026-12-10, later): **Phase 2 under way** (see "Phase 2 record"). App v0.3 shows the real face: owl-avatar's
 director, scenes, outfits, effects and ribbon ported to Java, every mood and an idle scene checked on the phone.
-Left: art rebuilt at 1080 wide (now the 480×640 pictures scaled 2.25×) and the side-by-side check with parliament.
+Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
 ## 1. What the phone is
 
@@ -487,4 +487,32 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   if the brain needs it.
 - **Left**: rebuild the art at 1080×1440 (owl-avatar's art scripts work at 1500×2000 and shrink at the end, so a
   `--size` option there; the renderer already takes any picture size); the user's side-by-side check with parliament.
+
+## Full-body record (2026-12-10, app v0.4)
+
+- **The user's design**: she stands head to toe on the tall screen. Everyday: white tee, black jeans, bright red 6-inch
+  stilettos, wider hips (the user's pick, stand 7). Bathrobe (shorter, pockets, the shoulder bunny): pink bunny slippers.
+  Workout: hot pink sneakers (and her high ponytail, added to the pick so it matches the workout scenes). Claude chose the
+  rest: bikini pink flip-flops, nightgown barefoot, snow coat white snow boots.
+- **The pictures**: 65 Gemini pictures, every one picked by the user from candidates: the standing picture, two poses
+  (fists up, hand in hair), five outfits, and every scene frame head to toe (the old waist-up scene picture attached for
+  the pose and props, the legs written per scene: dance steps, toe taps, a squat for the dumbbells). Picks are in
+  `~/Desktop/Avatar-images/full/picks` (not in git); prompts in owl-avatar's `art/full-prompts.json`, tool
+  `art/gemini_full.py`.
+- **New scenes** (in owl-avatar's `scenes.py`; parliament skips them, it has no waist-up pictures): **lollipop**
+  (thoughtfully enjoying a big swirl lollipop; the user asked for it), **jumping** (jumping jacks, now and then
+  instead of the dumbbells, like music turns into dancing), **posing** (fashion poses in her stilettos).
+- **The pillow**: the user saw the sleep frames' pillow change shape. Redrawn from the kept sleep frame with the pillow
+  locked (and waking is now a sleepy peek over the pillow, both arms on it: rubbing her eye gave her three arms), on
+  the phone and on parliament (`frames-scenes/sleep-deep`, `sleep-wake`).
+- **The build** (owl-avatar `art/build_full.py` → `app/art-full/`, 20 MB): pictures 1080×1920. Her expressions are
+  parliament's own (build_body/build_outfits run at full size, every expression on the standing face), laid onto the
+  full-body face as small patches: her head found by matching, eyes/brows/mouth feathered in, skin colour matched,
+  sweat drops as their own pixels. Effects are drawn through each set's map from the waist-up space, so scenes.py and
+  the director stay shared.
+- **The app**: a frame is a pose picture plus a face patch; scene pictures load when their scene starts (10 kept);
+  dance steps and jumping jacks switch almost without a cross-fade (two of her showed otherwise). 300 MB, about 11% of
+  a core, 29 °C.
+- **Known nit**: a few expressions (confused, surprised, thinking) show a dangling earring instead of the hoop; it
+  comes from parliament's waist-up composites.
 

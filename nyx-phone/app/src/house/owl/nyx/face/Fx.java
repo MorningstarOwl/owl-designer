@@ -402,6 +402,11 @@ final class Fx {
 
     /** The sparkle twirl over an outfit change, p = 0..1: sparkles spiral in around her, a pink flash halfway. */
     void drawTwirl(Canvas c, float p, float cx, float cy, RectF veilArea) {
+        drawTwirl(c, p, cx, cy, 1, 1, veilArea);
+    }
+
+    /** The twirl's ring of stars, sx and sy times its usual size (for her whole body). */
+    void drawTwirl(Canvas c, float p, float cx, float cy, float sx, float sy, RectF veilArea) {
         if (p < 0 || p > 1) return;
         double flash = Math.pow(Math.sin(Math.PI * p), 3);
         if (flash > 0.02) {
@@ -414,8 +419,8 @@ final class Fx {
         for (int i = 0; i < n; i++) {
             double a = 2 * Math.PI * i / n + p * 2 * Math.PI * 1.4;
             double rr = 1 - 0.55 * p;
-            float x = (float) (cx + 175 * rr * Math.cos(a));
-            float y = (float) (cy + 250 * rr * Math.sin(a) * 0.9);
+            float x = (float) (cx + 175 * sx * rr * Math.cos(a));
+            float y = (float) (cy + 250 * sy * rr * Math.sin(a) * 0.9);
             float tw = (float) (0.6 + 0.4 * Math.sin(p * 25 + i * 1.7));
             drawSprite(c, twirlStars[i % twirlStars.length], x, y, tw, 255);
         }

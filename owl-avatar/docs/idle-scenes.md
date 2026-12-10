@@ -205,6 +205,17 @@ conversation frames built from its standing picture, the same as the everyday bo
 would take about 250 MB on parliament. So the app loads only the outfit she's wearing, swapping it during the sparkle
 twirl. The scenes' pictures all stay loaded: about 55 MB, and parliament has 8 GB.
 
+### Full body only (the phone, 2026-12-10)
+
+Drawn head to toe for nyx-phone (`art/gemini_full.py`, `art/build_full.py`); parliament has no waist-up pictures of
+them, so it never picks them.
+
+- **Lollipop**: thoughtfully enjoying a big swirl lollipop (`lolly-think`), now and then savouring it (`lolly-savor`),
+  a smile at you when woken (`lolly-wake`).
+- **Jumping jacks** (workout set, hot pink sneakers): `jj-open`, `jj-closed`; the workout scene's variant, like music
+  turning into dancing.
+- **Posing** (everyday, red stilettos): three fashion poses (`pose-1..3`), caught (`pose-wake`).
+
 ## The top ribbon
 
 A thin band across the top of the screen with a few helpful details. It's the one place with on-screen text outside

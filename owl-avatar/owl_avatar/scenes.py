@@ -92,7 +92,22 @@ SCENES = [
     Scene("workout", outfit="workout", parts=("morning", "afternoon"),
           loop=(("workout-down", 1.0), ("workout-up", 1.0)),
           wake=(("workout-wake", 0.5),),
+          fx=(("sparkles", CHEST), ("sweat", RIGHT_OF_HEAD)), variant="jumping"),
+    # full body only (the phone): jumping jacks in her hot pink sneakers, now and then instead of the dumbbells
+    Scene("jumping", outfit="workout", weight=0,
+          loop=(("jj-open", 0.35), ("jj-closed", 0.35)),
+          wake=(("jj-closed", 0.25), ("workout-wake", 0.5)),
           fx=(("sparkles", CHEST), ("sweat", RIGHT_OF_HEAD))),
+    # full body only (the phone): thoughtfully enjoying a lollipop
+    Scene("lollipop", parts=("midday", "afternoon", "evening"),
+          loop=(("lolly-think", 9),), every=(7, 12), action=(("lolly-savor", 2.0),),
+          wake=(("lolly-wake", 0.5),),
+          action_fx=(("hearts", RIGHT_OF_HEAD),)),
+    # full body only (the phone): fashion poses in her red stilettos
+    Scene("posing", parts=("afternoon", "evening"),
+          loop=(("pose-1", 2.2), ("pose-2", 2.2), ("pose-3", 2.2)),
+          wake=(("pose-wake", 0.5),),
+          fx=(("sparkles", CHEST),), wake_fx=(("sweat", RIGHT_OF_HEAD),)),
     Scene("rain", parts=("morning", "midday", "afternoon", "evening"), weather="rain",
           loop=(("rain", 9),), every=(8, 12), action=(("rain-catch", 2.0),),
           wake=(("rain-wake", 0.4),),
@@ -132,4 +147,7 @@ PLACEHOLDERS = {
     "snow": "neutral-1", "snow-breath": "neutral-3", "snow-wake": "happy-1",
     "sun-sip": "neutral-3", "sun-fan": "smug-3", "sun-wake": "wink-4",
     "sleep": "neutral-3", "sleep-deep": "neutral-3", "sleep-wake": "neutral-2",
+    "jj-open": "excited-1", "jj-closed": "neutral-1",
+    "lolly-think": "thinking-1", "lolly-savor": "happy-2", "lolly-wake": "happy-1",
+    "pose-1": "wink-4", "pose-2": "smug-3", "pose-3": "happy-1", "pose-wake": "surprised-1",
 }
