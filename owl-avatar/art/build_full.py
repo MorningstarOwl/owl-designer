@@ -248,19 +248,21 @@ def build_set(setname, sheet_dir=None):
     tx, ty = x - hb[0] * s, y - hb[1] * s                        # full = s * waist + t
     print(f"  {setname}: head matched at scale {s:.3f}, ({tx:.0f}, {ty:.0f}), difference {score:.1f}")
     face = S.crop((380, 160, 700, 440))
-    heads = {}
+    heads, feet_of = {}, {}
     for pose in sorted(set(pose_of_fid.values())):
         pic = stand_name if pose == "body" else POSE_PIC[pose]
         F = S if pose == "body" else full(pic)
         if setname not in NO_HOOP:
             F = unhooped(F)
-        F.save(os.path.join(out, pic + ".jpg"), quality=92, optimize=True)
+        cut = cutout(F)
+        cut.save(os.path.join(out, pic + ".webp"), "WEBP", quality=90, alpha_quality=100, method=4)
+        feet_of[pic + ".webp"] = feet(cut)
         dx = dy = 0
         if pose != "body":                                     # the same head, maybe a little moved
             sc, _, fx_, fy_ = locate(face, F, [1.0], (300, 80, 460, 240), step=4)
             dx, dy = fx_ - 380, fy_ - 160
             print(f"    {pose}: head moved ({dx}, {dy}) from the standing picture, difference {sc:.1f}")
-        heads[pic + ".jpg"] = [HEAD[0] + dx, HEAD[1] + dy]
+        heads[pic + ".webp"] = [HEAD[0] + dx, HEAD[1] + dy]
         aff = (1 / s, 0, -(tx + dx) / s, 0, 1 / s, -(ty + dy) / s)    # full point -> waist point
         union = Image.new("L", ref.size, 0)
         for fn in {fn for fid, fn in files.items() if pose_of_fid[fid] == pose}:
@@ -276,13 +278,15 @@ def build_set(setname, sheet_dir=None):
             placed = Image.merge("RGB", [c.point(lambda v, k=k: max(0, min(255, round(v + k))))
                                          for c, k in zip(placed.split(), k)])
             fm = masks[fn].transform((FW, FH), Image.AFFINE, aff, resample=Image.BILINEAR, fillcolor=0)
-            pname = ("" if pose == "body" else pose + "-") + fn.rsplit(".", 1)[0] + ".jpg"
-            Image.composite(placed, F, fm).crop(box).save(os.path.join(out, pname), quality=92, optimize=True)
-            patches[pname] = {"base": pic + ".jpg", "at": [box[0], box[1]]}
+            pname = ("" if pose == "body" else pose + "-") + fn.rsplit(".", 1)[0] + ".webp"
+            pc = Image.composite(placed, F, fm).crop(box)
+            pcut = Image.composite(cutout(pc), cut.crop(box), fm.crop(box))   # its own edge where the face changed
+            pcut.save(os.path.join(out, pname), "WEBP", quality=90, alpha_quality=100, method=4)
+            patches[pname] = {"base": pic + ".webp", "at": [box[0], box[1]]}
     bases = {p["base"] for p in patches.values()}
     for fid, fn in files.items():
         pose = pose_of_fid[fid]
-        frames[fid] = ("" if pose == "body" else pose + "-") + fn.rsplit(".", 1)[0] + ".jpg"
+        frames[fid] = ("" if pose == "body" else pose + "-") + fn.rsplit(".", 1)[0] + ".webp"
     # effects: the waist-up set's own think bubbles etc. stay in its 480x640 space, drawn through the map
     lmap = [round(s * WK ** -1 * LK, 5), round(tx * LK, 2), round(ty * LK, 2)]   # waist logical -> full logical
     src = os.path.join(HERE, "..", "owl_avatar", "assets", "frames-body" + ("" if setname == "body" else "-" + setname))
@@ -297,7 +301,8 @@ def build_set(setname, sheet_dir=None):
            "hoop": {"file": "hoop.png", "at": at, "pivot": pivot} if setname not in NO_HOOP else None,
            "heads": heads,
            "bases": sorted({p["base"] for p in patches.values()}), "map": lmap, "fx": wm.get("fx", {}),
-           "fx_nudge": wm.get("fx_nudge", {}), "head": wm.get("head"), "bg": list(BG), "format": "jpg"}
+           "fx_nudge": wm.get("fx_nudge", {}), "head": wm.get("head"), "bg": list(BG), "format": "webp",
+           "feet": feet_of}
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
     print(f"{os.path.basename(out)}: {len(frames)} frames, {len(patches)} patches on {len(bases)} pictures, map {lmap}")
@@ -342,13 +347,15 @@ def build_scenes():
     stand = full("stand")
     face = stand.crop((380, 160, 700, 440))                   # her face and the hair around it on the standing picture
     names = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames})
-    frames, shift, missing, heads = {}, {}, [], {}
+    frames, shift, missing, heads, feet_of = {}, {}, [], {}, {}
     for n in names:
         if not glob.glob(os.path.join(PICKS, n + ".*")):
             missing.append(n)
             continue
         im = full(n)
-        im.save(os.path.join(out, n + ".jpg"), quality=90, optimize=True)
+        cut = cutout(im)
+        cut.save(os.path.join(out, n + ".webp"), "WEBP", quality=90, alpha_quality=100, method=4)
+        feet_of[n] = feet(cut)
         frames[n] = [0, 0]
         score, s, x, y = locate(face, im, [0.97, 1.0, 1.03], (180, 0, 900, 700))
         dx, dy = round((x - 380) * LK), round((y - 160) * LK)
@@ -358,10 +365,89 @@ def build_scenes():
     with open(os.path.join(OUT, "full-body", "manifest.json")) as f:
         lmap = json.load(f)["map"]
     man = {"set": "scenes", "full": True, "size": [FW, FH], "frames": frames, "shift": shift, "map": lmap, "heads": heads,
-           "format": "jpg", "opaque": True}
+           "format": "webp", "feet": feet_of}
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
     print(f"full-scenes: {len(frames)} pictures; effects shifted for {shift}; still to draw: {missing or 'none'}")
+
+
+EDGE_D = 110    # summed-RGB distance from the backdrop of her dark outline: an edge pixel this far is wholly her
+
+
+def cutout(img, bg=None):
+    """img (RGB, on the flat backdrop bg) as RGBA: her alone, for a painted setting behind her. The backdrop (joined to
+    the edge, or near-exactly its colour in gaps in her hair: as in shift_bg) goes clear; the pixels at her edge, half
+    outline half backdrop, go part clear by how far they are from the backdrop, with the backdrop's colour taken out
+    of them (so no slate fringe on a bright setting)."""
+    bg = bg or BG
+    diff = ImageChops.difference(img, Image.new("RGB", img.size, bg)).split()
+    dist = ImageChops.add(ImageChops.add(diff[0], diff[1]), diff[2])
+    back = ImageChops.lighter(edge_connected(dist.point(lambda d: 255 if d < 45 else 0)),
+                              dist.point(lambda d: 255 if d < TIGHT else 0))
+    band = ImageChops.subtract(back.filter(ImageFilter.MaxFilter(5)), back)          # her edge, 2 px in
+    ramp = dist.point(lambda d: max(0, min(255, round(255 * (d - TIGHT) / (EDGE_D - TIGHT)))))
+    noise = dist.point(lambda d: 255 if d < 32 else 0)                 # the backdrop's JPEG speckle: clear too
+    ramp = Image.composite(Image.new("L", img.size, 0), ramp, ImageChops.multiply(back, noise))
+    alpha = Image.composite(ramp, Image.new("L", img.size, 255), ImageChops.lighter(back, band))
+    # take the backdrop out of the part-clear pixels: c = a f + (1 - a) bg  ->  f = (c - (1 - a) bg) / a
+    w, h = img.size
+    a_px, c_px = alpha.load(), img.load()
+    out = img.copy()
+    o_px = out.load()
+    bbox = ImageChops.lighter(back, band).getbbox()
+    if bbox:
+        mask = ImageChops.lighter(back, band).load()
+        for y in range(bbox[1], bbox[3]):
+            for x in range(bbox[0], bbox[2]):
+                a = a_px[x, y]
+                if 0 < a < 255 and mask[x, y]:
+                    k = a / 255
+                    c = c_px[x, y]
+                    o_px[x, y] = tuple(max(0, min(255, round((c[i] - (1 - k) * bg[i]) / k))) for i in range(3))
+    out.putalpha(alpha)
+    return out
+
+
+def feet(rgba):
+    """Where her feet touch the floor on a cutout: [x0, x1, y] (the bottom of her, and how wide she is in its last 60
+    pixels): her shadow goes there."""
+    a = rgba.getchannel("A").point(lambda v: 255 if v > 128 else 0)
+    bb = a.getbbox()
+    if not bb:
+        return None
+    y1 = bb[3]
+    low = a.crop((0, max(0, y1 - 60), a.width, y1)).getbbox()
+    return [low[0], low[2], y1]
+
+
+# ------------------------------------------------------------------ settings (the places behind her)
+SETTINGS_HOME = os.path.expanduser("~/Desktop/Avatar-images/settings/picks")
+SW, SH = 1080, 2340             # the phone's screen: a setting covers it all (she stands on its floor)
+# where each setting's ground starts (its far edge, y on the 1080x2340 picture), and what it is: the weather lands on it
+SETTINGS = {"room": (1480, "floor"), "bedroom": (1480, "floor"), "rain": (1250, "wet"), "snow": (1250, "snow"),
+            "beach": (1500, "sand")}
+
+
+def build_settings():
+    out = os.path.join(OUT, "settings")
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    man = {}
+    for name, (far, ground) in SETTINGS.items():
+        p = glob.glob(os.path.join(SETTINGS_HOME, name + ".*"))
+        if not p:
+            print(f"settings: no pick for {name}")
+            continue
+        im = Image.open(p[0]).convert("RGB")
+        k = max(SW / im.width, SH / im.height)
+        im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+        x, y = (im.width - SW) // 2, (im.height - SH) // 2
+        im.crop((x, y, x + SW, y + SH)).save(os.path.join(out, name + ".webp"), "WEBP", quality=88, method=4)
+        man[name] = {"file": name + ".webp", "far": far, "ground": ground}
+    with open(os.path.join(out, "manifest.json"), "w") as f:
+        json.dump(man, f, indent=1, sort_keys=True)
+    print(f"settings: {sorted(man)}")
 
 
 def main():
@@ -371,8 +457,10 @@ def main():
     only = [x for x in a if not x.startswith("--") and x != sheet_dir]
     BG = B.bg_color(Image.open(os.path.join(B.SRC, B.BASE + ".jpg")).convert("RGB"))
     os.makedirs(OUT, exist_ok=True)
-    for s in only or ["body"] + OUTFITS + ["scenes"]:
-        if s == "scenes":
+    for s in only or ["body"] + OUTFITS + ["scenes", "settings"]:
+        if s == "settings":
+            build_settings()
+        elif s == "scenes":
             build_scenes()
         else:
             build_set(s, sheet_dir)

@@ -1,0 +1,27 @@
+{
+ "beach": {
+  "far": 1500,
+  "file": "beach.webp",
+  "ground": "sand"
+ },
+ "bedroom": {
+  "far": 1480,
+  "file": "bedroom.webp",
+  "ground": "floor"
+ },
+ "rain": {
+  "far": 1250,
+  "file": "rain.webp",
+  "ground": "wet"
+ },
+ "room": {
+  "far": 1480,
+  "file": "room.webp",
+  "ground": "floor"
+ },
+ "snow": {
+  "far": 1250,
+  "file": "snow.webp",
+  "ground": "snow"
+ }
+}

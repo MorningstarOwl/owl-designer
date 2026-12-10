@@ -560,3 +560,18 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   - pose-1/2/3 show both eyes (no bangs over one); fixes were offered and the user kept them as they are.
   - Rain and snow fell only over the waist-up frame's 480x640 (mapped onto her, so they stopped at her waist and
     didn't reach the screen's sides). Fx.field() gets the whole screen in that space; they fall over all of it.
+
+## Settings, floor and shadows (2026-12-10, app v0.6)
+
+- She stands somewhere now: five painted settings behind her (art/gemini_settings.py, the user picked each):
+  her room (room 1), the same room at night (bedroom, for sleep), a rainy park path (rain), the same park in snow
+  (snow) and a beach (sunny). The scene picks the place (Rig.SCENE_SETTING), else her outfit (nightgown, bikini,
+  snow coat), else her room. A change cross-fades over 1 s.
+- Every picture of her is a cutout now (WebP with alpha; build_full.cutout: the edge-joined backdrop clear, her
+  edge part-clear with the backdrop's colour taken out). Each one's feet ([x0, x1, y], "feet" in the manifests)
+  place her shadow: a soft oval on the floor, smaller and fainter as she hops, darker on the beach.
+- Cross-fades between pictures are a true dissolve in a layer (prev x (1 - k) + cur x k, BlendMode.PLUS), since a
+  cutout no longer hides the picture under it.
+- The weather lands on the setting's ground (its far edge "far" in settings/manifest.json, down to the screen's
+  bottom): raindrops splash (a ripple and two droplets, smaller farther back), snowflakes settle and melt over 7 s.
+  Whatever lands farther back than her feet is drawn behind her.

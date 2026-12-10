@@ -29,7 +29,7 @@ final class Fx {
     static {
         String[] k = {"steam", "notes", "notes-lots", "sparkles", "hearts", "crumbs", "rain", "snow", "sunglints",
                 "sweat", "zzz", "breath"};
-        double[] v = {0.45, 0.75, 0.28, 0.35, 0.35, 0.12, 0.018, 0.14, 0.12, 2.6, 1.3, 0.35};
+        double[] v = {0.45, 0.75, 0.28, 0.35, 0.35, 0.12, 0.011, 0.14, 0.12, 2.6, 1.3, 0.35};
         for (int i = 0; i < k.length; i++) RATE.put(k[i], v[i]);
     }
 
@@ -75,6 +75,9 @@ final class Fx {
         int alpha = 255;
         boolean pop;
         double t0, life;
+        double fall = -1;           // landing on the ground this long after t0 (-1: never): it splashes or settles
+        boolean back;               // behind her (it lands farther back than her feet): drawn before her
+        float depth = 1;            // 0 far .. 1 near, for its size on the ground
     }
 
     private final Random rng = new Random();
@@ -98,6 +101,30 @@ final class Fx {
     /** The whole screen in the effects' space (the waist-up frames', mapped onto the tall screen): the weather (rain,
      * snow) falls over all of it, top to bottom, not just the 480x640 a waist-up frame covers. */
     private float fx0 = 0, fy0 = 0, fx1 = 480, fy1 = 640;
+    /** The ground the setting has (its far edge gy0 down to the screen's bottom), what it is ("wet", "snow", "sand",
+     * "floor" or null: no ground the weather lands on), and where her feet are on it: things landing above that are
+     * behind her. */
+    private float gy0 = Float.NaN, feetY = Float.NaN;
+    private String ground;
+
+    void ground(String kind, float far, float feet) {
+        ground = kind;
+        gy0 = far;
+        feetY = feet;
+    }
+
+    /** Where a falling thing lands (a y on the ground, nearer ground more likely: it's more of the screen) or NaN. */
+    private float landing() {
+        if (ground == null || Float.isNaN(gy0) || gy0 >= fy1) return Float.NaN;
+        return gy0 + (fy1 - gy0) * (float) Math.sqrt(rng.nextDouble());
+    }
+
+    private void lands(P p, float land) {
+        if (Float.isNaN(land)) return;
+        p.fall = (land - p.y) / p.vy;
+        p.back = !Float.isNaN(feetY) && land < feetY;
+        p.depth = (land - gy0) / Math.max(1, fy1 - gy0);
+    }
 
     void field(float x0, float y0, float x1, float y1) {
         fx0 = x0;
@@ -134,7 +161,25 @@ final class Fx {
             if (seen.add(id)) burst((String) b[1], (float) b[2], (float) b[3], now);
         }
         if (seen.size() > 200) seen.clear();
-        parts.removeIf(p -> now - p.t0 >= p.life);
+        List<P> splashed = new ArrayList<>();
+        for (P p : parts) {
+            if (p.fall >= 0 && p.img.kind.equals("streak") && now - p.t0 >= p.fall) splashed.add(p);
+        }
+        parts.removeIf(p -> now - p.t0 >= p.life || splashed.contains(p));
+        for (P p : splashed) splash(p, now);
+    }
+
+    /** A raindrop hitting the ground: a ripple spreading on it and a couple of droplets jumping up. */
+    private void splash(P d, double now) {
+        float x = (float) (d.x + d.vx * d.fall), y = (float) (d.y + d.vy * d.fall);
+        float sz = 0.45f + 0.75f * d.depth;
+        P r = add(new Spr("ripple", 30, 9, rgb(225, 240, 255), 255, false, null), x, y, now, 0.5);
+        r.grow0 = 0.3f * sz; r.grow1 = 1.3f * sz; r.alpha = 220; r.fade = 0.5f; r.back = d.back;
+        for (int i = 0; i < 2; i++) {
+            P q = add(dot(2.2f * sz, rgb(225, 240, 255)), x + (float) u(-4, 4) * sz, y, now, 0.3);
+            q.vx = (float) u(-40, 40) * sz; q.vy = (float) u(-70, -40) * sz; q.g = 520; q.alpha = 200; q.fade = 0.3f;
+            q.back = d.back;
+        }
     }
 
     private P add(Spr s, float x, float y, double now, double life) {
@@ -185,12 +230,15 @@ final class Fx {
                 double life = (fy1 - fy0 + 60) / 720;                   // to the bottom of the screen
                 P p = add(streak(26, rgb(200, 228, 255)), (float) u(fx0, fx1 + 60 * life), fy0 - 30, now, life);
                 p.vx = -60; p.vy = 720; p.alpha = 190; p.fade = 0.05f;
+                lands(p, landing());                                     // or on the ground, splashing
                 break;
             }
             case "snow": {
                 float vy = (float) u(38, 55);
                 P p = add(flake(new int[]{3, 4, 5}[rng.nextInt(3)]), (float) u(fx0, fx1), fy0 - 10, now, (fy1 - fy0 + 20) / vy);
-                p.vy = vy; p.sway = 14; p.sf = 0.25f; p.alpha = 230; p.fade = 0.05f;
+                p.vy = vy;
+                lands(p, landing());
+                if (p.fall >= 0) p.life = p.fall + SETTLE_S;                // it lies on the ground a while, melting p.sway = 14; p.sf = 0.25f; p.alpha = 230; p.fade = 0.05f;
                 break;
             }
             case "sweat": {
@@ -247,9 +295,20 @@ final class Fx {
         }
     }
 
-    void draw(Canvas c, double now) {
+    static final double SETTLE_S = 7;
+
+    /** The particles behind her (back) or in front of her. */
+    void draw(Canvas c, double now, boolean back) {
         for (P p : parts) {
+            if (p.back != back) continue;
             double a = now - p.t0, u = a / p.life;
+            if (p.fall >= 0 && a >= p.fall) {                        // landed: a flake lying on the ground, melting
+                float x = (float) (p.x + p.vx * p.fall + p.sway * Math.sin(2 * Math.PI * p.sf * p.fall + p.x));
+                float y = (float) (p.y + p.vy * p.fall);
+                double k = 1 - (a - p.fall) / SETTLE_S;
+                drawSprite(c, p.img, x, y, 0.5f + 0.5f * p.depth, (int) (p.alpha * Math.max(0, k)));
+                continue;
+            }
             float x = (float) (p.x + p.vx * a + p.sway * Math.sin(2 * Math.PI * p.sf * a + p.x));
             float y = (float) (p.y + p.vy * a + 0.5 * p.g * a * a);
             float sc;
@@ -332,6 +391,16 @@ final class Fx {
                 float cx = W / 2;
                 int a = (int) (s.alpha * 0.32f * alpha / 255f);
                 for (int i = 6; i > 0; i--) circle(c, cx, cx, cx * i / 6f, s.color, a);
+                break;
+            }
+            case "ripple": {                                          // a flat ring on the ground
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.2f);
+                paint.setColor(s.color);
+                paint.setAlpha(alpha);
+                rect.set(0, 0, W, H);
+                c.drawOval(rect, paint);
+                paint.setStyle(Paint.Style.FILL);
                 break;
             }
             case "drop": {

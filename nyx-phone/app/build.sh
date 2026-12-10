@@ -57,7 +57,7 @@ AV=../../owl-avatar/owl_avatar/assets
 mkdir -p "$OUT/assets/avatar"
 cp "$AV/manifest.json" "$AV"/fx-*.png "$OUT/assets/avatar/"
 # her full-body art (owl-avatar's art/build_full.py builds it here)
-for d in art-full/full-*; do
+for d in art-full/full-* art-full/settings; do
     mkdir -p "$OUT/assets/avatar/$(basename "$d")"
     cp "$d"/* "$OUT/assets/avatar/$(basename "$d")/"
 done

@@ -1,107 +1,114 @@
 {
  "bases": [
-  "bikini.jpg"
+  "bikini.webp"
  ],
  "bg": [
   51,
   63,
   79
  ],
- "format": "jpg",
+ "feet": {
+  "bikini.webp": [
+   357,
+   675,
+   1873
+  ]
+ },
+ "format": "webp",
  "frames": {
-  "confused-1": "worried+wavy.jpg",
-  "confused-1.closed": "closed+wavy.jpg",
-  "confused-1.half": "weary+wavy.jpg",
-  "confused-2": "worried+wavy+drops.jpg",
-  "confused-2.closed": "closed+wavy+drops.jpg",
-  "confused-2.half": "weary+wavy+drops.jpg",
-  "confused-3": "worried+frown+drops.jpg",
-  "confused-3.closed": "closed+frown+drops.jpg",
-  "confused-3.half": "weary+frown+drops.jpg",
-  "confused-4": "worried+wavy+drops.jpg",
-  "confused-4.closed": "closed+wavy+drops.jpg",
-  "confused-4.half": "weary+wavy+drops.jpg",
-  "error-1": "weary+frown+drops.jpg",
-  "error-1.closed": "closed+frown+drops.jpg",
-  "error-2": "worried+o+drops.jpg",
-  "error-2.closed": "closed+o+drops.jpg",
-  "error-2.half": "weary+o+drops.jpg",
-  "error-3": "wide+wavy+drops.jpg",
-  "error-3.closed": "closed+wavy+drops.jpg",
-  "error-3.half": "weary+wavy+drops.jpg",
-  "error-4": "worried+sad+drops.jpg",
-  "error-4.closed": "closed+sad+drops.jpg",
-  "error-4.half": "weary+sad+drops.jpg",
-  "excited-1": "wide+o.jpg",
-  "excited-1.closed": "closed+o.jpg",
-  "excited-1.half": "weary+o.jpg",
-  "excited-2": "wide+open.jpg",
-  "excited-2.closed": "closed+open.jpg",
-  "excited-2.half": "weary+open.jpg",
-  "excited-3": "closed+open.jpg",
-  "excited-4": "wide+grin.jpg",
-  "excited-4.closed": "closed+grin.jpg",
-  "excited-4.half": "weary+grin.jpg",
-  "happy-1": "wide+smile.jpg",
-  "happy-1.closed": "closed+smile.jpg",
-  "happy-1.half": "weary+smile.jpg",
-  "happy-2": "closed+smile.jpg",
-  "happy-3": "closed+grin.jpg",
-  "happy-4": "closed+open.jpg",
-  "neutral-1": "calm+smile.jpg",
-  "neutral-1.closed": "closed+smile.jpg",
-  "neutral-1.half": "weary+smile.jpg",
-  "neutral-1.talk1": "calm+talk.jpg",
-  "neutral-1.talk1.closed": "closed+talk.jpg",
-  "neutral-1.talk2": "calm+o.jpg",
-  "neutral-1.talk2.closed": "closed+o.jpg",
-  "neutral-1.talk3": "calm+osmall.jpg",
-  "neutral-1.talk3.closed": "closed+osmall.jpg",
-  "neutral-1.talk4": "calm+open.jpg",
-  "neutral-1.talk4.closed": "closed+open.jpg",
-  "neutral-2": "weary+smile.jpg",
-  "neutral-2.closed": "closed+smile.jpg",
-  "neutral-3": "closed+smile.jpg",
-  "sad-1": "worried+frown.jpg",
-  "sad-1.closed": "closed+frown.jpg",
-  "sad-1.half": "weary+frown.jpg",
-  "shy-1": "calm+smile.jpg",
-  "shy-1.closed": "closed+smile.jpg",
-  "shy-1.half": "weary+smile.jpg",
-  "shy-2": "weary+smile.jpg",
-  "shy-2.closed": "closed+smile.jpg",
-  "shy-3": "closed+smile.jpg",
-  "shy-4": "weary+smile.jpg",
-  "shy-4.closed": "closed+smile.jpg",
-  "smug-1": "calm+smile.jpg",
-  "smug-1.closed": "closed+smile.jpg",
-  "smug-1.half": "weary+smile.jpg",
-  "smug-2": "weary+smile.jpg",
-  "smug-2.closed": "closed+smile.jpg",
-  "smug-3": "weary+smug.jpg",
-  "smug-3.closed": "closed+smug.jpg",
-  "smug-4": "weary+smile.jpg",
-  "smug-4.closed": "closed+smile.jpg",
-  "surprised-1": "calm+osmall.jpg",
-  "surprised-1.closed": "closed+osmall.jpg",
-  "surprised-1.half": "weary+osmall.jpg",
-  "surprised-2": "wide+osmall.jpg",
-  "surprised-2.closed": "closed+osmall.jpg",
-  "surprised-2.half": "weary+osmall.jpg",
-  "talking-1": "calm+talk.jpg",
-  "talking-1.closed": "closed+talk.jpg",
-  "talking-1.half": "weary+talk.jpg",
-  "thinking-1": "up-r+flat.jpg",
-  "thinking-2": "up-l+flat.jpg",
-  "thinking-3": "up-r+wavy.jpg",
-  "thinking-4": "up-l+osmall.jpg",
-  "wink-1": "calm+smile.jpg",
-  "wink-1.closed": "closed+smile.jpg",
-  "wink-1.half": "weary+smile.jpg",
-  "wink-2": "weary+smile.jpg",
-  "wink-2.closed": "closed+smile.jpg",
-  "wink-3": "closed+smile.jpg",
-  "wink-4": "closed+grin.jpg"
+  "confused-1": "worried+wavy.webp",
+  "confused-1.closed": "closed+wavy.webp",
+  "confused-1.half": "weary+wavy.webp",
+  "confused-2": "worried+wavy+drops.webp",
+  "confused-2.closed": "closed+wavy+drops.webp",
+  "confused-2.half": "weary+wavy+drops.webp",
+  "confused-3": "worried+frown+drops.webp",
+  "confused-3.closed": "closed+frown+drops.webp",
+  "confused-3.half": "weary+frown+drops.webp",
+  "confused-4": "worried+wavy+drops.webp",
+  "confused-4.closed": "closed+wavy+drops.webp",
+  "confused-4.half": "weary+wavy+drops.webp",
+  "error-1": "weary+frown+drops.webp",
+  "error-1.closed": "closed+frown+drops.webp",
+  "error-2": "worried+o+drops.webp",
+  "error-2.closed": "closed+o+drops.webp",
+  "error-2.half": "weary+o+drops.webp",
+  "error-3": "wide+wavy+drops.webp",
+  "error-3.closed": "closed+wavy+drops.webp",
+  "error-3.half": "weary+wavy+drops.webp",
+  "error-4": "worried+sad+drops.webp",
+  "error-4.closed": "closed+sad+drops.webp",
+  "error-4.half": "weary+sad+drops.webp",
+  "excited-1": "wide+o.webp",
+  "excited-1.closed": "closed+o.webp",
+  "excited-1.half": "weary+o.webp",
+  "excited-2": "wide+open.webp",
+  "excited-2.closed": "closed+open.webp",
+  "excited-2.half": "weary+open.webp",
+  "excited-3": "closed+open.webp",
+  "excited-4": "wide+grin.webp",
+  "excited-4.closed": "closed+grin.webp",
+  "excited-4.half": "weary+grin.webp",
+  "happy-1": "wide+smile.webp",
+  "happy-1.closed": "closed+smile.webp",
+  "happy-1.half": "weary+smile.webp",
+  "happy-2": "closed+smile.webp",
+  "happy-3": "closed+grin.webp",
+  "happy-4": "closed+open.webp",
+  "neutral-1": "calm+smile.webp",
+  "neutral-1.closed": "closed+smile.webp",
+  "neutral-1.half": "weary+smile.webp",
+  "neutral-1.talk1": "calm+talk.webp",
+  "neutral-1.talk1.closed": "closed+talk.webp",
+  "neutral-1.talk2": "calm+o.webp",
+  "neutral-1.talk2.closed": "closed+o.webp",
+  "neutral-1.talk3": "calm+osmall.webp",
+  "neutral-1.talk3.closed": "closed+osmall.webp",
+  "neutral-1.talk4": "calm+open.webp",
+  "neutral-1.talk4.closed": "closed+open.webp",
+  "neutral-2": "weary+smile.webp",
+  "neutral-2.closed": "closed+smile.webp",
+  "neutral-3": "closed+smile.webp",
+  "sad-1": "worried+frown.webp",
+  "sad-1.closed": "closed+frown.webp",
+  "sad-1.half": "weary+frown.webp",
+  "shy-1": "calm+smile.webp",
+  "shy-1.closed": "closed+smile.webp",
+  "shy-1.half": "weary+smile.webp",
+  "shy-2": "weary+smile.webp",
+  "shy-2.closed": "closed+smile.webp",
+  "shy-3": "closed+smile.webp",
+  "shy-4": "weary+smile.webp",
+  "shy-4.closed": "closed+smile.webp",
+  "smug-1": "calm+smile.webp",
+  "smug-1.closed": "closed+smile.webp",
+  "smug-1.half": "weary+smile.webp",
+  "smug-2": "weary+smile.webp",
+  "smug-2.closed": "closed+smile.webp",
+  "smug-3": "weary+smug.webp",
+  "smug-3.closed": "closed+smug.webp",
+  "smug-4": "weary+smile.webp",
+  "smug-4.closed": "closed+smile.webp",
+  "surprised-1": "calm+osmall.webp",
+  "surprised-1.closed": "closed+osmall.webp",
+  "surprised-1.half": "weary+osmall.webp",
+  "surprised-2": "wide+osmall.webp",
+  "surprised-2.closed": "closed+osmall.webp",
+  "surprised-2.half": "weary+osmall.webp",
+  "talking-1": "calm+talk.webp",
+  "talking-1.closed": "closed+talk.webp",
+  "talking-1.half": "weary+talk.webp",
+  "thinking-1": "up-r+flat.webp",
+  "thinking-2": "up-l+flat.webp",
+  "thinking-3": "up-r+wavy.webp",
+  "thinking-4": "up-l+osmall.webp",
+  "wink-1": "calm+smile.webp",
+  "wink-1.closed": "closed+smile.webp",
+  "wink-1.half": "weary+smile.webp",
+  "wink-2": "weary+smile.webp",
+  "wink-2.closed": "closed+smile.webp",
+  "wink-3": "closed+smile.webp",
+  "wink-4": "closed+grin.webp"
  },
  "full": true,
  "fx": {
@@ -163,7 +170,7 @@
   260
  ],
  "heads": {
-  "bikini.jpg": [
+  "bikini.webp": [
    540,
    330
   ]
@@ -185,334 +192,334 @@
   -22.84
  ],
  "patches": {
-  "calm+o.jpg": {
+  "calm+o.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "calm+open.jpg": {
+  "calm+open.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "calm+osmall.jpg": {
+  "calm+osmall.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "calm+smile.jpg": {
+  "calm+smile.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "calm+talk.jpg": {
+  "calm+talk.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+frown+drops.jpg": {
+  "closed+frown+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+frown.jpg": {
+  "closed+frown.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+grin.jpg": {
+  "closed+grin.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+o+drops.jpg": {
+  "closed+o+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+o.jpg": {
+  "closed+o.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+open.jpg": {
+  "closed+open.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+osmall.jpg": {
+  "closed+osmall.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+sad+drops.jpg": {
+  "closed+sad+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+smile.jpg": {
+  "closed+smile.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+smug.jpg": {
+  "closed+smug.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+talk.jpg": {
+  "closed+talk.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+wavy+drops.jpg": {
+  "closed+wavy+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "closed+wavy.jpg": {
+  "closed+wavy.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "up-l+flat.jpg": {
+  "up-l+flat.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "up-l+osmall.jpg": {
+  "up-l+osmall.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "up-r+flat.jpg": {
+  "up-r+flat.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "up-r+wavy.jpg": {
+  "up-r+wavy.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+frown+drops.jpg": {
+  "weary+frown+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+frown.jpg": {
+  "weary+frown.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+grin.jpg": {
+  "weary+grin.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+o+drops.jpg": {
+  "weary+o+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+o.jpg": {
+  "weary+o.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+open.jpg": {
+  "weary+open.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+osmall.jpg": {
+  "weary+osmall.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+sad+drops.jpg": {
+  "weary+sad+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+smile.jpg": {
+  "weary+smile.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+smug.jpg": {
+  "weary+smug.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+talk.jpg": {
+  "weary+talk.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+wavy+drops.jpg": {
+  "weary+wavy+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "weary+wavy.jpg": {
+  "weary+wavy.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "wide+grin.jpg": {
+  "wide+grin.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "wide+o.jpg": {
+  "wide+o.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "wide+open.jpg": {
+  "wide+open.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "wide+osmall.jpg": {
+  "wide+osmall.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "wide+smile.jpg": {
+  "wide+smile.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "wide+wavy+drops.jpg": {
+  "wide+wavy+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "worried+frown+drops.jpg": {
+  "worried+frown+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "worried+frown.jpg": {
+  "worried+frown.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "worried+o+drops.jpg": {
+  "worried+o+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "worried+sad+drops.jpg": {
+  "worried+sad+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "worried+wavy+drops.jpg": {
+  "worried+wavy+drops.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   },
-  "worried+wavy.jpg": {
+  "worried+wavy.webp": {
    "at": [
     470,
     201
    ],
-   "base": "bikini.jpg"
+   "base": "bikini.webp"
   }
  },
  "set": "bikini",

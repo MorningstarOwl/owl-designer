@@ -5,8 +5,8 @@
      to give up device ownership use POST /admin/dev?cmd=release (see README). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="house.owl.nyx"
-    android:versionCode="9"
-    android:versionName="0.5.3">
+    android:versionCode="10"
+    android:versionName="0.6.0">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
 

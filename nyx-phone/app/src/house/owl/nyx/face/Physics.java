@@ -116,7 +116,7 @@ final class Physics {
         return new float[]{mx, my - hop(now)};
     }
 
-    private float hop(double now) {
+    float hop(double now) {
         double t = (now - hopT0) / hopT;
         return t >= 0 && t < 1 ? (float) (hopA * Math.sin(Math.PI * t)) : 0;
     }
