@@ -80,7 +80,7 @@ is optional. When a layer is missing, the app uses a stand-in (for example `eyes
 
 | Mood | When | Eyes | Brows | Mouth | Effect |
 |---|---|---|---|---|---|
-| calm | waiting for "Hey Mycroft" | open, glancing, blinking | neutral | smile, now and then cat | — |
+| calm | waiting for "Hey Nyx" | open, glancing, blinking | neutral | smile, now and then cat | — |
 | drowsy | wake word off | half | soft | smile | — |
 | perk | just tapped | wide | up | o | — (blush strong) |
 | listening | hearing a command | wide | up | small | listen |

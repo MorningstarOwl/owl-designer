@@ -7,7 +7,7 @@ screen (480×640, portrait, with touch), and she follows the assistant as it wor
   The engine sends a `voice` event at every change of state. She waits, listens, thinks, talks, and is happy or
   puzzled. `owl_avatar/director.py` maps each state to her face, and `art/LAYERS.md` lists the moods.
 - **Tap to talk.** A tap on the screen sets `voice.ptt`. In wake-word mode, the engine starts a command run, as if
-  it had heard "Hey Mycroft". This needs owl-node with that change: see its CHANGELOG. An older engine refuses the
+  it had heard "Hey Nyx". This needs owl-node with that change: see its CHANGELOG. An older engine refuses the
   tap, and Nyx shows her "oops" face.
 - **Night.** During the night hours (22:00–07:00 by default), once nothing has happened for 30 s, she falls asleep:
   the night sky, zzz, and the whole frame darkened to about a quarter. While she's working at night the frame is
