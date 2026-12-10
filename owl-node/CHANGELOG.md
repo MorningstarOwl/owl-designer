@@ -4,6 +4,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Custom microWakeWord models and a second wake word.** The on-device wake word engine now also runs microWakeWord
+  models: a `<name>.json` manifest (`"type": "micro"`) next to its `.tflite` in `/var/lib/owl-node/wake-models`, the
+  format the Voice PE's firmware takes, scored as the Voice PE and linux-voice-assistant score it (pymicro-wakeword
+  2.5.0 and pymicro-features 2.0.2, fetched by checksum like pyopen-wakeword). `voice.wake_model_2` (and
+  `voice.<block>.wake_model_2`, a select in HA; default `no_wake_word`) listens for a second word at the same time, so a new
+  word can be tried in a room next to the old one before it replaces it. The status says which word was heard.
+  The house's "Hey Nyx" is trained with `wake-words/training/` (see `wake-words/README.md`).
 - **The living room listens again after a hub reboot.** The original voice satellite starts before the deployer
   restores the design, and Home Assistant runs it within a second, so resuming the saved wake word switch found no
   microphone, failed and was never retried: the assistant stayed idle with its mic off until someone turned

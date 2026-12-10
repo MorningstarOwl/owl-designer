@@ -335,6 +335,8 @@ class Bridge(threading.Thread):
         self._pub(f"{self.base}/control/{p}.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
         if st.get("wake_model"):
             self._pub(f"{self.base}/control/{p}.wake_model/state", str(st["wake_model"]), retain=True)
+        if st.get("wake_model_2"):
+            self._pub(f"{self.base}/control/{p}.wake_model_2/state", str(st["wake_model_2"]), retain=True)
 
     def publish_meters(self, values):
         # changed by >= 0.5 dB, or not sent for 45 s: the sensors carry expire_after 120 s, so a silent meter must keep
