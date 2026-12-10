@@ -69,6 +69,26 @@
    0,
    0
   ],
+  "jj-closed": [
+   0,
+   0
+  ],
+  "jj-open": [
+   0,
+   0
+  ],
+  "lolly-savor": [
+   0,
+   0
+  ],
+  "lolly-think": [
+   0,
+   0
+  ],
+  "lolly-wake": [
+   0,
+   0
+  ],
   "music-left": [
    0,
    0
@@ -90,6 +110,22 @@
    0
   ],
   "phone-wake": [
+   0,
+   0
+  ],
+  "pose-1": [
+   0,
+   0
+  ],
+  "pose-2": [
+   0,
+   0
+  ],
+  "pose-3": [
+   0,
+   0
+  ],
+  "pose-wake": [
    0,
    0
   ],
@@ -259,6 +295,26 @@
    240,
    237
   ],
+  "jj-closed.jpg": [
+   240,
+   233
+  ],
+  "jj-open.jpg": [
+   240,
+   233
+  ],
+  "lolly-savor.jpg": [
+   236,
+   237
+  ],
+  "lolly-think.jpg": [
+   236,
+   233
+  ],
+  "lolly-wake.jpg": [
+   236,
+   237
+  ],
   "music-left.jpg": [
    236,
    237
@@ -280,6 +336,22 @@
    233
   ],
   "phone.jpg": [
+   240,
+   233
+  ],
+  "pose-1.jpg": [
+   240,
+   233
+  ],
+  "pose-2.jpg": [
+   236,
+   237
+  ],
+  "pose-3.jpg": [
+   240,
+   233
+  ],
+  "pose-wake.jpg": [
    240,
    233
   ],

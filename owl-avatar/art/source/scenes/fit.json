@@ -1,5 +1,11 @@
 {
  "doze-deep": {
   "body": true
+ },
+ "jj-closed": {
+  "body": true
+ },
+ "jj-open": {
+  "body": true
  }
 }
