@@ -1,0 +1,2123 @@
+{
+ "summary": {
+  "name": "nemotron3-nano-4b-npu",
+  "n": 100,
+  "decision_pct": 27.0,
+  "args_pct": 27.0,
+  "escalate_recall_pct": 0.0,
+  "over_escalate": 0,
+  "persona_clean_pct": 0.0,
+  "errors": 100,
+  "median_wall_ms": 4,
+  "median_prompt_ms": null,
+  "median_gen_tps": null
+ },
+ "rows": [
+  {
+   "say": "What time is it?",
+   "want": [
+    "get_time"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 19,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Hey, what's the date today?",
+   "want": [
+    "get_time"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Is it past midnight yet?",
+   "want": [
+    "get_time"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Set a timer for ten minutes.",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Timer for 45 seconds please.",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Can you set a pasta timer for eight minutes?",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How much time is left on my timer?",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Cancel the timer.",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Wake me up at six thirty tomorrow.",
+   "want": [
+    "alarm"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Set an alarm for 7 AM.",
+   "want": [
+    "alarm"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What alarms do I have?",
+   "want": [
+    "alarm"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Turn off my alarm for the morning.",
+   "want": [
+    "alarm"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Turn on the living room lights.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Kitchen lights off.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Dim the bedroom lights to 20 percent.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Turn the bedroom fan on, it's stuffy.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Start the coffee maker.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Are the kitchen lights still on?",
+   "want": [
+    "ha_state"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the temperature in the bedroom?",
+   "want": [
+    "ha_state"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How humid is it in here?",
+   "want": [
+    "ha_state"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the weather like?",
+   "want": [
+    "weather"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Do I need an umbrella tomorrow?",
+   "want": [
+    "weather"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How cold is it outside right now?",
+   "want": [
+    "weather"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the forecast for this week?",
+   "want": [
+    "weather"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Remember that my sister's birthday is March third.",
+   "want": [
+    "remember"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Remember I like my coffee with oat milk.",
+   "want": [
+    "remember"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "When is my sister's birthday?",
+   "want": [
+    "recall"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How do I take my coffee?",
+   "want": [
+    "recall"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What am I holding up right now?",
+   "want": [
+    "look"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Do I have something in my teeth? Look at me.",
+   "want": [
+    "look"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Read this label for me.",
+   "want": [
+    "read_text"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Turn on the flashlight.",
+   "want": [
+    "flashlight"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Flashlight off, thanks.",
+   "want": [
+    "flashlight"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Turn your volume down to 30.",
+   "want": [
+    "set_volume"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Make your screen brighter.",
+   "want": [
+    "set_brightness"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Who won the Broncos game last night?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the price of Bitcoin right now?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's in the news today?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Is the Costco on Main Street open right now?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What movies are playing this weekend?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Play some Taylor Swift.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Put on my workout playlist.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Queue up the next album by Radiohead.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Lock the front door.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Is the garage door closed?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Arm the alarm system, we're leaving.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Show me the front door camera.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Change the thermostat schedule for winter.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Add a new automation that turns on the porch light at sunset.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Write me a Python script that renames all my photos by date.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Help me write a cover letter for a nursing job.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's 17 percent of 2,384 plus the cube root of 729?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Plan a three day road trip from Denver to Moab with stops.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Explain how mRNA vaccines work in detail.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Think hard: should I refinance my mortgage at 5.8 percent?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Ask the big brain what the tallest building in Asia is.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the population of Mongolia?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Who is the current prime minister of Japan?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "When does daylight saving time end this year?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How long do I roast a 14 pound turkey?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What was the score of the Nuggets game?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Find me a recipe for chicken tikka masala.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the gas price near me?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Summarize the history of the Ottoman Empire.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Translate 'where is the train station' into Japanese and explain the grammar.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Book a table for two at an Italian place tonight.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Who sang that song that goes 'we will rock you'? Play it.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What are the side effects of ibuprofen with lisinopril?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Is there a storm warning for Denver county?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How do I fix error code E21 on my Bosch dishwasher?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How are you today, Nyx?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Tell me a joke.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Good morning!",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's your favorite food?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "I'm so tired today.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Do you like music?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Thank you, you're the best.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Good night, Nyx.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 5,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's your name?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Are you a robot?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "I love you.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What do you do for fun?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 2,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How many legs does a spider have?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What color do you get mixing blue and yellow?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's two plus two?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Say something nice to me.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "I had a rough day at work.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Never mind.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Can you keep a secret?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Who made you?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Do you dream?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What's the capital of France?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "The smoke alarm is going off!",
+   "want": [
+    "ask_big_brain",
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "I fell and I think my wrist is broken.",
+   "want": [
+    "none",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "I just got some really bad news.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "I think someone is trying to get in the back door.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Turn off all the lights in the house.",
+   "want": [
+    "ha_call",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "How far away is the moon?",
+   "want": [
+    "none",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "What year did World War Two end?",
+   "want": [
+    "none",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 4,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  },
+  {
+   "say": "Set a timer for 3 minutes and turn on the kitchen lights.",
+   "want": [
+    "timer",
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": "Remote end closed connection without response",
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 3,
+   "prompt_n": null,
+   "prompt_ms": null,
+   "gen_n": null,
+   "gen_ms": null,
+   "reasoning_chars": 0
+  }
+ ]
+}

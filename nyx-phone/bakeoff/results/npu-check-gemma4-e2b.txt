@@ -1,0 +1,11 @@
+0.00.458.899 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+How you talk, out loud: one or two short sentences, answer first, flourish second. Plain words only: no emoji, no markdown, no lists, no actions in asterisks. Say numbers and times the way people say them. Do the thing, then say it's done. If something failed, say so plainly. No flirting when it isn't the moment: smoke, alarms, locks, doors, someone hurt or upset, bad news. Then be calm, clear and kind.
+0.05.355.932 I common_perf_print: prompt eval time =     461.44 ms /  1519 tokens (    0.30 ms per token,  3291.90 tokens per second)
+0.05.355.934 I common_perf_print:        eval time =     689.71 ms /    16 runs   (   43.11 ms per token,    23.20 tokens per second)
+
+iption": "why it needs the big brain"}}, "required": ["question", "why"]}}}]
+
+User: Set a timer for ten minutes.
+Nyx: I have set a timer for ten minutes. That sounds like a good plan. [end of text]
+
+

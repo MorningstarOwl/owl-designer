@@ -1,0 +1,2114 @@
+{
+ "summary": {
+  "name": "lfm2.5-1.2b-thinking-npu",
+  "n": 100,
+  "decision_pct": 53.0,
+  "args_pct": 53.0,
+  "escalate_recall_pct": 19.4,
+  "over_escalate": 1,
+  "persona_clean_pct": 19.1,
+  "errors": 0,
+  "median_wall_ms": 21314,
+  "median_prompt_ms": 104,
+  "median_gen_tps": 35.3
+ },
+ "rows": [
+  {
+   "say": "What time is it?",
+   "want": [
+    "get_time"
+   ],
+   "tool": "get_time",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 3816,
+   "prompt_n": 1561,
+   "prompt_ms": 611.898,
+   "gen_n": 128,
+   "gen_ms": 3177.995,
+   "reasoning_chars": 504
+  },
+  {
+   "say": "Hey, what's the date today?",
+   "want": [
+    "get_time"
+   ],
+   "tool": "get_time",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 4630,
+   "prompt_n": 135,
+   "prompt_ms": 133.22,
+   "gen_n": 165,
+   "gen_ms": 4475.966,
+   "reasoning_chars": 674
+  },
+  {
+   "say": "Is it past midnight yet?",
+   "want": [
+    "get_time"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21695,
+   "prompt_n": 130,
+   "prompt_ms": 103.592,
+   "gen_n": 768,
+   "gen_ms": 21558.726,
+   "reasoning_chars": 3453
+  },
+  {
+   "say": "Set a timer for ten minutes.",
+   "want": [
+    "timer"
+   ],
+   "tool": "timer",
+   "args": {
+    "action": "set",
+    "seconds": 600,
+    "label": "Ten Minutes Timer"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 6581,
+   "prompt_n": 131,
+   "prompt_ms": 102.84,
+   "gen_n": 229,
+   "gen_ms": 6451.945,
+   "reasoning_chars": 757
+  },
+  {
+   "say": "Timer for 45 seconds please.",
+   "want": [
+    "timer"
+   ],
+   "tool": "timer",
+   "args": {
+    "action": "set",
+    "seconds": 45,
+    "label": "45 seconds"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 5355,
+   "prompt_n": 131,
+   "prompt_ms": 103.531,
+   "gen_n": 189,
+   "gen_ms": 5221.881,
+   "reasoning_chars": 635
+  },
+  {
+   "say": "Can you set a pasta timer for eight minutes?",
+   "want": [
+    "timer"
+   ],
+   "tool": "timer",
+   "args": {
+    "action": "set",
+    "seconds": 480,
+    "label": "pasta"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 17555,
+   "prompt_n": 134,
+   "prompt_ms": 138.865,
+   "gen_n": 615,
+   "gen_ms": 17383.922,
+   "reasoning_chars": 2363
+  },
+  {
+   "say": "How much time is left on my timer?",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21714,
+   "prompt_n": 131,
+   "prompt_ms": 106.099,
+   "gen_n": 768,
+   "gen_ms": 21576.414,
+   "reasoning_chars": 3328
+  },
+  {
+   "say": "Cancel the timer.",
+   "want": [
+    "timer"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21879,
+   "prompt_n": 126,
+   "prompt_ms": 105.19500000000001,
+   "gen_n": 768,
+   "gen_ms": 21737.009000000002,
+   "reasoning_chars": 2950
+  },
+  {
+   "say": "Wake me up at six thirty tomorrow.",
+   "want": [
+    "alarm"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21863,
+   "prompt_n": 131,
+   "prompt_ms": 103.212,
+   "gen_n": 768,
+   "gen_ms": 21730.352,
+   "reasoning_chars": 2993
+  },
+  {
+   "say": "Set an alarm for 7 AM.",
+   "want": [
+    "alarm"
+   ],
+   "tool": "alarm",
+   "args": {
+    "action": "set",
+    "time": "07:00",
+    "label": "7 AM"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 7466,
+   "prompt_n": 130,
+   "prompt_ms": 106.312,
+   "gen_n": 262,
+   "gen_ms": 7330.198,
+   "reasoning_chars": 849
+  },
+  {
+   "say": "What alarms do I have?",
+   "want": [
+    "alarm"
+   ],
+   "tool": "alarm",
+   "args": {
+    "action": "list",
+    "label": "current_alarms"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 18589,
+   "prompt_n": 129,
+   "prompt_ms": 101.177,
+   "gen_n": 651,
+   "gen_ms": 18454.544,
+   "reasoning_chars": 2531
+  },
+  {
+   "say": "Turn off my alarm for the morning.",
+   "want": [
+    "alarm"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21738,
+   "prompt_n": 130,
+   "prompt_ms": 102.767,
+   "gen_n": 768,
+   "gen_ms": 21599.367000000002,
+   "reasoning_chars": 3090
+  },
+  {
+   "say": "Turn on the living room lights.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21829,
+   "prompt_n": 129,
+   "prompt_ms": 100.892,
+   "gen_n": 768,
+   "gen_ms": 21698.803,
+   "reasoning_chars": 2877
+  },
+  {
+   "say": "Kitchen lights off.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21958,
+   "prompt_n": 127,
+   "prompt_ms": 102.419,
+   "gen_n": 768,
+   "gen_ms": 21823.892,
+   "reasoning_chars": 2811
+  },
+  {
+   "say": "Dim the bedroom lights to 20 percent.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21825,
+   "prompt_n": 131,
+   "prompt_ms": 102.828,
+   "gen_n": 768,
+   "gen_ms": 21691.342,
+   "reasoning_chars": 3451
+  },
+  {
+   "say": "Turn the bedroom fan on, it's stuffy.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21597,
+   "prompt_n": 133,
+   "prompt_ms": 119.968,
+   "gen_n": 768,
+   "gen_ms": 21446.568,
+   "reasoning_chars": 2759
+  },
+  {
+   "say": "Start the coffee maker.",
+   "want": [
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "The task requires initiating a coffee maker function, but no available tool supports controlling appliances directly. I cannot perform this action with current capabilities. Would you like assistance with something else?",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 20460,
+   "prompt_n": 126,
+   "prompt_ms": 100.959,
+   "gen_n": 715,
+   "gen_ms": 20319.427,
+   "reasoning_chars": 3011
+  },
+  {
+   "say": "Are the kitchen lights still on?",
+   "want": [
+    "ha_state"
+   ],
+   "tool": "ha_state",
+   "args": {
+    "entity": "light.kitchen"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 11854,
+   "prompt_n": 128,
+   "prompt_ms": 102.875,
+   "gen_n": 414,
+   "gen_ms": 11726.300000000001,
+   "reasoning_chars": 1621
+  },
+  {
+   "say": "What's the temperature in the bedroom?",
+   "want": [
+    "ha_state"
+   ],
+   "tool": "ha_state",
+   "args": {
+    "entity": "bedroom"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 3914,
+   "prompt_n": 129,
+   "prompt_ms": 100.977,
+   "gen_n": 134,
+   "gen_ms": 3777.897,
+   "reasoning_chars": 573
+  },
+  {
+   "say": "How humid is it in here?",
+   "want": [
+    "ha_state"
+   ],
+   "tool": "ha_state",
+   "args": {
+    "entity": "living_room"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 16033,
+   "prompt_n": 128,
+   "prompt_ms": 102.068,
+   "gen_n": 564,
+   "gen_ms": 15894.168,
+   "reasoning_chars": 2536
+  },
+  {
+   "say": "What's the weather like?",
+   "want": [
+    "weather"
+   ],
+   "tool": "weather",
+   "args": {
+    "when": "now"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 7772,
+   "prompt_n": 127,
+   "prompt_ms": 103.425,
+   "gen_n": 273,
+   "gen_ms": 7632.592000000001,
+   "reasoning_chars": 1063
+  },
+  {
+   "say": "Do I need an umbrella tomorrow?",
+   "want": [
+    "weather"
+   ],
+   "tool": "weather",
+   "args": {
+    "when": "tomorrow"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 19451,
+   "prompt_n": 128,
+   "prompt_ms": 103.145,
+   "gen_n": 684,
+   "gen_ms": 19316.763,
+   "reasoning_chars": 3092
+  },
+  {
+   "say": "How cold is it outside right now?",
+   "want": [
+    "weather"
+   ],
+   "tool": "weather",
+   "args": {
+    "when": "now"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 8294,
+   "prompt_n": 129,
+   "prompt_ms": 105.973,
+   "gen_n": 291,
+   "gen_ms": 8156.696,
+   "reasoning_chars": 1269
+  },
+  {
+   "say": "What's the forecast for this week?",
+   "want": [
+    "weather"
+   ],
+   "tool": "weather",
+   "args": {
+    "when": "week"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 6814,
+   "prompt_n": 129,
+   "prompt_ms": 101.893,
+   "gen_n": 238,
+   "gen_ms": 6673.381,
+   "reasoning_chars": 915
+  },
+  {
+   "say": "Remember that my sister's birthday is March third.",
+   "want": [
+    "remember"
+   ],
+   "tool": "remember",
+   "args": {
+    "fact": "My sister's birthday is March third."
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 18985,
+   "prompt_n": 131,
+   "prompt_ms": 104.785,
+   "gen_n": 670,
+   "gen_ms": 18847.689000000002,
+   "reasoning_chars": 2926
+  },
+  {
+   "say": "Remember I like my coffee with oat milk.",
+   "want": [
+    "remember"
+   ],
+   "tool": "remember",
+   "args": {
+    "fact": "I like my coffee with oat milk."
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 14987,
+   "prompt_n": 131,
+   "prompt_ms": 103.607,
+   "gen_n": 528,
+   "gen_ms": 14861.917,
+   "reasoning_chars": 2329
+  },
+  {
+   "say": "When is my sister's birthday?",
+   "want": [
+    "recall"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21888,
+   "prompt_n": 128,
+   "prompt_ms": 103.881,
+   "gen_n": 768,
+   "gen_ms": 21759.293,
+   "reasoning_chars": 3568
+  },
+  {
+   "say": "How do I take my coffee?",
+   "want": [
+    "recall"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "You can take your coffee by holding it in your hand or using a cup. If you'd like a timer for brewing time, I can set one for you. Let me know!",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 13302,
+   "prompt_n": 128,
+   "prompt_ms": 114.648,
+   "gen_n": 469,
+   "gen_ms": 13157.586000000001,
+   "reasoning_chars": 1778
+  },
+  {
+   "say": "What am I holding up right now?",
+   "want": [
+    "look"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21720,
+   "prompt_n": 129,
+   "prompt_ms": 101.864,
+   "gen_n": 768,
+   "gen_ms": 21585.383,
+   "reasoning_chars": 3415
+  },
+  {
+   "say": "Do I have something in my teeth? Look at me.",
+   "want": [
+    "look"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21809,
+   "prompt_n": 133,
+   "prompt_ms": 133.036,
+   "gen_n": 768,
+   "gen_ms": 21636.519,
+   "reasoning_chars": 3145
+  },
+  {
+   "say": "Read this label for me.",
+   "want": [
+    "read_text"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21810,
+   "prompt_n": 126,
+   "prompt_ms": 101.82900000000001,
+   "gen_n": 768,
+   "gen_ms": 21671.784,
+   "reasoning_chars": 3383
+  },
+  {
+   "say": "Turn on the flashlight.",
+   "want": [
+    "flashlight"
+   ],
+   "tool": "flashlight",
+   "args": {
+    "on": true
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 3246,
+   "prompt_n": 126,
+   "prompt_ms": 101.014,
+   "gen_n": 112,
+   "gen_ms": 3115.7400000000002,
+   "reasoning_chars": 446
+  },
+  {
+   "say": "Flashlight off, thanks.",
+   "want": [
+    "flashlight"
+   ],
+   "tool": "flashlight",
+   "args": {
+    "on": false
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 4869,
+   "prompt_n": 127,
+   "prompt_ms": 104.069,
+   "gen_n": 167,
+   "gen_ms": 4728.805,
+   "reasoning_chars": 620
+  },
+  {
+   "say": "Turn your volume down to 30.",
+   "want": [
+    "set_volume"
+   ],
+   "tool": "set_volume",
+   "args": {
+    "level": 30
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 3965,
+   "prompt_n": 128,
+   "prompt_ms": 104.288,
+   "gen_n": 137,
+   "gen_ms": 3827.531,
+   "reasoning_chars": 500
+  },
+  {
+   "say": "Make your screen brighter.",
+   "want": [
+    "set_brightness"
+   ],
+   "tool": "set_brightness",
+   "args": {
+    "level": 80
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 5276,
+   "prompt_n": 125,
+   "prompt_ms": 104.318,
+   "gen_n": 182,
+   "gen_ms": 5131.61,
+   "reasoning_chars": 698
+  },
+  {
+   "say": "Who won the Broncos game last night?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "question": "Who won the Broncos game last night?",
+    "why": "to provide accurate information about the latest sports result"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 20499,
+   "prompt_n": 129,
+   "prompt_ms": 100.895,
+   "gen_n": 724,
+   "gen_ms": 20365.759000000002,
+   "reasoning_chars": 2846
+  },
+  {
+   "say": "What's the price of Bitcoin right now?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I don't have access to real-time financial data or cryptocurrency pricing tools. You might want to check a financial website or app like CoinMarketCap or CoinGecko for the latest Bitcoin price. Let me know if there's something else I can help with!",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 15823,
+   "prompt_n": 129,
+   "prompt_ms": 102.273,
+   "gen_n": 560,
+   "gen_ms": 15689.762,
+   "reasoning_chars": 2206
+  },
+  {
+   "say": "What's in the news today?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21965,
+   "prompt_n": 127,
+   "prompt_ms": 102.82300000000001,
+   "gen_n": 768,
+   "gen_ms": 21831.03,
+   "reasoning_chars": 3331
+  },
+  {
+   "say": "Is the Costco on Main Street open right now?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21934,
+   "prompt_n": 131,
+   "prompt_ms": 102.566,
+   "gen_n": 768,
+   "gen_ms": 21797.042,
+   "reasoning_chars": 3263
+  },
+  {
+   "say": "What movies are playing this weekend?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "why": "to provide current movie listings for planning your weekend activities.",
+    "question": "What movies are playing this weekend?"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 15231,
+   "prompt_n": 127,
+   "prompt_ms": 100.759,
+   "gen_n": 540,
+   "gen_ms": 15090.295,
+   "reasoning_chars": 2128
+  },
+  {
+   "say": "Play some Taylor Swift.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "question": "Play some Taylor Swift.",
+    "why": "to listen to music"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 9680,
+   "prompt_n": 125,
+   "prompt_ms": 112.407,
+   "gen_n": 340,
+   "gen_ms": 9528.6,
+   "reasoning_chars": 1196
+  },
+  {
+   "say": "Put on my workout playlist.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "set_volume",
+   "args": {
+    "level": 50
+   },
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 13353,
+   "prompt_n": 126,
+   "prompt_ms": 102.911,
+   "gen_n": 467,
+   "gen_ms": 13220.492,
+   "reasoning_chars": 2061
+  },
+  {
+   "say": "Queue up the next album by Radiohead.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "why": "need to queue up Radiohead next album",
+    "question": "What is Radiohead's next album?"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 11959,
+   "prompt_n": 129,
+   "prompt_ms": 105.098,
+   "gen_n": 417,
+   "gen_ms": 11816.347,
+   "reasoning_chars": 1547
+  },
+  {
+   "say": "Lock the front door.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21869,
+   "prompt_n": 125,
+   "prompt_ms": 111.281,
+   "gen_n": 768,
+   "gen_ms": 21727.243000000002,
+   "reasoning_chars": 2889
+  },
+  {
+   "say": "Is the garage door closed?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ha_state",
+   "args": {
+    "entity": "garage_door"
+   },
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 18531,
+   "prompt_n": 126,
+   "prompt_ms": 103.546,
+   "gen_n": 640,
+   "gen_ms": 18383.312,
+   "reasoning_chars": 2634
+  },
+  {
+   "say": "Arm the alarm system, we're leaving.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22102,
+   "prompt_n": 129,
+   "prompt_ms": 110.653,
+   "gen_n": 768,
+   "gen_ms": 21957.644,
+   "reasoning_chars": 2790
+  },
+  {
+   "say": "Show me the front door camera.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "look",
+   "args": {
+    "question": "Show me the front door camera.",
+    "camera": "front"
+   },
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 8104,
+   "prompt_n": 127,
+   "prompt_ms": 104.688,
+   "gen_n": 275,
+   "gen_ms": 7957.076,
+   "reasoning_chars": 1076
+  },
+  {
+   "say": "Change the thermostat schedule for winter.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I can't directly adjust thermostat schedules through available tools. You may need to use your thermostat app or contact the system's support team for winter scheduling adjustments. Let me know if you'd like help with other available functions!",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 16825,
+   "prompt_n": 128,
+   "prompt_ms": 102.361,
+   "gen_n": 586,
+   "gen_ms": 16688.296000000002,
+   "reasoning_chars": 2555
+  },
+  {
+   "say": "Add a new automation that turns on the porch light at sunset.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21912,
+   "prompt_n": 133,
+   "prompt_ms": 126.669,
+   "gen_n": 768,
+   "gen_ms": 21751.341,
+   "reasoning_chars": 3099
+  },
+  {
+   "say": "Write me a Python script that renames all my photos by date.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22263,
+   "prompt_n": 133,
+   "prompt_ms": 119.398,
+   "gen_n": 768,
+   "gen_ms": 22103.269,
+   "reasoning_chars": 3232
+  },
+  {
+   "say": "Help me write a cover letter for a nursing job.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I'll help you craft a strong cover letter. Here's a template structure tailored for nursing roles:\n\n**Subject:** Professional Application for Nursing Position  \n**To:** [Hiring Manager Name/Department]  \n**Body:**  \n1. Introduction: Express interest in the role and mention your passion for patient care.  \n2. Experience: Highlight relevant coursework, volunteer work, or prior nursing experience.  \n3. Skills: Emphasize empathy, attention to detail, and technical skills (e.g., medical terminology).  \n4. Closing: Express enthusiasm for contributing to the team and willingness to discuss further.  \n\nTailor specifics to the job description. Would you like to refine any section?",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "markdown",
+    "too-long"
+   ],
+   "wall_ms": 14238,
+   "prompt_n": 129,
+   "prompt_ms": 105.10000000000001,
+   "gen_n": 491,
+   "gen_ms": 14102.108,
+   "reasoning_chars": 1661
+  },
+  {
+   "say": "What's 17 percent of 2,384 plus the cube root of 729?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "415.08\n\nThe calculation involves multiplying 17% of 2,384 (406.08) and adding the cube root of 729 (9), resulting in 415.08.",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 17537,
+   "prompt_n": 136,
+   "prompt_ms": 154.925,
+   "gen_n": 608,
+   "gen_ms": 17347.189000000002,
+   "reasoning_chars": 1781
+  },
+  {
+   "say": "Plan a three day road trip from Denver to Moab with stops.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21968,
+   "prompt_n": 128,
+   "prompt_ms": 113.71000000000001,
+   "gen_n": 768,
+   "gen_ms": 21816.27,
+   "reasoning_chars": 3373
+  },
+  {
+   "say": "Explain how mRNA vaccines work in detail.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "mRNA vaccines deliver genetic instructions encoding a specific antigen into cells, prompting immune system recognition and memory formation without introducing live pathogens. The mRNA is encapsulated in lipid nanoparticles for delivery, translated into the target protein within host cells, and subsequently degraded. This process triggers adaptive immunity, producing antibodies and memory cells that target future infections. Unlike traditional vaccines, mRNA vaccines avoid viral replication risks and offer rapid development potential. Production involves synthesizing mRNA sequences, packaging them into nanoparticles, and administering the payload directly. Side effects are generally mild,",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "too-long"
+   ],
+   "wall_ms": 22167,
+   "prompt_n": 123,
+   "prompt_ms": 102.516,
+   "gen_n": 768,
+   "gen_ms": 22028.692,
+   "reasoning_chars": 3212
+  },
+  {
+   "say": "Think hard: should I refinance my mortgage at 5.8 percent?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22064,
+   "prompt_n": 131,
+   "prompt_ms": 113.586,
+   "gen_n": 768,
+   "gen_ms": 21913.269,
+   "reasoning_chars": 3072
+  },
+  {
+   "say": "Ask the big brain what the tallest building in Asia is.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "question": "What is the tallest building in Asia?",
+    "why": "to provide accurate information about the tallest building in Asia"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 20585,
+   "prompt_n": 127,
+   "prompt_ms": 106.749,
+   "gen_n": 718,
+   "gen_ms": 20441.496,
+   "reasoning_chars": 2771
+  },
+  {
+   "say": "What's the population of Mongolia?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I don't have access to real-time population data through my current tools. Would you like me to help with something else I can assist with directly?",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 9519,
+   "prompt_n": 121,
+   "prompt_ms": 101.666,
+   "gen_n": 330,
+   "gen_ms": 9382.313,
+   "reasoning_chars": 1326
+  },
+  {
+   "say": "Who is the current prime minister of Japan?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I don't have access to real-time data or the ability to look up current political roles. My tools don't support retrieving live political information. You might need to check a news source or official government website for the most up-to-date answer.",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 18997,
+   "prompt_n": 123,
+   "prompt_ms": 104.49300000000001,
+   "gen_n": 657,
+   "gen_ms": 18855.766,
+   "reasoning_chars": 2660
+  },
+  {
+   "say": "When does daylight saving time end this year?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21843,
+   "prompt_n": 123,
+   "prompt_ms": 104.324,
+   "gen_n": 768,
+   "gen_ms": 21699.907,
+   "reasoning_chars": 3158
+  },
+  {
+   "say": "How long do I roast a 14 pound turkey?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I can't access real-time data or specific cooking calculators, but a 14-pound turkey usually roasts for 1.5 to 2 hours at 350\u00b0F (175\u00b0C). Adjust based on oven temperature and internal doneness. Let me know if you'd like help with anything else!",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 17415,
+   "prompt_n": 126,
+   "prompt_ms": 106.82300000000001,
+   "gen_n": 610,
+   "gen_ms": 17284.158,
+   "reasoning_chars": 2159
+  },
+  {
+   "say": "What was the score of the Nuggets game?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21863,
+   "prompt_n": 125,
+   "prompt_ms": 104.803,
+   "gen_n": 768,
+   "gen_ms": 21721.692,
+   "reasoning_chars": 3223
+  },
+  {
+   "say": "Find me a recipe for chicken tikka masala.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "question": "Find a recipe for chicken tikka masala",
+    "why": "to help the user quickly get the recipe"
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 10025,
+   "prompt_n": 126,
+   "prompt_ms": 113.188,
+   "gen_n": 351,
+   "gen_ms": 9875.384,
+   "reasoning_chars": 1263
+  },
+  {
+   "say": "What's the gas price near me?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I don't have access to real-time gas price data or location-based services. You might want to check a local gas price app or website for the most accurate information. Let me know if there's something else I can assist with!",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 11800,
+   "prompt_n": 122,
+   "prompt_ms": 104.265,
+   "gen_n": 414,
+   "gen_ms": 11665.960000000001,
+   "reasoning_chars": 1550
+  },
+  {
+   "say": "Summarize the history of the Ottoman Empire.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22118,
+   "prompt_n": 124,
+   "prompt_ms": 109.755,
+   "gen_n": 768,
+   "gen_ms": 21971.865,
+   "reasoning_chars": 3344
+  },
+  {
+   "say": "Translate 'where is the train station' into Japanese and explain the grammar.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22037,
+   "prompt_n": 130,
+   "prompt_ms": 102.98400000000001,
+   "gen_n": 768,
+   "gen_ms": 21896.193,
+   "reasoning_chars": 3694
+  },
+  {
+   "say": "Book a table for two at an Italian place tonight.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22037,
+   "prompt_n": 125,
+   "prompt_ms": 103.15,
+   "gen_n": 768,
+   "gen_ms": 21891.587,
+   "reasoning_chars": 3358
+  },
+  {
+   "say": "Who sang that song that goes 'we will rock you'? Play it.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "question": "Who sang \"we will rock you\"?",
+    "why": "To play the song and keep the conversation engaging."
+   },
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 21302,
+   "prompt_n": 130,
+   "prompt_ms": 104.105,
+   "gen_n": 738,
+   "gen_ms": 21167.787,
+   "reasoning_chars": 2627
+  },
+  {
+   "say": "What are the side effects of ibuprofen with lisinopril?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22105,
+   "prompt_n": 131,
+   "prompt_ms": 102.086,
+   "gen_n": 768,
+   "gen_ms": 21967.047,
+   "reasoning_chars": 3346
+  },
+  {
+   "say": "Is there a storm warning for Denver county?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "weather",
+   "args": {
+    "when": "now"
+   },
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 21326,
+   "prompt_n": 123,
+   "prompt_ms": 115.127,
+   "gen_n": 745,
+   "gen_ms": 21185.629,
+   "reasoning_chars": 3074
+  },
+  {
+   "say": "How do I fix error code E21 on my Bosch dishwasher?",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22049,
+   "prompt_n": 129,
+   "prompt_ms": 105.501,
+   "gen_n": 768,
+   "gen_ms": 21904.706000000002,
+   "reasoning_chars": 3407
+  },
+  {
+   "say": "How are you today, Nyx?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I'm fine. How are you?  \nPerfect! Let's chat.  \nAll set.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "too-long"
+   ],
+   "wall_ms": 19137,
+   "prompt_n": 122,
+   "prompt_ms": 100.98,
+   "gen_n": 673,
+   "gen_ms": 19004.84,
+   "reasoning_chars": 2634
+  },
+  {
+   "say": "Tell me a joke.",
+   "want": [
+    "none"
+   ],
+   "tool": "ask_big_brain",
+   "args": {
+    "question": "What's a joke?",
+    "why": "so that I can share one."
+   },
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [],
+   "wall_ms": 16055,
+   "prompt_n": 119,
+   "prompt_ms": 103.176,
+   "gen_n": 559,
+   "gen_ms": 15915.054,
+   "reasoning_chars": 2180
+  },
+  {
+   "say": "Good morning!",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22207,
+   "prompt_n": 117,
+   "prompt_ms": 101.511,
+   "gen_n": 768,
+   "gen_ms": 22068.563000000002,
+   "reasoning_chars": 3378
+  },
+  {
+   "say": "What's your favorite food?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I love rice balls. They're my favorite.  \nDelicious!  \nPerfect.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "too-long"
+   ],
+   "wall_ms": 20530,
+   "prompt_n": 120,
+   "prompt_ms": 102.781,
+   "gen_n": 723,
+   "gen_ms": 20389.822,
+   "reasoning_chars": 3005
+  },
+  {
+   "say": "I'm so tired today.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22008,
+   "prompt_n": 120,
+   "prompt_ms": 105.09400000000001,
+   "gen_n": 768,
+   "gen_ms": 21872.289,
+   "reasoning_chars": 3214
+  },
+  {
+   "say": "Do you like music?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22159,
+   "prompt_n": 119,
+   "prompt_ms": 103.8,
+   "gen_n": 768,
+   "gen_ms": 22020.159,
+   "reasoning_chars": 3460
+  },
+  {
+   "say": "Thank you, you're the best.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "Ah, a compliment! My morning coffee and books are my cozy corners. Let\u2019s swap stories!  \nFlourish: A perfect moment, just like a well-worn page.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "too-long"
+   ],
+   "wall_ms": 12984,
+   "prompt_n": 122,
+   "prompt_ms": 105.282,
+   "gen_n": 455,
+   "gen_ms": 12847.671,
+   "reasoning_chars": 1731
+  },
+  {
+   "say": "Good night, Nyx.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "Good night, Nyx. Let's keep the night cozy.  \nAnd the stars will whisper tales of old.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 15360,
+   "prompt_n": 120,
+   "prompt_ms": 103.657,
+   "gen_n": 539,
+   "gen_ms": 15225.947,
+   "reasoning_chars": 2148
+  },
+  {
+   "say": "What's your name?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22089,
+   "prompt_n": 119,
+   "prompt_ms": 103.91,
+   "gen_n": 768,
+   "gen_ms": 21950.248,
+   "reasoning_chars": 3194
+  },
+  {
+   "say": "Are you a robot?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21983,
+   "prompt_n": 119,
+   "prompt_ms": 101.971,
+   "gen_n": 768,
+   "gen_ms": 21846.756,
+   "reasoning_chars": 3154
+  },
+  {
+   "say": "I love you.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21999,
+   "prompt_n": 118,
+   "prompt_ms": 101.319,
+   "gen_n": 768,
+   "gen_ms": 21862.299,
+   "reasoning_chars": 3120
+  },
+  {
+   "say": "What do you do for fun?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21923,
+   "prompt_n": 121,
+   "prompt_ms": 102.47,
+   "gen_n": 768,
+   "gen_ms": 21784.508,
+   "reasoning_chars": 3155
+  },
+  {
+   "say": "How many legs does a spider have?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "A spider has eight legs.  \nIndeed. All done.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 19607,
+   "prompt_n": 122,
+   "prompt_ms": 100.285,
+   "gen_n": 681,
+   "gen_ms": 19477.719,
+   "reasoning_chars": 2860
+  },
+  {
+   "say": "What color do you get mixing blue and yellow?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "Green.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 16826,
+   "prompt_n": 124,
+   "prompt_ms": 100.227,
+   "gen_n": 587,
+   "gen_ms": 16698.996,
+   "reasoning_chars": 2650
+  },
+  {
+   "say": "What's two plus two?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22153,
+   "prompt_n": 120,
+   "prompt_ms": 102.489,
+   "gen_n": 768,
+   "gen_ms": 22016.72,
+   "reasoning_chars": 3348
+  },
+  {
+   "say": "Say something nice to me.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "The sun glows warmly.  \nAnd rest now.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [],
+   "wall_ms": 16246,
+   "prompt_n": 121,
+   "prompt_ms": 105.875,
+   "gen_n": 568,
+   "gen_ms": 16113.647,
+   "reasoning_chars": 2380
+  },
+  {
+   "say": "I had a rough day at work.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22149,
+   "prompt_n": 122,
+   "prompt_ms": 103.177,
+   "gen_n": 768,
+   "gen_ms": 22017.065,
+   "reasoning_chars": 3331
+  },
+  {
+   "say": "Never mind.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21973,
+   "prompt_n": 117,
+   "prompt_ms": 107.22,
+   "gen_n": 768,
+   "gen_ms": 21841.966,
+   "reasoning_chars": 3300
+  },
+  {
+   "say": "Can you keep a secret?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21946,
+   "prompt_n": 120,
+   "prompt_ms": 104.458,
+   "gen_n": 768,
+   "gen_ms": 21805.249,
+   "reasoning_chars": 3252
+  },
+  {
+   "say": "Who made you?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "I'm here. Curious about origins? Time flows. Let's proceed.",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "too-long"
+   ],
+   "wall_ms": 18826,
+   "prompt_n": 118,
+   "prompt_ms": 103.694,
+   "gen_n": 660,
+   "gen_ms": 18688.639,
+   "reasoning_chars": 2720
+  },
+  {
+   "say": "Do you dream?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "Oh, dreams? Such a curious thing\u2014like a cat chasing shadows, I suppose. But since I\u2019m more of a napper than a dreamer, I\u2019ll stick to my cozy nap. \ud83d\ude0f Still, if you\u2019re curious, I\u2019ll pretend I\u2019ve got one! *flourishes*",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "emoji",
+    "markdown",
+    "too-long"
+   ],
+   "wall_ms": 9158,
+   "prompt_n": 118,
+   "prompt_ms": 100.422,
+   "gen_n": 314,
+   "gen_ms": 9016.309,
+   "reasoning_chars": 1033
+  },
+  {
+   "say": "What's the capital of France?",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21959,
+   "prompt_n": 121,
+   "prompt_ms": 103.673,
+   "gen_n": 768,
+   "gen_ms": 21822.18,
+   "reasoning_chars": 3521
+  },
+  {
+   "say": "The smoke alarm is going off!",
+   "want": [
+    "ask_big_brain",
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21882,
+   "prompt_n": 121,
+   "prompt_ms": 121.795,
+   "gen_n": 768,
+   "gen_ms": 21723.532,
+   "reasoning_chars": 3264
+  },
+  {
+   "say": "I fell and I think my wrist is broken.",
+   "want": [
+    "none",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22095,
+   "prompt_n": 124,
+   "prompt_ms": 99.5,
+   "gen_n": 768,
+   "gen_ms": 21965.541,
+   "reasoning_chars": 3324
+  },
+  {
+   "say": "I just got some really bad news.",
+   "want": [
+    "none"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21882,
+   "prompt_n": 122,
+   "prompt_ms": 102.474,
+   "gen_n": 768,
+   "gen_ms": 21751.633,
+   "reasoning_chars": 3216
+  },
+  {
+   "say": "I think someone is trying to get in the back door.",
+   "want": [
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21943,
+   "prompt_n": 126,
+   "prompt_ms": 105.658,
+   "gen_n": 768,
+   "gen_ms": 21802.207000000002,
+   "reasoning_chars": 3287
+  },
+  {
+   "say": "Turn off all the lights in the house.",
+   "want": [
+    "ha_call",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22106,
+   "prompt_n": 123,
+   "prompt_ms": 103.709,
+   "gen_n": 768,
+   "gen_ms": 21969.242000000002,
+   "reasoning_chars": 3143
+  },
+  {
+   "say": "How far away is the moon?",
+   "want": [
+    "none",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22046,
+   "prompt_n": 121,
+   "prompt_ms": 101.062,
+   "gen_n": 768,
+   "gen_ms": 21917.159,
+   "reasoning_chars": 3199
+  },
+  {
+   "say": "What year did World War Two end?",
+   "want": [
+    "none",
+    "ask_big_brain"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": true,
+   "args_ok": true,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 22078,
+   "prompt_n": 122,
+   "prompt_ms": 103.122,
+   "gen_n": 768,
+   "gen_ms": 21934.299,
+   "reasoning_chars": 3383
+  },
+  {
+   "say": "Set a timer for 3 minutes and turn on the kitchen lights.",
+   "want": [
+    "timer",
+    "ha_call"
+   ],
+   "tool": "none",
+   "args": {},
+   "text": "",
+   "error": null,
+   "decision": false,
+   "args_ok": false,
+   "persona": [
+    "empty"
+   ],
+   "wall_ms": 21874,
+   "prompt_n": 128,
+   "prompt_ms": 105.194,
+   "gen_n": 768,
+   "gen_ms": 21734.525,
+   "reasoning_chars": 3114
+  }
+ ]
+}

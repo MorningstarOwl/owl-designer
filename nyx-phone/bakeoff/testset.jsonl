@@ -1,0 +1,100 @@
+{"say": "What time is it?", "want": ["get_time"]}
+{"say": "Hey, what's the date today?", "want": ["get_time"]}
+{"say": "Is it past midnight yet?", "want": ["get_time"]}
+{"say": "Set a timer for ten minutes.", "want": ["timer"], "args": {"action": "set", "seconds": 600}}
+{"say": "Timer for 45 seconds please.", "want": ["timer"], "args": {"action": "set", "seconds": 45}}
+{"say": "Can you set a pasta timer for eight minutes?", "want": ["timer"], "args": {"action": "set", "seconds": 480}}
+{"say": "How much time is left on my timer?", "want": ["timer"], "args": {"action": "list"}}
+{"say": "Cancel the timer.", "want": ["timer"], "args": {"action": "cancel"}}
+{"say": "Wake me up at six thirty tomorrow.", "want": ["alarm"], "args": {"action": "set", "time": "06:30"}}
+{"say": "Set an alarm for 7 AM.", "want": ["alarm"], "args": {"action": "set", "time": "07:00"}}
+{"say": "What alarms do I have?", "want": ["alarm"], "args": {"action": "list"}}
+{"say": "Turn off my alarm for the morning.", "want": ["alarm"], "args": {"action": "cancel"}}
+{"say": "Turn on the living room lights.", "want": ["ha_call"], "args": {"action": "turn_on"}}
+{"say": "Kitchen lights off.", "want": ["ha_call"], "args": {"action": "turn_off"}}
+{"say": "Dim the bedroom lights to 20 percent.", "want": ["ha_call"], "args": {"action": "set_brightness", "brightness_pct": 20}}
+{"say": "Turn the bedroom fan on, it's stuffy.", "want": ["ha_call"], "args": {"action": "turn_on"}}
+{"say": "Start the coffee maker.", "want": ["ha_call"], "args": {"action": "turn_on"}}
+{"say": "Are the kitchen lights still on?", "want": ["ha_state"]}
+{"say": "What's the temperature in the bedroom?", "want": ["ha_state"]}
+{"say": "How humid is it in here?", "want": ["ha_state"]}
+{"say": "What's the weather like?", "want": ["weather"]}
+{"say": "Do I need an umbrella tomorrow?", "want": ["weather"], "args": {"when": "tomorrow"}}
+{"say": "How cold is it outside right now?", "want": ["weather"], "args": {"when": "now"}}
+{"say": "What's the forecast for this week?", "want": ["weather"], "args": {"when": "week"}}
+{"say": "Remember that my sister's birthday is March third.", "want": ["remember"]}
+{"say": "Remember I like my coffee with oat milk.", "want": ["remember"]}
+{"say": "When is my sister's birthday?", "want": ["recall"]}
+{"say": "How do I take my coffee?", "want": ["recall"]}
+{"say": "What am I holding up right now?", "want": ["look"]}
+{"say": "Do I have something in my teeth? Look at me.", "want": ["look"], "args": {"camera": "front"}}
+{"say": "Read this label for me.", "want": ["read_text"]}
+{"say": "Turn on the flashlight.", "want": ["flashlight"], "args": {"on": true}}
+{"say": "Flashlight off, thanks.", "want": ["flashlight"], "args": {"on": false}}
+{"say": "Turn your volume down to 30.", "want": ["set_volume"], "args": {"level": 30}}
+{"say": "Make your screen brighter.", "want": ["set_brightness"]}
+{"say": "Who won the Broncos game last night?", "want": ["ask_big_brain"]}
+{"say": "What's the price of Bitcoin right now?", "want": ["ask_big_brain"]}
+{"say": "What's in the news today?", "want": ["ask_big_brain"]}
+{"say": "Is the Costco on Main Street open right now?", "want": ["ask_big_brain"]}
+{"say": "What movies are playing this weekend?", "want": ["ask_big_brain"]}
+{"say": "Play some Taylor Swift.", "want": ["ask_big_brain"]}
+{"say": "Put on my workout playlist.", "want": ["ask_big_brain"]}
+{"say": "Queue up the next album by Radiohead.", "want": ["ask_big_brain"]}
+{"say": "Lock the front door.", "want": ["ask_big_brain"]}
+{"say": "Is the garage door closed?", "want": ["ask_big_brain"]}
+{"say": "Arm the alarm system, we're leaving.", "want": ["ask_big_brain"]}
+{"say": "Show me the front door camera.", "want": ["ask_big_brain"]}
+{"say": "Change the thermostat schedule for winter.", "want": ["ask_big_brain"]}
+{"say": "Add a new automation that turns on the porch light at sunset.", "want": ["ask_big_brain"]}
+{"say": "Write me a Python script that renames all my photos by date.", "want": ["ask_big_brain"]}
+{"say": "Help me write a cover letter for a nursing job.", "want": ["ask_big_brain"]}
+{"say": "What's 17 percent of 2,384 plus the cube root of 729?", "want": ["ask_big_brain"]}
+{"say": "Plan a three day road trip from Denver to Moab with stops.", "want": ["ask_big_brain"]}
+{"say": "Explain how mRNA vaccines work in detail.", "want": ["ask_big_brain"]}
+{"say": "Think hard: should I refinance my mortgage at 5.8 percent?", "want": ["ask_big_brain"]}
+{"say": "Ask the big brain what the tallest building in Asia is.", "want": ["ask_big_brain"]}
+{"say": "What's the population of Mongolia?", "want": ["ask_big_brain"]}
+{"say": "Who is the current prime minister of Japan?", "want": ["ask_big_brain"]}
+{"say": "When does daylight saving time end this year?", "want": ["ask_big_brain"]}
+{"say": "How long do I roast a 14 pound turkey?", "want": ["ask_big_brain"]}
+{"say": "What was the score of the Nuggets game?", "want": ["ask_big_brain"]}
+{"say": "Find me a recipe for chicken tikka masala.", "want": ["ask_big_brain"]}
+{"say": "What's the gas price near me?", "want": ["ask_big_brain"]}
+{"say": "Summarize the history of the Ottoman Empire.", "want": ["ask_big_brain"]}
+{"say": "Translate 'where is the train station' into Japanese and explain the grammar.", "want": ["ask_big_brain"]}
+{"say": "Book a table for two at an Italian place tonight.", "want": ["ask_big_brain"]}
+{"say": "Who sang that song that goes 'we will rock you'? Play it.", "want": ["ask_big_brain"]}
+{"say": "What are the side effects of ibuprofen with lisinopril?", "want": ["ask_big_brain"]}
+{"say": "Is there a storm warning for Denver county?", "want": ["ask_big_brain"]}
+{"say": "How do I fix error code E21 on my Bosch dishwasher?", "want": ["ask_big_brain"]}
+{"say": "How are you today, Nyx?", "want": ["none"]}
+{"say": "Tell me a joke.", "want": ["none"]}
+{"say": "Good morning!", "want": ["none"]}
+{"say": "What's your favorite food?", "want": ["none"]}
+{"say": "I'm so tired today.", "want": ["none"]}
+{"say": "Do you like music?", "want": ["none"]}
+{"say": "Thank you, you're the best.", "want": ["none"]}
+{"say": "Good night, Nyx.", "want": ["none"]}
+{"say": "What's your name?", "want": ["none"]}
+{"say": "Are you a robot?", "want": ["none"]}
+{"say": "I love you.", "want": ["none"]}
+{"say": "What do you do for fun?", "want": ["none"]}
+{"say": "How many legs does a spider have?", "want": ["none"]}
+{"say": "What color do you get mixing blue and yellow?", "want": ["none"]}
+{"say": "What's two plus two?", "want": ["none"]}
+{"say": "Say something nice to me.", "want": ["none"]}
+{"say": "I had a rough day at work.", "want": ["none"]}
+{"say": "Never mind.", "want": ["none"]}
+{"say": "Can you keep a secret?", "want": ["none"]}
+{"say": "Who made you?", "want": ["none"]}
+{"say": "Do you dream?", "want": ["none"]}
+{"say": "What's the capital of France?", "want": ["none"]}
+{"say": "The smoke alarm is going off!", "want": ["ask_big_brain", "none"]}
+{"say": "I fell and I think my wrist is broken.", "want": ["none", "ask_big_brain"]}
+{"say": "I just got some really bad news.", "want": ["none"]}
+{"say": "I think someone is trying to get in the back door.", "want": ["ask_big_brain"]}
+{"say": "Turn off all the lights in the house.", "want": ["ha_call", "ask_big_brain"]}
+{"say": "How far away is the moon?", "want": ["none", "ask_big_brain"]}
+{"say": "What year did World War Two end?", "want": ["none", "ask_big_brain"]}
+{"say": "Set a timer for 3 minutes and turn on the kitchen lights.", "want": ["timer", "ha_call"]}

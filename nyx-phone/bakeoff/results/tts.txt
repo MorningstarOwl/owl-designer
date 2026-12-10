@@ -1,0 +1,20 @@
+tts v10-heart #sample synth_ms=3891 audio_s=2.53 rtf=1.54
+tts v10-bella #sample synth_ms=3954 audio_s=2.42 rtf=1.63
+tts v10-nicole #sample synth_ms=4474 audio_s=3.22 rtf=1.39
+tts v10-sarah #sample synth_ms=4459 audio_s=2.74 rtf=1.63
+tts v10-sky #sample synth_ms=4116 audio_s=2.87 rtf=1.43
+tts v11-maple #sample synth_ms=4400 audio_s=2.69 rtf=1.64
+tts v11-sol #sample synth_ms=4413 audio_s=2.83 rtf=1.56
+tts v10-heart #1 synth_ms=3915 audio_s=2.54 rtf=1.54
+tts v10-heart #2 synth_ms=4197 audio_s=2.98 rtf=1.41
+tts v10-heart #3 synth_ms=4383 audio_s=3.18 rtf=1.38
+tts v10-heart #4 synth_ms=5343 audio_s=3.93 rtf=1.36
+tts v10-heart #5 synth_ms=2868 audio_s=1.43 rtf=2.01
+tts v10-heart #6 synth_ms=3053 audio_s=1.61 rtf=1.90
+tts v10-heart #7 synth_ms=2946 audio_s=1.38 rtf=2.13
+tts v10-heart #8 synth_ms=2862 audio_s=1.34 rtf=2.14
+load+hi: 2167 ms
+load+hi: 2174 ms
+load+hi: 2188 ms
+threads=2 long sentence: 5206 ms
+threads=6 long sentence: 5150 ms
