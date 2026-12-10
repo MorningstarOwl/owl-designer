@@ -543,3 +543,6 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - Parliament got the same physics the same day (`owl-avatar/owl_avatar/soft.py`, numpy: about 13 ms a frame on the Pi 5
   while she moves; the region shapes are cached per face position), with the phone's short step fade between scene
   pictures. Its earrings are drawn in, so they swing as the phone's scene pictures' do.
+- App v0.5.1: dance-3's lowered arm ended at the wrist (drawn so by Gemini). The user picked candidate 5 of four
+  with her hand drawn in; only its arm was grafted into the pick (the old one is in picks-replaced/). Parliament's
+  waist-up dance-3 crops above the hand, so it needed nothing.
