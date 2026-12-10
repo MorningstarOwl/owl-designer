@@ -474,14 +474,14 @@ class Director:
         return self._blink(now, frame)
 
     def _bubble(self, at, total, now):
-        """The gum bubble: grows, then shrinks back, or now and then pops."""
+        """The gum bubble: grows, then shrinks back, or now and then pops (the gum left stuck over her lips)."""
         grow = total - 0.6
         if at < grow:
             return ((at / grow) ** 0.8, GUM)
         if self.gum_pops:
             if not self.gum_popped:
                 self.gum_popped = True
-                self._burst("pop", GUM, now)
+                self._burst("gum-pop", GUM, now)
             return None
         return (max(0.0, 1 - (at - grow) / 0.6), GUM)
 

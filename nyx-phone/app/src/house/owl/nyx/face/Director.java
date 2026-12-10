@@ -551,10 +551,10 @@ final class Director {
         double grow = tot - 0.6;
         float gx = A.mouth[0] + GUM_DX, gy = A.mouth[1] + GUM_DY;
         if (at < grow) return new float[]{(float) Math.pow(at / grow, 0.8), gx, gy};
-        if (gumPops) {
+        if (gumPops) {                                   // it pops: the gum left stuck over her lips (Fx "pop")
             if (!gumPopped) {
                 gumPopped = true;
-                burst("pop", gx, gy, now);
+                burst("gum-pop", gx, gy, now);
             }
             return null;
         }

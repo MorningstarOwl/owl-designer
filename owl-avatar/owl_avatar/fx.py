@@ -100,6 +100,31 @@ def _dot(r, color):
     return _sprite(2 * r, 2 * r, lambda s, k: pygame.draw.circle(s, color, (s.get_width() / 2,) * 2, s.get_width() / 2))
 
 
+SPLAT_LOBES = ((-0.30, -0.10, 0.16), (0.30, -0.05, 0.15), (-0.18, 0.25, 0.14), (0.20, 0.27, 0.13), (0.0, -0.28, 0.12), (-0.40, 0.15, 0.09), (0.42, 0.18, 0.08))     # (dx, dy, r) x its width
+
+
+SPLAT_DRIPS = ((-0.17, 0.62, 0.055), (0.13, 0.48, 0.045))      # (dx x W, length x H, half width x W)
+
+
+def _splat(w, h):
+    """Burst gum stuck over her lips, goopy: a glossy film (a middle and lobes round it) in the top part, two drips
+    hanging from it, a darker edge, a shine. Its film's middle is at 0.28 of its height."""
+    def d(s, k):
+        W, H = s.get_size()
+        cx, cy = W / 2, H * 0.28
+        fh = W * 0.73
+        parts = [(0.0, 0.0, 0.32)] + list(SPLAT_LOBES)
+        for col, grow in (((235, 112, 170, 225), W * 0.035), ((255, 165, 208, 215), 0)):
+            for dx, dy, r in parts:
+                pygame.draw.circle(s, col, (cx + dx * W, cy + dy * fh), r * W + grow)
+            for dx, ln, hw in SPLAT_DRIPS:
+                x, y1 = cx + dx * W, cy + ln * H
+                pygame.draw.rect(s, col, (x - hw * W - grow, cy, 2 * (hw * W + grow), y1 - cy))
+                pygame.draw.circle(s, col, (x, y1), hw * W * 1.5 + grow)
+        pygame.draw.ellipse(s, (255, 240, 248, 210), (cx - W * 0.22, cy - fh * 0.28, W * 0.18, fh * 0.12))
+    return _sprite(w, h, d)
+
+
 def _bang(h, color):
     def d(s, k):
         W, H = s.get_size()
@@ -129,13 +154,14 @@ def _font(size, bold=True):
 
 class P:
     """One particle: a sprite moving from (x, y) by (vx, vy) px/s plus gravity and sway, fading in and out."""
-    __slots__ = ("img", "x", "y", "vx", "vy", "g", "t0", "life", "sway", "sf", "grow", "alpha", "pop", "fade")
+    __slots__ = ("img", "x", "y", "vx", "vy", "g", "t0", "life", "sway", "sf", "grow", "alpha", "pop", "fade",
+                 "stuck")
 
     def __init__(self, img, x, y, t0, life, vx=0.0, vy=0.0, g=0.0, sway=0.0, sf=0.6, grow=(1.0, 1.0), alpha=255,
-                 pop=False, fade=0.25):
+                 pop=False, fade=0.25, stuck=False):
         self.img, self.x, self.y, self.t0, self.life = img, x, y, t0, life
         self.vx, self.vy, self.g, self.sway, self.sf, self.grow = vx, vy, g, sway, sf, grow
-        self.alpha, self.pop, self.fade = alpha, pop, fade
+        self.alpha, self.pop, self.fade, self.stuck = alpha, pop, fade, stuck   # stuck: there at once, fades out
 
     def draw(self, dst, now, off):
         a = (now - self.t0)
@@ -148,7 +174,7 @@ class P:
         else:
             sc = self.grow[0] + (self.grow[1] - self.grow[0]) * u
             f = self.fade
-            k = min(1.0, u / f if f else 1.0, (1 - u) / f if f else 1.0)
+            k = min(1.0, u / f if f and not self.stuck else 1.0, (1 - u) / f if f else 1.0)
         if sc <= 0.05 or k <= 0:
             return
         img = self.img
@@ -178,7 +204,7 @@ class FX:
         if key not in self._spr:
             name, *a = key
             self._spr[key] = {"star": _star, "heart": _heart, "note": _note, "blob": _blob, "drop": _drop,
-                              "streak": _streak, "flake": _flake, "dot": _dot, "bang": _bang,
+                              "streak": _streak, "flake": _flake, "dot": _dot, "bang": _bang, "splat": _splat,
                               "text": _text}[name](*a)
         return self._spr[key]
 
@@ -262,12 +288,14 @@ class FX:
                 add(P(self.spr(("star", 9, R.choice((GOLD, WHITE, PINK)))), ox + 30 * math.cos(a),
                       oy + 30 * math.sin(a), now, 0.8, vx=70 * math.cos(a), vy=70 * math.sin(a), pop=True,
                       grow=(1, 1.1)))
-        elif name == "pop":
+        elif name in ("pop", "gum-pop"):                       # gum-pop: the bubble, its gum left on her lips
             for i in range(10):
                 a = 2 * math.pi * i / 10
-                add(P(self.spr(("dot", 5, PINK)), ox, oy, now, 0.45, vx=220 * math.cos(a), vy=220 * math.sin(a),
+                add(P(self.spr(("dot", 4, PINK)), ox, oy, now, 0.35, vx=170 * math.cos(a), vy=170 * math.sin(a),
                       fade=0.3))
-            add(P(self.spr(("star", 22, WHITE)), ox, oy, now, 0.35, pop=True))
+            if name == "gum-pop":
+                add(P(self.spr(("splat", 44, 56)), ox, oy + 14, now, 2.6, grow=(0.92, 1.0), fade=0.35, stuck=True))
+            add(P(self.spr(("star", 22, WHITE)), ox, oy, now, 0.3, pop=True))
         elif name == "bang":
             add(P(self.spr(("bang", 34, ROSE)), ox, oy - 20, now, 0.9, pop=True, grow=(1, 1.2)))
         elif name == "sweat":

@@ -65,6 +65,7 @@ final class Fx {
     static Spr streak(float h, int c) { return new Spr("streak", 3, h, c, 255, false, null); }
     static Spr flake(float r) { return new Spr("flake", 2 * r, 2 * r, WHITE, 255, false, null); }
     static Spr dot(float r, int c) { return new Spr("dot", 2 * r, 2 * r, c, 255, false, null); }
+    static Spr splat(float w, float h) { return new Spr("splat", w, h, PINK, 255, false, null); }
     static Spr bang(float h, int c) { return new Spr("bang", h * 0.4f, h, c, 255, false, null); }
     static Spr text(String t, float size, int c) { return new Spr("text", size * 0.6f, size, c, 255, false, t); }
 
@@ -74,6 +75,7 @@ final class Fx {
         float x, y, vx, vy, g, sway, sf = 0.6f, grow0 = 1, grow1 = 1, fade = 0.25f;
         int alpha = 255;
         boolean pop;
+        boolean stuck;              // there at once (no fade in), fading out at the end: the burst gum on her lips
         double t0, life;
         double fall = -1;           // landing on the ground this long after t0 (-1: never): it splashes or settles
         boolean back;               // behind her (it lands farther back than her feet): drawn before her
@@ -272,12 +274,17 @@ final class Fx {
                 }
                 break;
             case "pop":
+            case "gum-pop":                                          // gum-pop: the bubble, its gum left on her lips
                 for (int i = 0; i < 10; i++) {
                     double a = 2 * Math.PI * i / 10;
-                    P p = add(dot(5, PINK), ox, oy, now, 0.45);
-                    p.vx = 220 * (float) Math.cos(a); p.vy = 220 * (float) Math.sin(a); p.fade = 0.3f;
+                    P p = add(dot(4, PINK), ox, oy, now, 0.35);
+                    p.vx = 170 * (float) Math.cos(a); p.vy = 170 * (float) Math.sin(a); p.fade = 0.3f;
                 }
-                add(star(22, WHITE), ox, oy, now, 0.35).pop = true;
+                if (name.equals("gum-pop")) {
+                    P g = add(splat(44, 56), ox, oy + 14, now, 2.6);         // the gum, stuck over her lips
+                    g.grow0 = 0.92f; g.fade = 0.35f; g.stuck = true;
+                }
+                add(star(22, WHITE), ox, oy, now, 0.3).pop = true;
                 break;
             case "bang": {
                 P p = add(bang(34, ROSE), ox, oy - 20, now, 0.9);
@@ -319,7 +326,7 @@ final class Fx {
             } else {
                 sc = (float) (p.grow0 + (p.grow1 - p.grow0) * u);
                 double f = p.fade;
-                k = Math.min(1.0, Math.min(f > 0 ? u / f : 1.0, f > 0 ? (1 - u) / f : 1.0));
+                k = Math.min(1.0, Math.min(f > 0 && !p.stuck ? u / f : 1.0, f > 0 ? (1 - u) / f : 1.0));
             }
             if (sc <= 0.05 || k <= 0) continue;
             drawSprite(c, p.img, x, y, sc, (int) (p.alpha * Math.max(0, k)));
@@ -432,6 +439,32 @@ final class Fx {
             case "dot":
                 circle(c, W / 2, W / 2, W / 2, s.color, alpha);
                 break;
+            case "splat": {               // burst gum, goopy: a glossy film over her lips, two drips, a darker edge
+                float[][] parts = {{0, 0, 0.32f}, {-0.30f, -0.10f, 0.16f}, {0.30f, -0.05f, 0.15f}, {-0.18f, 0.25f, 0.14f},
+                        {0.20f, 0.27f, 0.13f}, {0, -0.28f, 0.12f}, {-0.40f, 0.15f, 0.09f}, {0.42f, 0.18f, 0.08f}};
+                float[][] drips = {{-0.17f, 0.62f, 0.055f}, {0.13f, 0.48f, 0.045f}};   // dx x W, length x H, half width x W
+                float cx = W / 2, cy = H * 0.28f, fh = W * 0.73f;
+                c.saveLayerAlpha(-W, -H, 2 * W, 2 * H, alpha * 220 / 255);   // drawn solid, see-through as one
+                for (int pass = 0; pass < 2; pass++) {
+                    int col = pass == 0 ? rgb(235, 112, 170) : rgb(255, 165, 208);
+                    int a = 255;
+                    float grow = pass == 0 ? W * 0.035f : 0;
+                    for (float[] q : parts) circle(c, cx + q[0] * W, cy + q[1] * fh, q[2] * W + grow, col, a);
+                    for (float[] q : drips) {
+                        float dx = cx + q[0] * W, y1 = cy + q[1] * H, hw = q[2] * W + grow;
+                        paint.setColor(col);
+                        paint.setAlpha(a);
+                        c.drawRect(dx - hw, cy, dx + hw, y1, paint);
+                        circle(c, dx, y1, q[2] * W * 1.5f + grow, col, a);
+                    }
+                }
+                paint.setColor(rgb(255, 240, 248));
+                paint.setAlpha(230);
+                rect.set(cx - W * 0.22f, cy - fh * 0.28f, cx - W * 0.04f, cy - fh * 0.16f);
+                c.drawOval(rect, paint);
+                c.restore();
+                break;
+            }
             case "bang":
                 paint.setColor(s.color);
                 paint.setAlpha(alpha);
