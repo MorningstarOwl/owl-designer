@@ -262,16 +262,34 @@ final class Rig {
         return paint;
     }
 
-    /** Her shadow on the floor under her feet: smaller and fainter the higher she hops. (x, y): her place now, without
-     * the hop. */
+    /** Her shadows on the floor: for each foot on it a small dark one tucked behind its sole (she stands on it, not
+     * above it), and a faint wide one under both. As she hops the feet's shadows go (they're not touching) and the
+     * wide one shrinks and fades. (x, y): her place now, without the hop. feet: x0, x1, y per foot, picture pixels. */
     private void shadow(Canvas c, Pic p, float x, float y, float hop, boolean beach) {
-        if (p == null || p.feet == null) return;
-        float cx = x + (p.feet[0] + p.feet[1]) / 2 * K, cy = y + p.feet[2] * K - 2;
+        if (p == null || p.feet == null || p.feet.length < 3) return;
         float up = Math.min(1, Math.max(0, hop) / 40f);
-        float rx = ((p.feet[1] - p.feet[0]) * K * 0.62f + 16) * (1 - 0.3f * up), ry = rx * 0.17f;
-        int a = (int) ((beach ? 175 : 150) * (1 - 0.5f * up));
+        float l = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
+        for (int i = 0; i + 2 < p.feet.length; i += 3) {
+            l = Math.min(l, p.feet[i]);
+            r = Math.max(r, p.feet[i + 1]);
+            b = Math.max(b, p.feet[i + 2]);
+        }
+        // the wide one, behind both feet
+        float rx = ((r - l) * K * 0.55f + 14) * (1 - 0.3f * up), ry = rx * 0.16f;
+        oval(c, x + (l + r) / 2 * K, y + b * K - ry * 0.9f, rx, ry, (int) ((beach ? 90 : 70) * (1 - 0.6f * up)));
+        if (up >= 1) return;
+        for (int i = 0; i + 2 < p.feet.length; i += 3) {             // each foot's own, where it meets the floor
+            float fw = (p.feet[i + 1] - p.feet[i]) * K;
+            float frx = fw * 0.6f + 3, fry = Math.max(3, frx * 0.3f);
+            oval(c, x + (p.feet[i] + p.feet[i + 1]) / 2 * K, y + p.feet[i + 2] * K - fry * 0.8f, frx, fry,
+                    (int) ((beach ? 200 : 175) * (1 - up)));
+        }
+    }
+
+    private void oval(Canvas c, float cx, float cy, float rx, float ry, int a) {
+        if (a <= 0 || rx <= 0) return;
         shadowPaint.setShader(new android.graphics.RadialGradient(cx, cy, rx,
-                new int[]{(a << 24), ((a / 2) << 24), 0}, new float[]{0, 0.55f, 1},
+                new int[]{(a << 24), ((a / 2) << 24), 0}, new float[]{0, 0.5f, 1},
                 android.graphics.Shader.TileMode.CLAMP));
         c.save();
         c.scale(1, ry / rx, cx, cy);
@@ -675,7 +693,9 @@ final class Rig {
             float sx = shadowed == now_ ? atx : Float.parseFloat(prev[1]);
             float sy = (shadowed == now_ ? aty : Float.parseFloat(prev[2])) + hop;
             shadow(c, shadowed, sx, sy, hop, place != null && place.ground.equals("sand"));
-            feetY = sy + shadowed.feet[2] * K;
+            float lowest = 0;
+            for (int i = 2; i < shadowed.feet.length; i += 3) lowest = Math.max(lowest, shadowed.feet[i]);
+            feetY = sy + lowest * K;
         }
         float far = place == null ? Float.NaN : scr.top + place.far / SETTING_H * scr.height();
         fx.ground(place == null ? null : place.ground, (far - set.map[2]) / m, (feetY - set.map[2]) / m);

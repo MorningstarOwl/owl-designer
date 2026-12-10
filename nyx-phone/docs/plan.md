@@ -568,8 +568,10 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   (snow) and a beach (sunny). The scene picks the place (Rig.SCENE_SETTING), else her outfit (nightgown, bikini,
   snow coat), else her room. A change cross-fades over 1 s.
 - Every picture of her is a cutout now (WebP with alpha; build_full.cutout: the edge-joined backdrop clear, her
-  edge part-clear with the backdrop's colour taken out). Each one's feet ([x0, x1, y], "feet" in the manifests)
-  place her shadow: a soft oval on the floor, smaller and fainter as she hops, darker on the beach.
+  edge part-clear with the backdrop's colour taken out). Each one's feet on the floor ("feet" in the manifests,
+  x0, x1, y per foot; a raised foot isn't one) place her shadows (v0.6.1, after the user saw her hovering over one
+  oval below her feet): a small dark one tucked behind each sole and a faint wide one behind both; as she hops the
+  feet's go and the wide one shrinks and fades.
 - Cross-fades between pictures are a true dissolve in a layer (prev x (1 - k) + cur x k, BlendMode.PLUS), since a
   cutout no longer hides the picture under it.
 - The weather lands on the setting's ground (its far edge "far" in settings/manifest.json, down to the screen's

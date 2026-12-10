@@ -409,15 +409,32 @@ def cutout(img, bg=None):
 
 
 def feet(rgba):
-    """Where her feet touch the floor on a cutout: [x0, x1, y] (the bottom of her, and how wide she is in its last 60
-    pixels): her shadow goes there."""
+    """Her feet that touch the floor on a cutout, flat: [x0, x1, y, x0, x1, y...] (picture pixels), each the columns
+    of one foot and its sole's lowest point. Each column's lowest pixel of her: a run of columns whose lowest pixel is
+    near the bottom of her is a foot on the floor (a foot held up, its lowest pixel higher, isn't). Her shadows hug
+    these."""
     a = rgba.getchannel("A").point(lambda v: 255 if v > 128 else 0)
     bb = a.getbbox()
     if not bb:
         return None
     y1 = bb[3]
-    low = a.crop((0, max(0, y1 - 60), a.width, y1)).getbbox()
-    return [low[0], low[2], y1]
+    reach = 70
+    px = a.load()
+    low = []
+    for x in range(bb[0], bb[2]):
+        y = y1 - 1
+        while y >= y1 - reach and not px[x, y]:
+            y -= 1
+        low.append(y if y >= y1 - reach else None)
+    out, run = [], []
+    for i, y in enumerate(low + [None]):
+        if y is not None:
+            run.append((bb[0] + i, y))
+            continue
+        if len(run) >= 18:
+            out += [run[0][0], run[-1][0] + 1, max(v for _, v in run) + 1]
+        run = []
+    return out or [bb[0], bb[2], y1]
 
 
 # ------------------------------------------------------------------ settings (the places behind her)
