@@ -514,6 +514,9 @@ final class Rig {
             lastScene = pose.scene;
             prefetch(pose.scene);
         }
+        float m = set.map[0], sl = screen != null ? screen.left : 0, st = screen != null ? screen.top : 0,
+                sr = screen != null ? screen.right : W, sb = screen != null ? screen.bottom : H;
+        fx.field((sl - set.map[1]) / m, (st - set.map[2]) / m, (sr - set.map[1]) / m, (sb - set.map[2]) / m);
         fx.update(now, pose.effects, pose.bursts);
         String fid = resolveFrame(pose.frame);
         double mono = mono();

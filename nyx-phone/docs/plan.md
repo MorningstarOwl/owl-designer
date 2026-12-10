@@ -550,3 +550,13 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   parliament's: workout-down and workout-wake are edits of workout-up with only her arms and face changed (user's
   picks: candidates 4 and 4), and the prompt for workout-down says so. The rep's body move in Physics.java and
   owl_avatar/soft.py is now a 1-unit bob instead of the squat's dip.
+- App v0.5.3, after a check of all 56 scene pictures:
+  - Dark green-grey blotches on her jeans (celery, snack-bite, dance-caught, a little in rain-catch) were the
+    build's, not Gemini's: build_full.shift_bg recoloured every pixel near the backdrop's colour, and her jeans'
+    shading lies within reach of it. Now only backdrop-coloured pixels joined to the picture's edge are recoloured,
+    plus anything very close (TIGHT 16: the backdrop in gaps in her hair). owl-avatar's build_body.match_bg works
+    the same way but hasn't shown it (its frames end at her hips).
+  - jj-closed's leggings flared at the ankle; candidate 4's skin-tight ones grafted in (the user's pick).
+  - pose-1/2/3 show both eyes (no bangs over one); fixes were offered and the user kept them as they are.
+  - Rain and snow fell only over the waist-up frame's 480x640 (mapped onto her, so they stopped at her waist and
+    didn't reach the screen's sides). Fx.field() gets the whole screen in that space; they fall over all of it.

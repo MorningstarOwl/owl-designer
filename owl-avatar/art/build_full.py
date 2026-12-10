@@ -81,6 +81,10 @@ def bg_of(img):
     return tuple(sorted(c)[len(c) // 2] for c in zip(*px))
 
 
+TIGHT = 16      # this close to the backdrop's colour (summed RGB) is backdrop wherever it is; up to reach, only where
+                # it reaches the edge (her dark jeans' shading lies at 26..45 and must keep its colour)
+
+
 def shift_bg(img, to, reach=45):
     """img's flat backdrop shifted to colour to (build_body.match_bg, sampled anywhere)."""
     bg = bg_of(img)
@@ -88,11 +92,25 @@ def shift_bg(img, to, reach=45):
         return img
     diff = ImageChops.difference(img, Image.new("RGB", img.size, bg)).split()
     dist = ImageChops.add(ImageChops.add(diff[0], diff[1]), diff[2])
-    weight = dist.point(lambda d: 255 if d < reach else 0).filter(ImageFilter.MinFilter(3)).filter(
-        ImageFilter.GaussianBlur(1.5))
+    near = ImageChops.lighter(edge_connected(dist.point(lambda d: 255 if d < reach else 0)),
+                              dist.point(lambda d: 255 if d < TIGHT else 0))     # + the backdrop in gaps in her hair
+    weight = near.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.5))
     shifted = Image.merge("RGB", [c.point(lambda v, k=t - f: max(0, min(255, v + k)))
                                   for c, f, t in zip(img.split(), bg, to)])
     return Image.composite(shifted, img, weight)
+
+
+def edge_connected(mask):
+    """The parts of mask (255 = backdrop-coloured) that reach the picture's edge: the backdrop itself, not the dark
+    shading inside her (her jeans) that happens to be near its colour."""
+    m = mask.copy()
+    w, h = m.size
+    px = m.load()
+    edge = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
+    for xy in edge:
+        if px[xy] == 255:
+            ImageDraw.floodfill(m, xy, 128)
+    return m.point(lambda v: 255 if v == 128 else 0)
 
 
 def full(name):

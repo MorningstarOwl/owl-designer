@@ -95,6 +95,17 @@ final class Fx {
         return !parts.isEmpty();
     }
 
+    /** The whole screen in the effects' space (the waist-up frames', mapped onto the tall screen): the weather (rain,
+     * snow) falls over all of it, top to bottom, not just the 480x640 a waist-up frame covers. */
+    private float fx0 = 0, fy0 = 0, fx1 = 480, fy1 = 640;
+
+    void field(float x0, float y0, float x1, float y1) {
+        fx0 = x0;
+        fy0 = y0;
+        fx1 = x1;
+        fy1 = y1;
+    }
+
     void clear() {
         parts.clear();
         next.clear();
@@ -113,6 +124,7 @@ final class Fx {
             if (n == null || now >= n) {
                 emit(e.name, e.x, e.y, now);
                 double r = RATE.containsKey(e.name) ? RATE.get(e.name) : 1.0;
+                if (e.name.equals("rain") || e.name.equals("snow")) r *= 480 / (fx1 - fx0);    // as dense on a wider field
                 next.put(key, now + r * u(0.7, 1.3));
             }
         }
@@ -170,13 +182,15 @@ final class Fx {
                 break;
             }
             case "rain": {
-                P p = add(streak(26, rgb(200, 228, 255)), (float) u(0, 520), -30, now, 1.0);
+                double life = (fy1 - fy0 + 60) / 720;                   // to the bottom of the screen
+                P p = add(streak(26, rgb(200, 228, 255)), (float) u(fx0, fx1 + 60 * life), fy0 - 30, now, life);
                 p.vx = -60; p.vy = 720; p.alpha = 190; p.fade = 0.05f;
                 break;
             }
             case "snow": {
-                P p = add(flake(new int[]{3, 4, 5}[rng.nextInt(3)]), (float) u(0, 480), -10, now, 15);
-                p.vy = (float) u(38, 55); p.sway = 14; p.sf = 0.25f; p.alpha = 230; p.fade = 0.05f;
+                float vy = (float) u(38, 55);
+                P p = add(flake(new int[]{3, 4, 5}[rng.nextInt(3)]), (float) u(fx0, fx1), fy0 - 10, now, (fy1 - fy0 + 20) / vy);
+                p.vy = vy; p.sway = 14; p.sf = 0.25f; p.alpha = 230; p.fade = 0.05f;
                 break;
             }
             case "sweat": {
