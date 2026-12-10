@@ -38,6 +38,16 @@ which assistant to follow, and backlight levels. Run `--restart` after changing 
 Without the hardware: `python3 -m owl_avatar --windowed --demo` cycles through the moods in a window, and
 `python3 -m owl_avatar --shots DIR` writes a PNG of each mood (no display needed).
 
+## Timers
+
+A voice timer set on the living room's assistant ("set a timer for 10 minutes") gets a card at the bottom of the
+screen, over her body: a ring that empties as time runs out, the timer's name, and the time left, every second. Up to
+three show (then "+ N more"); a paused one says so. When one runs out the engine rings the alarm and its card turns into
+a big flashing "Time's up!" with the screen at full brightness; the wake word or a tap silences it and the card goes. A
+cancelled timer's card goes at once. At night the countdown keeps the backlight at a readable level. The timers come
+with the engine's voice status (`timers`, owl-node 0.14.1 with the timer change or later; an older engine sends none
+and nothing shows). `owl_avatar/timers.py` draws them; `--shots` writes `timers.png` and `timer-done.png`.
+
 ## Idle scenes, the ribbon and the weather
 
 `docs/idle-scenes.md` is the plan: what she does while nobody talks to her, the outfits, and the pictures still to

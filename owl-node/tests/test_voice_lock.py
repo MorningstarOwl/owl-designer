@@ -15,6 +15,7 @@ class FakeVoice:
     _persist = V.Voice._persist
     _log = V.Voice._log
     block_id = None                    # the hub's original satellite (0.14: rooms tag their log lines)
+    timer_sound = "music-box-lullaby"
 
     def __init__(self, state_file, ha_ip=None, allow=()):
         self.lock, self._halt = threading.RLock(), threading.Event()

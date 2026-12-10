@@ -12,6 +12,8 @@ class FakeVoice:
     _tap_ok = V.Voice._tap_ok
     _tap = V.Voice._tap
     _start_command = V.Voice._start_command
+    _silence_alarm = V.Voice._silence_alarm
+    _alarm = None                      # no timer ringing
 
     def __init__(self, phase="wake", state="wake", connected=True):
         self.lock = threading.RLock()
