@@ -22,7 +22,7 @@ ADB = os.environ.get("ADB", str(Path.home() / "Android/Sdk/platform-tools/adb"))
 PHONE = "/data/local/tmp/nyx"
 LEXICONS = Path.home() / "models/nyx-phone/x-tts/kokoro-int8-multi-lang-v1_0"
 CACHE = Path.home() / ".cache/nyx-voice-lab"
-PICKED = "af_heart"
+PICKED = "hx_xiaoyi50"  # the user's pick, 2026-12-10: Heart + Xiaoyi 50/50, 1.10x, +1.3 st
 
 # Speaker IDs come from the models' own metadata (speaker_names). Only the English voices are listed.
 V10 = ("af_alloy af_aoede af_bella af_heart af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky "
@@ -209,8 +209,8 @@ PAGE = r"""<!DOCTYPE html>
   <p class="warn" id="warn"></p>
 
   <div class="row">
-    <label>Speed <input type="range" id="speed" min="0.7" max="1.3" step="0.05" value="1"><span id="speedv">1.00×</span></label>
-    <label title="Plays faster while she talks slower: same pace, higher and younger voice">Pitch <input type="range" id="pitch" min="1" max="1.3" step="0.02" value="1"><span id="pitchv">+0 st</span></label>
+    <label>Speed <input type="range" id="speed" min="0.7" max="1.3" step="0.05" value="1.1"><span id="speedv">1.10×</span></label>
+    <label title="Plays faster while she talks slower: same pace, higher and younger voice">Pitch <input type="range" id="pitch" min="1" max="1.3" step="0.02" value="1.08"><span id="pitchv">+1.3 st</span></label>
     <button class="btn" id="all">Play every voice</button>
     <button class="btn ghost" id="stop">Stop</button>
   </div>

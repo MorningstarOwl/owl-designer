@@ -13,8 +13,8 @@ screenshots, kiosk control, reboot), so the phone no longer depends on USB adb; 
 
 Status (2026-12-10): **Phase 1 bake-off measured** (`docs/bakeoff.md`): Qwen3.5-2B on llama.cpp's Hexagon NPU backend
 as the everyday brain (prompt read in about 0.5 s), rule-based routing to the big brain before the model, Moonshine
-Base for STT, Kokoro v1.0 for the voice (needs a phonemizer); the user picked the Heart voice (`af_heart`). The wake
-word port and the barge-in test move to Phase 3.
+Base for STT, Kokoro v1.0 for the voice (needs a phonemizer); the user picked Heart + Xiaoyi (50/50 blend, 1.10×,
++1.3 st; spec in `docs/bakeoff.md`, "Nyx's voice"). The wake word port and the barge-in test move to Phase 3.
 
 ## 1. What the phone is
 

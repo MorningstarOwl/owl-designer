@@ -117,8 +117,9 @@ All three dropped the same words in a few clips ("minutes", "degrees", "what's")
 **Voice**: Kokoro v1.0 multi-language (int8, 82M), voice `af_heart`. Loading takes 2.1 s; after that it makes about
 0.5 to 0.8 s of compute per second of speech (2 or 6 threads make no difference). Her first sentence would take 0.8
 to 1.8 s to synthesize: too slow for the 0.3 s budget unless the conductor speaks the first short phrase while the
-rest is made. Samples of 7 voices: `bakeoff/samples/` (not in git), one line each. **The user picked
-Heart (`af_heart`, sid 3) on 2026-12-10.**
+rest is made. Samples of 7 voices: `bakeoff/samples/` (not in git), one line each. The user first picked
+Heart, then (with `tools/voice-lab.py`) asked for something higher, closer to an anime girl. **Final pick,
+2026-12-10: Heart + Xiaoyi**, see "Nyx's voice" below.
 
 Problems found:
 - sherpa-onnx 2.x removed the built-in espeak-ng phonemizer. Piper, Kitten and Kokoro v0.19 voices now make no
@@ -137,11 +138,24 @@ Problems found:
    controls.
 3. Tool calls through llama.cpp's grammar-constrained JSON, so a malformed call can't happen; and the conductor
    checks a claimed action against an actual tool call ("I've set a timer" with no call is rejected and retried).
-4. STT: **Moonshine Base**. Voice: **Kokoro v1.0, Heart** (`af_heart`, sid 3, the user's pick) with a phonemizer,
+4. STT: **Moonshine Base**. Voice: **Kokoro v1.0, Heart + Xiaoyi** (the user's pick, spec below) with a phonemizer,
    the first phrase spoken early, until the house voice is trained as a Piper voice (plan §4).
 5. Risks still open: everything above ran from `adb shell`. The NPU must also work from inside the app (an
    untrusted app needs `<uses-native-library android:name="libcdsprpc.so">` and the libraries in its APK). That's
    the first thing to check in Phase 3.
+
+## Nyx's voice (the user's pick, 2026-12-10)
+
+| Setting | Value | How the app does it |
+|---|---|---|
+| Voice | Heart + Xiaoyi, 50/50 | the average of Kokoro v1.0 speakers 3 (`af_heart`) and 48 (`zf_xiaoyi`), written as a voice into a copy of `voices.bin` (`tools/voice-blends.py` makes it; on the phone: `speech/kokoro-lab`, sid 5) |
+| Pitch | +1.3 semitones | play the 24 kHz output at 25,920 Hz (× 1.08) |
+| Speed | 1.10× overall | `--kokoro-length-scale=0.982` (1.08 / 1.10), so after the faster playback the pace is 1.10× |
+| Dictionary | US English | `lexicon-us-en.txt`, plus the phonemizer for missing words |
+
+Median pitch measured on the same line: Heart 200 Hz, Heart + Xiaoyi 258 Hz, then × 1.08 from playback ≈ 279 Hz.
+The voice lab (`tools/voice-lab.py`) opens with these settings; `bakeoff/samples/nyx-voice-final.wav` is two lines
+made on the phone and played back exactly this way.
 
 ## Not done in this round
 
