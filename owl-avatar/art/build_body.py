@@ -583,6 +583,9 @@ def build(sheet=None):
     man["heads"] = soft.heads(OUT, files.values(), os.path.join(OUT, names[table["neutral-1"]]))
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
+    import cutout_frames                         # her alone, for the settings behind her (parliament's sets only:
+    if os.path.realpath(OUT).startswith(os.path.realpath(cutout_frames.ASSETS)):   # the phone's cache stays JPEG)
+        cutout_frames.convert(OUT)
     print(f"body: {len(frames)} frames from {len(cache)} pictures ([<pose>-]<eye>+<mouth>.jpg), head at {head}")
     if sheet:
         ids = sorted(f for f in frames if "." not in f)

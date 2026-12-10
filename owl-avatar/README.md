@@ -82,6 +82,16 @@ That picture is Gemini's edit of `down-worried.jpg` with only the clothes change
 conversation frame on it as it does on the everyday body. The cheer and hand-on-head frames use the standing pose
 instead: thinking turns her visible eye up to the side.
 
+**Settings (2026-12-10).** She stands in a painted place, the phone's (`art/gemini_settings.py`, the user picked each):
+her room, the same room at night (sleep), a rainy park (rain), that park in snow (snow) and a beach (sunny). Her scene
+picks the place, else her outfit (nightgown, bikini, snow coat), else her room; a change cross-fades over a second.
+`art/build_full.py settings` writes `assets/settings/`: parliament's waist-up view of each place (`PARL_VIEW`, found by
+matching her face on both screens). For that every picture of her is a cutout: `build_body.py`, `build_outfits.py` and
+`build_scenes.py` write JPEGs on her flat backdrop and then `art/cutout_frames.py` turns each set into WebPs with alpha
+(the backdrop clear, including pockets of it trapped in her hair; her edge part clear with the backdrop's colour taken
+out) and marks its manifest `"cutout": true`. Cross-fades between pictures are a true dissolve (the setting with the
+last picture and with the next, mixed), and the hair warp (`soft.bend`) moves her transparency with her.
+
 To try it in a window: `python3 -m owl_avatar --windowed --placeholders`. Press `n` for the next scene now and `t` for
 the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a wake reaction.
 

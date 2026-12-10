@@ -577,3 +577,6 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
 - The weather lands on the setting's ground (its far edge "far" in settings/manifest.json, down to the screen's
   bottom): raindrops splash (a ripple and two droplets, smaller farther back), snowflakes settle and melt over 7 s.
   Whatever lands farther back than her feet is drawn behind her.
+- Backdrop trapped between strands of her hair (a shade bluer than the rest, so the cutout kept it: the user saw it
+  in the lollipop scene) is cleared too: build_full.pockets(), above her waist only, since her jeans' highlights are
+  that colour. Parliament got the same settings and cutouts the same day.

@@ -30,6 +30,10 @@ from .weather import HomeAssistant
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
 TAP_GAP_S = 1.5
+SETTINGS = os.path.join(ASSETS, "settings")     # the painted places behind her (art/build_full.py, as on the phone)
+SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom"}
+OUTFIT_SETTING = {"nightgown": "bedroom", "bikini": "beach", "snowcoat": "snow"}
+SETTING_FADE_S = 1.0
 
 
 def log(*a):
@@ -46,7 +50,9 @@ class Rig:
 
     layers   assets/<layer>.png + manifest.json: a face in parts (art/LAYERS.md), swapped and moved separately
     frames   assets/frames-<set>/: whole pictures cut from an expression sheet (art/slice_sheets.py), one per pose,
-             JPEGs that share one soft-edge mask, over the set's own background; cross-faded between expressions
+             JPEGs that share one soft-edge mask, over the set's own background; cross-faded between expressions.
+             A set with "cutout" (art/cutout_frames.py) is WebPs of her alone: she stands in a painted setting
+             (assets/settings/, the phone's places), picked by her scene, else her outfit, else her room
 
     The effect overlays (fx-*: zzz, thought dots, sound arcs...) come from the layer art in both."""
 
@@ -68,6 +74,12 @@ class Rig:
         self.scene_frames = {}
         self.heads = {}                          # frame -> her face's centre on its picture (the soft parts hang off it)
         self.phys, self.twirling = soft.Physics(), False
+        self.cutouts = False                     # the set's pictures are her alone: a setting goes behind her
+        self._mix = None                         # the dissolve's second screen
+        self.places, self.place, self.place_prev, self.place_t0 = {}, None, None, -1e9
+        if os.path.isfile(os.path.join(SETTINGS, "manifest.json")):
+            with open(os.path.join(SETTINGS, "manifest.json")) as f:
+                self.places = {k: v["file"] for k, v in json.load(f).items()}
         if art != "layers":
             self._load_frames(os.path.join(ASSETS, f"frames-{art}"))
             sd = os.path.join(ASSETS, "frames-scenes")       # the scenes' pictures, whatever she wears
@@ -113,7 +125,8 @@ class Rig:
         with open(os.path.join(d, "manifest.json")) as f:
             m = json.load(f)
         opaque = m.get("opaque", False)       # full-screen pictures: no soft edge to apply
-        mask = None if opaque else pygame.image.load(os.path.join(d, m["alpha"])).convert_alpha()
+        cutout = m.get("cutout", False)       # her alone (a WebP with alpha), for a setting behind her
+        mask = None if opaque or cutout else pygame.image.load(os.path.join(d, m["alpha"])).convert_alpha()
         files = m.get("files", {})              # frame -> picture, when frames share pictures (loaded once)
         heads = m.get("heads", {})
         loaded = {}
@@ -125,7 +138,9 @@ class Rig:
             fn = files.get(fid, f"{fid}.{m.get('format', 'png')}")
             if fn not in loaded:
                 pic = pygame.image.load(os.path.join(d, fn))
-                if opaque:
+                if cutout:
+                    s = pic.convert_alpha()
+                elif opaque:
                     s = pic.convert()
                 else:
                     s = pygame.Surface(pic.get_size(), pygame.SRCALPHA)
@@ -143,6 +158,7 @@ class Rig:
         if extra:
             log(f"art: {len(m['frames'])} scene frames from {d}")
             return
+        self.cutouts = cutout and bool(self.places)
         self.fx_nudge = {k: tuple(v) for k, v in m.get("fx_nudge", FX_NUDGE).items()}
         self.set_fx = {k: (pygame.image.load(os.path.join(d, v["file"])).convert_alpha(), tuple(v["pos"]))
                        for k, v in m.get("fx", {}).items()}       # effects the set draws itself, at fixed places
@@ -173,12 +189,40 @@ class Rig:
 
     def busy(self, pose):
         """Something on screen moves by itself (particles, the bubble, the twirl, a fade): keep redrawing."""
-        return (self.fading or self.fx.live or bool(pose.effects) or pose.bubble is not None or pose.twirl is not None
+        return (self.fading or self.fx.live or bool(pose.effects)
+                or (self.cutouts and (time.monotonic() - self.place_t0 < SETTING_FADE_S
+                                      or self._place_for(pose) != self.place)) or pose.bubble is not None or pose.twirl is not None
                 or self.moving())
 
     def moving(self):
         """Her hair, chest or earring still moving (or she is, in a scene's move)."""
         return self.phys.moving(time.monotonic())
+
+    def _place_for(self, pose):
+        name = SCENE_SETTING.get(pose.scene) or OUTFIT_SETTING.get(self.outfit) or "room"
+        return name if name in self.places else next(iter(self.places))
+
+    def _place(self, name):
+        """A setting's picture (480x640), loaded when first wanted."""
+        v = self.places[name]
+        if isinstance(v, str):
+            v = self.places[name] = pygame.image.load(os.path.join(SETTINGS, v)).convert()
+        return v
+
+    def _draw_place(self, dst, pose, mono):
+        """The setting behind her, cross-fading from the last one over SETTING_FADE_S."""
+        want = self._place_for(pose)
+        if want != self.place:
+            self.place_prev, self.place, self.place_t0 = self.place, want, mono
+        k = (mono - self.place_t0) / SETTING_FADE_S
+        if self.place_prev is not None and k < 1:
+            dst.blit(self._place(self.place_prev), (0, 0))
+            cur = self._place(self.place)
+            cur.set_alpha(int(255 * k))
+            dst.blit(cur, (0, 0))
+            cur.set_alpha(None)
+        else:
+            dst.blit(self._place(self.place), (0, 0))
 
     def _soft(self, fid):
         """The frame's picture with her soft parts where the physics has them."""
@@ -264,8 +308,53 @@ class Rig:
         mx, my = self.phys.offset(mono)
         at = (round(pose.at[0] + mx), round(pose.at[1] + my))
         self.cur = (fid, at)
-        dst.blit(self.frame_bg, (0, 0))
         k = (mono - self.fade_t0) / self.fade_len
+        if self.cutouts:
+            self._draw_cutout(dst, pose, fid, at, k, mono, ribbon)
+        else:
+            self._draw_opaque(dst, fid, at, k, ribbon)
+        own_fx = pose.mood in OWN_FX or base.startswith(("wink", "excited"))
+        if not own_fx:
+            fx = pose.layers.get("fx")
+            if fx in self.set_fx:
+                pic, (x, y) = self.set_fx[fx]
+                if pose.fx_alpha < 255:
+                    pic = pic.copy()
+                    pic.set_alpha(pose.fx_alpha)
+                dst.blit(pic, (x + pose.head[0], y + pose.body[1]))
+                fx = None
+            nx, ny = self.fx_nudge.get(fx, (0, 0))
+            fxo = (pose.fx[0] + self.fx_shift[0] + nx, pose.fx[1] + self.fx_shift[1] + ny)
+            self._blit(dst, fx, fxo, pose.fx_alpha)
+        self._extras(dst, pose, now)
+        self._dim(dst, pose)
+
+    def _draw_cutout(self, dst, pose, fid, at, k, mono, ribbon):
+        """Her alone in her setting, over the ribbon (her raised hands go over it)."""
+        self._draw_place(dst, pose, mono)
+        if ribbon is not None:
+            dst.blit(ribbon, (0, 0))
+        x, y = self.fpos[fid]
+        here = (x + at[0], y + at[1])
+        if self.prev is not None and k < 1:
+            # a true dissolve: the setting with the last picture, and with this one, mixed (laying one picture over
+            # the other would show the setting through her halfway)
+            if self._mix is None or self._mix.get_size() != dst.get_size():
+                self._mix = pygame.Surface(dst.get_size()).convert()
+            self._mix.set_alpha(None)
+            self._mix.blit(dst, (0, 0))
+            pid, poff = self.prev
+            px, py = self.fpos[pid]
+            dst.blit(self._soft(pid), (px + poff[0], py + poff[1]))
+            self._mix.blit(self._soft(fid), here)
+            self._mix.set_alpha(int(255 * k))
+            dst.blit(self._mix, (0, 0))
+        else:
+            dst.blit(self._soft(fid), here)
+
+    def _draw_opaque(self, dst, fid, at, k, ribbon):
+        """Her pictures with their backdrop, then the ribbon, then her pixels in its strip back on top."""
+        dst.blit(self.frame_bg, (0, 0))
         shown = []                                   # (picture, where, alpha): for the cutouts over the ribbon
         if self.prev is not None and k < 1:
             pid, poff = self.prev
@@ -290,21 +379,6 @@ class Rig:
                         c = c.copy()
                         c.set_alpha(al)
                     dst.blit(c, (px, py))
-        own_fx = pose.mood in OWN_FX or base.startswith(("wink", "excited"))
-        if not own_fx:
-            fx = pose.layers.get("fx")
-            if fx in self.set_fx:
-                pic, (x, y) = self.set_fx[fx]
-                if pose.fx_alpha < 255:
-                    pic = pic.copy()
-                    pic.set_alpha(pose.fx_alpha)
-                dst.blit(pic, (x + pose.head[0], y + pose.body[1]))
-                fx = None
-            nx, ny = self.fx_nudge.get(fx, (0, 0))
-            fxo = (pose.fx[0] + self.fx_shift[0] + nx, pose.fx[1] + self.fx_shift[1] + ny)
-            self._blit(dst, fx, fxo, pose.fx_alpha)
-        self._extras(dst, pose, now)
-        self._dim(dst, pose)
 
     def _dim(self, dst, pose):
         if pose.dim > 0.01:
@@ -445,7 +519,7 @@ def shots(out, art="auto"):
                 t += 0.1
                 d.next_blink = 1e12                   # eyes open in the shots
                 p = d.pose(t, v, st is not None)
-        rig.cur = None                                # no cross-fade in a still
+        rig.cur = rig.place = None                    # no cross-fade in a still
         rig.fx.clear()
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, night))
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
@@ -469,7 +543,7 @@ def shots(out, art="auto"):
         if extra == "twirl":
             d.twirl(t, "everyday")
         rig.fx.clear()
-        rig.cur = None
+        rig.cur = rig.place = None
         tt, p = t, None
         while tt < t + secs:
             tt += 0.05
@@ -478,7 +552,7 @@ def shots(out, art="auto"):
                 d.tapped(tt)
             p = d.pose(tt, v, True)
             rig.fx.update(tt, p.effects, p.bursts)
-        rig.cur = None
+        rig.cur = rig.place = None
         rig.draw(surf, p, tt, ribbon.surface(tt, wx, mood, False))
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: scene {p.scene}, frame {p.frame}, effects {[e[0] for e in p.effects]}, "

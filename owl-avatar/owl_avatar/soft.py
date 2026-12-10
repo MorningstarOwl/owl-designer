@@ -182,12 +182,34 @@ def bend(surf, head, ph, chest=True, earring=True):
     ix, iy = sx.astype(np.int32), sy.astype(np.int32)
     fx, fy = (sx - ix)[:, None], (sy - iy)[:, None]
     out = surf.copy()
-    src = pygame.surfarray.pixels3d(surf)                               # (w, h, 3)
-    a, b, c, d = src[ix, iy], src[ix + 1, iy], src[ix, iy + 1], src[ix + 1, iy + 1]
-    del src
-    top = a + (b.astype(np.float32) - a) * fx
-    px = top + (c + (d.astype(np.float32) - c) * fx - top) * fy
+    px = _pixels(surf)                                                  # (w * h, 3 or 4), contiguous
+    i00 = ix * h + iy
+    a, b, c, d = px[i00], px[i00 + h], px[i00 + 1], px[i00 + h + 1]
+    top = a + (b - a) * fx
+    v = (top + (c + (d - c) * fx - top) * fy).astype(np.uint8)
     dst = pygame.surfarray.pixels3d(out)
-    dst[ix0, iy0] = px.astype(np.uint8)
+    dst[ix0, iy0] = v[:, :3]
     del dst
+    if v.shape[1] == 4:                                                 # a cutout: her edge moves with her
+        da = pygame.surfarray.pixels_alpha(out)
+        da[ix0, iy0] = v[:, 3]
+        del da
     return out
+
+
+_px = {}
+
+
+def _pixels(surf):
+    """surf's pixels as a flat float32 array (x-major: index x * h + y), RGB or RGBA; the last few kept."""
+    k = id(surf)
+    if k in _px and _px[k][0] is surf:
+        return _px[k][1]
+    rgb = pygame.surfarray.array3d(surf)
+    if surf.get_flags() & pygame.SRCALPHA:
+        rgb = np.concatenate([rgb, pygame.surfarray.array_alpha(surf)[..., None]], axis=2)
+    arr = rgb.reshape(-1, rgb.shape[2]).astype(np.float32)
+    if len(_px) >= 6:
+        _px.pop(next(iter(_px)))
+    _px[k] = (surf, arr)
+    return arr

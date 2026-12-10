@@ -20,7 +20,7 @@ says the wake word.
 import math, random, time
 from dataclasses import dataclass, field
 
-from .scenes import BY_NAME, MOUTH, SCENES, SLEEP, day_part
+from .scenes import BY_NAME, GUM, MOUTH, SCENES, SLEEP, day_part
 
 SCENE_AFTER_TALK = (60, 120)   # seconds of plain standing after a conversation, before a scene
 SCENE_LEN = (180, 360)         # how long a scene plays
@@ -477,13 +477,13 @@ class Director:
         """The gum bubble: grows, then shrinks back, or now and then pops."""
         grow = total - 0.6
         if at < grow:
-            return ((at / grow) ** 0.8, MOUTH)
+            return ((at / grow) ** 0.8, GUM)
         if self.gum_pops:
             if not self.gum_popped:
                 self.gum_popped = True
-                self._burst("pop", MOUTH, now)
+                self._burst("pop", GUM, now)
             return None
-        return (max(0.0, 1 - (at - grow) / 0.6), MOUTH)
+        return (max(0.0, 1 - (at - grow) / 0.6), GUM)
 
     # ------------------------------------------------------------------ the small life
     def _blinking(self, now, eyes, slow=False):

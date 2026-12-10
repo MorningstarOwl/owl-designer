@@ -1,5 +1,7 @@
 {
- "format": "jpg",
+ "cutout": true,
+ "files": {},
+ "format": "webp",
  "frames": {
   "celery-bite": [
    0,
@@ -227,232 +229,231 @@
   ]
  },
  "heads": {
-  "celery-bite.jpg": [
+  "celery-bite.webp": [
    240,
    237
   ],
-  "celery-hold.jpg": [
-   240,
-   233
-  ],
-  "celery-wake.jpg": [
-   240,
-   237
-  ],
-  "coffee-hold.jpg": [
+  "celery-hold.webp": [
    240,
    233
   ],
-  "coffee-sip.jpg": [
-   236,
-   237
-  ],
-  "coffee-wake.jpg": [
+  "celery-wake.webp": [
    240,
    237
   ],
-  "dance-1.jpg": [
+  "coffee-hold.webp": [
+   240,
+   237
+  ],
+  "coffee-sip.webp": [
    236,
    237
   ],
-  "dance-2.jpg": [
+  "coffee-wake.webp": [
+   240,
+   233
+  ],
+  "dance-1.webp": [
    236,
    237
   ],
-  "dance-3.jpg": [
+  "dance-2.webp": [
+   236,
+   237
+  ],
+  "dance-3.webp": [
    240,
    229
   ],
-  "dance-4.jpg": [
-   240,
-   233
-  ],
-  "dance-caught.jpg": [
+  "dance-4.webp": [
    236,
    237
   ],
-  "doze-deep.jpg": [
+  "dance-caught.webp": [
+   236,
+   237
+  ],
+  "doze-deep.webp": [
    224,
    229
   ],
-  "doze-wake.jpg": [
+  "doze-wake.webp": [
    240,
    237
   ],
-  "doze.jpg": [
-   240,
-   233
-  ],
-  "gum-blow.jpg": [
-   240,
-   233
-  ],
-  "gum-chew.jpg": [
-   240,
-   233
-  ],
-  "gum-wake.jpg": [
+  "doze.webp": [
    240,
    237
   ],
-  "jj-closed.jpg": [
+  "gum-blow.webp": [
    240,
    233
   ],
-  "jj-open.jpg": [
+  "gum-chew.webp": [
    240,
    233
   ],
-  "lolly-savor.jpg": [
+  "gum-wake.webp": [
+   240,
+   233
+  ],
+  "jj-closed.webp": [
+   240,
+   233
+  ],
+  "jj-open.webp": [
+   240,
+   233
+  ],
+  "lolly-savor.webp": [
    236,
    237
   ],
-  "lolly-think.jpg": [
-   236,
-   233
-  ],
-  "lolly-wake.jpg": [
+  "lolly-think.webp": [
    236,
    237
   ],
-  "music-left.jpg": [
+  "lolly-wake.webp": [
    236,
    237
   ],
-  "music-right.jpg": [
+  "music-left.webp": [
    236,
    237
   ],
-  "music-wake.jpg": [
-   240,
-   233
-  ],
-  "phone-giggle.jpg": [
-   240,
-   233
-  ],
-  "phone-wake.jpg": [
-   240,
-   233
-  ],
-  "phone.jpg": [
-   240,
-   233
-  ],
-  "pose-1.jpg": [
-   240,
-   233
-  ],
-  "pose-2.jpg": [
+  "music-right.webp": [
    236,
    237
   ],
-  "pose-3.jpg": [
+  "music-wake.webp": [
    240,
    233
   ],
-  "pose-wake.jpg": [
+  "phone-giggle.webp": [
    240,
    233
   ],
-  "rain-catch.jpg": [
+  "phone-wake.webp": [
    240,
    233
   ],
-  "rain-wake.jpg": [
+  "phone.webp": [
    240,
    233
   ],
-  "rain.jpg": [
-   240,
-   233
-  ],
-  "read-page.jpg": [
-   240,
-   233
-  ],
-  "read-wake.jpg": [
-   240,
-   233
-  ],
-  "read.jpg": [
+  "pose-1.webp": [
    240,
    237
   ],
-  "sketch-judge.jpg": [
-   240,
-   233
-  ],
-  "sketch-wake.jpg": [
-   240,
-   233
-  ],
-  "sketch.jpg": [
-   240,
-   233
-  ],
-  "sleep-deep.jpg": [
-   240,
-   237
-  ],
-  "sleep-wake.jpg": [
+  "pose-2.webp": [
    236,
    237
   ],
-  "sleep.jpg": [
+  "pose-3.webp": [
+   240,
+   233
+  ],
+  "pose-wake.webp": [
+   240,
+   233
+  ],
+  "rain-catch.webp": [
+   240,
+   233
+  ],
+  "rain-wake.webp": [
+   240,
+   233
+  ],
+  "rain.webp": [
+   240,
+   233
+  ],
+  "read-page.webp": [
    240,
    237
   ],
-  "snack-bite.jpg": [
+  "read-wake.webp": [
+   240,
+   233
+  ],
+  "read.webp": [
+   240,
+   237
+  ],
+  "sketch-judge.webp": [
+   240,
+   233
+  ],
+  "sketch-wake.webp": [
+   240,
+   233
+  ],
+  "sketch.webp": [
+   240,
+   233
+  ],
+  "sleep-deep.webp": [
+   240,
+   237
+  ],
+  "sleep-wake.webp": [
    236,
    237
   ],
-  "snack-hold.jpg": [
+  "sleep.webp": [
    240,
    233
   ],
-  "snack-wake.jpg": [
+  "snack-bite.webp": [
+   236,
+   237
+  ],
+  "snack-hold.webp": [
    240,
    233
   ],
-  "snow-breath.jpg": [
+  "snack-wake.webp": [
+   240,
+   233
+  ],
+  "snow-breath.webp": [
    240,
    237
   ],
-  "snow-wake.jpg": [
+  "snow-wake.webp": [
    240,
    233
   ],
-  "snow.jpg": [
-   240,
-   233
-  ],
-  "sun-fan.jpg": [
+  "snow.webp": [
    240,
    237
   ],
-  "sun-sip.jpg": [
+  "sun-fan.webp": [
    240,
    237
   ],
-  "sun-wake.jpg": [
+  "sun-sip.webp": [
+   240,
+   237
+  ],
+  "sun-wake.webp": [
    238,
    235
   ],
-  "workout-down.jpg": [
+  "workout-down.webp": [
    240,
    233
   ],
-  "workout-up.jpg": [
+  "workout-up.webp": [
    240,
    233
   ],
-  "workout-wake.jpg": [
+  "workout-wake.webp": [
    240,
-   237
+   233
   ]
  },
- "opaque": true,
  "set": "scenes",
  "size": [
   480,

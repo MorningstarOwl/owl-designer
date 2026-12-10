@@ -10,6 +10,7 @@ from dataclasses import dataclass
 # where things are on the screen in today's standing pictures (480x640): her mouth, her chest (where props are held),
 # her head, the space beside it
 MOUTH, CHEST, HEAD = (238, 302), (240, 405), (240, 235)
+GUM = (228, 295)        # her pursed lips in gum-blow (the bubble grows from there): a little up and left of MOUTH
 LEFT_OF_HEAD, RIGHT_OF_HEAD = (120, 220), (360, 220)
 
 # the day between the night hours (minutes after midnight, local time)

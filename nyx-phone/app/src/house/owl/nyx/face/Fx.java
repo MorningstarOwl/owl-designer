@@ -468,7 +468,7 @@ final class Fx {
     void drawBubble(Canvas c, float ox, float oy, float s, float offX, float offY) {
         if (s <= 0.02f) return;
         float r = 5 + 38 * s;
-        float cx = ox + offX, cy = oy + offY + r * 0.6f;
+        float cx = ox + offX, cy = oy + offY + r * 0.3f;          // hangs a little below her lips
         paint.setStyle(Paint.Style.FILL);
         circle(c, cx, cy, r, rgb(255, 150, 200), 215);
         paint.setStyle(Paint.Style.STROKE);

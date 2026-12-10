@@ -1,0 +1,17 @@
+{
+ "beach": {
+  "file": "beach.jpg"
+ },
+ "bedroom": {
+  "file": "bedroom.jpg"
+ },
+ "rain": {
+  "file": "rain.jpg"
+ },
+ "room": {
+  "file": "room.jpg"
+ },
+ "snow": {
+  "file": "snow.jpg"
+ }
+}

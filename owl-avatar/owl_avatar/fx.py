@@ -289,7 +289,7 @@ def draw_bubble(dst, origin, s, off=(0, 0)):
     pygame.draw.circle(big, (255, 190, 222, 255), (c, c), r * 2, max(2, int(r * 0.18)))
     pygame.draw.ellipse(big, (255, 255, 255, 190), (c - r * 1.2, c - r * 1.35, r * 0.75, r * 0.5))
     img = pygame.transform.smoothscale(big, (d, d))
-    dst.blit(img, (origin[0] - d / 2 + off[0], origin[1] - d / 2 + r * 0.6 + off[1]))
+    dst.blit(img, (origin[0] - d / 2 + off[0], origin[1] - d / 2 + r * 0.3 + off[1]))   # hangs a little below her lips
 
 
 def draw_twirl(dst, p, center=(240, 400), stars=None):

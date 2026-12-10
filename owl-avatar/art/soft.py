@@ -40,7 +40,9 @@ def _locate(tpl, img, scales, step=4):
 
 def heads(d, files, template=None):
     """{file: [x, y]} for the pictures in d (files: their names); where the match is poor, the everyday place."""
-    template = template or os.path.join(HERE, "..", "owl_avatar", "assets", "frames-body", "calm+smile.jpg")
+    if template is None:                        # the standing frame (a cutout now: its face is opaque all the same)
+        base = os.path.join(HERE, "..", "owl_avatar", "assets", "frames-body", "calm+smile")
+        template = next(base + e for e in (".webp", ".jpg") if os.path.exists(base + e))
     tpl = Image.open(template).convert("L").crop(FACE_BOX)
     out = {}
     for fn in sorted(set(files)):

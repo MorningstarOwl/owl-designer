@@ -100,13 +100,15 @@ def shift_bg(img, to, reach=45):
     return Image.composite(shifted, img, weight)
 
 
-def edge_connected(mask):
+def edge_connected(mask, bottom=True):
     """The parts of mask (255 = backdrop-coloured) that reach the picture's edge: the backdrop itself, not the dark
-    shading inside her (her jeans) that happens to be near its colour."""
+    shading inside her (her jeans) that happens to be near its colour. bottom=False: not from the bottom edge (a
+    waist-up picture, cut through her jeans there)."""
     m = mask.copy()
     w, h = m.size
     px = m.load()
-    edge = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
+    edge = [(x, y) for x in range(w) for y in ((0, h - 1) if bottom else (0,))] + \
+           [(x, y) for y in range(h) for x in (0, w - 1)]
     for xy in edge:
         if px[xy] == 255:
             ImageDraw.floodfill(m, xy, 128)
@@ -374,16 +376,41 @@ def build_scenes():
 EDGE_D = 110    # summed-RGB distance from the backdrop of her dark outline: an edge pixel this far is wholly her
 
 
-def cutout(img, bg=None):
+def pockets(dist, back, to, near=30, least=25):
+    """The backdrop trapped between strands of her hair: enclosed patches (not in back) within near of its colour,
+    of least pixels or more, above y=to (her dark jeans' highlights are that colour too: below her hair, left be).
+    The backdrop is a shade bluer in there than elsewhere, so the TIGHT rule misses them."""
+    cand = ImageChops.multiply(dist.point(lambda d: 255 if d < near else 0), ImageChops.invert(back))
+    cand = cand.crop((0, 0, cand.width, to))
+    out = Image.new("L", dist.size, 0)
+    bb = cand.getbbox()
+    if not bb:
+        return out
+    px = cand.load()
+    for y in range(bb[1], bb[3]):
+        for x in range(bb[0], bb[2]):
+            if px[x, y] == 255:
+                ImageDraw.floodfill(cand, (x, y), 100)               # this patch: 100
+                one = cand.point(lambda v: 255 if v == 100 else 0)
+                n = one.histogram()[255]
+                if n >= least:
+                    out.paste(255, (0, 0), one)
+                cand.paste(50, (0, 0), one)                        # done: 50
+    return out
+
+
+def cutout(img, bg=None, bottom=True, pockets_to=None):
     """img (RGB, on the flat backdrop bg) as RGBA: her alone, for a painted setting behind her. The backdrop (joined to
     the edge, or near-exactly its colour in gaps in her hair: as in shift_bg) goes clear; the pixels at her edge, half
     outline half backdrop, go part clear by how far they are from the backdrop, with the backdrop's colour taken out
-    of them (so no slate fringe on a bright setting)."""
+    of them (so no slate fringe on a bright setting). pockets_to: how far down to look for backdrop trapped in her
+    hair (pockets()); by default a full-length picture's 46%, above her jeans."""
     bg = bg or BG
     diff = ImageChops.difference(img, Image.new("RGB", img.size, bg)).split()
     dist = ImageChops.add(ImageChops.add(diff[0], diff[1]), diff[2])
-    back = ImageChops.lighter(edge_connected(dist.point(lambda d: 255 if d < 45 else 0)),
+    back = ImageChops.lighter(edge_connected(dist.point(lambda d: 255 if d < 45 else 0), bottom),
                               dist.point(lambda d: 255 if d < TIGHT else 0))
+    back = ImageChops.lighter(back, pockets(dist, back, pockets_to or round(img.height * 0.46)))
     band = ImageChops.subtract(back.filter(ImageFilter.MaxFilter(5)), back)          # her edge, 2 px in
     ramp = dist.point(lambda d: max(0, min(255, round(255 * (d - TIGHT) / (EDGE_D - TIGHT)))))
     noise = dist.point(lambda d: 255 if d < 32 else 0)                 # the backdrop's JPEG speckle: clear too
@@ -445,12 +472,19 @@ SETTINGS = {"room": (1480, "floor"), "bedroom": (1480, "floor"), "rain": (1250, 
             "beach": (1500, "sand")}
 
 
+PARL = os.path.join(HERE, "..", "owl_avatar", "assets", "settings")
+PARL_VIEW = (150, 370, 933, 1415)     # parliament's waist-up screen within the phone's (her face matched on both)
+
+
 def build_settings():
+    """The settings for the phone (the whole screen, 1080x2340, with its ground) and for parliament (its waist-up view
+    of the same place, 480x640)."""
     out = os.path.join(OUT, "settings")
-    if os.path.isdir(out):
-        shutil.rmtree(out)
-    os.makedirs(out)
-    man = {}
+    for d in (out, PARL):
+        if os.path.isdir(d):
+            shutil.rmtree(d)
+        os.makedirs(d)
+    man, parl = {}, {}
     for name, (far, ground) in SETTINGS.items():
         p = glob.glob(os.path.join(SETTINGS_HOME, name + ".*"))
         if not p:
@@ -460,10 +494,14 @@ def build_settings():
         k = max(SW / im.width, SH / im.height)
         im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
         x, y = (im.width - SW) // 2, (im.height - SH) // 2
-        im.crop((x, y, x + SW, y + SH)).save(os.path.join(out, name + ".webp"), "WEBP", quality=88, method=4)
+        im = im.crop((x, y, x + SW, y + SH))
+        im.save(os.path.join(out, name + ".webp"), "WEBP", quality=88, method=4)
         man[name] = {"file": name + ".webp", "far": far, "ground": ground}
-    with open(os.path.join(out, "manifest.json"), "w") as f:
-        json.dump(man, f, indent=1, sort_keys=True)
+        im.crop(PARL_VIEW).resize((480, 640), Image.LANCZOS).save(os.path.join(PARL, name + ".jpg"), quality=90)
+        parl[name] = {"file": name + ".jpg"}
+    for d, m in ((out, man), (PARL, parl)):
+        with open(os.path.join(d, "manifest.json"), "w") as f:
+            json.dump(m, f, indent=1, sort_keys=True)
     print(f"settings: {sorted(man)}")
 
 

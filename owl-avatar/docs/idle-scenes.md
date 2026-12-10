@@ -238,9 +238,10 @@ an animation.
   starts about 122 px down, so she normally sits clear of it. Tall things like the umbrella and parasol tops, dancing
   arms and a twirl's flying hair pass in front of it. Every effect (music notes, the thought bubble, listening arcs,
   sparkles) draws over it too.
-- **How.** The frames are whole JPEGs with the backdrop baked in. So the build also writes a cutout of each picture's
-  top strip: her pixels only, keyed off the flat backdrop colour, with a soft edge. The app draws the frame, then the
-  ribbon, then that cutout, then the effects. During a cross-fade, the cutouts fade along with their frames.
+- **How.** Since 2026-12-10 her pictures are cutouts in front of a painted setting (README, "Settings"): the app
+  draws the setting, the ribbon, her, then the effects. (Before, the frames were whole JPEGs with the backdrop baked
+  in, and the build wrote a cutout of each picture's top strip to lay back over the ribbon; the app still does that
+  for a set that isn't cut out.)
 - **Cheap.** The ribbon is drawn once and kept. It's redrawn only when the minute, the weather or the mood changes.
 - **Temperature.** The weather entity's `temperature`, rounded, shown with ° only. If the weather is unavailable or
   more than an hour old, the left side stays empty.

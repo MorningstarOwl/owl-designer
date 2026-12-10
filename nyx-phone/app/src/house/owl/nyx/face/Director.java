@@ -544,17 +544,21 @@ final class Director {
         return blink(now, frame, false);
     }
 
+    /** Her pursed lips in gum-blow, from the mouth point (waist-up units): the bubble grows from there. */
+    private static final float GUM_DX = -10, GUM_DY = -7;
+
     private float[] bubble(double at, double tot, double now) {
         double grow = tot - 0.6;
-        if (at < grow) return new float[]{(float) Math.pow(at / grow, 0.8), A.mouth[0], A.mouth[1]};
+        float gx = A.mouth[0] + GUM_DX, gy = A.mouth[1] + GUM_DY;
+        if (at < grow) return new float[]{(float) Math.pow(at / grow, 0.8), gx, gy};
         if (gumPops) {
             if (!gumPopped) {
                 gumPopped = true;
-                burst("pop", A.mouth[0], A.mouth[1], now);
+                burst("pop", gx, gy, now);
             }
             return null;
         }
-        return new float[]{(float) Math.max(0.0, 1 - (at - grow) / 0.6), A.mouth[0], A.mouth[1]};
+        return new float[]{(float) Math.max(0.0, 1 - (at - grow) / 0.6), gx, gy};
     }
 
     // ------------------------------------------------------------------ helpers
