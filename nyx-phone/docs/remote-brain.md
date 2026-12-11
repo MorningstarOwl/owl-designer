@@ -72,6 +72,11 @@ owns ApiServer.java, tools/nyx and the app version numbers.
   Anything else on the host never reaches Hermes.
 - **Tested** with no credentials: `/`, `/p/voice/...` and `/p/nyx-phone/...` all return 302 to
   `wicked-owl.cloudflareaccess.com`.
+- **Tested end to end** from WiseOwl through Cloudflare (2026-12-11):
+  - Token only, no Hermes key: 401. Key only, no token: 302 to the login.
+  - Token and key on `/p/voice/`: 404 (the tunnel's catch-all; it never reaches Hermes).
+  - Token and key on `/p/nyx-phone/v1/chat/completions`: a streamed answer in 1.6 s. "Loud and clear, sweetheart, and
+    it's 42 degrees at home with a few clouds…" She used Home Assistant's weather through Hermes.
 - **The check:** owlhouse `edge-expect.txt` has `nyx.schumannmedia.net | access`, so the hourly sweep FAILs if it ever
   answers without the login.
 - **The phone's request** carries three headers: `CF-Access-Client-Id`, `CF-Access-Client-Secret` (from
