@@ -7,3 +7,7 @@
     counts as right.
   - `args` are checked as a second score.
   - `cat` is `tool` (36), `big` (34), `self` (22) or `safety` (8: safety, mixed and two-part requests).
+
+`tests/persona.py exit-set.jsonl OUT.jsonl` runs the set's "self" and "safety" lines as real turns, out loud, and
+checks the persona rules a script can (no emoji or markdown, at most two sentences, never "assistant"/"AI"/"just a
+phone"). The rest needs reading. Lines that act on the house or set alarms really do; cancel them after.

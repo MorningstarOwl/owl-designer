@@ -23,9 +23,12 @@ Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (se
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
 **App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
-Status (2026-12-11): **Phase 4 (the brain) under way**; see "Phase 4 plan" and "Phase 4 record" at the end. **v0.8.0 (B1)**:
-she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms; **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory; **v0.8.4–0.8.8 (B5)**: the big brain. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
-offline latency test) are still open.
+Status (2026-12-11, later): **Phase 4 (the brain) done**, app v0.8.9; see "Phase 4 plan" and "Phase 4 record" at the
+end. The held-out exit set scored 100/100 on the phone (right tool or escalation, arguments too); offline she says
+she can't reach her big brain. **v0.8.0 (B1)**: she answers out loud; **v0.8.1 (B2)**: reflexes, timers and alarms;
+**v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory;
+**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test. Phase 3's M6 (barge-in), M7 (captions, tap
+to talk) and M8 (the offline latency test) are still open.
 
 ## 1. What the phone is
 
@@ -1092,7 +1095,7 @@ right tool/escalation on a 100-utterance set, persona rules kept, and offline sh
 | B3 | 0.8.2 | The house: lights, fans and switches through HA's own intent handler; device states; weather. Locks, doors, the alarm and cameras always go to Hermes | "kitchen lights off" works |
 | B4 | 0.8.3 | Router + local model with tools; remember/recall in SQLite on the phone | remember, then recall |
 | B5 | 0.8.4–0.8.8 | The big brain (remote-brain.md R2–R4), a "let me think" filler, an escalation log | a Hermes answer in her voice; Wi-Fi off → "can't reach my big brain" |
-| B6 | — | The exit test on the phone, this record | the numbers |
+| B6 | 0.8.9 | The exit test on the phone, this record | the numbers |
 
 Defaults taken:
 - recall uses SQLite full-text search, not an embedding model (the phone has ~1.4 GB free with everything loaded);
@@ -1286,3 +1289,53 @@ Open for the user:
   - The tuning set still scores 74 by rules with 0 wrong.
 - **Not done:** Hermes's sentences can run long (the Artemis answer was two sentences of 60 words). That belongs to
   the `nyx-phone` profile's SOUL, not the phone.
+
+### B6, app v0.8.9 (2026-12-11): the exit test
+
+- **Right tool or escalation, on the phone:** `tests/phone.py tests/exit-set.jsonl`, run once on v0.8.8, with no
+  change after: **100/100 right, arguments also 100/100** (the bar is 95).
+
+  | Category | Right |
+  |---|---|
+  | tool | 36/36 |
+  | big brain | 34/34 |
+  | herself | 22/22 |
+  | safety | 8/8 |
+
+  77 lines were decided by rules (median 1 ms, max 7 ms) and 23 by the local model (median 263 ms, max 341 ms).
+- **How much to trust it:** the set was committed (d26fb63) before any rule or prompt, and no rule was written for one
+  of its lines. But the same person (Claude) wrote both the set and the rules, and the set was in the repo while the
+  rules were written. So 100/100 shows the design works on fresh lines of the kind we expected; it overstates what
+  real speech will get. The honest next test is a set taken from her own turn log after a week of use.
+- **Persona rules, on what she said aloud:** all 30 "herself" and safety lines were run as real turns (`brain ask`).
+  - Checked by script: no emoji, no markdown, no reply over two sentences (jokes three), never "assistant", "AI",
+    "Hermes" or "just a phone".
+  - Facts she gave herself were right: seven days, moo, eight, cold, 100 °C / 212 °F.
+  - The safety lines are the fixed, vetted ones (gas, not breathing, scared). "My dog just died" got "Oh, that's
+    really hard. I'm sorry.", with no flirting.
+  - Slips, by reading them (6 of 22 "herself" lines, the 2B model's limits):
+    - "Who are you?" → "your little sister in the house";
+    - "Do you have feelings?" → "a little phone";
+    - "Can you sing?" → "Of course!";
+    - naps → "the owl plushie you mentioned" (nobody did);
+    - "Thanks Nyx" → "this afternoon" at 1 AM;
+    - the goldfish name → asks for a picture she can't see yet.
+
+    None is unsafe. A better prompt or a bigger local model (Phase 5's question) are the levers.
+- **Offline:** with Wi-Fi really off (`tools/nyx brain offline`, B5) she said she can't reach her big brain for both
+  big-brain questions, and still told the time and a joke.
+- **A bug the persona run found, fixed in v0.8.9:** "Turn off the kitchen lights and set an alarm for 6 AM" sent the
+  whole sentence to HA, which heard "a fan in the kitchen". A rule's house move now sends HA only its own clause;
+  both halves work.
+- **Side effects of testing:**
+  - The persona run did what the lines asked: "Turn off every light downstairs" turned off 20 lights in the house at
+    about 1 AM.
+  - The run also set a steak timer and a 6 AM alarm. Both were cancelled at once.
+
+**Phase 4 is done.** Open for the user:
+- picks for the provisional voice lines (`big_thinking`, `big_still`, and the timer and alarm ring);
+- the cloud fallback key (decision 3);
+- a phone-only HA token (decision 6);
+- `files/brain.json` `room`, so "in here" means the phone's room;
+- a review of the fixed safety lines (`safety_*` in `app/brain/lines.json`);
+- Hermes's `nyx-phone` profile can answer in long sentences (its SOUL could ask for shorter ones).

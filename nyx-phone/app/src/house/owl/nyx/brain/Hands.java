@@ -86,9 +86,9 @@ public final class Hands {
                 case "set_brightness":
                     return brightness(m);
                 case "ha_call":
-                    return haCall(m, heard);
+                    return haCall(m, clause(m, heard));
                 case "ha_state":
-                    return haState(heard);
+                    return haState(clause(m, heard));
                 case "weather":
                     return weather(m, heard);
                 case "remember":
@@ -284,6 +284,16 @@ public final class Hands {
     private synchronized House house() {
         if (house == null) house = new House(ctx);
         return house;
+    }
+
+    /**
+     * What HA's own intent handler hears: a rule's move carries its own clause in `entity`, so "turn off the
+     * kitchen lights and set an alarm for 6" sends HA only the lights; the model's moves name a device, so HA hears
+     * the whole sentence.
+     */
+    private static String clause(Move m, String heard) {
+        String e = m.str("entity");
+        return "rule".equals(m.by) && e != null && !e.isBlank() ? e : heard;
     }
 
     /** Done.ok = false with fact "house: not found" when HA can't resolve it (Mind gives it to the big brain). */
