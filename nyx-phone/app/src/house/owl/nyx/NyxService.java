@@ -57,6 +57,7 @@ public class NyxService extends Service {
                 startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                         | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 house.owl.nyx.voice.Ears.get(this).start();
+                house.owl.nyx.voice.Stt.get(this).load();
                 house.owl.nyx.voice.Conductor.start(this);
             } catch (RuntimeException e) {
                 Log.e(Owner.TAG, "could not turn the ears on", e);

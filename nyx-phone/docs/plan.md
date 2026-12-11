@@ -21,7 +21,7 @@ director, scenes, outfits, effects and ribbon ported to Java, every mood and an 
 Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
-**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx" (see "Phase 3 record").
+**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you (see "Phase 3 record").
 
 ## 1. What the phone is
 
@@ -805,7 +805,7 @@ communication mode with her voice playing, the one setting where the call path i
 | Step | Estimate | Note |
 |---|---|---|
 | VAD silence tail | 0.40 s (try 0.30) | counted from the real end of speech |
-| STT, Moonshine Base warm | 0.2–0.35 s | to be measured in M3 |
+| STT, Moonshine Base warm | 0.2–0.35 s | 0.04–0.10 s for 1–2.6 s of speech, 0.2–0.25 s for 6–7 s (M3) |
 | First token, prompt cached, NPU | ~0.15 s | bake-off |
 | First clause (~5 tokens at 33 tok/s) | ~0.15 s | |
 | Kokoro, first 3–5 words | 0.5–0.8 s | RTF 0.5–0.8, the biggest piece |
@@ -970,4 +970,41 @@ Defaults unless the user says otherwise:
   11.3% of a core (`top`), 2.0 GB free on the phone with the brain loaded, 29.5 °C.
 - **Still to see**: false wakes in the room over a day (`/health` → `wake.wakes`, counted from this install at
   20:35), and real voices, the user's included: the clips were injected, not spoken.
+
+### M3, app v0.7.3 (2026-12-10): she hears you
+
+- **The recognizer**: Moonshine Base, quantized (sherpa-onnx's offline recognizer; its Java classes copied from the
+  2.0.4 source like the VAD's), loaded when the service starts and kept warm: 0.7–0.8 s to load including a
+  silent warm-up pass, +360–380 MB PSS (the app is ~420 MB resident with everything loaded; 1.8 GB free on the
+  phone with the brain up). The model (141 MB: encoder, merged decoder, tokens) is pushed to
+  `files/models/stt/moonshine-base/`, from `native/fetch.sh models`. 4 threads.
+- **A turn**: wake → listening → the VAD's segment → Moonshine → her words as a caption (“…”) → idle. Every turn
+  goes to `files/turns.jsonl` (`tools/nyx voice turns`): why (wake/tap), wake probability, speech length, endpoint
+  lag, STT time, end of speech → text, the text. `voice listen` is a turn without the wake word (tap-to-talk).
+- **Test lines**: 20 things you'd say to her, 10 in the house voice (Chatterbox on the NAS) and 10 in Piper,
+  made over Wyoming, in the room noise of the phone's own mic.
+  - Speech to text alone (`voice listen` + the line): **19 of 20 exactly right** (the 20th: "to-day"),
+    after one fix: 250 ms of silence padded on each side of the segment (`voice stt pad MS`). Without it Moonshine
+    was unstable on one Piper line ("Dim the bedroom lights to 20%" came out right, as "10." and as a 20% loop on
+    three runs of the same audio) and wrote "6.30"; with it, 3 of 3 right.
+  - **Speed**: Moonshine takes 40–100 ms for 1–2.6 s of speech and 200–250 ms for 6–7 s (much faster than the
+    bake-off's 0.8 s, which included loading). **End of speech → words: median 470 ms**, of which 400 ms is the
+    VAD waiting for silence.
+  - "Nyx" is written "Nix" or "Nick": names will need care when the brain sees the text.
+- **Commands said straight after "Hey Nyx"** (the held-out clips "Hey Nyx, what time is it" / "turn off the
+  lights", 46 that wake): listening only began when the wake fired, a beat after "Nyx" ends, so the first word was
+  lost in 21 of 46 ("Time is it"). Now listening starts from the wake frame minus a rewind out of the ears' ring
+  buffer (`voice wake rewind MS`): 0 ms 37/56 right (with the 12 paused lines), **300 ms 49/57**, 500 ms 26/57 (the
+  end of "Nyx" leaks in as "X, …", and after a pause the VAD catches only that tail). With 300 ms: a segment with no
+  words keeps her listening instead of ending the turn, and a leading "X," / "Nyx," is trimmed. Of the 8 left, 5
+  keep the meaning ("Turn off the light", "So what time is it?") and 3 are garbled.
+- **Fixed on the way**: the VAD kept its state between turns, so leftovers of the last one came out as the next
+  turn's speech; it now starts clean each time listening starts. `doneVad` counted down twice.
+- **Wake word, again**: on these clips the phone woke exactly where pymicro-wakeword does (it misses 8 of 20
+  wake-only held-out clips and 14 of 60 command clips the same way): the model's recall, not the port.
+- **A trap for later tests**: the M1 "room noise" recording has M1's injected test lines in it (the ring keeps
+  injected audio), and a third of the held-out wake clips carry a command. Fresh room noise (9 quiet seconds) is in
+  the scratchpad's `m3/room-clean.wav`; wake-only clips match `__NN_hey_(nyx|nix|nicks)__N.wav`.
+- **Cost**: idle, the app is still ~11% of a core (Moonshine only runs on a segment), 29.5 °C.
+- **Still to see**: real voices in the room, the user's included, and how often a real "Hey Nyx" wakes her.
 

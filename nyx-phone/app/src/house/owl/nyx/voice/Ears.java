@@ -103,6 +103,12 @@ public final class Ears {
     // the VAD, while wanted
     private Vad vad;
     private volatile int vadUsers;
+    /** Set when the VAD goes from nobody to somebody: it starts clean, with nothing left over from last time. */
+    private volatile boolean vadFresh = true;
+    private long vadBase;
+    /** Where a fresh VAD starts: this capture frame (from the ring), or -1 for the current one. */
+    private volatile long vadFromFrame = -1;
+    private long captureFrame;
     private volatile boolean vadTest, speaking;
     private volatile long vadNanos, vadSamples, segmentsSeen;
 
@@ -267,8 +273,9 @@ public final class Ears {
                         Log.e(TAG, "listener failed", e);
                     }
                 }
-                if (vadUsers > 0) vad(buf);
+                if (vadUsers > 0) vad(buf, frame);
                 frame++;
+                captureFrame = frame;
             }
             state = "off";
         } catch (Exception e) {
@@ -319,12 +326,30 @@ public final class Ears {
 
     /** Someone wants utterances (counted: the VAD runs while anyone does). */
     public synchronized void wantVad(SegmentListener l) {
-        if (l != null) segmentListeners.add(l);
-        vadUsers++;
+        wantVad(l, -1);
     }
 
+    /**
+     * As wantVad(l), but if the VAD starts fresh it begins at capture frame `fromFrame` (up to the ring's 30 s back),
+     * so speech that began before the call isn't lost: a command said right on the heels of "Hey Nyx".
+     */
+    public synchronized void wantVad(SegmentListener l, long fromFrame) {
+        if (l != null && segmentListeners.contains(l)) return;      // already counted
+        if (l != null) segmentListeners.add(l);
+        if (vadUsers++ == 0) {
+            vadFromFrame = fromFrame;
+            vadFresh = true;
+        }
+    }
+
+    /** The index of the frame being captured now (as passed to Listener.onFrame). */
+    public long frame() {
+        return captureFrame;
+    }
+
+    /** Safe to call more than once for the same listener. */
     public synchronized void doneVad(SegmentListener l) {
-        if (l != null) segmentListeners.remove(l);
+        if (l != null && !segmentListeners.remove(l)) return;
         vadUsers = Math.max(0, vadUsers - 1);
     }
 
@@ -339,7 +364,7 @@ public final class Ears {
         }
     }
 
-    private void vad(short[] pcm) {
+    private void vad(short[] pcm, long frame) {
         if (vad == null) {
             File model = new File(ctx.getFilesDir(), VAD_MODEL);
             if (!model.isFile()) {
@@ -359,16 +384,35 @@ public final class Ears {
                     .setNumThreads(1).setDebug(false).build());
             Log.i(TAG, "VAD loaded");
         }
+        long t0 = System.nanoTime();
+        if (vadFresh) {
+            vadFresh = false;
+            vad.reset();                 // drops any half-heard speech from the last turn
+            // rewind: the frames from vadFromFrame up to (not including) this one, out of the ring
+            long back = vadFromFrame < 0 ? 0 : Math.max(0, Math.min(frame - vadFromFrame, (long) RATE * (RING_S - 1) / FRAME));
+            vadBase = vadSamples - back * FRAME;        // sherpa counts samples from its reset
+            if (back > 0) {
+                float[] past = new float[(int) back * FRAME];
+                synchronized (ring) {
+                    long from = ringPos - FRAME - past.length;        // the ring already holds this frame
+                    for (int i = 0; i < past.length; i++) past[i] = ring[(int) ((from + i) % ring.length)] / 32768f;
+                }
+                vad.acceptWaveform(past);
+            }
+            if (speaking) {
+                speaking = false;
+                if (vadTest) face("wake");
+            }
+        }
         float[] f = new float[pcm.length];
         for (int i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768f;
-        long t0 = System.nanoTime();
         vad.acceptWaveform(f);
         boolean now = vad.isSpeechDetected();
         while (!vad.empty()) {
             SpeechSegment s = vad.front();
             vad.pop();
             Segment seg = new Segment();
-            seg.startSample = s.getStart();
+            seg.startSample = vadBase + s.getStart();
             seg.samples = s.getSamples();
             seg.endSample = seg.startSample + seg.samples.length;
             seg.poppedAtSample = vadSamples + pcm.length;

@@ -31,8 +31,8 @@ public final class WakeWord implements Ears.Listener {
     private static final long REFRACTORY_MS = 2000;
 
     public interface Listener {
-        /** On the capture thread: hand work off. */
-        void onWake(double probability);
+        /** On the capture thread: hand work off. `frame`: the capture frame the wake fired on. */
+        void onWake(double probability, long frame);
     }
 
     private static volatile WakeWord instance;
@@ -171,7 +171,7 @@ public final class WakeWord implements Ears.Listener {
             Log.i(TAG, String.format(Locale.US, "%s (%.3f)", phrase, mean));
             for (Listener l : listeners) {
                 try {
-                    l.onWake(mean);
+                    l.onWake(mean, frameIndex);
                 } catch (RuntimeException e) {
                     Log.e(TAG, "wake listener failed", e);
                 }

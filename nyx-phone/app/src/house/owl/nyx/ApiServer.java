@@ -44,7 +44,8 @@ import java.util.concurrent.TimeUnit;
  *   POST   /admin/dev?cmd=...       unlock | lock | apply | reboot | release (give up device ownership)
  *   POST   /admin/face?cmd=..&arg=  test the face (FaceView.command)
  *   POST   /admin/voice?cmd=..&arg= the voice loop: status | ears on|off (her face listens while she hears
- *                                   speech) | wake [cutoff X | trace | trace get] | listen (as if woken) |
+ *                                   speech) | wake [cutoff X | rewind MS | trace | trace get] | listen (as if woken) |
+ *                                   stt [load | pad MS] | turns [N] |
  *                                   llm TEXT (ask the brain; the answer as a caption) |
  *                                   forget (the conversation) | restart [cpu] (the brain: on the NPU, or the CPU)
  *   GET    /admin/voice/record?s=N  the next N seconds of the microphone, as a WAV
@@ -310,16 +311,31 @@ final class ApiServer extends Thread {
             case "status":
                 house.owl.nyx.voice.WakeWord ww = house.owl.nyx.voice.WakeWord.get();
                 house.owl.nyx.voice.Conductor cc = house.owl.nyx.voice.Conductor.get();
+                house.owl.nyx.voice.Stt stt = house.owl.nyx.voice.Stt.get();
                 return "{\"brain\":" + b.status() + ",\"ears\":" + (ears == null ? "null" : ears.status())
                         + ",\"wake\":" + (ww == null ? "null" : ww.status())
+                        + ",\"stt\":" + (stt == null ? "null" : stt.status())
                         + ",\"conductor\":" + (cc == null ? "null" : cc.status()) + "}";
             case "wake": {
                 house.owl.nyx.voice.WakeWord w = house.owl.nyx.voice.WakeWord.get();
                 if (w == null) return "{\"error\":\"the wake word isn't running\"}";
                 if (arg.startsWith("cutoff ")) w.setCutoff(Double.parseDouble(arg.substring(7).trim()));
+                else if (arg.startsWith("rewind ") && house.owl.nyx.voice.Conductor.get() != null)
+                    house.owl.nyx.voice.Conductor.get().setRewindMs(Integer.parseInt(arg.substring(7).trim()));
                 else if (arg.equals("trace")) w.traceNextInjection();
                 else if (arg.equals("trace get")) return "{\"probabilities\":" + w.traceJson() + "}";
                 return "{\"wake\":" + w.status() + "}";
+            }
+            case "stt": {
+                house.owl.nyx.voice.Stt st = house.owl.nyx.voice.Stt.get(ctx);
+                if (arg.equals("load")) st.load();
+                else if (arg.startsWith("pad ")) st.setPadMs(Integer.parseInt(arg.substring(4).trim()));
+                return "{\"stt\":" + st.status() + "}";
+            }
+            case "turns": {
+                house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
+                int n = arg.isEmpty() ? 10 : Integer.parseInt(arg.trim());
+                return "{\"turns\":" + (c == null ? "[]" : c.recentTurns(n)) + "}";
             }
             case "listen": {
                 house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
@@ -358,7 +374,7 @@ final class ApiServer extends Thread {
                         t.totalMs, t.promptN, t.cacheN, t.predictedN, t.promptPerS, t.predictedPerS);
             }
             default:
-                return "{\"error\":\"cmd = status, ears, wake, listen, llm, forget or restart\"}";
+                return "{\"error\":\"cmd = status, ears, wake, listen, stt, turns, llm, forget or restart\"}";
         }
     }
 
