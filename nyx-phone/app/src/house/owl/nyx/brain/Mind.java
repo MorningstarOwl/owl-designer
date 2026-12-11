@@ -51,6 +51,8 @@ public final class Mind {
         public long firstTokenMs = -1, brainMs = -1;
         /** Say the next line with no filler (one has already played this turn). */
         boolean plain;
+        /** She has already said she's thinking (the small model stalled): the big brain needs no "let me think". */
+        boolean thought;
         public List<Move> moves = new ArrayList<>();
         public List<String> facts = new ArrayList<>();
         public Brain.Turn turn;
@@ -167,6 +169,14 @@ public final class Mind {
                 r.moves.add(m);
                 r.route = "model:" + m.tool;
                 r.plain = true;
+            } else if (r.error == null && stalled(r.text)) {
+                // the small model said "let me think about that" and stopped: that's a question for the big brain
+                Move m = new Move("ask_big_brain");
+                m.by = "fallback";
+                m.why = "the small brain stalled";
+                r.moves.add(m);
+                r.plain = r.thought = true;
+                r.facts.add("stalled: " + r.text);
             } else {
                 mem.turn(heard, r.text, r.route);
                 return r;
@@ -175,6 +185,18 @@ public final class Mind {
         Reply done = act(heard, l, r);
         mem.turn(heard, done.text, done.route);
         return done;
+    }
+
+    private static final java.util.regex.Pattern STALL = java.util.regex.Pattern.compile("\\b(?:let me (?:think|check|look|see|find|ask|figure)"
+            + "|i'?ll (?:check|look|find|ask|figure)|i need to (?:check|look|think)|(?:give me|just|one) (?:a )?(?:sec|second|moment|minute)"
+            + "|hold on|hang on)\\b");
+
+    /** A short reply from the small model that only promises an answer ("That's tricky! Let me think about this..."). */
+    static boolean stalled(String text) {
+        String t = text.toLowerCase(Locale.US).trim();
+        if (t.isEmpty() || t.split("\\s+").length > 16) return false;
+        String[] sentences = t.split("(?<=[.!?])\\s+");
+        return STALL.matcher(sentences[sentences.length - 1]).find();
     }
 
     /** Does r.moves and says what happened. */
@@ -225,9 +247,8 @@ public final class Mind {
             return speak(lines.pick("big_offline"), heard, l, r);
         }
         String context = context(heard);
-        SpeechStream s = new SpeechStream(MAX_SENTENCES + 1);      // her "let me think" + two of its sentences
-        String think = lines.pick("big_thinking");
-        s.add(think + " ");
+        SpeechStream s = new SpeechStream(r.thought ? MAX_SENTENCES : MAX_SENTENCES + 1);  // her "let me think" + two of its sentences
+        if (!r.thought) s.add(lines.pick("big_thinking") + " ");
         // a long wait (Hermes looking something up) gets a second line, never in the middle of its answer
         java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
         Object gate = new Object();

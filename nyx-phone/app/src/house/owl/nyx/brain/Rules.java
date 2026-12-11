@@ -347,7 +347,7 @@ public final class Rules {
             + "summari[sz]e|summary of|translate|translation|explain|in detail|step by step|pros and cons|compare|difference between)\\b");
     private static final Pattern PLANS = p("\\b(?:plan (?:a|an|my|our|the)|itinerary|road trip|vacation|trip to|weekend in|book (?:a|me|us|an)|reserve|reservation|"
             + "order (?:more|some|a|an|me|us)|buy|purchase|add .+ to (?:my|the) (?:cart|list|shopping)|shopping list|deliver|delivery|"
-            + "find (?:me|us|a|an|some)|recommend (?:a|an|some)|recipe|how (?:do|should|can) i (?:cook|bake|roast|boil|grill|make|fix|repair|clean|get rid)|"
+            + "find (?:me|us|a|an|some)|recommend (?:a|an|some)|recipe|(?:best|easiest|right) way to|tips (?:for|on)|how (?:do|should|can) i (?:cook|bake|roast|boil|grill|make|fix|repair|clean|get rid|remove|unclog|get .{1,40} out (?:of|from))|"
             + "how long (?:do|should|does|to) (?:i |you )?(?:cook|bake|roast|boil|grill|steep|microwave))\\b");
     private static final Pattern HEALTH = p("\\b(?:side effects?|interact(?:ion)?s?|medicine|medication|meds|pills?|ibuprofen|advil|tylenol|"
             + "acetaminophen|aspirin|dosage|dose|mg|symptoms?|rash|fever|allerg(?:y|ic)|pregnan\\w*|diagnos\\w*|blood pressure|insulin|vaccine)\\b");

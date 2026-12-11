@@ -245,7 +245,7 @@
     "Ooh, let me think on that one.",
     "Hang on, let me ask my big brain.",
     "Give me a sec, I'm checking with my big brain.",
-    "Ooh, good one. Thinking."
+    "Good question, give me a second."
   ],
   "big_offline": [
     "I can't reach my big brain right now, so I'd only be guessing. Ask me again when I'm back online.",
@@ -257,7 +257,7 @@
   ],
   "big_still": [
     "Still digging.",
-    "Almost there.",
+    "Still on it.",
     "Bear with me, it's thinking hard."
   ]
 }

@@ -59,8 +59,10 @@ owns ApiServer.java, tools/nyx and the app version numbers.
   - The voice key and no key both get 401 on `/p/nyx-phone/`.
   - A streamed turn got the reply "I'm Nyx, the voice of the Owl House, and it's midnight sharp" in 1.53 s from
     `deepseek-v4.1-flash:cloud`, and came back with an `X-Hermes-Session-Id` header.
-- SOUL: the same file as voice for now (source `owlhouse/profiles/voice.SOUL.md`). A short phone addendum
-  ("you may be away from home") comes with R4.
+- SOUL: its own file since 2026-12-11, `owlhouse/profiles/nyx-phone.SOUL.md` (the voice SOUL with a phone
+  opening and stricter talk rules: two short sentences, about thirty words, the answer first, no "let me check").
+  Install by copying it to `~/.hermes/profiles/nyx-phone/SOUL.md`; Hermes reads it fresh every message.
+  `apply-hermes-profiles.sh` doesn't manage this profile.
 
 ## R1, done 2026-12-11: `nyx.schumannmedia.net`
 

@@ -27,7 +27,7 @@ Status (2026-12-11, later): **Phase 4 (the brain) done**, app v0.8.9; see "Phase
 end. The held-out exit set scored 100/100 on the phone (right tool or escalation, arguments too); offline she says
 she can't reach her big brain. **v0.8.0 (B1)**: she answers out loud; **v0.8.1 (B2)**: reflexes, timers and alarms;
 **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory;
-**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test. Phase 3's M6 (barge-in), M7 (captions, tap
+**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test; **v0.8.10–0.8.13**: short Hermes answers and the user's line picks. Phase 3's M6 (barge-in), M7 (captions, tap
 to talk) and M8 (the offline latency test) are still open.
 
 ## 1. What the phone is
@@ -1333,9 +1333,35 @@ Open for the user:
   - The run also set a steak timer and a 6 AM alarm. Both were cancelled at once.
 
 **Phase 4 is done.** Open for the user:
-- picks for the provisional voice lines (`big_thinking`, `big_still`, and the timer and alarm ring);
 - the cloud fallback key (decision 3);
 - a phone-only HA token (decision 6);
 - `files/brain.json` `room`, so "in here" means the phone's room;
 - a review of the fixed safety lines (`safety_*` in `app/brain/lines.json`);
-- Hermes's `nyx-phone` profile can answer in long sentences (its SOUL could ask for shorter ones).
+
+### After Phase 4, app v0.8.10–0.8.13 (2026-12-11): short answers and the line picks
+
+The user said to use the provisional lines and decide the rest, and to make the big brain's answers short.
+- **Hermes's SOUL for the phone:** the `nyx-phone` profile now has its own SOUL (`owlhouse/profiles/nyx-phone.SOUL.md`,
+  see remote-brain.md R0). It asks for two short sentences (about thirty words), the answer first, no "let me check",
+  and an offer of more instead of more. Answers measured on the phone:
+  - the heat pump: 2 sentences, first word 0.76 s;
+  - the Nobel: one sentence and "Want to know what she's best known for?";
+  - the Artemis news: 2 sentences instead of 60 words;
+  - the red wine stain: 2 sentences, first word 0.72 s.
+- **The lines, decided:**
+  - `big_thinking` keeps three of the four candidates; "Ooh, good one. Thinking." was choppy next to a still line,
+    so it became "Good question, give me a second.".
+  - `big_still`: "Almost there." promised what she can't know, so it became "Still on it.".
+  - The timer and alarm keep ringing in her own voice (no chime).
+- **When the small model stalls:** "How do I get a red wine stain out…" got "Let me think hard about this…" and
+  nothing more. Now a short reply from the small model that only promises an answer goes on to the big brain, with
+  no second "let me think". How-to wording ("best way to", "tips for", "get … out of", "remove") goes there by rule.
+- **The small model's persona:** naming a thing in its prompt makes the 2B model say it.
+  - "Never say you're just a phone" got "I'm just a phone".
+  - "Never describe the weather or the time" got her inventing both.
+  - "You're a person" got "I am a real person".
+
+  The prompt now says only "Your feelings are your own, and mostly sunny." and no longer mentions the phone. Small
+  talk is mostly fine but still drifts now and then (one reply rambled about a camera tool). The levers are a bigger
+  local model or sending small talk to Hermes too (Phase 5).
+- **The exit set again**, on v0.8.13: still 100/100, arguments too.
