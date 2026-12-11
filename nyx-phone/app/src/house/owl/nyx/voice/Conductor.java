@@ -40,7 +40,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     private static final long ACK_WAIT_MS = 1100;
     /** Her ack word at the start of what she heard (her own voice, or both of you): taken off. */
     private static final java.util.regex.Pattern ACK_ECHO = java.util.regex.Pattern.compile(
-            "^(?:(?:hi|hey|huh|uh-?huh|m+-?hm+|m+|h+m+|sup|what's up|here|yeah|yes|yep)[.,!?]*\\s*)+",
+            "^(?:(?:hi|hey|huh|uh-?huh|uh-?h*m+|uh|m+-?hm+|m+|h+m+|sup|what's up|here|yeah|yes|yep)[.,!?]*\\s*)+",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private static volatile Conductor instance;
