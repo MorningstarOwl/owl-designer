@@ -1053,7 +1053,7 @@ Defaults unless the user says otherwise:
   `bakeoff/samples/filler-*.wav`, not in git). In M5 the filler should move earlier, to the end of your speech, so it
   covers STT and the brain too.
 - **Acks** (the user asked, 2026-12-10, and picked one word each): say "Hey Nyx" and wait, and she answers "Hi?",
-  "Huh?", "Uh-huh?", "Sup?", "Here." or "Yeah?" (0.36–0.45 s; "Uh-huh?" is the user's third try, after "Mhm?" and "Uh-hmm?"; never the same as either of her last two), made at load
+  "Huh?", "Uh-huh." (flat), "Sup?", "Here." or "Yeah?" (0.36–0.45 s; "Uh-huh." is the user's third try, after "Mhm?" and "Uh-hmm?", and they chose it flat over rising; never the same as either of her last two), made at load
   with the fillers (all eight take ~7 s, after she's ready). She waits 1.1 s after the wake: the VAD calls speech
   ~0.25 s after it starts and a command often follows "Nyx" by 0.3–0.5 s, so at 0.65 s and 0.9 s she sometimes
   talked over one. Her ears stay open while she says it (no echo canceller yet): anything heard that began before
