@@ -367,6 +367,31 @@ public final class Ears {
         }
     }
 
+    /** Real audio kept before the VAD's start of speech (it trims its own pre-roll while it waits). */
+    private static final int PRE_ROLL = RATE * 3 / 10;
+
+    /**
+     * The segment's audio out of the ring, with up to PRE_ROLL samples before where the VAD says speech began, but
+     * never from before this listen started (vadBase: the wake's rewind, or the tap). Sherpa's VAD only keeps
+     * ~0.3 s before the moment it detects speech, and once it has waited a second or so the soft start of a first
+     * word ("wh-") falls off: "What time is it?" was heard as "Time is it." On the capture thread, where `fed` is
+     * this frame's length: the ring already holds it, and the VAD has seen everything up to it.
+     */
+    private float[] withPreRoll(float[] vadSamples0, Segment seg, int fed) {
+        long newest = vadSamples + fed;                       // VAD time of the sample after this frame's last
+        long from = Math.max(vadBase, seg.startSample - PRE_ROLL);
+        long back = newest - from;                            // how far behind the ring's head the audio starts
+        int n = (int) (seg.endSample - from);
+        if (back <= 0 || n <= 0 || back > ring.length - RATE || n > back) return vadSamples0;
+        float[] out = new float[n];
+        synchronized (ring) {
+            long at = ringPos - back;
+            for (int i = 0; i < n; i++) out[i] = ring[(int) ((at + i) % ring.length)] / 32768f;
+        }
+        seg.startSample = from;
+        return out;
+    }
+
     private void vad(short[] pcm, long frame) {
         if (vad == null) {
             File model = new File(ctx.getFilesDir(), VAD_MODEL);
@@ -416,8 +441,8 @@ public final class Ears {
             vad.pop();
             Segment seg = new Segment();
             seg.startSample = vadBase + s.getStart();
-            seg.samples = s.getSamples();
-            seg.endSample = seg.startSample + seg.samples.length;
+            seg.endSample = seg.startSample + s.getSamples().length;
+            seg.samples = withPreRoll(s.getSamples(), seg, pcm.length);
             seg.poppedAtSample = vadSamples + pcm.length;
             seg.poppedAtMs = SystemClock.elapsedRealtime();
             segmentsSeen++;

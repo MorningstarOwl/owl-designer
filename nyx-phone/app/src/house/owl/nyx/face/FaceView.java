@@ -65,8 +65,22 @@ public final class FaceView extends View {
     private boolean ok = true;
     private Double demoT0;
     private double lastTap = -1e9;
-    private String caption;
+    /** Her words on the stage (null: none); `heard` is yours above them, quieter (null: none). */
+    private String caption, heard;
     private double captionAt, captionUntil;
+    /** A press this long is her playful reaction (the old tap); a quicker tap goes to the conversation. */
+    private static final long LONG_PRESS_MS = 550;
+    private long downAt;
+    /** Where the press began: the top-left escape corner (HomeActivity's 7 taps) never talks to her. */
+    private float downX, downY;
+    private boolean pressHandled;
+    private final Runnable longPress = this::longPressed;
+
+    /**
+     * Tap to talk (Phase 3 M7): the voice loop's conductor sets this; it gets every quick tap and returns false if it
+     * didn't want it (no voice loop yet), in which case the tap is her playful reaction as before.
+     */
+    public static volatile java.util.function.BooleanSupplier talkTap;
     private String ribbonKey;
     private Consumer<Float> brightness;
     private Float lastBrightness;
@@ -176,7 +190,7 @@ public final class FaceView extends View {
             rig.useOutfit(pose.outfit);
             String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
                     + weather.mood() + "|" + (director.night != null && director.night.at(now));
-            boolean capMoving = caption != null && now < captionUntil + 0.6;
+            boolean capMoving = (caption != null || heard != null) && now < captionUntil + 0.6;
             boolean busy = rig.busy(pose) || capMoving;
             String key = pose.key();
             if (!key.equals(lastKey) || busy || !rk.equals(ribbonKey)) {
@@ -184,7 +198,10 @@ public final class FaceView extends View {
                 ribbonKey = rk;
                 invalidate();
             }
-            if (caption != null && now >= captionUntil + 0.6) caption = null;
+            if ((caption != null || heard != null) && now >= captionUntil + 0.6) {
+                caption = null;
+                heard = null;
+            }
             fps = rig.fading() || pose.twirl != null || rig.moving() ? 30 : busy ? 20 : pose.fps;
             float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
             if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
@@ -263,14 +280,25 @@ public final class FaceView extends View {
 
     /** The stage: what she's saying, in a soft bubble between the ribbon and her head; fades in and out. */
     private void drawCaption(Canvas c, double now, int w, float top, float bottom) {
-        if (caption == null) return;
+        if (caption == null && heard == null) return;
         double a = Math.min(1.0, Math.min((now - captionAt) / 0.3, (captionUntil + 0.6 - now) / 0.6));
         if (a <= 0) return;
         capText.setColor(0xFF3A3150);
         capText.setTextSize(w * 0.052f);
         int tw = (int) (w * 0.78f);
-        StaticLayout lay = StaticLayout.Builder.obtain(caption, 0, caption.length(), capText, tw)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(6)
+        // yours (smaller, italic, faded) over hers; the span carries its own alpha, so it fades with the box
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder();
+        if (heard != null) {
+            text.append(heard);
+            int n = text.length();
+            text.setSpan(new android.text.style.RelativeSizeSpan(0.8f), 0, n, 0);
+            text.setSpan(new android.text.style.StyleSpan(Typeface.ITALIC), 0, n, 0);
+            text.setSpan(new android.text.style.ForegroundColorSpan(((int) (0x99 * a) << 24) | 0x3A3150), 0, n, 0);
+            if (caption != null) text.append("\n");
+        }
+        if (caption != null) text.append(caption);
+        StaticLayout lay = StaticLayout.Builder.obtain(text, 0, text.length(), capText, tw)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(8)
                 .setEllipsize(android.text.TextUtils.TruncateAt.END).build();
         float pad = w * 0.045f, bh = lay.getHeight() + 2 * pad;
         float cy = top + (bottom - top) * 0.5f;
@@ -288,29 +316,105 @@ public final class FaceView extends View {
     // ------------------------------------------------------------------ touch and tests
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() != MotionEvent.ACTION_DOWN || director == null) return true;
-        Log.i(Rig.TAG, String.format(Locale.US, "touch at %.0f,%.0f (pressure %.2f, size %.2f, tool %d)",
-                e.getX(), e.getY(), e.getPressure(), e.getSize(), e.getToolType(0)));
-        double now = now();
-        if (now - lastTap < TAP_GAP_S) return true;
-        lastTap = now;
-        String st = snapshot(now)[0];
-        if (st != null && (st.equals("listening") || st.equals("processing") || st.equals("responding"))) return true;
-        director.tapped(now);
-        lastKey = null;
-        return true;
+        if (director == null) return true;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                Log.i(Rig.TAG, String.format(Locale.US, "touch at %.0f,%.0f (pressure %.2f, size %.2f, tool %d)",
+                        e.getX(), e.getY(), e.getPressure(), e.getSize(), e.getToolType(0)));
+                downAt = SystemClock.uptimeMillis();
+                downX = e.getX();
+                downY = e.getY();
+                pressHandled = false;
+                h.postDelayed(longPress, LONG_PRESS_MS);
+                return true;
+            case MotionEvent.ACTION_UP:
+                h.removeCallbacks(longPress);
+                if (!pressHandled) {
+                    pressHandled = true;
+                    quickTap();
+                }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                h.removeCallbacks(longPress);
+                pressHandled = true;
+                return true;
+            default:
+                return true;
+        }
     }
 
+    /** A quick tap: talk to her, stop her, or cancel her listening (the conductor decides by its state). */
+    private void quickTap() {
+        double now = now();
+        java.util.function.BooleanSupplier t = talkTap;
+        float corner = getWidth() * 0.18f;                  // as HomeActivity's escape corner
+        boolean inCorner = downX < corner && downY < corner;
+        if (t != null && !inCorner && t.getAsBoolean()) {
+            Log.i(Rig.TAG, "tap → voice");
+            return;
+        }
+        playful(now);
+    }
+
+    /** Held: her playful reaction, as a tap was before tap-to-talk. */
+    private void longPressed() {
+        pressHandled = true;
+        playful(now());
+    }
+
+    private void playful(double now) {
+        if (now - lastTap < TAP_GAP_S) return;
+        lastTap = now;
+        String st = snapshot(now)[0];
+        if (st != null && (st.equals("listening") || st.equals("processing") || st.equals("responding"))) return;
+        director.tapped(now);
+        lastKey = null;
+    }
+
+    /** Her words alone, replacing the stage (an announcement, `voice say`). */
     private void say(String text) {
         double now = now();
+        if (!showing(now)) captionAt = now;
+        heard = null;
         caption = text;
-        captionAt = now;
         captionUntil = now + Math.max(3.0, 0.45 * text.split("\\s+").length + 1.5);
+    }
+
+    private boolean showing(double now) {
+        return (caption != null || heard != null) && now < captionUntil + 0.6;
+    }
+
+    /** Your words, quieter, at the top of a fresh stage: they stay while she thinks (until capdone or 30 s). */
+    private void heard(String text) {
+        double now = now();
+        if (!showing(now)) captionAt = now;
+        heard = text;
+        caption = null;
+        captionUntil = now + 30;
+    }
+
+    /** One more sentence of hers, as its audio starts: added under what's there. */
+    private void says(String text) {
+        double now = now();
+        if (!showing(now)) {
+            captionAt = now;
+            heard = null;
+            caption = null;
+        }
+        caption = caption == null ? text : caption + " " + text;
+        captionUntil = Math.max(now + 0.4 * text.split("\\s+").length + 3.0, Math.min(captionUntil, now + 30));
+    }
+
+    /** The turn is over: the stage stays a few seconds more, then fades. */
+    private void capDone() {
+        double now = now();
+        if (showing(now)) captionUntil = Math.min(captionUntil, now + 3.0);
     }
 
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
-     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, night=on|off|auto, say=TEXT. Returns a short
+     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, night=on|off|auto, say=TEXT (hers, alone),
+     * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY]. Returns a short
      * JSON answer.
      */
     public static String command(String cmd, String arg) throws InterruptedException {
@@ -340,7 +444,7 @@ public final class FaceView extends View {
                 error = "";
                 break;
             case "error":
-                error = "test: " + (long) now;
+                error = (arg.isEmpty() ? "test" : arg) + ": " + (long) now;     // a new value: her oops face
                 break;
             case "demo":
                 demoT0 = arg.equals("off") ? null : now;
@@ -372,10 +476,19 @@ public final class FaceView extends View {
             case "say":
                 say(arg);
                 break;
+            case "heard":
+                heard(arg);
+                break;
+            case "says":
+                says(arg);
+                break;
+            case "capdone":
+                capDone();
+                break;
             case "status":
                 break;
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night, say or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night, say, heard, says, capdone or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;

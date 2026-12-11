@@ -159,7 +159,7 @@ public final class BigBrain {
 
     private void stream(String route, String content, Listener l, AtomicBoolean cancel, Result r, long t0) {
         HttpURLConnection c = null;
-        ScheduledFuture<?> dog = null;
+        ScheduledFuture<?> dog = null, hangUp = null;
         try {
             String key = new String(Files.readAllBytes(new File(ctx.getFilesDir(), "secrets/hermes.key").toPath()),
                     StandardCharsets.UTF_8).trim();
@@ -192,6 +192,10 @@ public final class BigBrain {
                 if (!gotFirst.get()) conn.disconnect();           // no first word in time: give up this route
             }, FIRST_TOKEN_MS, TimeUnit.MILLISECONDS);
             ScheduledFuture<?> cap = watchdog.schedule(conn::disconnect, TOTAL_MS, TimeUnit.MILLISECONDS);
+            // a barge-in cancels at once, even while Hermes is still looking something up (no line to read yet)
+            if (cancel != null) hangUp = watchdog.scheduleWithFixedDelay(() -> {
+                if (cancel.get()) conn.disconnect();
+            }, 100, 100, TimeUnit.MILLISECONDS);
             try (OutputStream o = c.getOutputStream()) {
                 o.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -244,6 +248,7 @@ public final class BigBrain {
             r.error = route + ": " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " " + e.getMessage());
         } finally {
             if (dog != null) dog.cancel(false);
+            if (hangUp != null) hangUp.cancel(false);
             if (c != null) c.disconnect();
         }
     }

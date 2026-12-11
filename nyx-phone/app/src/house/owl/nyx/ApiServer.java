@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  *   POST   /admin/dev?cmd=...       unlock | lock | apply | reboot | release (give up device ownership)
  *   POST   /admin/face?cmd=..&arg=  test the face (FaceView.command)
  *   POST   /admin/voice?cmd=..&arg= the voice loop: status | ears on|off (her face listens while she hears
- *                                   speech) | wake [cutoff X | rewind MS | trace | trace get] | listen (as if woken) |
+ *                                   speech) | wake [cutoff X | barge X | rewind MS | trace | trace get] | listen (as if woken) | tap (a quick tap) |
  *                                   stt [load | pad MS] | turns [N] | say TEXT (in her voice) |
  *                                   tts [load | gain X | threads N | prepare TEXT] | parrot on|off (she says back what she hears) |
  *                                   llm TEXT (ask the brain; the answer as a caption) |
@@ -325,6 +325,8 @@ final class ApiServer extends Thread {
                 house.owl.nyx.voice.WakeWord w = house.owl.nyx.voice.WakeWord.get();
                 if (w == null) return "{\"error\":\"the wake word isn't running\"}";
                 if (arg.startsWith("cutoff ")) w.setCutoff(Double.parseDouble(arg.substring(7).trim()));
+                else if (arg.startsWith("barge ") && house.owl.nyx.voice.Conductor.get() != null)
+                    house.owl.nyx.voice.Conductor.get().setBargeCutoff(Double.parseDouble(arg.substring(6).trim()));
                 else if (arg.startsWith("rewind ") && house.owl.nyx.voice.Conductor.get() != null)
                     house.owl.nyx.voice.Conductor.get().setRewindMs(Integer.parseInt(arg.substring(7).trim()));
                 else if (arg.equals("trace")) w.traceNextInjection();
@@ -342,6 +344,8 @@ final class ApiServer extends Thread {
                 house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
                 if (c == null) return "{\"error\":\"the conductor isn't running\"}";
                 house.owl.nyx.voice.Tts.Said s = c.say(arg);
+                if (s == null && house.owl.nyx.voice.Tts.get(ctx).ready())
+                    return "{\"error\":\"she's busy\",\"conductor\":" + c.status() + "}";
                 if (s == null) return "{\"error\":\"her voice isn't loaded\",\"tts\":"
                         + house.owl.nyx.voice.Tts.get(ctx).status() + "}";
                 return "{\"said\":" + house.owl.nyx.voice.Tts.get(ctx).status() + "}";
@@ -383,6 +387,12 @@ final class ApiServer extends Thread {
                 if (c == null) return "{\"error\":\"the conductor isn't running\"}";
                 c.listenNow();
                 return "{\"ok\":true}";
+            }
+            case "tap": {                      // a quick tap on her face, as the touchscreen sends it
+                house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
+                if (c == null) return "{\"error\":\"the conductor isn't running\"}";
+                c.tap();
+                return "{\"ok\":true,\"conductor\":" + c.status() + "}";
             }
             case "ears":
                 if (ears == null) return "{\"error\":\"her ears haven't started\"}";

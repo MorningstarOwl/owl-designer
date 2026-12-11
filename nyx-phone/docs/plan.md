@@ -27,8 +27,9 @@ Status (2026-12-11, later): **Phase 4 (the brain) done**, app v0.8.9; see "Phase
 end. The held-out exit set scored 100/100 on the phone (right tool or escalation, arguments too); offline she says
 she can't reach her big brain. **v0.8.0 (B1)**: she answers out loud; **v0.8.1 (B2)**: reflexes, timers and alarms;
 **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory;
-**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test; **v0.8.10–0.8.13**: short Hermes answers and the user's line picks; **v0.8.15–0.8.18**: the big brain first (see "Big brain first" at the end). Phase 3's M6 (barge-in), M7 (captions, tap
-to talk) and M8 (the offline latency test) are still open.
+**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test; **v0.8.10–0.8.13**: short Hermes answers and the user's line picks; **v0.8.15–0.8.18**: the big brain first (see "Big brain first" at the end).
+**v0.8.19**: Phase 3's M6 (barge-in) and M7 (captions, tap to talk) are in (see "Barge-in, taps and captions" at the
+end); M6's acoustic checks with the user's voice and M8 (the offline latency test) are still open.
 
 ## 1. What the phone is
 
@@ -1432,3 +1433,50 @@ it's reliable. It stays loaded, because the offline path needs it at once.
 2. Look at a week of real turns: how often does L1 fire and act? If it's rare, the ~270 ms it adds before every
    Hermes turn can be hidden by starting Hermes at the same time.
 3. Try L3.
+
+## Barge-in, taps and captions (2026-12-11, app v0.8.19: Phase 3 M6/M7)
+
+Written during v0.8.15–0.8.18 (those builds already carried it, uncommitted), finished and committed in v0.8.19.
+
+**What she does now:**
+- **Taps** (FaceView → `Conductor.tap()`): a quick tap while she's idle → she listens (her buzz and listening face, no
+  ack); while she listens → cancelled (logged `"cancelled":true`); while she thinks or talks → she stops. A press of
+  550 ms or more is her playful reaction, as a tap was before. The top-left escape corner (7 taps) never talks to her.
+  `tools/nyx voice tap` is a quick tap.
+- **"Hey Nyx" over her own voice** at a higher cutoff (`voice wake barge X`, 0.97 to start) stops her and listens at
+  once, from the wake (the rewind), so "Hey Nyx, what time is it" said over her is heard whole.
+- **A stop is the whole turn:** `Tts.stopAll()` holds until the next turn starts, so a stop while she's still thinking
+  (a rule, the local model's tool pick, Hermes looking something up) means she says nothing more that turn. Hermes's
+  connection is closed within 100 ms of a stop, before its first token too; the local model stops at its next token.
+- **The stage:** your words, smaller and in italics, at the top; hers below, a sentence at a time as each one's
+  audio starts, in its written form ("7:50 AM.", not "seven fifty a m"); the stage fades 3 s after she ends.
+- **Puzzled face** when nothing could be made out (no words, or nothing said within 6 s). Wi-Fi off never shows the
+  "offline" face: only `face state offline` does.
+- **Pre-roll:** a segment now starts up to 0.3 s before where the VAD says speech began (never before the listen's
+  start), because the VAD trims the soft start of a first word ("Time is it." for "What time is it?").
+- The turn log has `"barge":{"how":"tap|wake","to_silence_ms":N}` on the turn that was cut off and on the listen a
+  wake started.
+
+**Fixed while finishing:**
+- A stop waited for Kokoro to finish the sentence it was making (1–3 s): playback now polls and goes quiet at once.
+- In parrot mode a wake over her went idle twice and lost its listen; a barge that landed as her turn ended left a
+  stale listen for the next turn.
+- `voice say` while she's in a turn now answers "she's busy" instead of talking over the turn.
+
+**Measured on the phone (injected audio, parrot on):**
+
+| Check | Result |
+|---|---|
+| "Hey Nyx" injected while she reads a story | p 0.994, stopped; detection → silence 62 ms (target < 300 ms); listening 72 ms after the wake; heard "…what time is it?" |
+| Tap while she talks | silent at once, `say` returned right after the tap (it waited up to 3 s for Kokoro before) |
+| Tap during her filler, Hermes answering | Hermes hung up, the turn over 0.2 s after the tap (2.4 s before the fix) |
+| Real screen (`adb input`): tap, tap, long press, corner | listen, cancel, playful, playful |
+| 4 "Hey Nyx, what time is it" clips, plain wakes | 3 clean, 1 "It's what time is it?" (the end of "Nyx" in the 300 ms rewind); at rewind 150 ms 4/4 clean |
+
+**Still open (M6):**
+1. The user's 10 "Hey Nyx"s over her at normal volume from 2 m (8 should stop her), which also tunes the 0.97 cutoff.
+2. 30 minutes of her talking with no false wake from her own voice, and the AEC's echo reduction in dB. Both play
+   out loud in the room, so they wait for a time that suits the user.
+3. The rewind: 150 ms cleared the stray "It's" on the synthetic clips; check against real speech before changing
+   the 300 ms default (M3 chose it so a command said straight after "Nyx" keeps its first word).
+

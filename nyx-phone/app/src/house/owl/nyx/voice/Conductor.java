@@ -28,6 +28,11 @@ import java.util.concurrent.TimeUnit;
  * nothing, "Sup? Turn off the lights" (you started while she spoke) becomes the command. A command said straight after "Hey Nyx" gets no ack.
  * In parrot mode (`voice parrot on`) she says back what she heard, in her voice: ears to mouth with no brain.
  * The brain joins in M5. Every turn's timings go to files/turns.jsonl (the last 200).
+ *
+ * Taps and barge-in (Phase 3 M6/M7): a quick tap on her face is tap-to-talk while she's idle, cancels her listening,
+ * and stops her while she thinks or talks (a long press is her playful reaction). "Hey Nyx" while she talks, at a
+ * higher cutoff (BARGE_CUTOFF, her own voice is in the room too), stops her and listens at once, from the wake.
+ * The stage shows your words (quieter) and then hers, a sentence at a time as each is heard.
  */
 public final class Conductor implements WakeWord.Listener, Ears.SegmentListener {
     public static final String TAG = "NyxConductor";
@@ -65,6 +70,12 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
             "^(?:hey[,.]?\\s+)?(?:(?:nyx|nix|nicks|knicks|nick|next)[,.!]|(?:x|ex)[,.!]?)\\s+(?=\\S)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
     private volatile String lastTurn = "{}";
+    /** "Hey Nyx" over her own voice needs this mean probability to stop her (`voice wake barge X`). */
+    private volatile double bargeCutoff = 0.97;
+    /** Run once she's idle again after a stop: listening after a wake that cut her off. */
+    private volatile Runnable afterStop;
+    private volatile long bargeAt;
+    private volatile String bargeHow = "";
 
     private Conductor(Context c) {
         ctx = c.getApplicationContext();
@@ -73,6 +84,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     public static synchronized Conductor start(Context c) {
         if (instance != null) return instance;
         instance = new Conductor(c);
+        FaceView.talkTap = instance::tap;
         Tts.get(c).load();
         house.owl.nyx.brain.Timers timers = house.owl.nyx.brain.Timers.get(c);
         timers.setVoice(instance::announce);
@@ -88,8 +100,76 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     @Override
     public void onWake(double p, long frame) {
+        String st = state;
+        if (st.equals("thinking") || st.equals("speaking")) {
+            if (p < bargeCutoff) {
+                Log.i(TAG, String.format(Locale.US, "a wake (%.3f) while %s, under the barge-in cutoff", p, st));
+                return;
+            }
+            wakeFrame = frame;
+            barge("wake", () -> listen("barge", p, frame - rewindMs / 10));
+            return;
+        }
         wakeFrame = frame;
         worker.execute(() -> listen("wake", p, frame - rewindMs / 10));
+    }
+
+    /**
+     * A quick tap on her face (the UI thread): talk while idle, cancel while listening, stop while thinking or
+     * talking. Always takes the tap.
+     */
+    public boolean tap() {
+        String st = state;
+        Log.i(TAG, "tap while " + st);
+        switch (st) {
+            case "idle":
+                listenNow();
+                break;
+            case "listening":
+                worker.execute(this::cancelListening);
+                break;
+            case "thinking":
+            case "speaking":
+                barge("tap", null);
+                break;
+            default:                       // "hearing": the words are a moment away
+                break;
+        }
+        return true;
+    }
+
+    /** Off the worker (it's busy with her reply): stop her now; `then` runs on the worker once she's idle. */
+    private void barge(String how, Runnable then) {
+        bargeAt = SystemClock.elapsedRealtime();
+        bargeHow = how;
+        afterStop = then;
+        Tts.get(ctx).stopAll();
+        Log.i(TAG, "barge-in (" + how + ") while " + state);
+        worker.execute(this::afterBarge);
+    }
+
+    /**
+     * On the worker, queued by barge(): it runs after her turn, whose idleAgain() normally took the barge already.
+     * If the turn ended between the check and the barge, the wake still gets its listen, and nothing carries over.
+     */
+    private void afterBarge() {
+        if (!state.equals("idle")) return;
+        Runnable then = afterStop;
+        afterStop = null;
+        if (then == null) bargeAt = 0;
+        else then.run();
+    }
+
+    private void cancelListening() {
+        if (!state.equals("listening")) return;
+        Tts.get(ctx).stop();                       // her ack, if it's still playing
+        Log.i(TAG, "listening cancelled by a tap");
+        finish(String.format(Locale.US, "{\"at\":%d,\"why\":\"%s\",\"wake_p\":%.3f,\"ack\":%s,\"heard\":false,"
+                + "\"cancelled\":true}", System.currentTimeMillis(), why, wakeP, ackJson()));
+    }
+
+    public void setBargeCutoff(double c) {
+        bargeCutoff = c;
     }
 
     public void setRewindMs(int ms) {
@@ -103,6 +183,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     private void listen(String why, double p, long fromFrame) {
         if (!state.equals("idle")) return;
+        Tts.get(ctx).clearStop();
         house.owl.nyx.brain.Timers.get(ctx).hush();       // "Hey Nyx" stops a ringing timer
         state = "listening";
         turnAck = "";
@@ -162,6 +243,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
             Log.i(TAG, "nothing said; idle again");
             finish(String.format(Locale.US, "{\"at\":%d,\"why\":\"%s\",\"wake_p\":%.3f,\"ack\":%s,\"heard\":false}",
                     System.currentTimeMillis(), why, wakeP, ackJson()));
+            puzzled();                             // after: the face drops "oops" while she's still listening
             return;
         }
         worker.schedule(() -> timeout(since), 250, TimeUnit.MILLISECONDS);
@@ -203,13 +285,14 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                     r.error == null ? "" : ",\"stt_error\":" + house.owl.nyx.Json.str(r.error));
             Log.i(TAG, "heard " + turn);
             if (parrot && !text.isEmpty()) {
-                Tts.Said said = speakNow(text, text);
+                Tts.Said said = utter(text, text);          // finish() makes her idle (and runs a barge's listen)
                 if (said != null) turn = turn.substring(0, turn.length() - 1) + ",\"tts\":" + said.json() + "}";
                 finish(turn);
                 return;
             }
             if (text.isEmpty() || r.error != null) {
                 finish(turn);
+                puzzled();
                 return;
             }
             finish(respond(text, turn, endToText));
@@ -222,7 +305,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
      */
     private String respond(String text, String turn, long endToText) {
         state = "thinking";
-        caption("\u201c" + text + "\u201d");
+        stage("heard", text);
         house.owl.nyx.brain.Mind.Reply rep = house.owl.nyx.brain.Mind.get(ctx).answer(text, new Tts.Listener() {
             @Override
             public void onStart(long ms) {
@@ -232,10 +315,11 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
             @Override
             public void onChunk(String chunk) {
-                caption(chunk);
+                stage("says", chunk);
             }
         });
-        if (rep.said == null && !rep.text.isEmpty()) caption(rep.text);      // no voice: the words at least
+        if (rep.said == null && !rep.text.isEmpty()) stage("says", rep.text);   // no voice: the words at least
+        stage("capdone", "");
         long firstSound = rep.said != null && rep.said.firstSoundMs >= 0 ? endToText + rep.said.firstSoundMs : -1;
         long firstWord = rep.said != null && rep.said.firstWordMs >= 0 ? endToText + rep.said.firstWordMs : -1;
         return turn.substring(0, turn.length() - 1) + String.format(Locale.US,
@@ -247,6 +331,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     public String ask(String text) throws Exception {
         return worker.submit(() -> {
             if (!state.equals("idle")) return "{\"error\":\"busy: " + state + "\"}";
+            Tts.get(ctx).clearStop();
             state = "thinking";
             why = "text";
             face("processing");
@@ -258,13 +343,21 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         }).get();
     }
 
-    /** On the worker: her talking face and the caption while she says it; null if her voice isn't loaded. */
+    /** On the worker: her talking face and the caption while she says it, then idle; null if her voice isn't loaded. */
     private Tts.Said speakNow(String text, String heard) {
+        Tts.Said said = utter(text, heard);
+        if (state.equals("speaking")) idleAgain();
+        return said;
+    }
+
+    /** As speakNow, but she stays "speaking" for the caller to finish the turn. */
+    private Tts.Said utter(String text, String heard) {
         Tts tts = Tts.get(ctx);
         if (!tts.ready()) {
             Log.w(TAG, "her voice isn't loaded: " + tts.brief());
             return null;
         }
+        tts.clearStop();
         state = "speaking";
         Tts.Said said = tts.speak(text, heard, new Tts.Listener() {
             @Override
@@ -273,8 +366,6 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                 caption(text);
             }
         });
-        face("wake");
-        state = "idle";
         return said;
     }
 
@@ -287,6 +378,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                 caption(text);
                 return;
             }
+            tts.clearStop();
             state = "speaking";
             tts.speakPlain(text, new Tts.Listener() {
                 @Override
@@ -295,19 +387,21 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                     caption(text);
                 }
             });
-            face("wake");
-            state = "idle";
+            idleAgain();
         });
     }
 
-    /** Says `text` now (the `voice say` test, a brain reply), waiting until she's done. */
+    /** Says `text` now (the `voice say` test), waiting until she's done. */
     public Tts.Said say(String text) throws Exception {
         return say(text, null);
     }
 
     /** As say(text); `heard` is what she's answering (it picks her filler), or null. */
     public Tts.Said say(String text, String heard) throws Exception {
-        return worker.submit(() -> speakNow(text, heard)).get();
+        return worker.submit(() -> {
+            if (!state.equals("idle")) return null;          // she's in a turn: not over it
+            return speakNow(text, heard);
+        }).get();
     }
 
     public void setParrot(boolean on) {
@@ -316,11 +410,44 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     private void finish(String turn) {
         Ears.get(ctx).doneVad(this);             // counted per user: a second call is a no-op
+        if (bargeAt > 0) {
+            long stopped = Tts.get(ctx).stoppedAtMs;
+            turn = turn.substring(0, turn.length() - 1) + String.format(Locale.US,
+                    ",\"barge\":{\"how\":\"%s\",\"to_silence_ms\":%d}}", bargeHow, stopped >= bargeAt ? stopped - bargeAt : -1);
+        }
         lastTurn = turn;
         turns++;
         log(turn);
+        idleAgain();
+    }
+
+    /**
+     * On the worker: she's idle; if a wake cut her off, she listens now, and that turn's log keeps the barge's timing
+     * (the turn she was cut off in has it too, when it was one).
+     */
+    private void idleAgain() {
         state = "idle";
         face("wake");
+        Runnable then = afterStop;
+        afterStop = null;
+        if (then == null) bargeAt = 0;
+        else then.run();
+    }
+
+    /** Nothing she could make out: her puzzled face (the face's error reaction). */
+    private void puzzled() {
+        try {
+            FaceView.command("error", "stt-no-text-recognized");
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    /** The stage: heard (yours), says (one more of hers), capdone. */
+    private void stage(String cmd, String text) {
+        try {
+            FaceView.command(cmd, text);
+        } catch (InterruptedException ignored) {
+        }
     }
 
     private File turnsFile() {
@@ -377,7 +504,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     }
 
     public String status() {
-        return String.format(Locale.US, "{\"state\":\"%s\",\"rewind_ms\":%d,\"parrot\":%b,\"acks\":%b,\"turns\":%d,\"last\":%s}",
-                state, rewindMs, parrot, acks, turns, lastTurn);
+        return String.format(Locale.US, "{\"state\":\"%s\",\"rewind_ms\":%d,\"barge_cutoff\":%.3f,\"parrot\":%b,"
+                        + "\"acks\":%b,\"turns\":%d,\"last\":%s}", state, rewindMs, bargeCutoff, parrot, acks, turns, lastTurn);
     }
 }

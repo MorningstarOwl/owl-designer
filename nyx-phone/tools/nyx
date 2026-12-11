@@ -11,11 +11,12 @@
 #   nyx shot [FILE.png]             screenshot of Nyx's window (default: ./nyx-shot.png)
 #   nyx dev unlock|lock|apply|reboot|release
 #   nyx face CMD [ARG]              test the face: state wake|idle|listening|processing|responding|offline,
-#                                   error, demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
-#                                   night on|off|auto, say TEXT
+#                                   error [WHY], demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
+#                                   night on|off|auto, say TEXT, heard TEXT, says TEXT, capdone
 #   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears
 #                                   speech); ears 'source X' | 'mode normal|communication' | restart;
-#                                   wake ['cutoff X' | 'rewind MS' | trace | 'trace get'] (Hey Nyx); listen (as if woken);
+#                                   wake ['cutoff X' | 'barge X' | 'rewind MS' | trace | 'trace get'] (Hey Nyx); listen (as if woken);
+#                                   tap (a quick tap on her face: talk / cancel / stop);
 #                                   stt [load|'pad MS'] (speech to text); turns [N] (the last turns' timings);
 #                                   say TEXT (in her voice); tts [load|'gain X'|'prepare TEXT'|'fillers on|off|save']; acks on|off; parrot on|off;
 #                                   record N [FILE.wav] (the mic's next N s); inject FILE.wav (heard instead
@@ -91,5 +92,5 @@ case $cmd in
         api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
     face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
     brain) api POST "/brain" -m 300 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
-    *) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

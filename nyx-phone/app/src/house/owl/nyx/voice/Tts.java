@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -97,6 +98,8 @@ public final class Tts {
         public volatile int chunks, misses;
         public volatile boolean stopped;
         public volatile String text = "", spoken = "", filler = "";
+        /** The chunk just handed to Kokoro, as written (for her caption), or null to show the spoken form. */
+        volatile String shown;
 
         public String json() {
             return String.format(Locale.US, "{\"first_chunk_ms\":%d,\"first_sound_ms\":%d,\"first_word_ms\":%d,"
@@ -124,6 +127,14 @@ public final class Tts {
     private final Object speakLock = new Object();
     private volatile AtomicBoolean stopFlag = new AtomicBoolean();
     private volatile boolean speaking;
+    /**
+     * A stop asked for by a barge-in: every utterance until the next turn's clearStop() ends at once. A turn can
+     * play more than once (the local model picks a tool, then she says how it went), and it may not have started
+     * when the stop comes (she was still thinking).
+     */
+    private volatile boolean stopPending;
+    /** When she last went quiet because of a stop (elapsedRealtime ms): barge-in's detection → silence. */
+    public volatile long stoppedAtMs;
     private float gain = 1.0f;
     private volatile boolean fillersOn = true;
     /** name → PCM at PLAY_RATE, edge silence trimmed, FILLER_GAP_MS of silence after. */
@@ -274,6 +285,17 @@ public final class Tts {
         stopFlag.set(true);
     }
 
+    /** As stop(), and anything more she'd say this turn (she may still be thinking) stops before a sound. */
+    public void stopAll() {
+        stopPending = true;
+        stopFlag.set(true);
+    }
+
+    /** A new turn: she may speak again after a stopAll(). */
+    public void clearStop() {
+        stopPending = false;
+    }
+
     /** Text as Kokoro will get it: normalized and guarded. */
     public String prepare(String text, Said said) {
         String norm = TextNorm.normalize(text);
@@ -313,8 +335,7 @@ public final class Tts {
         said.spoken = prepared;
         List<String> chunks = TextNorm.sentences(prepared);
         if (chunks.isEmpty()) return said;
-        java.util.Iterator<String> it = chunks.iterator();
-        return play(t, said, () -> it.hasNext() ? it.next() : null, fillerFor(heard, chunks), null, l);
+        return play(t, said, written(said, text, chunks), fillerFor(heard, chunks), null, l);
     }
 
     /** As speak(text, l) with no filler: an announcement (a timer going off), not an answer. */
@@ -327,8 +348,7 @@ public final class Tts {
         said.spoken = prepared;
         List<String> chunks = TextNorm.sentences(prepared);
         if (chunks.isEmpty()) return said;
-        java.util.Iterator<String> it = chunks.iterator();
-        return play(t, said, () -> it.hasNext() ? it.next() : null, null, null, l);
+        return play(t, said, written(said, text, chunks), null, null, l);
     }
 
     /**
@@ -349,6 +369,7 @@ public final class Tts {
             if (c == null) return null;
             said.text = said.text.isEmpty() ? c : said.text + " " + c;
             if (said.filler != null && !said.filler.isEmpty() && said.chunks == 0) c = dropOpener(c, said.filler);
+            said.shown = c.trim();
             String p = prepare(c, said);
             said.spoken = said.spoken.isEmpty() ? p : said.spoken + " " + p;
             return p;
@@ -363,6 +384,22 @@ public final class Tts {
         return chunk;
     }
 
+    /**
+     * The spoken chunks in order, each with its written sentence for the caption when the written text splits into
+     * as many sentences ("7:50 AM." on screen, "seven fifty a m" to Kokoro); otherwise the spoken form shows.
+     */
+    private static Chunks written(Said said, String text, List<String> chunks) {
+        List<String> raw = TextNorm.sentences(text.trim());
+        boolean same = raw.size() == chunks.size();
+        java.util.Iterator<String> it = chunks.iterator(), rit = raw.iterator();
+        return () -> {
+            if (!it.hasNext()) return null;
+            String c = it.next();
+            said.shown = same ? rit.next().trim() : null;
+            return c;
+        };
+    }
+
     interface Chunks {
         /** The next chunk, normalized, or null at the end. */
         String next() throws InterruptedException;
@@ -372,6 +409,7 @@ public final class Tts {
         synchronized (speakLock) {
             AtomicBoolean stop = new AtomicBoolean();
             stopFlag = stop;
+            if (stopPending) stop.set(true);
             long t0 = SystemClock.elapsedRealtime();
             speaking = true;
             synchronized (lastPcm) {
@@ -402,7 +440,9 @@ public final class Tts {
                         said.audioMs += pcm.length * 1000L / PLAY_RATE;          // as she's heard, sped up
                         Log.i(TAG, String.format(Locale.US, "%d words in %d ms → %.2f s: %s", c.split(" ").length, ms,
                                 pcm.length / (double) PLAY_RATE, c));
-                        texts.add(c);
+                        String shown = said.shown;
+                        said.shown = null;
+                        texts.add(shown != null && !shown.isEmpty() ? shown : c);
                         q.put(pcm);
                     }
                 } catch (InterruptedException ignored) {
@@ -429,8 +469,11 @@ public final class Tts {
             }
             try {
                 while (true) {
-                    float[] pcm = q.take();
-                    if (pcm == end || stop.get()) break;
+                    // polled, not take(): a stop mustn't wait for Kokoro to finish the chunk it's making (a second
+                    // or two); that chunk's thread finishes on its own, and nothing reads what it makes
+                    float[] pcm = q.poll(20, TimeUnit.MILLISECONDS);
+                    if (stop.get() || pcm == end) break;
+                    if (pcm == null) continue;
                     String said1 = texts.poll();
                     if (l != null && said1 != null) l.onChunk(said1);
                     synchronized (lastPcm) {
@@ -466,6 +509,7 @@ public final class Tts {
             } finally {
                 said.stopped = stop.get();
                 if (said.stopped) synth.interrupt();
+                if (said.stopped) stoppedAtMs = SystemClock.elapsedRealtime();
                 if (stream != null) stream.cancel();
                 track.pause();
                 track.flush();
@@ -514,6 +558,7 @@ public final class Tts {
             lastAck = i;
             AtomicBoolean stop = new AtomicBoolean();
             stopFlag = stop;
+            if (stopPending) stop.set(true);
             Said said = new Said();
             said.text = said.spoken = ACKS[i];
             said.filler = "ack";
@@ -534,6 +579,7 @@ public final class Tts {
                         && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(10);
             } finally {
                 said.stopped = stop.get();
+                if (said.stopped) stoppedAtMs = SystemClock.elapsedRealtime();
                 track.pause();
                 track.flush();
                 track.release();
