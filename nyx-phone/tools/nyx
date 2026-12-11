@@ -15,6 +15,7 @@
 #                                   night on|off|auto, say TEXT
 #   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears
 #                                   speech); ears 'source X' | 'mode normal|communication' | restart;
+#                                   wake ['cutoff X' | trace | 'trace get'] (Hey Nyx); listen (as if woken);
 #                                   record N [FILE.wav] (the mic's next N s); inject FILE.wav (heard instead
 #                                   of the mic; any WAV, made 16 kHz mono with ffmpeg); llm TEXT (ask her
 #                                   brain; answer + timings); forget; restart [cpu]
@@ -82,5 +83,5 @@ case $cmd in
         fi
         api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
     face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
-    *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

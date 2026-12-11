@@ -69,11 +69,13 @@ cp -r voice "$OUT/assets/"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLAT" --manifest AndroidManifest.xml --java "$OUT/gen" -A "$OUT/assets" \
     "$OUT/res.zip"
 
+# prebuilt Java libraries (LiteRT for the wake word), from native/fetch.sh
+JARS=$(find jni/jars -name '*.jar' 2>/dev/null | sort | tr '\n' ':')
 "$JAVA_HOME/bin/javac" -J-Xmx512m -source 17 -target 17 -Xlint:-options -encoding UTF-8 \
-    -classpath "$PLAT" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
+    -classpath "$PLAT:$JARS" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
 
 "$JAVA" -Xmx512m -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 33 --lib "$PLAT" \
-    --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+    --output "$OUT/dex" $(find "$OUT/classes" -name '*.class') $(find jni/jars -name '*.jar' 2>/dev/null)
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q -X ../unsigned.apk classes.dex)

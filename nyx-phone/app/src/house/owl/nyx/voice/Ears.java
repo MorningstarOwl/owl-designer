@@ -92,6 +92,10 @@ public final class Ears {
     private volatile String source = "VOICE_RECOGNITION", mode = "normal";   // files/ears.json
     private final ArrayDeque<short[]> injected = new ArrayDeque<>();          // `voice inject`: heard instead of the mic
     private volatile long injectedFrames;
+    private final java.util.Set<short[]> injectStarts =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** The frame index where the latest injected clip began (tests reset their state there). */
+    public volatile long injectStartFrame = -1;
     private volatile long samples, startedAt, overruns;
     private volatile double levelDb = -120, peakDb = -120;
     private long ringPos;
@@ -242,6 +246,7 @@ public final class Ears {
                 synchronized (injected) {
                     short[] in = injected.pollFirst();
                     if (in != null) {
+                        if (injectStarts.remove(in)) injectStartFrame = frame;
                         System.arraycopy(in, 0, buf, 0, FRAME);
                         injectedFrames++;
                     }
@@ -295,6 +300,11 @@ public final class Ears {
         levelDb = levelDb * 0.9 + db * 0.1;
         double p = 20 * Math.log10(peak / 32768.0 + 1e-9);
         peakDb = Math.max(p, peakDb - 0.05);                    // a slowly falling peak
+    }
+
+    /** The VAD hears speech right now. */
+    public boolean speaking() {
+        return speaking;
     }
 
     public void addListener(Listener l) {
@@ -425,6 +435,7 @@ public final class Ears {
             for (int i = 0; i < n; i += FRAME) {
                 short[] f = new short[FRAME];
                 for (int k = 0; k < FRAME && i + k < n; k++) f[k] = b.getShort(dataAt + 2 * (i + k));
+                if (i == 0) injectStarts.add(f);
                 injected.addLast(f);
             }
         }

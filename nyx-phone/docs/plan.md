@@ -21,7 +21,7 @@ director, scenes, outfits, effects and ribbon ported to Java, every mood and an 
 Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
-**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears (see "Phase 3 record").
+**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx" (see "Phase 3 record").
 
 ## 1. What the phone is
 
@@ -938,4 +938,36 @@ Defaults unless the user says otherwise:
   16.9% with the VAD running too (Silero itself measures 3.5% of a core). Capture rate 15,990 Hz measured.
 - Not tested: real voices in the room. WiseOwl's speaker is too faint for it (a clip came through ~15 dB over the
   fan noise, at loose timing over the LAN); the wake word milestone and the user's own voice will.
+
+### M2, app v0.7.2 (2026-12-10): "Hey Nyx"
+
+- **The front end** (`native/wake/nyxwake.cc` → `libnyxwake.so`, 47 KB): TFLM's microfrontend and kissfft from
+  pymicro-features 2.0.2's own source package (sha256-checked by `native/fetch.sh`), compiled file by file with the
+  NDK's clang++, with pymicro-features' settings. `libwakefeat.so` is the same code as a command-line tool, shipped
+  only to compare features on the phone.
+- **The model** runs on LiteRT 1.4.2 (the classic TensorFlow Lite `Interpreter`, the same runtime family as
+  pymicro-wakeword's `libtensorflowlite_c`): the AARs' `classes.jar` are on javac's classpath and dexed by
+  `build.sh` (`app/jni/jars/`, from `fetch.sh`), `libtensorflowlite_jni.so` is in the APK (+4.5 MB; the APK is
+  42 MB). `voice/WakeWord.java` scores like pymicro-wakeword: stride 3 (from the model), int8 input (scale 26/255,
+  zero -128; rounding half to even like numpy, clamped like the Voice PE where pymicro-wakeword wraps above 26.0),
+  uint8 output, the mean of the last 5 above 0.95, then 2 s refractory. The model files (`app/voice/wake/`, 60 KB)
+  are copied from branch `claude/hey-nyx-wake-word-722f3e` (not merged into this one yet; same sha256).
+- **Same features?** On 30 held-out clips (10 house voice, 10 Piper, 10 near misses; 5,567 frames) the phone's
+  features match pymicro-features' exactly in all but 11 frames, each a single high channel (32–39) off by 1–4 of
+  ~400; 1,198 frames of real room noise match exactly. An x86 build of the same sources matches the wheel exactly,
+  so it's arm64-specific (not FMA contraction: `-ffp-contract=off` changed nothing; most likely bionic's cos/sin in
+  the FFT's twiddle table tipping an int16 rounding). About one quantization step on one feature in 0.2% of frames.
+- **Same wakes?** The same file through the phone (`voice wake trace` + `inject`, fresh state) and through
+  pymicro-wakeword: **the same 13 wakes**, one of them 60 ms earlier on the phone. Raw probabilities differ by up to
+  0.039 (186 of 1,855 by at least one output step of 1/256; mean 0.002): more than the plan's 1e-3, from the front
+  end's rounding plus a different TensorFlow Lite build's int8 kernels; the decisions are what count, and they match.
+- **The first turn**: `voice/Conductor.java` (the M5 conductor's start). A wake gives a 40 ms buzz and her
+  "listening" face, the VAD runs until the end of what's said (or 6 s of silence; 16 s at most), then she's idle.
+  Injected "Hey Nix" + a sentence: woke at 0.985, heard 3.44 s of speech, idle again 408 ms after it ended. Asleep
+  at night (`face night on`), a wake brought her up into "listening" and back to calm. `voice listen` does the same
+  without the wake word (tap-to-talk will call it).
+- **Cost**: 122–137 µs per inference (every 30 ms: ~0.4% of a core); the whole app with face, ears and wake word
+  11.3% of a core (`top`), 2.0 GB free on the phone with the brain loaded, 29.5 °C.
+- **Still to see**: false wakes in the room over a day (`/health` → `wake.wakes`, counted from this install at
+  20:35), and real voices, the user's included: the clips were injected, not spoken.
 

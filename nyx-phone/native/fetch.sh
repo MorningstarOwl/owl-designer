@@ -20,6 +20,9 @@ ITEMS=(
 "llama.cpp b13132 (Snapdragon: CPU + Hexagon NPU)|https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-android-arm64-snapdragon.tar.gz|023344fd27a2fd9bf3bdf3d30dcef5b6e89effeb1e8b0e4983257f83b853c3fd|llama.cpp-snapdragon"
 "sherpa-onnx 2.0.4 Android JNI (VAD, STT, TTS)|https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2|f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305|sherpa-onnx-jni"
 "Silero VAD v5|https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx|6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396|stt"
+"pymicro-features 2.0.2 source (the microWakeWord front end)|https://files.pythonhosted.org/packages/39/46/328092b4df890385594cf3d3e6015da72d77f63c58d3057276ac2353e891/pymicro_features-2.0.2.tar.gz|0d0bed7843ec78b6ced82d1a2dcddeb4fe5df61b3af80a281d0868c8e279c727|src/pmf"
+"LiteRT 1.4.2 (TensorFlow Lite runtime: the wake word model)|https://dl.google.com/android/maven2/com/google/ai/edge/litert/litert/1.4.2/litert-1.4.2.aar|9b02cdf9db0a698b341b59e75c54ab8221d6304577cc43830d01024caf1fca74|litert-aar"
+"LiteRT API 1.4.2 (its Java interfaces)|https://dl.google.com/android/maven2/com/google/ai/edge/litert/litert-api/1.4.2/litert-api-1.4.2.aar|66c2ba8086bd5cbf89bec2bd81c3de6c1a852312829cd55bc30c9dd26ffa357c|litert-aar"
 "Qwen3.5-2B Q4_0 (the everyday brain)|https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf|cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1|qwen3.5-2b-q4_0"
 )
 
@@ -40,7 +43,7 @@ case ${1:-libs} in
 models)
     item() { fetch "$(cut -d'|' -f2 <<<"$1")" "$(cut -d'|' -f3 <<<"$1")" "$(cut -d'|' -f4 <<<"$1")"; }
     echo "nyx-phone/tools/nyx push $(item "${ITEMS[2]}") models/vad/silero_vad_v5.onnx"
-    echo "nyx-phone/tools/nyx push $(item "${ITEMS[3]}") models/llm/qwen3.5-2b-q4_0.gguf"
+    echo "nyx-phone/tools/nyx push $(item "${ITEMS[6]}") models/llm/qwen3.5-2b-q4_0.gguf"
     ;;
 libs)
     [ -x "$STRIP" ] || { echo "no NDK llvm-strip at $STRIP" >&2; exit 1; }
@@ -69,6 +72,32 @@ libs)
     for f in libsherpa-onnx-jni.so libonnxruntime.so; do
         "$STRIP" --strip-unneeded -o "$JNI/$f" "$x/jniLibs/arm64-v8a/$f"
     done
+    # the wake word's front end: pymicro-features' sources (TFLM microfrontend + kissfft) and native/wake/nyxwake.cc,
+    # compiled one file at a time (tiny; fine on WiseOwl). libwakefeat.so is a command-line tool (tests only).
+    x=$STORE/src/pmf/pymicro_features-2.0.2
+    [ -d "$x" ] || tar xzf "$STORE/src/pmf/pymicro_features-2.0.2.tar.gz" -C "$STORE/src/pmf"
+    CXX=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang++
+    o=$STORE/obj-wake && rm -rf "$o" && mkdir -p "$o"
+    F=$x/tensorflow/lite/experimental/microfrontend/lib
+    for c in $F/{kiss_fft_int16,fft,fft_util,filterbank,filterbank_util,frontend,frontend_util,log_lut,log_scale}.cc \
+             $F/{log_scale_util,noise_reduction,noise_reduction_util,pcan_gain_control,pcan_gain_control_util}.cc \
+             $F/{window,window_util}.cc $x/kissfft/kiss_fft.cc $x/kissfft/tools/kiss_fftr.cc; do
+        "$CXX" -O2 -fPIC -ffp-contract=off -DFIXED_POINT=16 -I"$x" -I"$x/kissfft" -c "$c" -o "$o/$(basename "$c" .cc).o"
+    done
+    "$CXX" -O2 -fPIC -ffp-contract=off -DFIXED_POINT=16 -I"$x" -c "$HERE/wake/nyxwake.cc" -o "$o/nyxwake.o"
+    "$CXX" -O2 -fPIC -ffp-contract=off -DFIXED_POINT=16 -DWAKEFEAT_MAIN -I"$x" -c "$HERE/wake/nyxwake.cc" -o "$o/wakefeat.o"
+    lib=$(ls "$o"/*.o | grep -v -e nyxwake.o -e wakefeat.o)
+    "$CXX" -shared -static-libstdc++ -Wl,-z,max-page-size=16384 -o "$JNI/libnyxwake.so" "$o/nyxwake.o" $lib -llog
+    "$CXX" -pie -static-libstdc++ -Wl,-z,max-page-size=16384 -o "$JNI/libwakefeat.so" "$o/wakefeat.o" $lib
+    "$STRIP" --strip-unneeded "$JNI/libnyxwake.so" "$JNI/libwakefeat.so"
+    # LiteRT (TensorFlow Lite) for the wake word model: the AARs' classes.jar go on javac's classpath and into the
+    # dex (build.sh takes app/jni/jars/*.jar), the runtime library into the APK.
+    mkdir -p "$APP/jni/jars"
+    for a in litert litert-api; do
+        unzip -o -q -j "$STORE/litert-aar/$a-1.4.2.aar" classes.jar -d "$STORE/litert-aar/$a"
+        cp "$STORE/litert-aar/$a/classes.jar" "$APP/jni/jars/$a-1.4.2.jar"
+    done
+    unzip -o -q -j "$STORE/litert-aar/litert-1.4.2.aar" jni/arm64-v8a/libtensorflowlite_jni.so -d "$JNI"
     echo "app/jni/arm64-v8a: $(du -sh "$JNI" | cut -f1)"
     ;;
 *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
