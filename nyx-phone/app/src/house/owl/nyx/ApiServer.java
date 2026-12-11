@@ -45,7 +45,8 @@ import java.util.concurrent.TimeUnit;
  *   POST   /admin/face?cmd=..&arg=  test the face (FaceView.command)
  *   POST   /admin/voice?cmd=..&arg= the voice loop: status | ears on|off (her face listens while she hears
  *                                   speech) | wake [cutoff X | rewind MS | trace | trace get] | listen (as if woken) |
- *                                   stt [load | pad MS] | turns [N] |
+ *                                   stt [load | pad MS] | turns [N] | say TEXT (in her voice) |
+ *                                   tts [load | gain X | threads N | prepare TEXT] | parrot on|off (she says back what she hears) |
  *                                   llm TEXT (ask the brain; the answer as a caption) |
  *                                   forget (the conversation) | restart [cpu] (the brain: on the NPU, or the CPU)
  *   GET    /admin/voice/record?s=N  the next N seconds of the microphone, as a WAV
@@ -312,9 +313,11 @@ final class ApiServer extends Thread {
                 house.owl.nyx.voice.WakeWord ww = house.owl.nyx.voice.WakeWord.get();
                 house.owl.nyx.voice.Conductor cc = house.owl.nyx.voice.Conductor.get();
                 house.owl.nyx.voice.Stt stt = house.owl.nyx.voice.Stt.get();
+                house.owl.nyx.voice.Tts tts = house.owl.nyx.voice.Tts.get();
                 return "{\"brain\":" + b.status() + ",\"ears\":" + (ears == null ? "null" : ears.status())
                         + ",\"wake\":" + (ww == null ? "null" : ww.status())
                         + ",\"stt\":" + (stt == null ? "null" : stt.status())
+                        + ",\"tts\":" + (tts == null ? "null" : tts.status())
                         + ",\"conductor\":" + (cc == null ? "null" : cc.status()) + "}";
             case "wake": {
                 house.owl.nyx.voice.WakeWord w = house.owl.nyx.voice.WakeWord.get();
@@ -331,6 +334,34 @@ final class ApiServer extends Thread {
                 if (arg.equals("load")) st.load();
                 else if (arg.startsWith("pad ")) st.setPadMs(Integer.parseInt(arg.substring(4).trim()));
                 return "{\"stt\":" + st.status() + "}";
+            }
+            case "say": {
+                if (arg.isEmpty()) return "{\"error\":\"arg = what to say\"}";
+                house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
+                if (c == null) return "{\"error\":\"the conductor isn't running\"}";
+                house.owl.nyx.voice.Tts.Said s = c.say(arg);
+                if (s == null) return "{\"error\":\"her voice isn't loaded\",\"tts\":"
+                        + house.owl.nyx.voice.Tts.get(ctx).status() + "}";
+                return "{\"said\":" + house.owl.nyx.voice.Tts.get(ctx).status() + "}";
+            }
+            case "tts": {
+                house.owl.nyx.voice.Tts ts = house.owl.nyx.voice.Tts.get(ctx);
+                if (arg.equals("load")) ts.load();
+                else if (arg.startsWith("gain ")) ts.setGain(Float.parseFloat(arg.substring(5).trim()));
+                else if (arg.startsWith("threads ")) ts.setThreads(Integer.parseInt(arg.substring(8).trim()));
+                else if (arg.equals("save")) return "{\"saved\":" + Json.str(ts.saveLast()) + "}";
+                else if (arg.startsWith("config ")) {          // config THREADS PROVIDER MODEL_FILE
+                    String[] c = arg.substring(7).trim().split("\\s+");
+                    ts.reconfigure(Integer.parseInt(c[0]), c[1], c[2]);
+                }
+                else if (arg.startsWith("prepare ")) return "{\"spoken\":" + Json.str(ts.prepare(arg.substring(8), null)) + "}";
+                return "{\"tts\":" + ts.status() + "}";
+            }
+            case "parrot": {
+                house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
+                if (c == null) return "{\"error\":\"the conductor isn't running\"}";
+                c.setParrot(arg.equals("on"));
+                return "{\"conductor\":" + c.status() + "}";
             }
             case "turns": {
                 house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
@@ -366,15 +397,19 @@ final class ApiServer extends Thread {
                 house.owl.nyx.face.FaceView.command("state", "processing");
                 house.owl.nyx.voice.Brain.Turn t = b.say(arg, 80, null, null);
                 house.owl.nyx.face.FaceView.command("state", "wake");
-                if (t.error == null) house.owl.nyx.face.FaceView.command("say", t.text.trim());
+                // she says it (M4); with no voice loaded it's a caption, as before
+                house.owl.nyx.voice.Conductor cv = house.owl.nyx.voice.Conductor.get();
+                house.owl.nyx.voice.Tts.Said said = t.error == null && cv != null ? cv.say(t.text.trim()) : null;
+                if (t.error == null && said == null) house.owl.nyx.face.FaceView.command("say", t.text.trim());
                 return String.format(Locale.US, "{\"text\":%s,\"error\":%s,\"device\":\"%s\",\"first_token_ms\":%d,"
                                 + "\"total_ms\":%d,\"prompt_n\":%d,\"cache_n\":%d,\"predicted_n\":%d,"
-                                + "\"prompt_per_s\":%.0f,\"predicted_per_s\":%.1f}",
+                                + "\"prompt_per_s\":%.0f,\"predicted_per_s\":%.1f,\"tts\":%s}",
                         Json.str(t.text.trim()), t.error == null ? "null" : Json.str(t.error), t.device, t.firstTokenMs,
-                        t.totalMs, t.promptN, t.cacheN, t.predictedN, t.promptPerS, t.predictedPerS);
+                        t.totalMs, t.promptN, t.cacheN, t.predictedN, t.promptPerS, t.predictedPerS,
+                        said == null ? "null" : house.owl.nyx.voice.Tts.get(ctx).status());
             }
             default:
-                return "{\"error\":\"cmd = status, ears, wake, listen, stt, turns, llm, forget or restart\"}";
+                return "{\"error\":\"cmd = status, ears, wake, listen, stt, tts, say, parrot, turns, llm, forget or restart\"}";
         }
     }
 

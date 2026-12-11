@@ -22,7 +22,8 @@ import java.util.concurrent.TimeUnit;
  * One turn at a time: idle → (wake) → listening → hearing → idle. It grows a milestone at a time (plan.md, "Phase
  * 3 plan"): so far a wake ("Hey Nyx") turns her to listen, with a short buzz, until the VAD hears the end of what
  * was said (or 6 s pass without speech); Moonshine makes it into words, shown as a caption; then she's idle again.
- * The brain and her voice come next. Every turn's timings go to files/turns.jsonl (the last 200).
+ * In parrot mode (`voice parrot on`) she says back what she heard, in her voice: ears to mouth with no brain.
+ * The brain joins in M5. Every turn's timings go to files/turns.jsonl (the last 200).
  */
 public final class Conductor implements WakeWord.Listener, Ears.SegmentListener {
     public static final String TAG = "NyxConductor";
@@ -41,6 +42,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
      * the first word of a command said straight after it; too far back and the end of "Nyx" leaks in instead.
      */
     private volatile int rewindMs = 300;
+    private volatile boolean parrot;
     /** What's left of "Hey Nyx" when the rewind catches its tail ("X, what time is it?"). */
     private static final java.util.regex.Pattern WAKE_TAIL = java.util.regex.Pattern.compile(
             "^(?:hey[,.]?\\s+)?(?:(?:nyx|nix|nicks|knicks|nick|next)[,.!]|(?:x|ex)[,.!]?)\\s+(?=\\S)",
@@ -54,6 +56,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     public static synchronized Conductor start(Context c) {
         if (instance != null) return instance;
         instance = new Conductor(c);
+        Tts.get(c).load();
         WakeWord w = WakeWord.start(c);
         if (w != null) w.addListener(instance);
         return instance;
@@ -135,9 +138,44 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                     r.ms, endToText, house.owl.nyx.Json.str(text),
                     r.error == null ? "" : ",\"stt_error\":" + house.owl.nyx.Json.str(r.error));
             Log.i(TAG, "heard " + turn);
+            if (parrot && !text.isEmpty()) {
+                Tts.Said said = speakNow(text);
+                if (said != null) turn = turn.substring(0, turn.length() - 1) + ",\"tts\":" + said.json() + "}";
+                finish(turn);
+                return;
+            }
             finish(turn);
             if (!text.isEmpty()) caption("\u201c" + text + "\u201d");
         });
+    }
+
+    /** On the worker: her talking face and the caption while she says it; null if her voice isn't loaded. */
+    private Tts.Said speakNow(String text) {
+        Tts tts = Tts.get(ctx);
+        if (!tts.ready()) {
+            Log.w(TAG, "her voice isn't loaded: " + tts.brief());
+            return null;
+        }
+        state = "speaking";
+        Tts.Said said = tts.speak(text, new Tts.Listener() {
+            @Override
+            public void onStart(long ms) {
+                face("responding");
+                caption(text);
+            }
+        });
+        face("wake");
+        state = "idle";
+        return said;
+    }
+
+    /** Says `text` now (the `voice say` test, a brain reply), waiting until she's done. */
+    public Tts.Said say(String text) throws Exception {
+        return worker.submit(() -> speakNow(text)).get();
+    }
+
+    public void setParrot(boolean on) {
+        parrot = on;
     }
 
     private void finish(String turn) {
@@ -203,7 +241,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     }
 
     public String status() {
-        return String.format(Locale.US, "{\"state\":\"%s\",\"rewind_ms\":%d,\"turns\":%d,\"last\":%s}", state,
-                rewindMs, turns, lastTurn);
+        return String.format(Locale.US, "{\"state\":\"%s\",\"rewind_ms\":%d,\"parrot\":%b,\"turns\":%d,\"last\":%s}",
+                state, rewindMs, parrot, turns, lastTurn);
     }
 }

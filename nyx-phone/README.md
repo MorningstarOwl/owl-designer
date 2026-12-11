@@ -13,6 +13,7 @@ record of what's done.
 | `app/art-full/` | her full-body art, built by owl-avatar's `art/build_full.py` from the user's picks |
 | `tools/export-avatar.py` | exports owl-avatar's scene and timing tables to JSON for the app (run by `app/build.sh`) |
 | `tools/voice-lab.py` | a local page (http://127.0.0.1:8371) to hear Kokoro voices say any line, made on the phone over adb; `tools/voice-blends.py` makes its Heart blends |
+| `tools/grow-lexicon.py` | makes `lexicon-nyx.txt`, the ~47,000 words Kokoro's dictionary lacks (plurals, -ed/-ing, contractions), so her voice skips nothing; `fetch.sh models` runs it if needed |
 | `native/fetch.sh` | fetches the prebuilt native pieces and models (sha256 checked) to `~/models/nyx-phone/` and puts the stripped libraries the app ships into `app/jni/arm64-v8a/` (not in git); `fetch.sh models` prints the `tools/nyx push` lines |
 | `app/voice/` | the voice loop's own files in the APK (her Phase 3 persona prompt) |
 | `setup/phase0.sh` | sets up a freshly reset phone: install, device owner, debloat, charging, Doze; `--check` only reports |

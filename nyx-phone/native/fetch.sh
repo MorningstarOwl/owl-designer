@@ -25,6 +25,7 @@ ITEMS=(
 "LiteRT API 1.4.2 (its Java interfaces)|https://dl.google.com/android/maven2/com/google/ai/edge/litert/litert-api/1.4.2/litert-api-1.4.2.aar|66c2ba8086bd5cbf89bec2bd81c3de6c1a852312829cd55bc30c9dd26ffa357c|litert-aar"
 "Qwen3.5-2B Q4_0 (the everyday brain)|https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf|cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1|qwen3.5-2b-q4_0"
 "Moonshine Base, quantized (speech to text)|https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2|43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891|stt"
+"Kokoro v1.0 fp32 (her voice; faster than the int8 pack on the phone)|https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2|60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4|tts"
 )
 
 fetch() {  # url sha dir -> path
@@ -50,6 +51,16 @@ models)
     for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do
         echo "nyx-phone/tools/nyx push $mb/$f models/stt/moonshine-base/$f"
     done
+    # her voice: the stock pack, our voices.bin (Heart + Xiaoyi in slot 5, tools/voice-blends.py) and the grown
+    # dictionary (tools/grow-lexicon.py)
+    k=$(item "${ITEMS[8]}"); x=$STORE/x-tts; kd=$x/$(basename "$k" .tar.bz2)
+    [ -f "$kd/model.onnx" ] || { mkdir -p "$x"; tar -xjf "$k" -C "$x"; }
+    lab=$STORE/kokoro-lab
+    [ -f "$lab/voices.bin" ] || "$HERE/../tools/voice-blends.py" >&2
+    [ -f "$lab/lexicon-nyx.txt" ] || "$HERE/../tools/grow-lexicon.py" "$kd" "$lab/lexicon-nyx.txt" >&2
+    echo "nyx-phone/tools/nyx push $kd/model.onnx models/tts/kokoro/model.fp32.onnx"
+    for f in tokens.txt lexicon-us-en.txt; do echo "nyx-phone/tools/nyx push $kd/$f models/tts/kokoro/$f"; done
+    for f in voices.bin lexicon-nyx.txt; do echo "nyx-phone/tools/nyx push $lab/$f models/tts/kokoro/$f"; done
     ;;
 libs)
     [ -x "$STRIP" ] || { echo "no NDK llvm-strip at $STRIP" >&2; exit 1; }

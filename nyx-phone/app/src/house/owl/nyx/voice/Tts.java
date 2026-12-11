@@ -1,0 +1,391 @@
+package house.owl.nyx.voice;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.os.Debug;
+import android.os.Process;
+import android.os.SystemClock;
+import android.util.Log;
+
+import com.k2fsa.sherpa.onnx.GeneratedAudio;
+import com.k2fsa.sherpa.onnx.OfflineTts;
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileWriter;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Her voice: Kokoro v1.0 (fp32, sherpa-onnx), the user's pick (docs/bakeoff.md, "Nyx's voice"): Heart + Xiaoyi
+ * 50/50 (sid 5 in our voices.bin), length scale 0.982, and the 24 kHz output played at 25,920 Hz, which raises it
+ * 1.3 semitones and makes the pace 1.10×.
+ *
+ * Text goes through TextNorm (numbers into words, every word checked against the dictionary: sherpa-onnx 2.x
+ * skips unknown words silently), then sentence by sentence through Kokoro on one thread while an AudioTrack plays
+ * on another, so she starts talking after the first sentence is made. Playback is USAGE_VOICE_COMMUNICATION on the
+ * loudspeaker, so the echo canceller has her voice as its reference (M6).
+ *
+ * Models in files/models/tts/kokoro/ (native/fetch.sh models): model.fp32.onnx, voices.bin, tokens.txt,
+ * lexicon-us-en.txt, lexicon-nyx.txt (tools/grow-lexicon.py). Words the guard had to rewrite go to
+ * files/tts-misses.txt, to grow the dictionary.
+ */
+public final class Tts {
+    public static final String TAG = "NyxTts";
+    static final String DIR = "models/tts/kokoro";
+    static final int SID = 5, PLAY_RATE = 25_920;
+    // fp32 on 5 threads: 25-35% faster than the int8 model (which doesn't scale past 1 thread) on the 8 Gen 2
+    private volatile int threads = 5;
+    private volatile String provider = "cpu", modelFile = "model.fp32.onnx";
+    static final float LENGTH_SCALE = 0.982f;
+
+    public interface Listener {
+        /** Her first sound is playing (ms since speak() was called). */
+        default void onStart(long ms) {
+        }
+
+        /** She's done (or was stopped). */
+        default void onDone(boolean stopped) {
+        }
+    }
+
+    /** One utterance's facts, for the turn log. */
+    public static final class Said {
+        public volatile long firstChunkMs = -1, firstSoundMs = -1, totalSynthMs, audioMs;
+        public volatile int chunks, misses;
+        public volatile boolean stopped;
+        public volatile String text = "", spoken = "";
+
+        String json() {
+            return String.format(Locale.US, "{\"first_chunk_ms\":%d,\"first_sound_ms\":%d,\"synth_ms\":%d,"
+                            + "\"audio_ms\":%d,\"rtf\":%.3f,\"chunks\":%d,\"misses\":%d,\"stopped\":%b,\"spoken\":%s}",
+                    firstChunkMs, firstSoundMs, totalSynthMs, audioMs, audioMs > 0 ? totalSynthMs / (double) audioMs : 0,
+                    chunks, misses, stopped, house.owl.nyx.Json.str(spoken));
+        }
+    }
+
+    private static volatile Tts instance;
+
+    private final Context ctx;
+    private final File dir;
+    private volatile OfflineTts tts;
+    private volatile Set<String> words = new HashSet<>();
+    private volatile String state = "off", error = "";
+    private volatile long loadMs, pssBeforeKb, pssAfterKb;
+    private volatile int sampleRate = 24_000;
+    private volatile long utterances, totalMisses;
+    private volatile Said last;
+    /** The last utterance as played (for `tts save`: pitch and length checks). */
+    private final java.io.ByteArrayOutputStream lastPcm = new java.io.ByteArrayOutputStream();
+    private final Object speakLock = new Object();
+    private volatile AtomicBoolean stopFlag = new AtomicBoolean();
+    private volatile boolean speaking;
+    private float gain = 1.0f;
+
+    private Tts(Context c) {
+        ctx = c.getApplicationContext();
+        dir = new File(ctx.getFilesDir(), DIR);
+    }
+
+    public static synchronized Tts get(Context c) {
+        if (instance == null) instance = new Tts(c);
+        return instance;
+    }
+
+    public static Tts get() {
+        return instance;
+    }
+
+    public synchronized void load() {
+        if (state.equals("ready") || state.equals("loading")) return;
+        state = "loading";
+        new Thread(this::doLoad, "nyx-tts-load").start();
+    }
+
+    private void doLoad() {
+        File model = new File(dir, modelFile), voices = new File(dir, "voices.bin"),
+                tokens = new File(dir, "tokens.txt"), lex = new File(dir, "lexicon-us-en.txt"),
+                lexNyx = new File(dir, "lexicon-nyx.txt");
+        for (File f : new File[]{model, voices, tokens, lex}) {
+            if (!f.isFile()) {
+                error = "no " + f.getName() + " in files/" + DIR;
+                state = "missing";
+                Log.w(TAG, error);
+                return;
+            }
+        }
+        long t0 = SystemClock.elapsedRealtime();
+        pssBeforeKb = Debug.getPss();
+        try {
+            Set<String> w = new HashSet<>(260_000);
+            readWords(lex, w);
+            String lexicons = lex.getPath();
+            if (lexNyx.isFile()) {
+                readWords(lexNyx, w);
+                lexicons += "," + lexNyx.getPath();
+            }
+            OfflineTtsKokoroModelConfig k = OfflineTtsKokoroModelConfig.builder().setModel(model.getPath())
+                    .setVoices(voices.getPath()).setTokens(tokens.getPath()).setLexicon(lexicons).setLang("en")
+                    .setLengthScale(LENGTH_SCALE).build();
+            OfflineTtsModelConfig m = OfflineTtsModelConfig.builder().setKokoro(k).setNumThreads(threads)
+                    .setDebug(false).setProvider(provider).build();
+            OfflineTts t = new OfflineTts(OfflineTtsConfig.builder().setModel(m).build());
+            sampleRate = t.getSampleRate();
+            t.generate("Hi.", SID, 1.0f);                    // ONNX Runtime's first-run cost, paid now
+            words = w;
+            tts = t;
+            loadMs = SystemClock.elapsedRealtime() - t0;
+            pssAfterKb = Debug.getPss();
+            state = "ready";
+            error = "";
+            Log.i(TAG, "Kokoro ready in " + loadMs + " ms (" + w.size() + " words, " + sampleRate + " Hz), +"
+                    + (pssAfterKb - pssBeforeKb) / 1024 + " MB PSS");
+        } catch (Throwable e) {
+            error = String.valueOf(e);
+            state = "error";
+            Log.e(TAG, "Kokoro didn't load", e);
+        }
+    }
+
+    private static void readWords(File f, Set<String> out) throws Exception {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int sp = line.indexOf(' ');
+                if (sp > 0) out.add(line.substring(0, sp).toLowerCase(Locale.US));
+            }
+        }
+    }
+
+    public boolean ready() {
+        return tts != null;
+    }
+
+    public boolean speaking() {
+        return speaking;
+    }
+
+    /** Stops what she's saying now (barge-in, or a new turn). */
+    public void stop() {
+        stopFlag.set(true);
+    }
+
+    /** Text as Kokoro will get it: normalized and guarded. */
+    public String prepare(String text, Said said) {
+        String norm = TextNorm.normalize(text);
+        Set<String> missed = new java.util.LinkedHashSet<>();
+        String out = TextNorm.guard(norm, words, missed::add);
+        if (!missed.isEmpty()) {
+            if (said != null) said.misses = missed.size();
+            totalMisses += missed.size();
+            logMisses(missed, text);
+        }
+        return out;
+    }
+
+    private synchronized void logMisses(Set<String> missed, String text) {
+        Log.w(TAG, "not in the dictionary: " + missed);
+        try (FileWriter w = new FileWriter(new File(ctx.getFilesDir(), "tts-misses.txt"), StandardCharsets.UTF_8, true)) {
+            w.write(String.join(" ", missed) + "\t" + text.replace('\n', ' ') + "\n");
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Says `text`, blocking until she's done or stopped (call it off the main and capture threads). Returns what
+     * happened, or null if her voice isn't loaded.
+     */
+    public Said speak(String text, Listener l) {
+        OfflineTts t = tts;
+        if (t == null) return null;
+        synchronized (speakLock) {
+            AtomicBoolean stop = new AtomicBoolean();
+            stopFlag = stop;
+            Said said = new Said();
+            said.text = text;
+            long t0 = SystemClock.elapsedRealtime();
+            String prepared = prepare(text, said);
+            said.spoken = prepared;
+            List<String> chunks = TextNorm.sentences(prepared);
+            if (chunks.isEmpty()) return said;
+            speaking = true;
+            synchronized (lastPcm) {
+                lastPcm.reset();
+            }
+            BlockingQueue<float[]> q = new ArrayBlockingQueue<>(64);
+            float[] end = new float[0];
+            Thread synth = new Thread(() -> {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+                try {
+                    for (String c : chunks) {
+                        if (stop.get()) break;
+                        long s0 = SystemClock.elapsedRealtime();
+                        GeneratedAudio a;
+                        synchronized (Tts.this) {
+                            a = t.generate(c, SID, 1.0f);
+                        }
+                        long ms = SystemClock.elapsedRealtime() - s0;
+                        said.totalSynthMs += ms;
+                        said.chunks++;
+                        if (said.firstChunkMs < 0) said.firstChunkMs = SystemClock.elapsedRealtime() - t0;
+                        float[] pcm = a.getSamples();
+                        said.audioMs += pcm.length * 1000L / PLAY_RATE;          // as she's heard, sped up
+                        Log.i(TAG, String.format(Locale.US, "%d words in %d ms → %.2f s: %s", c.split(" ").length, ms,
+                                pcm.length / (double) PLAY_RATE, c));
+                        q.put(pcm);
+                    }
+                } catch (InterruptedException ignored) {
+                } catch (Throwable e) {
+                    Log.e(TAG, "synthesis failed", e);
+                } finally {
+                    try {
+                        q.put(end);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+            }, "nyx-tts-synth");
+            synth.start();
+            AudioTrack track = track();
+            track.play();              // started now, while Kokoro works: play() itself takes ~100+ ms
+            long written = 0;
+            try {
+                boolean started = false;
+                while (true) {
+                    float[] pcm = q.take();
+                    if (pcm == end || stop.get()) break;
+                    synchronized (lastPcm) {
+                        for (float v : pcm) {
+                            int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
+                            lastPcm.write(x & 0xff);
+                            lastPcm.write((x >> 8) & 0xff);
+                        }
+                    }
+                    if (gain != 1f) for (int i = 0; i < pcm.length; i++) pcm[i] *= gain;
+                    if (!started) {
+                        started = true;
+                        said.firstSoundMs = SystemClock.elapsedRealtime() - t0;
+                        if (l != null) l.onStart(said.firstSoundMs);
+                    }
+                    for (int off = 0; off < pcm.length && !stop.get(); ) {
+                        int n = track.write(pcm, off, Math.min(2048, pcm.length - off), AudioTrack.WRITE_BLOCKING);
+                        if (n <= 0) break;
+                        off += n;
+                        written += n;
+                    }
+                }
+                if (!stop.get() && started) {
+                    // let the buffer play out: wait until the head reaches what we wrote
+                    long deadline = SystemClock.elapsedRealtime() + 2000 + said.audioMs;
+                    while (!stop.get() && track.getPlaybackHeadPosition() < written - 64
+                            && SystemClock.elapsedRealtime() < deadline) {
+                        SystemClock.sleep(20);
+                    }
+                }
+            } catch (InterruptedException ignored) {
+            } finally {
+                said.stopped = stop.get();
+                if (said.stopped) synth.interrupt();
+                track.pause();
+                track.flush();
+                track.release();
+                speaking = false;
+                utterances++;
+                last = said;
+                if (l != null) l.onDone(said.stopped);
+            }
+            return said;
+        }
+    }
+
+    private AudioTrack track() {
+        AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+        AudioFormat fmt = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                .setSampleRate(PLAY_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
+        int min = AudioTrack.getMinBufferSize(PLAY_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT);
+        AudioTrack t = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(fmt)
+                .setBufferSizeInBytes(Math.max(min, PLAY_RATE * 4 / 5)).setTransferMode(AudioTrack.MODE_STREAM).build();
+        // voice-communication audio goes to the earpiece unless told otherwise
+        AudioManager am = ctx.getSystemService(AudioManager.class);
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (d.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                t.setPreferredDevice(d);
+                break;
+            }
+        }
+        return t;
+    }
+
+    /** Reloads with n threads (a test: which cores ONNX Runtime lands on matters on the 8 Gen 2). */
+    public void setThreads(int n) {
+        reconfigure(n, provider, modelFile);
+    }
+
+    /** Reloads with other settings (tests): threads, ONNX Runtime provider (cpu, nnapi, xnnpack), model file. */
+    public void reconfigure(int n, String prov, String file) {
+        synchronized (speakLock) {
+            OfflineTts old;
+            synchronized (this) {
+                threads = Math.max(1, Math.min(8, n));
+                provider = prov;
+                modelFile = file;
+                old = tts;
+                tts = null;
+                state = "off";
+            }
+            if (old != null) old.release();
+            load();
+        }
+    }
+
+    /** Writes the last utterance (as played, 25,920 Hz, before gain) to files/test/tts-last.wav. */
+    public String saveLast() throws Exception {
+        byte[] d;
+        synchronized (lastPcm) {
+            d = lastPcm.toByteArray();
+        }
+        File f = new File(ctx.getFilesDir(), "test/tts-last.wav");
+        f.getParentFile().mkdirs();
+        java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        h.put("RIFF".getBytes()).putInt(36 + d.length).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1)
+                .putShort((short) 1).putInt(PLAY_RATE).putInt(PLAY_RATE * 2).putShort((short) 2).putShort((short) 16)
+                .put("data".getBytes()).putInt(d.length);
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) {
+            o.write(h.array());
+            o.write(d);
+        }
+        return f.getPath();
+    }
+
+    public void setGain(float g) {
+        gain = Math.max(0.1f, Math.min(4f, g));
+    }
+
+    public String status() {
+        Said s = last;
+        return String.format(Locale.US, "{\"model\":\"kokoro-v1.0\",\"voice\":\"heart+xiaoyi (sid %d)\","
+                        + "\"state\":\"%s\",\"error\":%s,\"load_ms\":%d,\"pss_mb\":%d,\"words\":%d,\"play_hz\":%d,"
+                        + "\"threads\":%d,\"provider\":\"%s\",\"model_file\":\"%s\",\"length_scale\":%.3f,\"gain\":%.2f,\"speaking\":%b,\"utterances\":%d,\"misses\":%d,\"last\":%s}",
+                SID, state, house.owl.nyx.Json.str(error), loadMs, (pssAfterKb - pssBeforeKb) / 1024, words.size(),
+                PLAY_RATE, threads, provider, modelFile, LENGTH_SCALE, gain, speaking, utterances, totalMisses, s == null ? "null" : s.json());
+    }
+
+    public String brief() {
+        return String.format(Locale.US, "{\"state\":\"%s\",\"utterances\":%d}", state, utterances);
+    }
+}

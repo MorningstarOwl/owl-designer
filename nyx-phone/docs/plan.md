@@ -21,7 +21,7 @@ director, scenes, outfits, effects and ribbon ported to Java, every mood and an 
 Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
-**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you (see "Phase 3 record").
+**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
 ## 1. What the phone is
 
@@ -225,7 +225,7 @@ in until then.
 | Nyx app: UI, frames cache (1080-wide frames, decoded on demand) | 0.25–0.4 GB |
 | LLM 4 B at 4-bit + 4k KV cache | 2.6–3.0 GB (2 B: 1.5 GB) |
 | STT (Parakeet 0.6B int8) + VAD + wake word | 0.6–0.7 GB |
-| TTS (Kokoro int8) | 0.15–0.3 GB |
+| TTS (Kokoro int8) | 0.15–0.3 GB (measured in M4: the fp32 model we ship adds ~0.75 GB PSS) |
 | Embedding model (loaded for recall only) | 0.1–0.3 GB |
 | Vision (on demand, then unloaded) | Gemma 4 E4B's vision tower loads only when needed |
 | **Total** | **6.2–7.7 GB** with a 4 B model: tight. With a 2 B model it is comfortable. |
@@ -808,7 +808,7 @@ communication mode with her voice playing, the one setting where the call path i
 | STT, Moonshine Base warm | 0.2–0.35 s | 0.04–0.10 s for 1–2.6 s of speech, 0.2–0.25 s for 6–7 s (M3) |
 | First token, prompt cached, NPU | ~0.15 s | bake-off |
 | First clause (~5 tokens at 33 tok/s) | ~0.15 s | |
-| Kokoro, first 3–5 words | 0.5–0.8 s | RTF 0.5–0.8, the biggest piece |
+| Kokoro, first 3–5 words | 0.5–0.8 s | measured in M4: 0.6–0.8 s for 2–3 words, ~1.0 s for 6, ~1.8 s for 12 (fp32, 5 threads): the biggest piece |
 | Audio output latency | ~0.05–0.1 s | |
 | **Total** | **~1.3–1.9 s** | on the edge |
 
@@ -1007,4 +1007,43 @@ Defaults unless the user says otherwise:
   the scratchpad's `m3/room-clean.wav`; wake-only clips match `__NN_hey_(nyx|nix|nicks)__N.wav`.
 - **Cost**: idle, the app is still ~11% of a core (Moonshine only runs on a segment), 29.5 °C.
 - **Still to see**: real voices in the room, the user's included, and how often a real "Hey Nyx" wakes her.
+
+### M4, app v0.7.4 (2026-12-10): she speaks in her voice
+
+- **The voice**: Kokoro v1.0 through sherpa-onnx (`voice/Tts.java`; its Java classes copied from the 2.0.4 source
+  like the others), Heart + Xiaoyi (sid 5 of our `voices.bin`, `tools/voice-blends.py`), length scale 0.982, the
+  24 kHz output played by an `AudioTrack` at 25,920 Hz (USAGE_VOICE_COMMUNICATION, pinned to the loudspeaker: that
+  usage goes to the earpiece otherwise). Median pitch of a 5 s line as played: **276 Hz** (the spec says ~279; the
+  user's approved sample `bakeoff/samples/nyx-voice-final.wav` measures 270 Hz the same way).
+- **fp32, not int8**: the plan said int8, but on the phone the int8 model doesn't scale past one thread (RTF 1.12 on
+  1 thread, 0.95 on 4, no better on 6) while fp32 does: 0.73 s for "Good morning!" and RTF **0.65** on 5 threads,
+  25–35% faster (6 and 8 threads are slower again; ORT's NNAPI and XNNPACK providers changed nothing). The cost is
+  memory: the app is now 1.17 GB PSS (Moonshine + Kokoro fp32 + the face), 1.35–1.45 GB free on the phone with the
+  brain up. int8 would save ~0.2 GB if that ever matters (`voice tts config 4 cpu model.int8.onnx` after a push).
+- **No skipped words**. sherpa-onnx 2.x silently drops any word not in Kokoro's dictionary, so:
+  - `tools/grow-lexicon.py` makes `lexicon-nyx.txt`: the 46,842 words of `/usr/share/dict/words` plus contractions
+    that the stock 178,401 lack, 35,039 by misaki's own suffix rules on Kokoro's stem pronunciations (-s/-es/'s,
+    -ed, -ing) and 11,803 through espeak-ng (libespeak-ng over ctypes, mapped with misaki's EspeakFallback table;
+    checked against the stock dictionary, the mapped espeak agrees almost everywhere). sherpa loads both files.
+  - `voice/TextNorm.java` turns numbers, times, years, money, °, %, units, ordinals, fractions and abbreviations into
+    words, drops markdown, links and emoji, and turns quotes, brackets and dashes into the only punctuation sherpa
+    splits words on (anything else glued to a word makes it a miss). Then every word is checked against the 225,243
+    known: a miss becomes a known stem, two known halves, or its letters, and goes to `files/tts-misses.txt`.
+  - 216 test sentences (50 by hand, 160 made from templates; numbers of every kind, emoji, markdown, contractions):
+    **0 words skipped**, the phone's guard gives exactly what the JVM test on WiseOwl gives, and 40 of them spoken
+    on the phone: sherpa logged no "OOV word skipped", 206–378 ms of speech per word (median 279).
+- **Speed**, warm (time from the text to her first sound; with the AudioTrack already playing when the first chunk
+  is ready, sound follows within 3–9 ms): 2–3 words 0.6–0.8 s, 6 words ~1.0 s, 8 words ~1.3 s, 12–13 words ~1.8 s;
+  a fixed ~0.45 s per Kokoro call plus ~0.7 s per second of speech. Text is made sentence by sentence while the
+  previous one plays (a long first sentence is cut at its first comma). Over 40 sentences the median first sound was
+  1.37 s. So she starts **0.6–1.8 s after the text arrives**: well over the budget's 0.5–0.8 s for anything longer
+  than a few words, which makes the M5 levers (a short first clause from the brain, or the pre-made "Mm," / "Okay,"
+  the user hasn't decided on) matter.
+- **Ears to mouth**: parrot mode (`voice parrot on`): "Hey Nyx, play some quiet music in the bedroom" → she says it
+  back: end of speech → text 493 ms, then her first sound 1.3 s later ("Lock the front door": 460 ms + 0.82 s).
+  `voice say TEXT` speaks with the talking face and the caption; `voice llm` now speaks its reply (first sound 1.25 s
+  after the brain finished).
+- **Cost**: Kokoro loads in 1.9–2.9 s (with a warm-up line). Idle, the app is still ~9.5% of a core.
+- **Still to come (M5/M6)**: the brain's reply streamed into the voice clause by clause, barge-in (`Tts.stop()` is
+  there), and the echo canceller with her own voice playing: she ignores wakes while she talks for now.
 
