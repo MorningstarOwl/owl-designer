@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain HTTP only to the house's own Home Assistant (LAN); everything else needs TLS. -->
+<!-- Plain HTTP only to the house's own Home Assistant and to Hermes on WiseOwl (her big brain's LAN route), both on
+     the LAN; everything else needs TLS. -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">192.168.1.172</domain>
+        <domain includeSubdomains="false">192.168.1.212</domain>
     </domain-config>
 </network-security-config>

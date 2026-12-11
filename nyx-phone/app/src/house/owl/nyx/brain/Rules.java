@@ -254,9 +254,16 @@ public final class Rules {
     private static final Pattern INDOORS = p("\\b(?:in here|inside|indoors|in the (?:house|living room|bedroom|kitchen|office|bathroom|basement|garage|nursery)|"
             + "upstairs|downstairs|(?:living room|bedroom|kitchen|office|bathroom|basement|nursery)'?s?)\\b");
 
+    // "the weather in Tokyo": somewhere else's weather is the big brain's (hers is only the house's own)
+    private static final Pattern AWAY = p("\\b(?:in|for|over|at) (?!(?:here|there|town|case|general|the (?:morning|afternoon|evening|night|"
+            + "house|yard|garden|backyard|next|week|weekend|area|neighbou?rhood)|a (?:bit|while|few|minute|second|couple)|an hour|"
+            + "this|that|our|my|the|today|tonight|tomorrow|later|now|now|\\d|one|two|three|four|five|six|seven|eight|nine|ten|"
+            + "monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|work|school|bed|the day)\\b)[a-z]{3,}");
+
     static Move weather(String t) {
         if (!has(WEATHER, t)) return null;
         if (has(INDOORS, t) && !t.contains("outside")) return null;            // a room's temperature: the house
+        if (has(AWAY, t)) return big("weather somewhere else");
         String when = t.matches(".*\\b(?:week|weekend|next few days|coming days|days ahead|ten day|10 day|five day|5 day)\\b.*") ? "week"
                 : t.contains("tomorrow") ? "tomorrow"
                 : t.matches(".*\\b(?:today|tonight|this (?:morning|afternoon|evening)|later)\\b.*") ? "today" : "now";

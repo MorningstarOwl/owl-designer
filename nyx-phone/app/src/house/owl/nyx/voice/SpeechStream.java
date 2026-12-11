@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class SpeechStream {
     private final StringBuilder buf = new StringBuilder();
     private final StringBuilder spoken = new StringBuilder();
-    private final int maxSentences;
+    private int maxSentences;
     private final AtomicBoolean cancel = new AtomicBoolean();
     private boolean ended, stopped, first = true;
     private int sentences;
@@ -33,6 +33,11 @@ public final class SpeechStream {
         s.add(text);
         s.end();
         return s;
+    }
+
+    /** Room for `more` sentences than it was made with (a line of hers slipped in ahead of the answer). */
+    public synchronized void allow(int more) {
+        maxSentences += more;
     }
 
     public synchronized void add(String piece) {

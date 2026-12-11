@@ -27,6 +27,9 @@ public final class Mind {
     public static final String TAG = "NyxMind";
     /** Her persona's rule, enforced here: one or two sentences, and the model may write at most this much. */
     public static final int MAX_SENTENCES = 2, MAX_TOKENS = 120;
+    /** With no word from the big brain this long, she says she's still on it. */
+    static final long STILL_AFTER_MS = 4500;
+    private static final java.util.regex.Pattern JOKE = java.util.regex.Pattern.compile("\\b(?:joke|jokes|riddle|pun|knock knock)\\b");
 
     private static volatile Mind instance;
     private final Context ctx;
@@ -52,6 +55,7 @@ public final class Mind {
         public List<String> facts = new ArrayList<>();
         public Brain.Turn turn;
         public Tts.Said said;
+        public BigBrain.Result big;
 
         public String json() {
             StringBuilder b = new StringBuilder();
@@ -69,6 +73,10 @@ public final class Mind {
                                 + "\"prompt_n\":%d,\"cache_n\":%d,\"predicted_n\":%d}", turn.device, turn.firstTokenMs,
                         turn.totalMs, turn.promptN, turn.cacheN, turn.predictedN));
             }
+            if (big != null) b.append(String.format(Locale.US, ",\"big\":{\"route\":%s,\"tried\":%s,\"session\":%s,"
+                            + "\"connect_ms\":%d,\"first_token_ms\":%d,\"total_ms\":%d,\"error\":%s}", Json.str(big.route),
+                    Json.str(String.join(",", big.tried)), big.session == null ? "null" : Json.str(big.session),
+                    big.connectMs, big.firstTokenMs, big.totalMs, big.error == null ? "null" : Json.str(big.error)));
             if (said != null) b.append(",\"tts\":").append(said.json());
             return b.append('}').toString();
         }
@@ -180,19 +188,122 @@ public final class Mind {
             r.route = "hush";                          // "never mind": nothing to say
             return r;
         }
-        if (m0.tool.equals("ask_big_brain")) {
-            r.route = "big";
-            return speak(Lines.get(ctx).pick("big_not_yet"), heard, l, r);
-        }
+        if (m0.tool.equals("ask_big_brain")) return big(heard, m0, l, r);
         if (!r.route.startsWith("model")) r.route = m0.by.equals("memory") ? "memory" : "reflex";
         StringBuilder say = new StringBuilder();
         for (Move m : r.moves) {
             Hands.Done d = hands.run(m, heard);
+            if (r.moves.size() == 1 && d.fact.startsWith("house: ") && !d.ok) {
+                // HA can't find it, or can't be reached (she's away from home): Hermes has the house too
+                Move b = new Move("ask_big_brain").arg("question", heard);
+                b.why = d.fact;
+                b.by = "fallback";
+                r.moves.add(b);
+                return big(heard, b, l, r);
+            }
             if (!d.fact.isEmpty()) r.facts.add(m.tool + ": " + d.fact);
             if (!d.ok) r.error = d.fact;
             if (!d.say.isEmpty()) say.append(say.length() > 0 ? " " : "").append(d.say);
         }
         return speak(say.toString(), heard, l, r);
+    }
+
+    /**
+     * The big brain: her filler, a "let me think" line while Hermes works, then its answer in her voice (two
+     * sentences at most). Offline, or with Hermes out of reach, she says so plainly and never guesses.
+     */
+    private Reply big(String heard, Move m, Tts.Listener l, Reply r) {
+        r.route = "big";
+        BigBrain bb = BigBrain.get(ctx);
+        Lines lines = Lines.get(ctx);
+        String question = m.str("question") == null || m.by.equals("model") && m.str("question").length() < heard.length() / 2
+                ? heard : m.str("question");
+        if (!bb.online() || !bb.configured()) {
+            r.big = bb.ask(question, m.why, null, null, null);       // logged, and returns at once
+            r.route = "big:offline";
+            r.error = r.big.error;
+            return speak(lines.pick("big_offline"), heard, l, r);
+        }
+        String context = context(heard);
+        SpeechStream s = new SpeechStream(MAX_SENTENCES + 1);      // her "let me think" + two of its sentences
+        String think = lines.pick("big_thinking");
+        s.add(think + " ");
+        // a long wait (Hermes looking something up) gets a second line, never in the middle of its answer
+        java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
+        Object gate = new Object();
+        Thread still = new Thread(() -> {
+            SystemClock.sleep(STILL_AFTER_MS);
+            synchronized (gate) {
+                if (!heardBack.get() && !s.ended()) {
+                    s.allow(1);
+                    s.add(lines.pick("big_still") + " ");
+                }
+            }
+        }, "nyx-big-still");
+        still.setDaemon(true);
+        still.start();
+        Thread ask = new Thread(() -> {
+            try {
+                r.big = bb.ask(question, m.why, context, piece -> {
+                    synchronized (gate) {
+                        heardBack.set(true);
+                        s.add(piece);
+                    }
+                }, s.cancelFlag());
+                if (!r.big.answered()) s.add(" " + lines.pick("big_failed"));
+            } finally {
+                s.end();
+            }
+        }, "nyx-big-brain");
+        ask.start();
+        Tts tts = Tts.get(ctx);
+        r.said = tts.ready() ? tts.speak(s, heard, l) : null;
+        if (r.said == null) {
+            try {
+                while (s.next() != null) ;
+            } catch (InterruptedException ignored) {
+            }
+        }
+        try {
+            ask.join(BigBrain.TOTAL_MS + 5000);
+        } catch (InterruptedException ignored) {
+        }
+        r.text = s.spoken();
+        if (r.big != null) {
+            r.route = "big:" + r.big.route;
+            r.firstTokenMs = r.big.firstTokenMs;
+            if (!r.big.answered()) r.error = r.big.error;
+        }
+        Brain b = Brain.get();
+        // the history (and the next escalation's context) keeps the answer, not her "let me think"
+        String answer = r.big != null && r.big.answered() ? r.big.text : r.text;
+        if (b != null) b.addHistory(heard, clip(answer, 400));
+        Log.i(TAG, r.route + ": \"" + heard + "\" → \"" + r.text + "\"");
+        return r;
+    }
+
+    /** What goes with a question to Hermes: the last two exchanges here, and anything she remembers about it. */
+    String context(String heard) {
+        StringBuilder b = new StringBuilder();
+        Brain br = Brain.get();
+        if (br != null) {
+            for (String[] t : br.recent(2)) {
+                b.append(b.length() == 0 ? "(Said to Nyx on the phone just before: " : " / ")
+                        .append("\"").append(clip(t[0], 120)).append("\" - she said \"").append(clip(t[1], 160)).append("\"");
+            }
+            if (b.length() > 0) b.append(")");
+        }
+        List<String> facts = Memory.get(ctx).recall(heard, 2);
+        if (!facts.isEmpty()) {
+            b.append(b.length() > 0 ? " " : "").append("(Nyx remembers: ");
+            for (int i = 0; i < facts.size(); i++) b.append(i > 0 ? "; " : "").append(clip(facts.get(i), 160));
+            b.append(")");
+        }
+        return b.toString();
+    }
+
+    private static String clip(String s, int n) {
+        return s.length() <= n ? s : s.substring(0, n) + "…";
     }
 
     /** A known line, said whole. */
@@ -214,7 +325,8 @@ public final class Mind {
             return r;
         }
         if (r.moves.isEmpty()) r.route = "local";
-        SpeechStream s = new SpeechStream(MAX_SENTENCES);
+        // a joke's setup and punchline can be two sentences after her "okay, here's one"
+        SpeechStream s = new SpeechStream(JOKE.matcher(heard.toLowerCase(Locale.US)).find() ? MAX_SENTENCES + 1 : MAX_SENTENCES);
         long t0 = SystemClock.elapsedRealtime();
         String asked = note == null ? heard : heard + note;
         Thread think = new Thread(() -> {

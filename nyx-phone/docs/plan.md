@@ -24,7 +24,7 @@ Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; 
 **App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
 Status (2026-12-11): **Phase 4 (the brain) under way**; see "Phase 4 plan" and "Phase 4 record" at the end. **v0.8.0 (B1)**:
-she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms; **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
+she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms; **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory; **v0.8.4–0.8.8 (B5)**: the big brain. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
 offline latency test) are still open.
 
 ## 1. What the phone is
@@ -1091,7 +1091,7 @@ right tool/escalation on a 100-utterance set, persona rules kept, and offline sh
 | B2 | 0.8.1 | Reflexes: time and date, timers and alarms (offline, they ring in her voice), volume, brightness, flashlight, stop, good night | a 1-minute timer rings |
 | B3 | 0.8.2 | The house: lights, fans and switches through HA's own intent handler; device states; weather. Locks, doors, the alarm and cameras always go to Hermes | "kitchen lights off" works |
 | B4 | 0.8.3 | Router + local model with tools; remember/recall in SQLite on the phone | remember, then recall |
-| B5 | 0.8.4 | The big brain (remote-brain.md R2–R4), a "let me think" filler, an escalation log | a Hermes answer in her voice; Wi-Fi off → "can't reach my big brain" |
+| B5 | 0.8.4–0.8.8 | The big brain (remote-brain.md R2–R4), a "let me think" filler, an escalation log | a Hermes answer in her voice; Wi-Fi off → "can't reach my big brain" |
 | B6 | — | The exit test on the phone, this record | the numbers |
 
 Defaults taken:
@@ -1237,3 +1237,52 @@ Open for the user:
   - "How do I take my coffee?" → "If I remember right, you like your coffee with oat milk."
   - A joke now opens with the joke.
   - "How many legs does a spider have?" → "A spider has eight legs."
+
+### B5, app v0.8.4–0.8.8 (2026-12-11): the big brain
+
+- **`brain/BigBrain.java`:** asks Hermes's `nyx-phone` profile (remote-brain.md R2–R4) and streams its answer into
+  her voice.
+  - Routes, in order: the tunnel `nyx.schumannmedia.net` (Cloudflare Access service token + the profile's key), then
+    LAN direct `192.168.1.212:8642` (cleartext allowed to that one address). `tools/nyx brain big lan` (or
+    `tunnel`, `none`) changes the order for tests; `files/brain.json` `big_routes` keeps one.
+  - Timeouts: connect 3 s, first token 20 s, whole answer 60 s. Only `content` is spoken (`reasoning_content` is
+    skipped).
+  - The credentials live in `files/secrets/` (pushed, never in git). With none, or with no network, she says a
+    `big_offline` line without trying.
+  - One Hermes session per conversation (`X-Hermes-Session-Id`, new after 5 idle minutes), so follow-ups make sense.
+  - No direct cloud fallback (decision 3 is open).
+- **What goes with the question:** the last two exchanges and up to two facts she remembers that bear on it,
+  ~420 characters. The history keeps Hermes's answer, not her "let me think".
+- **The fillers:** a `big_thinking` line starts at once ("Hang on, let me ask my big brain."). If Hermes is still
+  silent after 4.5 s (a web lookup), a `big_still` line follows ("Bear with me, it's thinking hard."). Both pools are
+  provisional until the user picks. Hermes gets two sentences after them.
+- **When the house can't do it:** a device HA doesn't know ("is the office lamp on?") goes to Hermes, which answered
+  in 2.2 s.
+- **The escalation log:** `files/escalations.jsonl`, one line per escalation: when, why, the route tried and used,
+  the context sent, the session, timings and the answer (first 600 characters). Read it with
+  `tools/nyx brain escalations [N]`; there is no settings screen yet.
+- **Measured on the phone:**
+
+  | Question | Route | First token | Whole answer |
+  |---|---|---|---|
+  | Broncos last night (a lookup) | tunnel | 5.4 s | 5.9 s |
+  | Nobel in literature this year | tunnel | 2.5 s | 2.8 s |
+  | Is it raining in Seattle? | tunnel | 1.5 s | 1.8 s |
+  | Artemis news (a lookup, the still line played) | tunnel | 7.1 s | 7.7 s |
+  | Population of Mongolia | LAN | 2.0 s | — |
+
+  Her own "let me think" starts 50–340 ms after the end of the question, so there's never dead air at the start.
+- **Wi-Fi off, for real:** `tools/nyx brain offline` turns Wi-Fi off as device owner, asks four questions aloud,
+  turns it back on and leaves `files/offline-test.json` (`offline result`).
+  - "Who won the Broncos game last night?" → "I can't reach my big brain right now, so I'd only be guessing. Ask me
+    again when I'm back online."
+  - "Write me a short poem about owls." → "My big brain is out of reach right now, and I don't want to make something
+    up. Try me again in a bit."
+  - "What time is it?" and "Tell me a joke." were still answered on the phone.
+- **Fixes found on the way:**
+  - "What's the weather in Tokyo?" got our own weather; a place after the weather words now goes to Hermes.
+  - A joke lost its punchline to the two-sentence cap; a joke request now gets three.
+  - "How are you?" once got "I'm just a phone"; the prompt now says her feelings are her own.
+  - The tuning set still scores 74 by rules with 0 wrong.
+- **Not done:** Hermes's sentences can run long (the Artemis answer was two sentences of 60 words). That belongs to
+  the `nyx-phone` profile's SOUL, not the phone.

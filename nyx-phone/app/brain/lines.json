@@ -136,10 +136,6 @@
     "My eyes aren't hooked up yet, so I can't see it. Soon!",
     "I can't see through my camera yet, sorry."
   ],
-  "big_not_yet": [
-    "That one needs my big brain, and I can't reach it right now.",
-    "I'd have to ask my big brain about that, and I can't reach it right now."
-  ],
   "brain_down": [
     "Sorry, my head's a little foggy right now. Try me again in a sec."
   ],
@@ -244,5 +240,24 @@
   "recall_none": [
     "I don't think you've told me that yet.",
     "Hmm, that one's not in my memory. Tell me and I'll keep it."
+  ],
+  "big_thinking": [
+    "Ooh, let me think on that one.",
+    "Hang on, let me ask my big brain.",
+    "Give me a sec, I'm checking with my big brain.",
+    "Ooh, good one. Thinking."
+  ],
+  "big_offline": [
+    "I can't reach my big brain right now, so I'd only be guessing. Ask me again when I'm back online.",
+    "My big brain is out of reach right now, and I don't want to make something up. Try me again in a bit."
+  ],
+  "big_failed": [
+    "Hmm, my big brain isn't answering right now. Try me again in a bit.",
+    "Sorry, my big brain went quiet on me. Ask me again in a minute?"
+  ],
+  "big_still": [
+    "Still digging.",
+    "Almost there.",
+    "Bear with me, it's thinking hard."
   ]
 }

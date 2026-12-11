@@ -312,6 +312,17 @@ public final class Brain {
         }
     }
 
+    /** The last n exchanges (within 5 quiet minutes), oldest first: {user, her reply}. */
+    public List<String[]> recent(int n) {
+        List<String[]> out = new ArrayList<>();
+        synchronized (lock) {
+            if (SystemClock.elapsedRealtime() - lastTurnAt > FORGET_AFTER_MS) return out;
+            for (int i = Math.max(0, history.size() - 2 * n); i + 1 < history.size(); i += 2)
+                out.add(new String[]{history.get(i)[1], history.get(i + 1)[1]});
+        }
+        return out;
+    }
+
     public void forget() {
         synchronized (lock) {
             history.clear();
