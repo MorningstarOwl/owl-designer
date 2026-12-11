@@ -480,7 +480,7 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   (`res/xml/network_security.xml`).
 - **Night and burn-in**: night hours 22:00–07:00 (`files/face.json` can change them); she falls asleep 30 s after the
   last activity, in her nightgown, the screen multiplied towards blue and the panel at 1%; awake at night 50% at
-  most; by day the system's auto-brightness. The whole screen drifted up to 8 px every minute until v0.7.x; the user found it disorienting, and her idle moves and scenes already keep the picture changing, so it was removed (2026-12-11).
+  most; by day the system's auto-brightness. The whole screen drifted up to 8 px every minute until v0.7.x; the user found it disorienting, and her idle moves and scenes already keep the picture changing, so it was removed (2026-12-11). The same day her idle sway and breathing bob (her whole picture moving a few px, on both screens) went too: she stands still but for her blinks, glances, moods' hops, scenes' moves and the hair physics.
 - **Tests**: `tools/nyx face CMD [ARG]` (state, error, demo, tap, oops, twirl, next, scene, night, say) through
   `POST /admin/face`. Checked on the phone with screenshots: calm, listening, processing, responding with a caption,
   happy (wink), oops, offline, the twirl into the bathrobe, coffee with steam, the coffee wake reaction, asleep with

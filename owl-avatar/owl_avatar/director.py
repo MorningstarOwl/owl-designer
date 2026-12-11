@@ -273,7 +273,9 @@ class Director:
         hdx += self.cur_tilt
         p.head = (round(hdx), round(hdy))
         p.body = (0, round(bdy))
-        p.at = (hdx, bdy)
+        # her picture's place: still, but for the moods' and scenes' own moves (the idle sway and the breathing bob
+        # moved her whole picture about, which the user found disorienting; 2026-12-11)
+        p.at = (hdx - 2.4 * sway, 0.0)
         lag = now - 0.25
         p.hair = (round(2.4 * math.sin(2 * math.pi * lag / 7.3)), round(hdy * 0.8))
         p.fx = (p.head[0], p.head[1] + round(fxdy))

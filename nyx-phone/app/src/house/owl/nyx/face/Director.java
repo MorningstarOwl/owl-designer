@@ -304,7 +304,9 @@ final class Director {
         hdx += curTilt;
         p.head = new int[]{(int) Math.round(hdx), (int) Math.round(hdy)};
         p.body = new int[]{0, (int) Math.round(bdy)};
-        p.at = new float[]{(float) hdx, (float) bdy};
+        // her picture's place: still, but for the moods' and scenes' own moves (the idle sway and the breathing bob
+        // moved her whole picture about, which the user found disorienting; 2026-12-11)
+        p.at = new float[]{(float) (hdx - 2.4 * sway), 0f};
         p.fxAt = new int[]{p.head[0], p.head[1] + (int) Math.round(fxdy)};
         return p;
     }
