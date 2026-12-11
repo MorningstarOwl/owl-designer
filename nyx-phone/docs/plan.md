@@ -20,6 +20,8 @@ Status (2026-12-10, later): **Phase 2 under way** (see "Phase 2 record"). App v0
 director, scenes, outfits, effects and ribbon ported to Java, every mood and an idle scene checked on the phone.
 Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
+Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
+
 ## 1. What the phone is
 
 Read over adb on 2026-12-09 (full detail in the appendix).
@@ -589,3 +591,275 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   (kitchen-night, living-night, v0.6.7, the user's picks: lamps on, a dusky window), else the night room.
 - v0.6.8: a tap (or a talk) that cuts a scene short no longer sends her back to her room: she stays in that scene's
   place until the next scene starts (Pose.place). A scene that runs its course still ends in her room; asleep, bed.
+
+## Phase 3 plan (2026-12-10, approved by the user)
+
+The voice loop, as milestones that each ship as an app version and end in something to see or hear. Exit test
+(§11): "Hey Nyx" → STT → local model (no tools) → TTS; tap to talk; barge-in; captions; a spoken conversation with
+Wi-Fi off, median end-of-speech → first word under 1.5 s. The open questions at the end are the user's; until
+answered, the defaults listed there apply.
+### Shape
+
+- **One process for the app:** ears, wake word, STT, TTS and the conductor run in the app (Java plus sherpa-onnx JNI).
+- **One child process for the brain:** `llama-server` (llama.cpp b13132 Snapdragon prebuilt), started and supervised
+  by the app. It listens on 127.0.0.1 only, with a per-boot key.
+  - It's the same binary and flags the bake-off measured.
+  - It brings grammar-constrained tool calls and prompt caching for Phase 4 at no extra cost.
+  - An NPU crash can't take the face down with it. The bake-off saw FastRPC get stuck after crashes until a reboot.
+- **No Gradle, and no heavy builds:**
+  - Prebuilt pieces: sherpa-onnx 2.0.4 Android JNI (onnxruntime and the JNI .so), llama.cpp b13132 Snapdragon, and
+    LiteRT/TFLite from its Maven AAR (classes.jar goes on javac's classpath and through d8; the .so goes into jni/).
+  - One small piece is compiled: the TFLM micro-frontend (~15 C files) plus a JNI shim. It builds with the NDK's
+    clang directly (r30 is already in ~/Android/Sdk/ndk), -j1, using well under 1 GB.
+  - GitHub Actions is only needed if something must be rebuilt from source: WebRTC AEC3, espeak-ng, or a llama.cpp
+    with JNI. That means pushing a workflow, so I'd ask first.
+- **New `nyx-phone/native/`** (build.sh already points at it): a `fetch.sh` with each prebuilt's URL and sha256. It
+  unpacks to `~/models/nyx-phone/` (on disk, never tmpfs) and copies the needed .so files, stripped with the NDK's
+  llvm-strip, into `app/jni/arm64-v8a/` (not in git).
+- **Models live in the app's files dir** (`files/models/...`) and are pushed with `tools/nyx push`, which checks the
+  sha256. They stay out of the APK so updates stay small. The 60 KB wake word model is the exception: it goes in the
+  APK.
+- **New admin route `POST /admin/voice` and `tools/nyx voice CMD`:**
+  - status, llm TEXT, say TEXT, listen (the same as a tap)
+  - inject WAV: feeds the pipeline as if the mic heard it, for repeatable latency runs
+  - record N (N seconds of the echo-cancelled mic as a WAV, only on request, deleted after fetching)
+  - turns: the last N turns' timings
+  - wake: wake-word stats
+- **Every turn's timestamps go to `files/turns.jsonl`:** end of speech (the VAD segment's real end), STT done, first
+  token, first clause, first audio played (`AudioTrack.getTimestamp`), and barge-in. `/health` gets voice fields:
+  state, models loaded, wake word alive (frames in the last 10 s), and the last turn's latency.
+
+### Milestones (each is its own app version, ending in something to see or hear)
+
+#### M0, v0.7.0: the brain answers inside the app (the NPU-from-an-app check)
+
+The bake-off flagged this as Phase 3's first risk. Everything so far ran from `adb shell`.
+
+- **Manifest:**
+  - permissions: `RECORD_AUDIO` and `FOREGROUND_SERVICE_MICROPHONE`
+  - service type `microphone|specialUse`
+  - `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`
+- **Ship the brain:** llama-server and its libraries go in the APK as lib*.so: llama, llama-common, llama-server-impl,
+  ggml, ggml-base, ggml-cpu, ggml-hexagon and ggml-htp-v73. The OpenCL, RPC and other htp versions are left out.
+- **`Brain.java`:**
+  - starts the server with `LD_LIBRARY_PATH` and `ADSP_LIBRARY_PATH` set to the native library dir
+  - uses the bake-off's NPU flags: `-dev HTP0 -ngl 99 -ub 128 -ot token_embd.weight=CPU`, `-c 4096`, `--jinja`,
+    `enable_thinking=false`
+  - restarts the server with backoff if it dies. If the NPU won't start, it falls back to CPU and says so in /health.
+- **The prompt:** a Phase 3 persona with no tools, taken from `bakeoff/prompt.txt` minus the tool rules (~300–400
+  tokens). It's prefilled at start, and `cache_prompt` reuses it every turn.
+- **Model:** Qwen3.5-2B Q4_0, about 1.1 GB, at `files/models/llm/qwen3.5-2b-q4_0.gguf`, pushed from
+  `~/models/nyx-phone/`.
+- **Test:** `tools/nyx voice llm "what's your favourite colour?"` shows the reply as a caption on her face, with
+  timings.
+- **Measure:**
+  - whether the NPU starts in-app (or what fails, from logcat)
+  - cold load time, first token with the prompt cached, tokens/s
+  - the server's PSS, the stripped APK size, and the silent-install time
+- **Fallback if the NPU is blocked:**
+  1. JNI in-process with `uses-native-library`.
+  2. Exec with /vendor/lib64 on the library path.
+  3. CPU. For Phase 3 that still works: with the persona cached, a turn only reads ~40 new tokens, about 0.3 s at
+     130 tok/s. Phase 4's 1,500-token tool prompt is where the CPU really hurts.
+
+#### M1, v0.7.1: ears (capture + VAD)
+
+- **`Ears.java`:**
+  - `AudioRecord`, source `VOICE_COMMUNICATION`, 16 kHz mono, 10 ms frames
+  - attaches `AcousticEchoCanceler` and `NoiseSuppressor` if `isAvailable()`, and logs which ones it got
+  - a ring buffer that fans out to listeners
+- **Silero VAD v5** (sherpa-onnx `Vad`, 2.3 MB, `files/models/vad/`): segments speech, with a 400 ms silence end.
+- **The sherpa-onnx Java API:** vendor sherpa-onnx's own `java-api` sources (Apache-2.0, the same JNI the Android .so
+  exports) into `src/com/k2fsa/sherpa/onnx/`, with its jar-extracting loader swapped for `System.loadLibrary`.
+- **Starting capture:** capture starts from HomeActivity, which is always in front in the kiosk. Android 14+ won't let
+  a microphone foreground service start from BOOT_COMPLETED.
+- **RECORD_AUDIO:** as device owner, the app grants itself the permission (`setPermissionGrantState`).
+- **Test:**
+  - `tools/nyx voice ears on`: her face shows "listening" while the VAD hears speech.
+  - `tools/nyx voice record 10`: a WAV to check the AEC/NS sound.
+- **Measure:** the CPU taken by capture and VAD (target < 3% of a core), which effects are attached, the real sample
+  rate, and VAD segment ends against the waveform.
+
+#### M2, v0.7.2: "Hey Nyx"
+
+- **Front end:** the TFLM micro-frontend C code, the same code pymicro-features wraps (40 channels, 30 ms window,
+  10 ms step), with a JNI shim (`libnyxwake.so`, built locally with NDK clang).
+- **Model:** run `hey_nyx.tflite` through the LiteRT/TFLite Java `Interpreter`. Its streaming state uses
+  VAR_HANDLE/READ/ASSIGN_VARIABLE, which are TFLite built-ins. Detection matches pymicro-wakeword: the mean of the
+  last 5 probabilities ≥ 0.95, then 2 s refractory.
+- **Source of the model:** `hey_nyx.json` and `hey_nyx.tflite` (60 KB) are only on branch
+  `claude/hey-nyx-wake-word-722f3e`, not on main or nyx-phone-plan. build.sh takes them from
+  `wake-words/hey_nyx/` once that branch is merged. Until then a copy goes in `app/assets/wake/`.
+- **On a wake:** her wake reaction, a short buzz, the "listening" face, and the panel brightens if it's night.
+- **Measure:**
+  - Same features: the frontend built as an arm64 CLI and run via `tools/nyx exec` gives bit-identical features to
+    pymicro-features on WiseOwl over the README's held-out clips (house voice + Piper).
+  - Same scores: probabilities within 1e-3 of `wake_eval.py`.
+  - CPU cost (target < 2%).
+  - False wakes over a night and a day with the TV on, counted in /health.
+- **Fallbacks, in order:**
+  1. TFLM instead of TFLite, if the variable ops misbehave. This is the bigger C build, so it may go to Actions.
+  2. sherpa-onnx's keyword spotter with "hey nyx" as the keyword: already in the .so, no training.
+  3. openWakeWord retrained on the NAS from the same data, as the plan says.
+
+#### M3, v0.7.3: she hears you (STT)
+
+- **Recognizer:** Moonshine Base quantized (sherpa-onnx offline recognizer, a 107 MB archive, `files/models/stt/`) on
+  each VAD segment after a wake. Listening stops at the VAD end, after 15 s at most, or after 6 s with no speech.
+- **Test:** "Hey Nyx, …" puts your words on screen as a caption, then she goes back to idle.
+  `tools/nyx voice inject` runs 20 lines from the test set, made in the house voice and Piper, for repeatable runs.
+- **Measure:** warm STT time against utterance length (the bake-off's 0.8 s included loading the model), word errors
+  on the 20 lines, and PSS.
+- **Fallbacks:** Moonshine Tiny if it's slow (0.5 s cold, but it lost a sentence). Parakeet only if accuracy disappoints
+  and the warm timing allows (2.0 s cold in the bake-off, so it's a long shot). The bake-off already settled
+  "Parakeet vs Moonshine": Moonshine.
+
+#### M4, v0.7.4: she speaks in her voice (TTS)
+
+- **Kokoro v1.0 int8** (127 MB archive, `files/models/tts/`), with the blended `voices.bin` from
+  `~/models/nyx-phone/kokoro-lab/` (sid 5, Heart + Xiaoyi), length-scale 0.982.
+  - Played by `AudioTrack` at 25,920 Hz, which gives the +1.3 st and 1.10× pace.
+  - Playback uses `USAGE_VOICE_COMMUNICATION`, routed to the loudspeaker, so the AEC has the reference (more in M6).
+- **The phonemizer gap,** handled without espeak:
+  1. Grow `lexicon-us-en.txt` offline on WiseOwl: plurals, -ed/-ing, contractions and a big English word list, run
+     through misaki/espeak into Kokoro's phoneme set. It's a small CPU job.
+  2. A Java text normalizer: numbers, times, °, %, units; strips emoji and markdown.
+  3. A guard that checks every word against the lexicon before Kokoro sees it. It splits a known stem from its
+     suffix, or else spells the word out. Each miss is logged so the lexicon can grow.
+  - Fallback: espeak-ng built with the NDK.
+- **Test:** `tools/nyx voice say "It's 72° and sunny, perfect weather to steal a nap."` She speaks, her mouth moves,
+  and the caption shows. Then a parrot mode ("Hey Nyx" → she repeats what she heard) tests ears through mouth with no
+  LLM.
+- **Measure:**
+  - warm synthesis time for first chunks of 3, 6 and 12 words, and the real-time factor
+  - skipped words on 200 normalizer test sentences (must be 0)
+  - median pitch about 279 Hz, as in the voice spec
+  - PSS
+
+#### M5, v0.8.0: the conversation (the conductor)
+
+- **The turn:** `Conductor.java` runs one turn at a time: idle → wake → listening → thinking → speaking → idle. A
+  short follow-up window (5 s, no wake word) opens when her reply ends in a question.
+- **Streaming:** llama-server's SSE stream → a clause splitter → normalizer → a TTS worker queue → the player. The
+  first chunk is cut at the first clause break or about 4 words. After that, chunks are whole sentences.
+- **Persona limits enforced:** at most 2 sentences and an 80-token cap (the bake-off's finding).
+- **Memory of the chat:** the last 6 turns stay in the prompt, so the cached prefix is reused.
+- **Face:**
+  - The conductor's state becomes FaceView's state: idle = "wake", plus listening, processing and responding.
+  - `tools/nyx face state` stays as a test override.
+  - The mouth: talk frames only while the output envelope is above the noise floor, closed between sentences.
+- **Measure:**
+  - the per-turn breakdown, written to turns.jsonl
+  - 30 back-to-back injected turns: latency drift, thermal status, battery temperature
+  - total PSS with everything loaded
+
+#### M6, v0.8.1: barge-in
+
+- **While she speaks:**
+  - The wake word stays on at a higher cutoff (start at 0.97 and tune it).
+  - A wake or a tap flushes the AudioTrack, empties the TTS queue, and closes the SSE connection (llama-server stops
+    generating), then goes to listening.
+- **Verifying the AEC, automated part:**
+  1. She reads 3 minutes of text. Record the mic with and without the platform AEC, and with playback as
+     voice-communication vs. media. Compute the echo reduction in dB (her known output against the residual).
+  2. 30 minutes of her talking must give 0 false wakes from her own voice, and STT on the residual should be
+     (nearly) empty.
+  3. Time from detection to silence (target < 300 ms).
+- **Verifying the AEC, the user's part:** 10 "Hey Nyx"s said over her, at normal volume from 2 m. At least 8 should
+  stop her.
+- **Fallbacks if Samsung's AEC is weak:**
+  1. `MODE_IN_COMMUNICATION` + `setCommunicationDevice(speaker)`.
+  2. WebRTC AEC3 with our own reference signal (we know exactly what she plays). That one is an Actions build.
+  3. Barge-in by tap only, and the wake word muted while she talks.
+
+#### M7, v0.8.2: captions and tap to talk
+
+- **Captions:** a stage transcript between the ribbon and her head.
+  - Your words in a quieter style, hers as they're spoken. Each sentence appears when its audio starts and stays
+    until a few seconds after she ends.
+  - FaceView's `say()` grows a speaker and append mode.
+- **Taps:**
+  - tap while idle → listen, with her wake reaction instead of the playful tap reactions (see Q2)
+  - tap while she speaks → stop
+  - tap while she listens → cancel
+  - The 7-tap corner escape stays.
+- **Errors:** "no speech recognized" gives parliament's puzzled/error face. Wi-Fi off must NOT show the "offline"
+  face now, because the brain is local.
+
+#### M8, v0.9.0: the offline exit test
+
+- **Turning Wi-Fi off:** `tools/nyx dev wifi off 900` turns Wi-Fi off and back on by itself after 15 minutes (device
+  owner may toggle it), because the admin API goes dark with it. USB adb (`svc wifi`) is the back door.
+- **Automated half:** 50 injected turns with Wi-Fi off. The median and p90 of end-of-speech → first audio are read
+  from turns.jsonl afterwards.
+- **The real exit test:** the user talks with her for a few minutes with Wi-Fi off.
+- **Then:** write the "Phase 3 record" into plan.md and fix §4/§5 (Moonshine, not Parakeet; the measured budget).
+
+### The latency budget (end of speech → first word)
+
+| Step | Estimate | Note |
+|---|---|---|
+| VAD silence tail | 0.40 s (try 0.30) | counted from the real end of speech |
+| STT, Moonshine Base warm | 0.2–0.35 s | to be measured in M3 |
+| First token, prompt cached, NPU | ~0.15 s | bake-off |
+| First clause (~5 tokens at 33 tok/s) | ~0.15 s | |
+| Kokoro, first 3–5 words | 0.5–0.8 s | RTF 0.5–0.8, the biggest piece |
+| Audio output latency | ~0.05–0.1 s | |
+| **Total** | **~1.3–1.9 s** | on the edge |
+
+Levers, in order of preference:
+1. A shorter first chunk.
+2. A 0.3 s VAD tail.
+3. Fewer ORT threads fighting llama's CPU threads while she speaks.
+4. Running STT on the segment while you're still talking, so only the tail is left at the end.
+5. A pre-made acknowledgement ("Mm," / "Okay,"). That one is the user's call (Q1).
+
+### Memory (the 8 GB phone, 7.2 GB visible)
+
+| What | Estimate |
+|---|---|
+| Android + One UI (debloated) | 2.5–3.0 GB |
+| App face (measured) | 0.30–0.43 GB |
+| llama-server, Qwen3.5-2B Q4_0 + 4k KV | ~1.4–1.6 GB (the NPU maps up to 2.9 GB through FastRPC: fine) |
+| Moonshine Base + Silero + wake word | ~0.25–0.35 GB |
+| Kokoro int8 + lexicon in Java | ~0.25–0.35 GB |
+| **Total** | **~4.7–5.7 GB** |
+
+That leaves 1.5 GB or more free. If it gets tight, the face's pictures can go to RGB_565 (Phase 2 noted this halves
+them).
+
+### On WiseOwl
+
+- The APK build stays as it is (javac/d8 with a 512 MB heap). The NDK compile is a handful of C files at -j1.
+- Downloads go to `~/models/nyx-phone/`, which is on disk. Everything Phase 3 needs is already there except the
+  LiteRT AAR (a few MB) and the micro-frontend sources.
+- No new models run on WiseOwl.
+
+### Risks
+
+| Risk | What we do |
+|---|---|
+| NPU blocked inside the app | Found in M0, before anything depends on it; the fallbacks are listed there |
+| FastRPC stuck after a crash | The supervisor backs off to CPU and reports it in /health; a reboot clears it |
+| Wake word features differ on Android | The same C frontend, compared bit for bit; then TFLM, sherpa KWS, openWakeWord |
+| Kokoro too slow for 1.5 s | The levers above; a time per chunk measured in M4 before the conductor is built on it |
+| Samsung's AEC weak with media playback | Voice-communication playback, communication mode, then WebRTC AEC3 |
+| Kokoro skips words | Expanded lexicon + guard + miss log; espeak-ng as the fallback |
+| APK grows by ~100–200 MB of llama libs | Strip them, leave out unused backends; a slower silent install is fine on the LAN |
+| Wi-Fi off cuts the admin API | Logs on the phone, Wi-Fi comes back on by itself, USB adb as the back door |
+| Heat from bursts on the charger | Watched in M5's 30-turn run; Phase 7's governor comes later |
+
+### Questions only the user can answer
+
+1. If Kokoro alone lands around 1.7 s, may she start some replies with a short pre-made "Mm," / "Okay," so her first
+   word comes in under a second?
+2. Should a single tap mean "talk to me" (replacing her playful tap reactions such as the gum pop)? Or should a tap
+   stay playful, with talking on a long-press?
+3. The barge-in and offline tests need the user's own voice: 10 "Hey Nyx"s while she talks, and a few minutes of
+   conversation with Wi-Fi off. Is it fine to do those when you're next by the phone?
+
+Defaults unless the user says otherwise:
+- a follow-up window after a question
+- she listens at night too and wakes sleepy
+- a buzz on waking, no chime
+- the wake word files come from the hey-nyx branch
