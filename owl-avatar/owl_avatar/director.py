@@ -20,7 +20,7 @@ says the wake word.
 import math, random, time
 from dataclasses import dataclass, field
 
-from .scenes import BY_NAME, MOUTH, SCENES, SLEEP, day_part
+from .scenes import BY_NAME, GUM, MOUTH, SCENES, SLEEP, day_part
 
 SCENE_AFTER_TALK = (60, 120)   # seconds of plain standing after a conversation, before a scene
 SCENE_LEN = (180, 360)         # how long a scene plays
@@ -44,16 +44,19 @@ class Pose:
     fx_alpha: int = 255
     dim: float = 0.0          # 0 day .. 1 night (the frame is darkened by this much)
     asleep: bool = False
+    dark: bool = False        # evening or night (18:00 to the morning, or the night hours): her room's night version
     fps: int = 20
     mood: str = "calm"
     frame: str = None         # frame mode (whole-picture art): the frame to show, e.g. "talking-3"
     scene: str = None         # the idle scene playing, if any
+    place: str = None         # the scene whose place she is in: the one playing, or the one a tap or a talk cut short
     effects: tuple = ()       # (effect, (x, y)): particle emitters on now (fx.FX)
     bursts: tuple = ()        # (id, effect, (x, y)): one-off puffs (each id once)
     bubble: tuple = None      # (size 0..1, (x, y)): the gum bubble
     twirl: float = None       # 0..1 through the sparkle twirl of an outfit change
     outfit: str = "everyday"
     fade: float = None        # the cross-fade into this frame, when slower than usual (a scene starting or ending)
+    at: tuple = (0.0, 0.0)    # where she's drawn (head x, body y), unrounded: for the physics (app.Soft)
 
     def key(self):
         return (tuple(sorted(self.layers.items(), key=lambda kv: kv[0])), self.head, self.body, self.hair, self.fx,
@@ -95,6 +98,7 @@ class Director:
         self.scene_ok = scene_ok or (lambda sc: True)          # callable(Scene) -> bool: may it play (art drawn)
         self.outfit_ok = outfit_ok or (lambda o: o == "everyday")   # callable(outfit) -> bool: its art exists
         self.scene, self.sub, self.scene_t0, self.scene_until, self.sub_t0, self.sub_until = None, None, 0, 0, 0, 0
+        self.place = None                                     # a scene cut short (a tap, a talk): she stays in its place
         self.sub_checked, self.next_scene_at, self.recent, self.first_day = False, None, [], None
         self.action_t0, self.next_action, self.gum_pops, self.gum_popped = None, 0.0, False, False
         self.outfit, self.twirl_t0, self.twirl_to = "everyday", -1e9, None
@@ -188,10 +192,15 @@ class Director:
             self._end_scene(now, after=None)                 # a conversation (or the night) ends the scene
         if mood == "asleep":
             self._dress(now, "nightgown")
-        p = Pose(mood=mood, dim=self.dim, asleep=mood == "asleep")
+        lt = time.localtime(now)
+        p = Pose(mood=mood, dim=self.dim, asleep=mood == "asleep",
+                 dark=night_now or day_part(lt.tm_hour * 60 + lt.tm_min) in ("evening", None))
         self.cur_effects, self.cur_bubble, self.cur_tilt = (), None, 0.0
         p.frame = self._frame(mood, now)
         p.scene = (self.sub or self.scene).name if self.scene else None
+        if mood == "asleep":
+            self.place = None                                 # asleep she is in bed
+        p.place = p.scene or self.place
         p.effects, p.bubble = tuple(self.cur_effects), self.cur_bubble
         self.bursts = [b for b in self.bursts if now - b[3] < 1.0]
         p.bursts = tuple(b[:3] for b in self.bursts)
@@ -264,6 +273,7 @@ class Director:
         hdx += self.cur_tilt
         p.head = (round(hdx), round(hdy))
         p.body = (0, round(bdy))
+        p.at = (hdx, bdy)
         lag = now - 0.25
         p.hair = (round(2.4 * math.sin(2 * math.pi * lag / 7.3)), round(hdy * 0.8))
         p.fx = (p.head[0], p.head[1] + round(fxdy))
@@ -373,6 +383,7 @@ class Director:
 
     def _start_scene(self, sc, now):
         self.scene, self.sub, self.sub_checked = sc, None, False
+        self.place = None
         self.scene_t0, self.scene_until = now, now + self.rng.uniform(*SCENE_LEN)
         self.action_t0 = None
         self.next_action = now + self.rng.uniform(*sc.every) if sc.every else 0.0
@@ -385,6 +396,8 @@ class Director:
         """Back to standing: for a while (after) before the next scene, or (None) until things are calm again."""
         if self.scene and after:
             self.fade_until = now + 0.3
+        # cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
+        self.place = None if after else ((self.sub or self.scene).name if self.scene else self.place)
         self.scene = self.sub = None
         self.next_scene_at = now + self.rng.uniform(*after) if after else None
 
@@ -472,16 +485,16 @@ class Director:
         return self._blink(now, frame)
 
     def _bubble(self, at, total, now):
-        """The gum bubble: grows, then shrinks back, or now and then pops."""
+        """The gum bubble: grows, then shrinks back, or now and then pops (the gum left stuck over her lips)."""
         grow = total - 0.6
         if at < grow:
-            return ((at / grow) ** 0.8, MOUTH)
+            return ((at / grow) ** 0.8, GUM)
         if self.gum_pops:
             if not self.gum_popped:
                 self.gum_popped = True
-                self._burst("pop", MOUTH, now)
+                self._burst("gum-pop", GUM, now)
             return None
-        return (max(0.0, 1 - (at - grow) / 0.6), MOUTH)
+        return (max(0.0, 1 - (at - grow) / 0.6), GUM)
 
     # ------------------------------------------------------------------ the small life
     def _blinking(self, now, eyes, slow=False):

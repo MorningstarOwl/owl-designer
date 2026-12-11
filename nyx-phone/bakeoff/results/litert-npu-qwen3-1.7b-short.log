@@ -1,0 +1,163 @@
+INFO: [environment.cc:36] Creating LiteRT environment with options
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb4000075f90cac80, name=NpuAccelerator
+INFO: [npu_registry.cc:30] NPU accelerator registered.
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb4000075f90cada0, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+INFO: [compiled_model.cc:1177] Flatbuffer model initialized directly from incoming litert model.
+INFO: Initialized TensorFlow Lite runtime.
+INFO: [dispatch_delegate.cc:103] DispatchDelegate::DispatchDelegate
+INFO: [dispatch_accelerator.cc:138] Dispatch delegate getting hooks.
+INFO: [dispatch_delegate.cc:192] Lazy initializing Dispatch API for GetHooks.
+INFO: [litert_dispatch.cc:208] Loading shared library: /data/local/tmp/nyx/litert-npu/libLiteRtDispatch_Qualcomm.so
+INFO: [common.h:190] 
+
++------------------------------------------+
+|              ::qnn::Options              |
++------------------------------------------+
+[GENERAL]
+  LogLevel                 : Off(0)
+  BackendType              : Htp(2)
+  Profiling                : Off(0)
+  QnnLibDir                :
+  DspSkelDir               :
+  UseInt64BiasAsInt32      : true
+  OpNameFormat             : Basic(0)
+  EnableWeightSharing      : false
+  EnableJustInTime         : false
+  GraphPriority            : Default(0)
+  GraphIOTensorMemType     : MemHandle(1)
+  CustomOpPackage          :
+    name                   :
+    interface_provider     :
+    compile_package_path   :
+    dispatch_package_path  :
+    target                 :
+    GraphTransform         :
+[HTP]
+  UseConvHMX               : true
+  UseFoldReLU              : true
+  HtpDlbc                  : false
+  HtpDlbcWeights           : false
+  HtpPPoint                : 0
+  HtpWeightSharingChannelTileSize : 0
+  HtpPerformanceMode       : Burst(2)
+  HtpPerfCtrlMode          : Manual(0)
+  HtpPdSession             : Unsigned(0)
+  VtcmSize                 : 0
+  HtpDeviceId              : 0
+  HtpContextInitAcceleration : false
+  NumHvxThreads            : 0
+  HtpFileReadMemoryBudgetMB : 16
+  OptimizationLevel        : HtpOptimizeForInferenceO3(2)
+[IR]
+  IrJsonDir                :
+  DlcDir                   :
+[SAVER]
+  SaverOutputDir           :
+[DSP]
+  DspPerformanceMode       : Default(0)
+  DspPerfCtrlMode          : Manual(0)
+  DspPdSession             : Unsigned(0)
+  DspEncoding              : Static(0)
+[GPU]
+  GpuPerformanceMode       : High(1)
+  GpuPrecision             : Fp16(2)
+[LPAI]
+  LpaiTarget               : Adsp(2)
+  LpaiFps                  : 1
+  LpaiFtrtRatio            : 10
+  LpaiClientPerfType       : Default(0)
+  LpaiCoreAffinityType     : Default(0)
+  LpaiCoreSelection        : 0
+[DEBUG]
+  DumpTensorIds            :
+  SchematicDir             :
+
+INFO: [qnn_manager.cc:568] Configuring ADSP_LIBRARY_PATH with dir: /data/local/tmp/nyx/litert-npu
+INFO: [qnn_manager.cc:212] Loading qnn shared library from "/data/local/tmp/nyx/litert-npu/libQnnSystem.so"
+INFO: [qnn_manager.cc:212] Loading qnn shared library from "/data/local/tmp/nyx/litert-npu/libQnnHtp.so"
+INFO: [qnn_manager.cc:249] Loaded qnn shared library
+INFO: [compiled_model.cc:1453] Accelerator returned null hooks.
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_128
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 0 (prefill_128).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:248] Creating new QNN context for bytecode 0x758ddeb650 (size 1755353088)
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 1 (decode).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:243] Reusing cached QNN context for bytecode 0x758ddeb650 (size 1755353088)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `kv_cache_k_27`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `kv_cache_v_27`.
+
+INFO: [compiled_model.cc:1177] Flatbuffer model initialized directly from incoming litert model.
+INFO: [dispatch_delegate.cc:103] DispatchDelegate::DispatchDelegate
+INFO: [dispatch_accelerator.cc:138] Dispatch delegate getting hooks.
+INFO: [dispatch_delegate.cc:192] Lazy initializing Dispatch API for GetHooks.
+INFO: [compiled_model.cc:1453] Accelerator returned null hooks.
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_rope_128
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode_rope
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_mask_128
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 2 (prefill_mask_128).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:248] Creating new QNN context for bytecode 0x76b0bbf470 (size 163840)
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode_mask
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 3 (decode_mask).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:243] Reusing cached QNN context for bytecode 0x76b0bbf470 (size 163840)
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_cache_update_128
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode_cache_update
+VERBOSE: Replacing 2 out of 13 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 3 partitions for subgraph 0 (prefill_rope_128).
+VERBOSE: Replacing 2 out of 12 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 3 partitions for subgraph 1 (decode_rope).
+INFO: [compiled_model.cc:1177] Flatbuffer model initialized directly from incoming litert model.
+VERBOSE: Replacing 1 out of 4 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 2 partitions for subgraph 0 (decode_embedder).
+VERBOSE: Replacing 1 out of 4 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 2 partitions for subgraph 1 (prefill_embedder_128).
+input_prompt: You are Nyx, a playful voice assistant. In one sentence, why do owls hoot at night?
+INFO: [environment.cc:36] Creating LiteRT environment with options
+WARNING: [npu_registry.cc:34] NPU accelerator could not be loaded and registered: kLiteRtStatusErrorNotFound.
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb4000075f901ace0, name=LiteRT GPU
+INFO: [gpu_registry.cc:121] Statically linked GPU accelerator registered.
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb4000075f901ae00, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+
+
+Owls hoot at night to communicate with other owls, establish territory, or attract mates.
+
+BenchmarkInfo:
+  Init Phases (7):
+    - Init Conversation: 0.20 ms
+    - Init Executor: 1729.38 ms
+    - Init LLM metadata: 0.02 ms
+    - Init Model assets: 0.61 ms
+    - Init Tokenizer: 372.39 ms
+    - Init Total: 1731.54 ms
+--------------------------------------------------
+  Time to first token: 0.16 s
+--------------------------------------------------
+  Prefill Turns (Total 2 turns):
+    Prefill Turn 1: Processed 31 tokens in 110.929218ms duration.
+      Prefill Speed: 279.46 tokens/sec.
+    Prefill Turn 2: Processed 24 tokens in 105.848073ms duration.
+      Prefill Speed: 226.74 tokens/sec.
+--------------------------------------------------
+  Decode Turns (Total 1 turns):
+    Decode Turn 1: Processed 190 tokens in 8.638341195s duration.
+      Decode Speed: 21.99 tokens/sec.
+--------------------------------------------------
+  TextToTokenIds Turns (Total 0 turns):
+    No text to token ids turns recorded.
+--------------------------------------------------
+
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb4000075f90cada0, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb4000075f90cac80, name=NpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb4000075f901ae00, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb4000075f901ace0, name=LiteRT GPU

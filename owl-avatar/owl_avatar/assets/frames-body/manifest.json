@@ -1,95 +1,96 @@
 {
  "alpha": "alpha.png",
+ "cutout": true,
  "files": {
-  "confused-1": "puzzled-own+own.jpg",
-  "confused-2": "puzzled-own+own+drops.jpg",
-  "confused-3": "worried+frown+drops.jpg",
-  "confused-3.closed": "closed+frown+drops.jpg",
-  "confused-3.half": "weary+frown+drops.jpg",
-  "confused-4": "worried+wavy+drops.jpg",
-  "confused-4.closed": "closed+wavy+drops.jpg",
-  "confused-4.half": "weary+wavy+drops.jpg",
-  "error-1": "weary+frown+drops.jpg",
-  "error-1.closed": "closed+frown+drops.jpg",
-  "error-2": "worried+o+drops.jpg",
-  "error-2.closed": "closed+o+drops.jpg",
-  "error-2.half": "weary+o+drops.jpg",
-  "error-3": "wide+wavy+drops.jpg",
-  "error-3.closed": "closed+wavy+drops.jpg",
-  "error-3.half": "weary+wavy+drops.jpg",
-  "error-4": "worried+sad+drops.jpg",
-  "error-4.closed": "closed+sad+drops.jpg",
-  "error-4.half": "weary+sad+drops.jpg",
-  "excited-1": "cheer-wide+o.jpg",
-  "excited-1.closed": "cheer-closed+o.jpg",
-  "excited-1.half": "cheer-weary+o.jpg",
-  "excited-2": "cheer-wide+open.jpg",
-  "excited-2.closed": "cheer-closed+open.jpg",
-  "excited-2.half": "cheer-weary+open.jpg",
-  "excited-3": "cheer-closed+open.jpg",
-  "excited-4": "cheer-wide+grin.jpg",
-  "excited-4.closed": "cheer-closed+grin.jpg",
-  "excited-4.half": "cheer-weary+grin.jpg",
-  "happy-1": "wide+smile.jpg",
-  "happy-1.closed": "closed+smile.jpg",
-  "happy-1.half": "weary+smile.jpg",
-  "happy-2": "closed+smile.jpg",
-  "happy-3": "closed+grin.jpg",
-  "happy-4": "closed+open.jpg",
-  "neutral-1": "calm+smile.jpg",
-  "neutral-1.closed": "closed+smile.jpg",
-  "neutral-1.half": "weary+smile.jpg",
-  "neutral-1.talk1": "calm+talk.jpg",
-  "neutral-1.talk1.closed": "closed+talk.jpg",
-  "neutral-1.talk2": "calm+o.jpg",
-  "neutral-1.talk2.closed": "closed+o.jpg",
-  "neutral-1.talk3": "calm+osmall.jpg",
-  "neutral-1.talk3.closed": "closed+osmall.jpg",
-  "neutral-1.talk4": "calm+open.jpg",
-  "neutral-1.talk4.closed": "closed+open.jpg",
-  "neutral-2": "weary+smile.jpg",
-  "neutral-2.closed": "closed+smile.jpg",
-  "neutral-3": "closed+smile.jpg",
-  "sad-1": "worried+frown.jpg",
-  "sad-1.closed": "closed+frown.jpg",
-  "sad-1.half": "weary+frown.jpg",
-  "shy-1": "calm+smile.jpg",
-  "shy-1.closed": "closed+smile.jpg",
-  "shy-1.half": "weary+smile.jpg",
-  "shy-2": "weary+smile.jpg",
-  "shy-2.closed": "closed+smile.jpg",
-  "shy-3": "closed+smile.jpg",
-  "shy-4": "weary+smile.jpg",
-  "shy-4.closed": "closed+smile.jpg",
-  "smug-1": "calm+smile.jpg",
-  "smug-1.closed": "closed+smile.jpg",
-  "smug-1.half": "weary+smile.jpg",
-  "smug-2": "weary+smile.jpg",
-  "smug-2.closed": "closed+smile.jpg",
-  "smug-3": "weary+smug.jpg",
-  "smug-3.closed": "closed+smug.jpg",
-  "smug-4": "weary+smile.jpg",
-  "smug-4.closed": "closed+smile.jpg",
-  "surprised-1": "calm+osmall.jpg",
-  "surprised-1.closed": "closed+osmall.jpg",
-  "surprised-1.half": "weary+osmall.jpg",
-  "surprised-2": "puzzled-own+own.jpg",
-  "talking-1": "calm+talk.jpg",
-  "talking-1.closed": "closed+talk.jpg",
-  "talking-1.half": "weary+talk.jpg",
-  "thinking-1": "puzzled-up-r+flat.jpg",
-  "thinking-2": "puzzled-up-l+flat.jpg",
-  "thinking-3": "puzzled-up-r+wavy.jpg",
-  "thinking-4": "puzzled-up-l+own.jpg",
-  "wink-1": "calm+smile.jpg",
-  "wink-1.closed": "closed+smile.jpg",
-  "wink-1.half": "weary+smile.jpg",
-  "wink-2": "weary+smile.jpg",
-  "wink-2.closed": "closed+smile.jpg",
-  "wink-3": "closed+smile.jpg",
-  "wink-4": "closed+grin.jpg"
+  "confused-1": "puzzled-own+own.webp",
+  "confused-2": "puzzled-own+own+drops.webp",
+  "confused-3": "worried+frown+drops.webp",
+  "confused-3.closed": "closed+frown+drops.webp",
+  "confused-3.half": "weary+frown+drops.webp",
+  "confused-4": "worried+wavy+drops.webp",
+  "confused-4.closed": "closed+wavy+drops.webp",
+  "confused-4.half": "weary+wavy+drops.webp",
+  "error-1": "weary+frown+drops.webp",
+  "error-1.closed": "closed+frown+drops.webp",
+  "error-2": "worried+o+drops.webp",
+  "error-2.closed": "closed+o+drops.webp",
+  "error-2.half": "weary+o+drops.webp",
+  "error-3": "wide+wavy+drops.webp",
+  "error-3.closed": "closed+wavy+drops.webp",
+  "error-3.half": "weary+wavy+drops.webp",
+  "error-4": "worried+sad+drops.webp",
+  "error-4.closed": "closed+sad+drops.webp",
+  "error-4.half": "weary+sad+drops.webp",
+  "excited-1": "cheer-wide+o.webp",
+  "excited-1.closed": "cheer-closed+o.webp",
+  "excited-1.half": "cheer-weary+o.webp",
+  "excited-2": "cheer-wide+open.webp",
+  "excited-2.closed": "cheer-closed+open.webp",
+  "excited-2.half": "cheer-weary+open.webp",
+  "excited-3": "cheer-closed+open.webp",
+  "excited-4": "cheer-wide+grin.webp",
+  "excited-4.closed": "cheer-closed+grin.webp",
+  "excited-4.half": "cheer-weary+grin.webp",
+  "happy-1": "wide+smile.webp",
+  "happy-1.closed": "closed+smile.webp",
+  "happy-1.half": "weary+smile.webp",
+  "happy-2": "closed+smile.webp",
+  "happy-3": "closed+grin.webp",
+  "happy-4": "closed+open.webp",
+  "neutral-1": "calm+smile.webp",
+  "neutral-1.closed": "closed+smile.webp",
+  "neutral-1.half": "weary+smile.webp",
+  "neutral-1.talk1": "calm+talk.webp",
+  "neutral-1.talk1.closed": "closed+talk.webp",
+  "neutral-1.talk2": "calm+o.webp",
+  "neutral-1.talk2.closed": "closed+o.webp",
+  "neutral-1.talk3": "calm+osmall.webp",
+  "neutral-1.talk3.closed": "closed+osmall.webp",
+  "neutral-1.talk4": "calm+open.webp",
+  "neutral-1.talk4.closed": "closed+open.webp",
+  "neutral-2": "weary+smile.webp",
+  "neutral-2.closed": "closed+smile.webp",
+  "neutral-3": "closed+smile.webp",
+  "sad-1": "worried+frown.webp",
+  "sad-1.closed": "closed+frown.webp",
+  "sad-1.half": "weary+frown.webp",
+  "shy-1": "calm+smile.webp",
+  "shy-1.closed": "closed+smile.webp",
+  "shy-1.half": "weary+smile.webp",
+  "shy-2": "weary+smile.webp",
+  "shy-2.closed": "closed+smile.webp",
+  "shy-3": "closed+smile.webp",
+  "shy-4": "weary+smile.webp",
+  "shy-4.closed": "closed+smile.webp",
+  "smug-1": "calm+smile.webp",
+  "smug-1.closed": "closed+smile.webp",
+  "smug-1.half": "weary+smile.webp",
+  "smug-2": "weary+smile.webp",
+  "smug-2.closed": "closed+smile.webp",
+  "smug-3": "weary+smug.webp",
+  "smug-3.closed": "closed+smug.webp",
+  "smug-4": "weary+smile.webp",
+  "smug-4.closed": "closed+smile.webp",
+  "surprised-1": "calm+osmall.webp",
+  "surprised-1.closed": "closed+osmall.webp",
+  "surprised-1.half": "weary+osmall.webp",
+  "surprised-2": "puzzled-own+own.webp",
+  "talking-1": "calm+talk.webp",
+  "talking-1.closed": "closed+talk.webp",
+  "talking-1.half": "weary+talk.webp",
+  "thinking-1": "puzzled-up-r+flat.webp",
+  "thinking-2": "puzzled-up-l+flat.webp",
+  "thinking-3": "puzzled-up-r+wavy.webp",
+  "thinking-4": "puzzled-up-l+own.webp",
+  "wink-1": "calm+smile.webp",
+  "wink-1.closed": "closed+smile.webp",
+  "wink-1.half": "weary+smile.webp",
+  "wink-2": "weary+smile.webp",
+  "wink-2.closed": "closed+smile.webp",
+  "wink-3": "closed+smile.webp",
+  "wink-4": "closed+grin.webp"
  },
- "format": "jpg",
+ "format": "webp",
  "frames": {
   "confused-1": [
    0,
@@ -498,7 +499,200 @@
   234,
   260
  ],
- "opaque": true,
+ "heads": {
+  "calm+o.webp": [
+   238,
+   235
+  ],
+  "calm+open.webp": [
+   238,
+   235
+  ],
+  "calm+osmall.webp": [
+   238,
+   235
+  ],
+  "calm+smile.webp": [
+   238,
+   235
+  ],
+  "calm+talk.webp": [
+   238,
+   235
+  ],
+  "cheer-closed+grin.webp": [
+   232,
+   249
+  ],
+  "cheer-closed+o.webp": [
+   232,
+   249
+  ],
+  "cheer-closed+open.webp": [
+   232,
+   245
+  ],
+  "cheer-weary+grin.webp": [
+   236,
+   241
+  ],
+  "cheer-weary+o.webp": [
+   236,
+   241
+  ],
+  "cheer-weary+open.webp": [
+   236,
+   241
+  ],
+  "cheer-wide+grin.webp": [
+   232,
+   249
+  ],
+  "cheer-wide+o.webp": [
+   232,
+   245
+  ],
+  "cheer-wide+open.webp": [
+   236,
+   241
+  ],
+  "closed+frown+drops.webp": [
+   238,
+   235
+  ],
+  "closed+frown.webp": [
+   238,
+   235
+  ],
+  "closed+grin.webp": [
+   238,
+   235
+  ],
+  "closed+o+drops.webp": [
+   238,
+   235
+  ],
+  "closed+o.webp": [
+   238,
+   235
+  ],
+  "closed+open.webp": [
+   238,
+   235
+  ],
+  "closed+osmall.webp": [
+   238,
+   235
+  ],
+  "closed+sad+drops.webp": [
+   238,
+   235
+  ],
+  "closed+smile.webp": [
+   238,
+   235
+  ],
+  "closed+smug.webp": [
+   238,
+   235
+  ],
+  "closed+talk.webp": [
+   238,
+   235
+  ],
+  "closed+wavy+drops.webp": [
+   238,
+   235
+  ],
+  "puzzled-own+own+drops.webp": [
+   236,
+   233
+  ],
+  "puzzled-own+own.webp": [
+   236,
+   233
+  ],
+  "puzzled-up-l+flat.webp": [
+   236,
+   233
+  ],
+  "puzzled-up-l+own.webp": [
+   236,
+   233
+  ],
+  "puzzled-up-r+flat.webp": [
+   236,
+   233
+  ],
+  "puzzled-up-r+wavy.webp": [
+   236,
+   233
+  ],
+  "weary+frown+drops.webp": [
+   238,
+   235
+  ],
+  "weary+frown.webp": [
+   238,
+   235
+  ],
+  "weary+o+drops.webp": [
+   238,
+   235
+  ],
+  "weary+osmall.webp": [
+   238,
+   235
+  ],
+  "weary+sad+drops.webp": [
+   238,
+   235
+  ],
+  "weary+smile.webp": [
+   238,
+   235
+  ],
+  "weary+smug.webp": [
+   238,
+   235
+  ],
+  "weary+talk.webp": [
+   238,
+   235
+  ],
+  "weary+wavy+drops.webp": [
+   238,
+   235
+  ],
+  "wide+smile.webp": [
+   238,
+   235
+  ],
+  "wide+wavy+drops.webp": [
+   238,
+   235
+  ],
+  "worried+frown+drops.webp": [
+   238,
+   235
+  ],
+  "worried+frown.webp": [
+   238,
+   235
+  ],
+  "worried+o+drops.webp": [
+   238,
+   235
+  ],
+  "worried+sad+drops.webp": [
+   238,
+   235
+  ],
+  "worried+wavy+drops.webp": [
+   238,
+   235
+  ]
+ },
  "set": "body",
  "size": [
   480,

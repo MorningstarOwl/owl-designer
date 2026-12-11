@@ -96,8 +96,38 @@ def _flake(r):
     return _sprite(2 * r, 2 * r, d)
 
 
+def _ripple(w, h, color):
+    """A flat ring on the ground."""
+    return _sprite(w, h, lambda s, k: pygame.draw.ellipse(s, color, s.get_rect(), max(1, round(k * 2.2))))
+
+
 def _dot(r, color):
     return _sprite(2 * r, 2 * r, lambda s, k: pygame.draw.circle(s, color, (s.get_width() / 2,) * 2, s.get_width() / 2))
+
+
+SPLAT_LOBES = ((-0.30, -0.10, 0.16), (0.30, -0.05, 0.15), (-0.18, 0.25, 0.14), (0.20, 0.27, 0.13), (0.0, -0.28, 0.12), (-0.40, 0.15, 0.09), (0.42, 0.18, 0.08))     # (dx, dy, r) x its width
+
+
+SPLAT_DRIPS = ((-0.17, 0.62, 0.055), (0.13, 0.48, 0.045))      # (dx x W, length x H, half width x W)
+
+
+def _splat(w, h):
+    """Burst gum stuck over her lips, goopy: a glossy film (a middle and lobes round it) in the top part, two drips
+    hanging from it, a darker edge, a shine. Its film's middle is at 0.28 of its height."""
+    def d(s, k):
+        W, H = s.get_size()
+        cx, cy = W / 2, H * 0.28
+        fh = W * 0.73
+        parts = [(0.0, 0.0, 0.32)] + list(SPLAT_LOBES)
+        for col, grow in (((235, 112, 170, 225), W * 0.035), ((255, 165, 208, 215), 0)):
+            for dx, dy, r in parts:
+                pygame.draw.circle(s, col, (cx + dx * W, cy + dy * fh), r * W + grow)
+            for dx, ln, hw in SPLAT_DRIPS:
+                x, y1 = cx + dx * W, cy + ln * H
+                pygame.draw.rect(s, col, (x - hw * W - grow, cy, 2 * (hw * W + grow), y1 - cy))
+                pygame.draw.circle(s, col, (x, y1), hw * W * 1.5 + grow)
+        pygame.draw.ellipse(s, (255, 240, 248, 210), (cx - W * 0.22, cy - fh * 0.28, W * 0.18, fh * 0.12))
+    return _sprite(w, h, d)
 
 
 def _bang(h, color):
@@ -129,17 +159,29 @@ def _font(size, bold=True):
 
 class P:
     """One particle: a sprite moving from (x, y) by (vx, vy) px/s plus gravity and sway, fading in and out."""
-    __slots__ = ("img", "x", "y", "vx", "vy", "g", "t0", "life", "sway", "sf", "grow", "alpha", "pop", "fade")
+    __slots__ = ("img", "x", "y", "vx", "vy", "g", "t0", "life", "sway", "sf", "grow", "alpha", "pop", "fade",
+                 "stuck", "fall", "back", "depth")
 
     def __init__(self, img, x, y, t0, life, vx=0.0, vy=0.0, g=0.0, sway=0.0, sf=0.6, grow=(1.0, 1.0), alpha=255,
-                 pop=False, fade=0.25):
+                 pop=False, fade=0.25, stuck=False):
         self.img, self.x, self.y, self.t0, self.life = img, x, y, t0, life
         self.vx, self.vy, self.g, self.sway, self.sf, self.grow = vx, vy, g, sway, sf, grow
-        self.alpha, self.pop, self.fade = alpha, pop, fade
+        self.alpha, self.pop, self.fade, self.stuck = alpha, pop, fade, stuck   # stuck: there at once, fades out
+        self.fall, self.back, self.depth = -1.0, False, 1.0   # lands this long after t0 (-1: never), behind her, 0 far..1 near
 
     def draw(self, dst, now, off):
         a = (now - self.t0)
         u = a / self.life
+        if 0 <= self.fall <= a:                              # landed: a flake lying on the ground, melting
+            x = self.x + self.vx * self.fall + self.sway * math.sin(2 * math.pi * self.sf * self.fall + self.x)
+            y = self.y + self.vy * self.fall
+            k = 1 - (a - self.fall) / SETTLE_S
+            sc = 0.5 + 0.5 * self.depth
+            w, h = self.img.get_size()
+            img = pygame.transform.smoothscale(self.img, (max(1, int(w * sc)), max(1, int(h * sc))))
+            img.set_alpha(int(self.alpha * max(0.0, k)))
+            dst.blit(img, (x - img.get_width() / 2 + off[0], y - img.get_height() / 2 + off[1]))
+            return
         x = self.x + self.vx * a + self.sway * math.sin(2 * math.pi * self.sf * a + self.x)
         y = self.y + self.vy * a + 0.5 * self.g * a * a
         if self.pop:                                         # twinkle: grow in, shrink out
@@ -148,7 +190,7 @@ class P:
         else:
             sc = self.grow[0] + (self.grow[1] - self.grow[0]) * u
             f = self.fade
-            k = min(1.0, u / f if f else 1.0, (1 - u) / f if f else 1.0)
+            k = min(1.0, u / f if f and not self.stuck else 1.0, (1 - u) / f if f else 1.0)
         if sc <= 0.05 or k <= 0:
             return
         img = self.img
@@ -162,6 +204,10 @@ class P:
         dst.blit(img, (x - img.get_width() / 2 + off[0], y - img.get_height() / 2 + off[1]))
 
 
+SETTLE_S = 7          # a snowflake lies on the ground this long, melting
+IN_FRONT = 0.4        # of the rain, this much falls past the screen's bottom in front of her (her feet are below it)
+
+
 class FX:
     """The particles. update(now, effects, bursts) each frame: effects are (name, (x, y)) emitters on now, bursts
     (id, name, (x, y)) one-off puffs (each id spawns once)."""
@@ -173,13 +219,39 @@ class FX:
         self.rng = rng or random.Random()
         self.parts, self.next, self.seen, self._spr = [], {}, set(), {}
         self.side = 1
+        self.gkind, self.gy0 = None, None
+
+    def ground(self, kind, far):
+        """The setting's ground ("wet", "snow", ...; None: none the weather lands on) and its far edge's y. On
+        parliament's waist-up screen her feet are below the bottom, so everything landing on it is behind her."""
+        self.gkind, self.gy0 = kind, far
+
+    def _lands(self, p, H=640):
+        if self.gkind is None or self.gy0 is None or self.gy0 >= H or self.rng.random() < IN_FRONT:
+            return
+        land = self.gy0 + (H - self.gy0) * math.sqrt(self.rng.random())      # nearer ground: more of the screen
+        p.fall, p.back, p.depth = (land - p.y) / p.vy, True, (land - self.gy0) / max(1, H - self.gy0)
+
+    def _splash(self, d, now):
+        """A raindrop hitting the ground: a ripple spreading on it and a couple of droplets jumping up."""
+        x, y = d.x + d.vx * d.fall, d.y + d.vy * d.fall
+        sz = 0.45 + 0.75 * d.depth
+        r = P(self.spr(("ripple", 30, 9, (225, 240, 255))), x, y, now, 0.5, grow=(0.3 * sz, 1.3 * sz), alpha=220,
+              fade=0.5)
+        r.back = True
+        self.parts.append(r)
+        for _ in range(2):
+            q = P(self.spr(("dot", 2, (225, 240, 255))), x + self.rng.uniform(-4, 4) * sz, y, now, 0.3,
+                  vx=self.rng.uniform(-40, 40) * sz, vy=self.rng.uniform(-70, -40) * sz, g=520, alpha=200, fade=0.3)
+            q.back = True
+            self.parts.append(q)
 
     def spr(self, key):
         if key not in self._spr:
             name, *a = key
             self._spr[key] = {"star": _star, "heart": _heart, "note": _note, "blob": _blob, "drop": _drop,
-                              "streak": _streak, "flake": _flake, "dot": _dot, "bang": _bang,
-                              "text": _text}[name](*a)
+                              "streak": _streak, "flake": _flake, "dot": _dot, "bang": _bang, "splat": _splat,
+                              "text": _text, "ripple": _ripple}[name](*a)
         return self._spr[key]
 
     @property
@@ -208,11 +280,17 @@ class FX:
                 self._burst(name, origin, now)
         if len(self.seen) > 200:
             self.seen = set(list(self.seen)[-50:])
-        self.parts = [p for p in self.parts if now - p.t0 < p.life]
+        splashed = [p for p in self.parts if p.fall >= 0 and p.life < 2 and now - p.t0 >= p.fall]   # rain landed
+        self.parts = [p for p in self.parts if now - p.t0 < p.life and not (p.fall >= 0 and p.life < 2
+                                                                             and now - p.t0 >= p.fall)]
+        for p in splashed:
+            self._splash(p, now)
 
-    def draw(self, dst, now, off=(0, 0)):
+    def draw(self, dst, now, off=(0, 0), back=False):
+        """The particles in front of her, or (back) behind her: the weather landing on the ground."""
         for p in self.parts:
-            p.draw(dst, now, off)
+            if p.back == back:
+                p.draw(dst, now, off)
 
     # ------------------------------------------------------------------ the effects
     def _emit(self, name, o, now):
@@ -240,11 +318,17 @@ class FX:
             add(P(self.spr(("dot", 2, TAN)), ox + R.uniform(-12, 12), oy, now, 0.7, vx=R.uniform(-15, 15), vy=-10,
                   g=160, fade=0.2))
         elif name == "rain":
-            add(P(self.spr(("streak", 26, (200, 228, 255))), R.uniform(0, 520), -30, now, 1.0, vx=-60, vy=720,
-                  alpha=190, fade=0.05))
+            p = P(self.spr(("streak", 26, (200, 228, 255))), R.uniform(0, 520), -30, now, 1.0, vx=-60, vy=720,
+                  alpha=190, fade=0.05)
+            self._lands(p)                                   # or on the ground, splashing
+            add(p)
         elif name == "snow":
-            add(P(self.spr(("flake", R.choice((3, 4, 5)))), R.uniform(0, 480), -10, now, 15, vy=R.uniform(38, 55),
-                  sway=14, sf=0.25, alpha=230, fade=0.05))
+            p = P(self.spr(("flake", R.choice((3, 4, 5)))), R.uniform(0, 480), -10, now, 15, vy=R.uniform(38, 55),
+                  sway=14, sf=0.25, alpha=230, fade=0.05)
+            self._lands(p)
+            if p.fall >= 0:
+                p.life = p.fall + SETTLE_S                   # it lies on the ground a while, melting
+            add(p)
         elif name == "sweat":
             add(P(self.spr(("drop", 12, (170, 215, 255))), ox, oy, now, 1.1, vy=18, alpha=230, fade=0.3))
         elif name == "zzz":
@@ -262,12 +346,14 @@ class FX:
                 add(P(self.spr(("star", 9, R.choice((GOLD, WHITE, PINK)))), ox + 30 * math.cos(a),
                       oy + 30 * math.sin(a), now, 0.8, vx=70 * math.cos(a), vy=70 * math.sin(a), pop=True,
                       grow=(1, 1.1)))
-        elif name == "pop":
+        elif name in ("pop", "gum-pop"):                       # gum-pop: the bubble, its gum left on her lips
             for i in range(10):
                 a = 2 * math.pi * i / 10
-                add(P(self.spr(("dot", 5, PINK)), ox, oy, now, 0.45, vx=220 * math.cos(a), vy=220 * math.sin(a),
+                add(P(self.spr(("dot", 4, PINK)), ox, oy, now, 0.35, vx=170 * math.cos(a), vy=170 * math.sin(a),
                       fade=0.3))
-            add(P(self.spr(("star", 22, WHITE)), ox, oy, now, 0.35, pop=True))
+            if name == "gum-pop":
+                add(P(self.spr(("splat", 44, 56)), ox, oy + 14, now, 2.6, grow=(0.92, 1.0), fade=0.35, stuck=True))
+            add(P(self.spr(("star", 22, WHITE)), ox, oy, now, 0.3, pop=True))
         elif name == "bang":
             add(P(self.spr(("bang", 34, ROSE)), ox, oy - 20, now, 0.9, pop=True, grow=(1, 1.2)))
         elif name == "sweat":
@@ -289,7 +375,7 @@ def draw_bubble(dst, origin, s, off=(0, 0)):
     pygame.draw.circle(big, (255, 190, 222, 255), (c, c), r * 2, max(2, int(r * 0.18)))
     pygame.draw.ellipse(big, (255, 255, 255, 190), (c - r * 1.2, c - r * 1.35, r * 0.75, r * 0.5))
     img = pygame.transform.smoothscale(big, (d, d))
-    dst.blit(img, (origin[0] - d / 2 + off[0], origin[1] - d / 2 + r * 0.6 + off[1]))
+    dst.blit(img, (origin[0] - d / 2 + off[0], origin[1] - d / 2 + r * 0.3 + off[1]))   # hangs a little below her lips
 
 
 def draw_twirl(dst, p, center=(240, 400), stars=None):

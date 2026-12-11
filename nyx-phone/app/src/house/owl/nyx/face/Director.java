@@ -1,0 +1,609 @@
+package house.owl.nyx.face;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+/**
+ * What she looks like at each moment: a port of owl-avatar's director.py (frame mode), kept line for line so both
+ * Nyxes behave alike. pose(now, state, ok) -> Pose. Times are seconds since the epoch, as in Python's time.time().
+ *
+ *   assistant state   face
+ *   wake (waiting)    calm: blinks, flourishes, idle scenes
+ *   idle              drowsy
+ *   listening, processing, responding: their own frames
+ *   after a run       happy (or wink, excited); an error: oops
+ *   a tap             perks up
+ *   not ok            offline (puzzled)
+ *   night, quiet      asleep in her nightgown
+ */
+final class Director {
+    static final String[] ACTIVE = {"listening", "processing", "responding"};
+    private static final String[] TALK = {"neutral-1.talk1", "neutral-1.talk2", "neutral-1.talk3", "neutral-1.talk4"};
+
+    /** The night hours: start and end in minutes after midnight, local time. */
+    static final class Night {
+        final int start, end;
+        volatile Boolean force;                      // a test: night (true) or day (false) whatever the clock says
+
+        Night(int start, int end) {
+            this.start = start;
+            this.end = end;
+        }
+
+        static Night parse(String spec) {
+            if (spec == null || spec.isEmpty() || spec.equalsIgnoreCase("off")) return null;
+            String[] ab = spec.split("-");
+            return new Night(minutes(ab[0]), minutes(ab[1]));
+        }
+
+        private static int minutes(String hm) {
+            String[] p = hm.trim().split(":");
+            return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]);
+        }
+
+        boolean at(double now) {
+            if (force != null) return force;
+            int m = minuteOf(now);
+            return start < end ? (start <= m && m < end) : (m >= start || m < end);
+        }
+    }
+
+    static final class Pose {
+        String bg = "bg", fx;
+        int[] head = {0, 0}, body = {0, 0}, fxAt = {0, 0};
+        float[] at = {0, 0};                             // where she's drawn (head x, body y) unrounded: the physics
+        int fxAlpha = 255;
+        float dim;
+        boolean asleep;
+        boolean dark;                                    // evening or night (18:00 to the morning, or the night hours)
+        int fps = 20;
+        String mood = "calm";
+        String frame;
+        String scene;
+        String place;                                    // the scene whose place she is in: the one playing, or one cut short
+        List<Avatar.Effect> effects = new ArrayList<>();
+        List<Object[]> bursts = new ArrayList<>();      // {id, name, x, y}
+        float[] bubble;                                  // {size 0..1, x, y}
+        Float twirl;
+        String outfit = "everyday";
+        Double fade;
+
+        String key() {
+            return frame + "|" + fx + "|" + head[0] + "," + head[1] + "|" + body[1] + "|" + fxAt[0] + "," + fxAt[1]
+                    + "|" + fxAlpha / 16 + "|" + Math.round(dim * 100) + "|" + outfit;
+        }
+    }
+
+    private final Avatar A;
+    final Night night;
+    private final Random rng;
+    private final Supplier<String> weather;
+    private final Predicate<Avatar.Scene> sceneOk;
+    private final Predicate<String> outfitOk;
+
+    Avatar.Scene scene, sub;
+    String place;                                      // a scene cut short (a tap, a talk): she stays in its place
+    private double sceneT0, sceneUntil, subT0, subUntil;
+    private boolean subChecked;
+    private Double nextSceneAt;
+    private final List<String> recent = new ArrayList<>();
+    private int firstDay = -1;
+    private Double actionT0;
+    private double nextAction;
+    private boolean gumPops, gumPopped;
+    String outfit = "everyday", twirlTo;
+    private double twirlT0 = -1e9;
+    private final List<Object[]> bursts = new ArrayList<>();   // {id, name, x, y, t}
+    private int bid;
+    private double fadeUntil = -1e9;
+    private Avatar.Step[] wakeSteps, perkSteps;
+    private List<Avatar.Effect> curEffects = new ArrayList<>();
+    private float[] curBubble;
+    private double curTilt;
+    private String prevState, prevError = "";
+    private Boolean prevOk;
+    private String mood;
+    private double moodUntil;
+    private double tapAt = -1e9;
+    double lastActivity = -1e9;
+    double nextBlink, blinkAt = -1e9;
+    private float dim;
+    private Double lastNow;
+    private String shownMood;
+    private double moodSince;
+    private String happyKind = "happy";
+    private String flourish;
+    private double flourishAt;
+    private Double nextFlourish;
+    private String talkFrame = "talking-1";
+    private double nextTalk;
+
+    Director(Avatar a, Night night, Random rng, Supplier<String> weather, Predicate<Avatar.Scene> sceneOk,
+             Predicate<String> outfitOk) {
+        this.A = a;
+        this.night = night;
+        this.rng = rng != null ? rng : new Random();
+        this.weather = weather != null ? weather : () -> null;
+        this.sceneOk = sceneOk != null ? sceneOk : sc -> true;
+        this.outfitOk = outfitOk != null ? outfitOk : o -> o.equals("everyday");
+    }
+
+    // ------------------------------------------------------------------ events
+    void tapped(double now) {
+        perkSteps = wake(now);
+        tapAt = now;
+        lastActivity = now;
+    }
+
+    void oops(double now) {
+        setMood("oops", now, 3.0);
+    }
+
+    private void setMood(String m, double now, double secs) {
+        mood = m;
+        moodUntil = now + secs;
+        lastActivity = now;
+    }
+
+    private static boolean active(String st) {
+        if (st == null) return false;
+        for (String a : ACTIVE) if (a.equals(st)) return true;
+        return false;
+    }
+
+    private String[] observe(double now, String st, boolean ok, String err) {
+        err = err == null ? "" : err;
+        if (active(st)) lastActivity = now;
+        if (!err.isEmpty() && !err.equals(prevError) && prevState != null) {
+            setMood("oops", now, 3.0);
+        } else if (("processing".equals(prevState) || "responding".equals(prevState))
+                && ("wake".equals(st) || "idle".equals(st)) && err.isEmpty()) {
+            setMood("happy", now, 1.8);
+        } else if (ok && Boolean.FALSE.equals(prevOk)) {
+            setMood("happy", now, 1.4);
+        }
+        if (active(st) && ("happy".equals(mood) || "oops".equals(mood))) mood = null;
+        if (active(st) && !active(prevState) && now - tapAt > 4.0) {
+            Avatar.Step[] steps = wake(now);
+            if (steps != null) {
+                wakeSteps = steps;
+                setMood("wake", now, Math.min(A.wakeMax, total(steps)));
+            }
+        }
+        prevState = st;
+        prevError = err;
+        prevOk = ok;
+        return new String[]{st};
+    }
+
+    // ------------------------------------------------------------------ the pose
+    /** st: the assistant's state (null when unreachable); ok: it and Home Assistant are reachable. */
+    Pose pose(double now, String st, boolean ok, String err) {
+        observe(now, st, ok, err);
+        double dt = lastNow == null ? 0.05 : Math.max(0.0, Math.min(0.5, now - lastNow));
+        lastNow = now;
+        if (mood != null && now >= moodUntil) mood = null;
+        boolean perk = now - tapAt < 4.0 && !active(st);
+        boolean nightNow = night != null && night.at(now);
+
+        String m;
+        if (mood != null) m = mood;
+        else if (active(st)) m = st;
+        else if (perk) m = "perk";
+        else if (!ok) m = "offline";
+        else if (nightNow && now - lastActivity > 30) m = "asleep";
+        else if ("idle".equals(st)) m = "drowsy";
+        else m = "calm";
+
+        float target = m.equals("asleep") ? 1f : nightNow ? 0.45f : 0f;
+        float step = (float) dt / 2f;
+        dim = target > dim ? Math.min(target, dim + step) : Math.max(target, dim - step * 2);
+
+        if (!m.equals(shownMood)) {
+            shownMood = m;
+            moodSince = now;
+            if (m.equals("happy")) happyKind = choose(new String[]{"happy", "wink", "excited"}, new double[]{6, 2, 2});
+        }
+        if (!m.equals("calm") && scene != null) endScene(now, null);
+        if (m.equals("asleep")) dress(now, "nightgown");
+        Pose p = new Pose();
+        p.mood = m;
+        p.dim = dim;
+        p.asleep = m.equals("asleep");
+        curEffects = new ArrayList<>();
+        curBubble = null;
+        curTilt = 0.0;
+        p.frame = frame(m, now);
+        p.scene = scene != null ? (sub != null ? sub : scene).name : null;
+        if (m.equals("asleep")) place = null;                       // asleep she is in bed
+        p.place = p.scene != null ? p.scene : place;
+        p.effects = curEffects;
+        p.bubble = curBubble;
+        bursts.removeIf(b -> now - (double) b[4] >= 1.0);
+        for (Object[] b : bursts) p.bursts.add(new Object[]{b[0], b[1], b[2], b[3]});
+        double tw = (now - twirlT0) / A.twirlS;
+        if (tw >= 0 && tw <= 1) {
+            p.twirl = (float) tw;
+            if (tw >= 0.5) outfit = twirlTo;
+        }
+        p.outfit = outfit;
+        p.fade = now < fadeUntil ? A.sceneFade : null;
+        p.bg = nightNow ? "bg-night" : "bg";
+        Calendar cal = calendar(now);
+        String part = A.dayPart(cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE));
+        p.dark = nightNow || part == null || part.equals("evening");
+
+        double breathT = m.equals("asleep") || m.equals("drowsy") ? 6.0 : 4.2;
+        double b = Math.sin(2 * Math.PI * now / breathT);
+        double sway = Math.sin(2 * Math.PI * now / 7.3);
+        double hdx = 2.4 * sway, hdy = 2.2 * Math.sin(2 * Math.PI * now / breathT - 0.5);
+        double bdy = 1.6 * b;
+        double fxdy = 3 * Math.sin(2 * Math.PI * now / 2.2);
+
+        switch (m) {
+            case "asleep":
+                p.fx = "fx-zzz";
+                hdy += 4;
+                p.fxAlpha = (int) (150 + 100 * (0.5 + 0.5 * Math.sin(2 * Math.PI * now / 3)));
+                p.fps = 8;
+                break;
+            case "drowsy":
+                p.fps = 12;
+                break;
+            case "calm":
+                p.fps = 20;
+                break;
+            case "perk":
+                hdy += 3;
+                p.fps = 30;
+                break;
+            case "listening":
+                p.fx = "fx-listen";
+                p.fxAlpha = (int) (140 + 115 * (0.5 + 0.5 * Math.sin(2 * Math.PI * now * 1.4)));
+                hdy += 4;
+                fxdy = 0;
+                p.fps = 30;
+                break;
+            case "processing": {
+                double t = now - moodSince;
+                int stage = t < 0.2 ? 1 : t < 0.4 ? 2 : t < 0.6 ? 3 : new int[]{4, 5, 6, 3}[(int) ((t - 0.6) / 0.35) % 4];
+                p.fx = "fx-think-" + stage;
+                hdx += 2;
+                p.fps = 30;
+                break;
+            }
+            case "responding":
+                hdy += 1.6 * Math.abs(Math.sin(2 * Math.PI * now * 1.1));
+                p.fps = 30;
+                break;
+            case "happy":
+                p.fx = "fx-heart";
+                hdy -= 3 * Math.abs(Math.sin(2 * Math.PI * now * 1.5));
+                p.fps = 30;
+                break;
+            case "oops":
+                p.fx = "fx-sweat";
+                fxdy = 2 * ((now * 8) % 1);
+                p.fps = 20;
+                break;
+            case "offline":
+                if (((long) (now / 4)) % 2 == 0) p.fx = "fx-question";
+                p.fps = 10;
+                break;
+            default:
+                break;
+        }
+        hdx += curTilt;
+        p.head = new int[]{(int) Math.round(hdx), (int) Math.round(hdy)};
+        p.body = new int[]{0, (int) Math.round(bdy)};
+        p.at = new float[]{(float) hdx, (float) bdy};
+        p.fxAt = new int[]{p.head[0], p.head[1] + (int) Math.round(fxdy)};
+        return p;
+    }
+
+    // ------------------------------------------------------------------ frame mode
+    private static double total(Avatar.Step[] steps) {
+        double t = 0;
+        for (Avatar.Step s : steps) t += s.secs;
+        return t;
+    }
+
+    private static String play(Avatar.Step[] steps, double t, boolean loop) {
+        double tot = total(steps);
+        if (loop && tot > 0) t %= tot;
+        for (Avatar.Step s : steps) {
+            if (t < s.secs) return s.frame;
+            t -= s.secs;
+        }
+        return steps[steps.length - 1].frame;
+    }
+
+    private String blink(double now, String frame, boolean slow) {
+        double bt = now - blinkAt;
+        if (bt < total(A.blink)) return frame + play(A.blink, bt, false);
+        if (now >= nextBlink) {
+            blinkAt = now;
+            nextBlink = now + uniform(3.5, 7.0) * (slow ? 1.5 : 1.0);
+        }
+        return frame;
+    }
+
+    private String frame(String m, double now) {
+        double t = now - moodSince;
+        if (m.equals("wake")) return play(wakeSteps, t, false);
+        if (m.equals("perk") && perkSteps != null) return play(perkSteps, t, false);
+        if (m.equals("happy")) return play(A.sequences.get(happyKind), t, A.sequenceLoops.get(happyKind));
+        if (m.equals("processing")) return blink(now, play(A.sequences.get(m), t, A.sequenceLoops.get(m)), false);
+        if (A.sequences.containsKey(m)) return play(A.sequences.get(m), t, A.sequenceLoops.get(m));
+        if (m.equals("responding")) {
+            if (now >= nextTalk) {
+                double hold;
+                if (rng.nextDouble() < 0.12) {
+                    talkFrame = "neutral-1";
+                    hold = uniform(0.15, 0.3);
+                } else {
+                    List<String> c = new ArrayList<>();
+                    for (String f : TALK) if (!f.equals(talkFrame)) c.add(f);
+                    talkFrame = c.get(rng.nextInt(c.size()));
+                    hold = uniform(0.09, 0.16);
+                }
+                nextTalk = now + hold;
+            }
+            boolean closed = now - blinkAt < total(A.blink);
+            if (now >= nextBlink) {
+                blinkAt = now;
+                nextBlink = now + uniform(3.5, 7.0);
+            }
+            return talkFrame + (closed ? ".closed" : "");
+        }
+        if (m.equals("listening")) return blink(now, "happy-1", true);
+        if (m.equals("calm")) {
+            String f = scenes(now);
+            if (f != null) return f;
+            if (nextFlourish == null) nextFlourish = now + uniform(20, 45);
+            if (flourish == null && now >= nextFlourish) {
+                List<String> names = new ArrayList<>(new TreeSet<>(A.flourishes.keySet()));
+                flourish = names.get(rng.nextInt(names.size()));
+                flourishAt = now;
+            }
+            if (flourish != null) {
+                Avatar.Step[] steps = A.flourishes.get(flourish);
+                double ft = now - flourishAt;
+                if (ft < total(steps)) return play(steps, ft, false);
+                flourish = null;
+                nextFlourish = now + uniform(25, 60);
+            }
+        }
+        return blink(now, "neutral-1", false);
+    }
+
+    // ------------------------------------------------------------------ idle scenes
+    void startScene(String name, double now) {
+        Avatar.Scene sc = A.byName.get(name);
+        if (sc != null) startScene(sc, now);
+    }
+
+    void twirl(double now, String to) {
+        twirlT0 = now;
+        twirlTo = to != null ? to : outfit;
+    }
+
+    private void burst(String name, float x, float y, double now) {
+        bursts.add(new Object[]{++bid, name, x, y, now});
+    }
+
+    private void dress(double now, String want) {
+        String target = outfitOk.test(want) ? want : "everyday";
+        boolean busy = now - twirlT0 >= 0 && now - twirlT0 <= A.twirlS;
+        if (!target.equals(busy ? twirlTo : outfit)) twirl(now, target);
+    }
+
+    private Avatar.Step[] wake(double now) {
+        if ("asleep".equals(shownMood)) return A.sleep.wake.clone();
+        if (scene == null) return null;
+        Avatar.Scene sc = sub != null ? sub : scene;
+        for (Avatar.Effect e : sc.wakeFx) burst(e.name, e.x, e.y, now);
+        endScene(now, null);
+        return sc.wake.length > 0 ? sc.wake.clone() : null;
+    }
+
+    private void startScene(Avatar.Scene sc, double now) {
+        scene = sc;
+        sub = null;
+        subChecked = false;
+        place = null;
+        sceneT0 = now;
+        sceneUntil = now + uniform(A.sceneLen[0], A.sceneLen[1]);
+        actionT0 = null;
+        nextAction = sc.every != null ? now + uniform(sc.every[0], sc.every[1]) : 0.0;
+        recent.add(sc.name);
+        while (recent.size() > 2) recent.remove(0);
+        fadeUntil = now + 0.3;
+        flourish = null;
+        dress(now, sc.outfit);
+    }
+
+    /** Back to standing: for a while (after: lo, hi seconds) before the next scene, or (null) until calm again. */
+    void endScene(double now, double[] after) {
+        if (scene != null && after != null) fadeUntil = now + 0.3;
+        // cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
+        place = after != null ? null : scene != null ? (sub != null ? sub : scene).name : place;
+        scene = sub = null;
+        nextSceneAt = after != null ? now + uniform(after[0], after[1]) : null;
+    }
+
+    void nextScene(double now) {
+        endScene(now, new double[]{0, 0});
+    }
+
+    private Avatar.Scene pick(double now) {
+        if (night != null && night.at(now)) return null;
+        Calendar c = calendar(now);
+        int minute = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+        String part = A.dayPart(minute), kind = weather.get();
+        List<Avatar.Scene> ok = new ArrayList<>();
+        for (Avatar.Scene sc : A.scenes) {
+            boolean fits = (part != null && sc.parts.contains(part));
+            for (int[] h : sc.hours) fits |= h[0] <= minute && minute < h[1];
+            if (sc.weight > 0 && fits && sceneOk.test(sc)) ok.add(sc);
+        }
+        List<Avatar.Scene> normal = new ArrayList<>(), wx = new ArrayList<>();
+        for (Avatar.Scene sc : ok) {
+            if (sc.weather == null) normal.add(sc);
+            else if (sc.weather.equals(kind)) wx.add(sc);
+        }
+        int yday = c.get(Calendar.DAY_OF_YEAR);
+        if (firstDay != yday) {                              // the first scene of the morning is coffee
+            firstDay = yday;
+            Avatar.Scene coffee = A.byName.get("coffee");
+            if ("morning".equals(part) && normal.contains(coffee)) return coffee;
+        }
+        List<Avatar.Scene> all = new ArrayList<>(normal);
+        all.addAll(wx);
+        List<Avatar.Scene> fresh = new ArrayList<>();
+        for (Avatar.Scene sc : all) if (!recent.contains(sc.name)) fresh.add(sc);
+        if (fresh.isEmpty()) {
+            for (Avatar.Scene sc : all) {
+                if (recent.isEmpty() || !sc.name.equals(recent.get(recent.size() - 1))) fresh.add(sc);
+            }
+        }
+        if (fresh.isEmpty()) return null;
+        boolean beforeNight = night != null && Math.floorMod(night.start - minute, 1440) <= 30;
+        Map<String, Double> w = new HashMap<>();
+        double plain = 0;
+        List<Avatar.Scene> wxf = new ArrayList<>();
+        for (Avatar.Scene sc : fresh) {
+            if (sc.weather != null) {
+                wxf.add(sc);
+                continue;
+            }
+            double v = sc.weight * (sc.name.equals("dozing") && beforeNight ? 3 : 1);
+            w.put(sc.name, v);
+            plain += v;
+        }
+        if (plain == 0) plain = 1.0;
+        for (Avatar.Scene sc : wxf) w.put(sc.name, plain / wxf.size());   // the weather's scenes: about half
+        double[] ws = new double[fresh.size()];
+        for (int i = 0; i < ws.length; i++) ws[i] = w.get(fresh.get(i).name);
+        return fresh.get(chooseIndex(ws));
+    }
+
+    private String scenes(double now) {
+        if (scene == null) {
+            if (nextSceneAt == null) nextSceneAt = now + uniform(A.sceneAfterTalk[0], A.sceneAfterTalk[1]);
+            if (now >= nextSceneAt && flourish == null) {
+                Avatar.Scene sc = pick(now);
+                if (sc != null) startScene(sc, now);
+                else nextSceneAt = now + 60;
+            }
+            if (scene == null) return null;
+        }
+        if (now >= sceneUntil) {
+            endScene(now, A.sceneGap);
+            return null;
+        }
+        Avatar.Scene sc = scene;
+        if (sc.variant != null && !subChecked && now - sceneT0 >= A.variantAfter) {
+            subChecked = true;
+            Avatar.Scene v = A.byName.get(sc.variant);
+            if (v != null && sceneOk.test(v) && rng.nextDouble() < A.variantChance) {
+                sub = v;
+                subT0 = now;
+                subUntil = Math.min(sceneUntil, now + uniform(A.variantLen[0], A.variantLen[1]));
+            }
+        }
+        if (sub != null && now >= subUntil) sub = null;
+        Avatar.Scene cur = sub != null ? sub : sc;
+        double t0 = sub != null ? subT0 : sceneT0;
+        List<Avatar.Effect> effects = new ArrayList<>();
+        for (Avatar.Effect e : cur.fx) if (!A.bursts.contains(e.name)) effects.add(e);
+        String frame = null;
+        if (cur.every != null) {
+            if (actionT0 == null && now >= nextAction) {
+                actionT0 = now;
+                gumPops = rng.nextDouble() < 0.3;
+                gumPopped = false;
+                for (Avatar.Effect e : cur.actionFx) if (A.bursts.contains(e.name)) burst(e.name, e.x, e.y, now);
+            }
+            if (actionT0 != null) {
+                double at = now - actionT0, tot = total(cur.action);
+                if (at < tot) {
+                    frame = play(cur.action, at, false);
+                    for (Avatar.Effect e : cur.actionFx) if (!A.bursts.contains(e.name)) effects.add(e);
+                    if (cur.bubble) curBubble = bubble(at, tot, now);
+                } else {
+                    actionT0 = null;
+                    nextAction = now + uniform(cur.every[0], cur.every[1]);
+                }
+            }
+        }
+        if (frame == null) frame = play(cur.loop, now - t0, true);
+        if (cur.tilt != 0) {
+            double period = total(cur.loop);
+            if (period == 0) period = 1.0;
+            curTilt = cur.tilt * Math.sin(2 * Math.PI * (now - t0) / period);
+        }
+        curEffects = effects;
+        return blink(now, frame, false);
+    }
+
+    /** Her pursed lips in gum-blow, from the mouth point (waist-up units): the bubble grows from there. */
+    private static final float GUM_DX = -10, GUM_DY = -7;
+
+    private float[] bubble(double at, double tot, double now) {
+        double grow = tot - 0.6;
+        float gx = A.mouth[0] + GUM_DX, gy = A.mouth[1] + GUM_DY;
+        if (at < grow) return new float[]{(float) Math.pow(at / grow, 0.8), gx, gy};
+        if (gumPops) {                                   // it pops: the gum left stuck over her lips (Fx "pop")
+            if (!gumPopped) {
+                gumPopped = true;
+                burst("gum-pop", gx, gy, now);
+            }
+            return null;
+        }
+        return new float[]{(float) Math.max(0.0, 1 - (at - grow) / 0.6), gx, gy};
+    }
+
+    // ------------------------------------------------------------------ helpers
+    private double uniform(double lo, double hi) {
+        return lo + (hi - lo) * rng.nextDouble();
+    }
+
+    private int chooseIndex(double[] w) {
+        double sum = 0;
+        for (double x : w) sum += x;
+        double r = rng.nextDouble() * sum;
+        for (int i = 0; i < w.length; i++) {
+            r -= w[i];
+            if (r < 0) return i;
+        }
+        return w.length - 1;
+    }
+
+    private String choose(String[] items, double[] w) {
+        return items[chooseIndex(w)];
+    }
+
+    static Calendar calendar(double now) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis((long) (now * 1000));
+        return c;
+    }
+
+    static int minuteOf(double now) {
+        Calendar c = calendar(now);
+        return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+    }
+
+    Set<String> sceneNames() {
+        return A.byName.keySet();
+    }
+}

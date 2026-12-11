@@ -128,14 +128,14 @@ def plan(name, pics, style, prefix):
 
 
 # ------------------------------------------------------------------ the API
-def generate(key, model, refs, prompt, size):
+def generate(key, model, refs, prompt, size, aspect="3:4"):
     parts = []
     for r in refs:
         with open(r, "rb") as f:
             parts.append({"inline_data": {"mime_type": MIME[os.path.splitext(r)[1].lower()],
                                           "data": base64.b64encode(f.read()).decode()}})
     parts.append({"text": prompt})
-    cfg = {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}
+    cfg = {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": aspect}}
     if size and "pro" in model:
         cfg["imageConfig"]["imageSize"] = size
     body = json.dumps({"contents": [{"role": "user", "parts": parts}], "generationConfig": cfg}).encode()

@@ -1,0 +1,591 @@
+# Nyx Phone: plan
+
+The Galaxy S23+ becomes a dedicated, always-on Nyx: the same face, idle scenes, ribbon, wake word and personality as
+the living room Nyx on parliament. She does her thinking on the phone and calls out to a bigger model only when a
+question is beyond her. This document is the plan: what the phone has, how the assistant is built, which hardware
+does what, the phases with their exit tests, the risks, and the decisions that are the user's to make.
+
+Status (2026-12-09): **Phase 0 done** (see "Phase 0 record" at the end). The phone runs One UI 9 / Android 17, Nyx is
+its device owner and locked home screen, it charges to 80%, and it's on Wi-Fi at 192.168.1.247. The user chose the
+reset + Device Owner route (decision 1) and then handed the rest of the project over ("make the best decisions on
+your own"). **App v0.2** adds a token-guarded admin API on the LAN (silent self-update, file push, exec, logs,
+screenshots, kiosk control, reboot), so the phone no longer depends on USB adb; see "v0.2 record".
+
+Status (2026-12-10): **Phase 1 bake-off measured** (`docs/bakeoff.md`): Qwen3.5-2B on llama.cpp's Hexagon NPU backend
+as the everyday brain (prompt read in about 0.5 s), rule-based routing to the big brain before the model, Moonshine
+Base for STT, Kokoro v1.0 for the voice (needs a phonemizer); the user picked Heart + Xiaoyi (50/50 blend, 1.10×,
++1.3 st; spec in `docs/bakeoff.md`, "Nyx's voice"). The wake word port and the barge-in test move to Phase 3.
+
+Status (2026-12-10, later): **Phase 2 under way** (see "Phase 2 record"). App v0.3 shows the real face: owl-avatar's
+director, scenes, outfits, effects and ribbon ported to Java, every mood and an idle scene checked on the phone.
+Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
+
+## 1. What the phone is
+
+Read over adb on 2026-12-09 (full detail in the appendix).
+
+| Part | What it is |
+|---|---|
+| Model | **Galaxy S23+**, SM-S916U1 (US unlocked, CSC XAG), codename dm2q |
+| Software | Android 15, One UI 7, build S916U1UES6DYG5, security patch 2025-08-01 |
+| SoC | Snapdragon 8 Gen 2 (SM8550 "kalama"): 1× Cortex-X3 3.36 GHz, 4× A715/A710 2.8 GHz, 3× A510 2.0 GHz; Adreno 740 GPU (Vulkan 1.3, OpenCL); Hexagon v73 NPU (vendor libs `libcdsprpc`, SNPE/HTP v73 present) |
+| Memory | 8 GB (7.2 GB visible to Android; 3.1 GB free with the current apps); 256 GB storage, 122 GB free |
+| Screen | 6.6" AMOLED, 1080×2340, 120 Hz, density 420 |
+| Audio | stereo speakers, 3 microphones |
+| Cameras | 4 (50 MP main, 12 MP ultrawide, 10 MP 3× tele, 12 MP front) |
+| Sensors | accelerometer, gyro, magnetometer, barometer, front and rear light sensors, proximity, hall sensor, step/motion/pick-up/pocket detectors |
+| Radios | Wi-Fi 6E (on TheOwlsNest, 192.168.1.63, 5 GHz, -58 dBm), Bluetooth LE, NFC, UWB, cellular (**no SIM**) |
+| Other | fingerprint (ultrasonic), face unlock, vibration motor, flashlight, USB-C 3.2 with DisplayPort out |
+| Battery | 4700 mAh, health good, 19% when read; Samsung battery protection is on (`protect_battery=3`) |
+| Lock state | bootloader locked, verified boot green, Knox not tripped |
+| Contents | a family phone: 23 accounts, a Secure Folder, kids' games, the Home Assistant app. The user says none of it matters. |
+
+### What that means for the design
+
+1. **No root, ever.** US Snapdragon Galaxies can't unlock their bootloader (no OEM-unlock setting exists on this
+   build), and there is no practical exploit on a 2025 patch. The user is open to rooting, but it isn't on offer for
+   this model. Everything here uses public Android APIs, **Device Owner** powers, and what `adb shell` may do. What
+   root would have added, and the workaround for each, is in §9.
+2. **8 GB is the hard limit.** Android, the app, a 2–4 B model, speech recognition and TTS all have to fit with room
+   to spare. §5 gives the memory budget.
+3. **Heat.** A phone is built for bursts. 24/7 plugged-in operation with LLM bursts needs a thermal governor and the
+   battery cap (§8).
+4. **The screen burns in.** An AMOLED showing the same ribbon and background all day will keep a ghost of them. The
+   face must move, dim and sleep (§6).
+5. **The USB link is flaky.** While connected, the phone kept dropping between charging and not charging, and adb
+   dropped once. Development will move to Wi-Fi adb, and the phone needs a proper charger and cable (§7).
+
+## 2. What she should do
+
+- **Look and act like parliament's Nyx.** The same art and moods (wait, listen, think, talk, happy, puzzled, error),
+  the idle scenes and outfits, the weather/time ribbon, sleep at night, tap to talk.
+- **"Hey Nyx"** wakes her, using the house's own microWakeWord model. A tap wakes her as well.
+- **Think on the phone.** Speech-to-text, the language model and text-to-speech all run on the device. With Wi-Fi off
+  she still holds a conversation, sets timers, tells the time and answers what a small model knows.
+- **Call out only when needed.** Hard questions, web lookups and the house's bigger tools go to a bigger model:
+  first Hermes on WiseOwl, then a cloud model when the LAN isn't there. She says so while it works ("ooh, let me
+  think on that one"), and the answer still comes back in her voice.
+- **Use the whole phone.** Camera, light, motion, proximity, NFC, Bluetooth, fingerprint, battery as a UPS: each in
+  §6 has a job.
+- **Be part of the house.** Control Home Assistant, take announcements from it, report her state to it, and show up
+  in the owlhouse health checks.
+
+## 3. Architecture
+
+One Android app, **`house.owl.nyx`**, owns the phone. It is the Device Owner, the home screen, and the only app in
+lock-task (kiosk) mode. It runs as a set of foreground services that survive the screen being off.
+
+```
+ ┌──────────────────────────── Nyx app (Kotlin + NDK) ─────────────────────────────┐
+ │                                                                                  │
+ │  FACE (Compose canvas)        EARS                      MOUTH                    │
+ │  director · scenes · fx  ◄──  AudioRecord(VOICE_COMM)   sherpa-onnx TTS          │
+ │  ribbon · captions · cards    + platform AEC/NS         (Kokoro, later a Piper   │
+ │        ▲                      ─► Silero VAD             "house" voice)           │
+ │        │ state events         ─► microWakeWord hey_nyx        ▲                  │
+ │        │                      ─► sherpa-onnx STT              │ sentences        │
+ │  ┌─────┴──────────────────────────────┬───────────────────────┴───────────────┐  │
+ │  │ CONDUCTOR (one turn at a time: wake → listen → think → speak → barge-in)   │  │
+ │  └─────┬──────────────────────────────────────────────────────────────────────┘  │
+ │        ▼                                                                         │
+ │  BRAIN                                                                           │
+ │   1 Reflex   sentence rules: time, timers, alarms, volume, "stop", HA intents    │
+ │   2 Local    on-device LLM, Nyx prompt prefilled and cached, ~12 tools           │
+ │   3 Big      ask_big_brain → Hermes voice API on WiseOwl → cloud fallback        │
+ │   memory: SQLite (turns, facts) + small embedding model for recall               │
+ │                                                                                  │
+ │  SENSES / HANDS (tools the brain calls, events the conductor hears)              │
+ │   camera · presence · light · motion · proximity · NFC · BLE · biometrics ·      │
+ │   flashlight · vibration · battery · Home Assistant · local API (:8370)          │
+ └──────────────────────────────────────────────────────────────────────────────────┘
+          │ LAN                                     │ LAN / tunnel (only on escalation)
+          ▼                                         ▼
+   Home Assistant (control, weather,         Hermes "voice" profile on WiseOwl
+   announcements, sensors)                   (OpenAI-compatible API server)
+                                             → its models (deepseek cloud / qwen3.8)
+                                             → direct cloud model if WiseOwl is unreachable
+```
+
+### Why one native app, and not Hermes in Termux
+
+Hermes does install in Termux (official guide, with known `psutil` build trouble on some phones), and running the
+same agent on the phone is tempting. It loses on three counts:
+
+- **Prefill speed.** Hermes's voice prompt (SOUL plus tool schemas) is several thousand tokens. Parliament's Nyx
+  already pays 20–28 s on a cold prefill on a much faster machine. On phone CPUs a 4 B model prefills on the order
+  of 50–100 tokens/s, so a Hermes-sized prompt would cost tens of seconds every time the cache is lost. The local
+  tier needs a compact prompt (~600–900 tokens) that is prefilled once at boot and kept.
+- **Lifecycle.** Android kills background processes. A Device Owner foreground service with lock-task mode is the
+  supported way to stay alive; Termux depends on wakelocks and turning off the phantom-process killer.
+- **Hardware.** Camera, sensors, NFC, biometrics and audio focus are Java/Kotlin APIs. A Python agent would need a
+  bridge for each.
+
+Hermes still does what it's best at: it is the **big brain**. The phone already has everything the house's voice
+profile has (Home Assistant, memory, music, connections) one network hop away, behind its OpenAI-compatible API
+server, which HA's voice pipeline already uses.
+
+### The brain in detail
+
+**Tier 1, reflexes (≈ 10–50 ms).** Hand-written sentence rules, in the spirit of `install-room-intents.py`: what
+time is it, set/cancel/check timers and alarms, volume, stop/never mind, good night, lights on/off in this room
+(sent to Home Assistant's own intent handler, `POST /api/conversation/process` with the local agent). No model runs.
+She still answers in character from a pool of lines with the persona rules applied (no reused line twice in a row).
+
+**Tier 2, local model.** Everything else starts here. The system prompt is a condensed Nyx SOUL (who she is, how she
+talks, the safety rules) plus about a dozen tools:
+
+| Tool | Does |
+|---|---|
+| `get_time` | the real clock (the SOUL's rule: never guess the hour) |
+| `timer` / `alarm` | set, list, cancel (Android AlarmManager; works offline) |
+| `ha_call` | a Home Assistant service on an allow-listed set of entities |
+| `ha_state` | read an entity |
+| `weather` | HA's `weather.openweathermap`, cached |
+| `remember` / `recall` | the phone's own memory (facts, preferences) |
+| `look` | take a picture with the front or rear camera and describe it (on-device vision, §6) |
+| `read_text` | OCR what the camera sees (ML Kit, on-device) |
+| `flashlight`, `set_volume`, `set_brightness` | the phone's own controls |
+| `ask_big_brain` | escalate (below) |
+
+Tool calls are grammar-constrained (JSON schema → GBNF in llama.cpp, or the runtime's own constrained decoding), so a
+small model can't emit a malformed call.
+
+**Tier 3, the big brain.** The local model calls `ask_big_brain(question, why)` when it's out of its depth. Rules in
+its prompt say when: facts it isn't sure of, anything current (news, sports, prices), multi-step reasoning, code,
+house administration, music library requests, or the user saying "think hard" / "ask the big brain". The conductor
+also escalates without asking the model when the request needs a tool only Hermes has. Order of targets:
+
+1. Hermes voice profile on WiseOwl (LAN). It already speaks as Nyx (same SOUL), has HA, memory and music.
+2. When WiseOwl is unreachable or slow (> 8 s to first token): a cloud model directly (the user's choice in §10),
+   with the same condensed SOUL.
+3. Offline: she says plainly that she can't reach her big brain right now. She never makes up an answer.
+
+What leaves the phone is limited to the question, a short summary of the conversation, and only the memory facts
+that are relevant. Pictures never leave unless the user asked about the picture. Every escalation is logged on the
+phone (what was sent, to whom, how long it took) and can be read in the settings screen.
+
+**Memory.** SQLite on the phone: every turn (kept 30 days), a facts table the model writes through `remember`, and
+embeddings from a small model (EmbeddingGemma-300M or bge-small, ONNX) for `recall`. Sync with Hermes's memory is a
+later decision (§10).
+
+### The model choice is made by measurement
+
+The model and runtime are picked in Phase 1 by a bake-off on this phone, not from published numbers. The research so
+far: nobody has published reliable numbers for the 8 Gen 2 with the 2026 stacks; on newer chips Qualcomm's Genie
+reaches ~50 tokens/s on a 1 B model; NPU paths win mostly on prefill; decode speed on CPU and NPU is similar; the
+llama.cpp OpenCL backend is reported *slower* than CPU on an 8 Gen 2 (Adreno 740 isn't on its tested list).
+
+| Runtime | Strength | Weakness |
+|---|---|---|
+| **llama.cpp** (CPU, NDK) | any GGUF model, KV-cache reuse, grammar-constrained tools, easy to update | CPU prefill is slow; heat |
+| **LiteRT-LM** (Google, GPU/NPU) | Gemma 4 E2B/E4B with vision and audio input; Qualcomm NPU support | fewer models; NPU builds per SoC |
+| **Qualcomm Genie / QNN** (AI Hub models) | fastest prefill on the Hexagon NPU | precompiled per model and SoC; few models; tool-calling is on us |
+
+Candidate models: **Qwen3.5-4B** and **Qwen3.5-2B** (native tool calling, GGUF and LiteRT builds exist), **Gemma 4
+E4B** and **E2B** (vision and audio input, LiteRT-LM). Each runtime/model pair is measured on:
+
+- time to first token with the prefilled Nyx prompt and a 40-token question; prefill and decode tokens/s
+- resident memory, and memory with STT and TTS loaded alongside
+- skin/CPU temperature and the speed after 10 minutes of back-to-back turns
+- a 100-utterance Nyx test set: correct tool and arguments, correct "escalate or not", persona rules kept (no emoji,
+  one or two sentences, no invented facts)
+
+A likely outcome is a 4 B model as the everyday brain with the 2 B one as the thermal fallback, but the numbers
+decide.
+
+## 4. The voice loop
+
+| Step | Choice | Notes |
+|---|---|---|
+| Capture | `AudioRecord`, source `VOICE_COMMUNICATION`, 16 kHz mono | engages the platform's echo canceller and noise suppressor, so she hears "Hey Nyx" over her own voice (barge-in) |
+| Voice activity | Silero VAD (ONNX) | also ends the utterance (~400 ms of silence) |
+| Wake word | **microWakeWord `hey_nyx`** (owl-designer `wake-words/hey_nyx/`) on the TFLite runtime | the TFLM micro-frontend (C) builds with the NDK so the features match training exactly; the cutoff in `hey_nyx.json` (0.95) applies as is. Fallback: openWakeWord retrained on the same data. |
+| Speech-to-text | **sherpa-onnx** | first try Parakeet-TDT 0.6B v2 (int8) on each VAD segment; Moonshine v2 as the faster option; sherpa-onnx 1.13.6 has QNN (Hexagon) builds of both |
+| Text-to-speech | **sherpa-onnx Kokoro-82M** (int8), sentence by sentence | the voice that sounds closest to the house voice; see "her voice" below |
+| Turn-taking | the conductor | speaks the first sentence while the rest is generated; "Hey Nyx" or a tap during speech stops her |
+
+**Latency target:** under 1.5 s from the end of speech to her first word for reflexes and short local answers
+(VAD 0.4 s + STT 0.2–0.3 s + first token 0.3–0.6 s + first TTS sentence 0.2–0.3 s), and filler speech within 1 s
+whenever she escalates.
+
+**Her voice.** The house voice is Chatterbox Turbo on the NAS, far too big for a phone. Two ways to keep it:
+(a) use the NAS's house-voice over Wyoming when at home and Kokoro elsewhere (her voice would change mid-day, which
+is odd), or (b) **train a phone-sized voice from the house voice**: have Chatterbox read 1–2 h of text on the NAS,
+train a Piper (VITS) voice from it, and run that in sherpa-onnx. (b) is the plan, as a Phase 3 add-on; Kokoro fills
+in until then.
+
+## 5. Memory budget (8 GB)
+
+| What | Estimate |
+|---|---|
+| Android + One UI with the bloat removed | 2.5–3.0 GB |
+| Nyx app: UI, frames cache (1080-wide frames, decoded on demand) | 0.25–0.4 GB |
+| LLM 4 B at 4-bit + 4k KV cache | 2.6–3.0 GB (2 B: 1.5 GB) |
+| STT (Parakeet 0.6B int8) + VAD + wake word | 0.6–0.7 GB |
+| TTS (Kokoro int8) | 0.15–0.3 GB |
+| Embedding model (loaded for recall only) | 0.1–0.3 GB |
+| Vision (on demand, then unloaded) | Gemma 4 E4B's vision tower loads only when needed |
+| **Total** | **6.2–7.7 GB** with a 4 B model: tight. With a 2 B model it is comfortable. |
+
+So: everything that isn't needed every turn loads on demand; Samsung's "RAM Plus" swap stays on as a cushion; the
+app watches `onTrimMemory` and drops to the 2 B model rather than get killed.
+
+## 6. Every part of the phone, and its job
+
+| Hardware | Job |
+|---|---|
+| **Screen** | Her face (below). Burn-in care: the background drifts a few pixels every minute, the ribbon slides and changes side, idle frames are always moving, the panel dims after 2 minutes with nobody around and goes black (not just dark) when the room is dark or empty at night. |
+| **Microphones** | Wake word, conversation, barge-in. Flipping the phone face-down mutes the microphones (and she shows it). |
+| **Speakers** | Her voice, timers, alarms. Later a Music Assistant player (squeezelite-style) so "play some music here" works. |
+| **Front camera** | Presence: on-device face detection (ML Kit / MediaPipe) a few times a second at low resolution. Someone walks up → the screen wakes and she looks at them: her eyes follow the face (the `eyes-open-l/r/u…` frames already exist). Optional and opt-in: recognize household members on the phone to greet them by name and tell who is talking. `look` tool for "what do you think of my outfit". |
+| **Rear cameras** | `read_text` (letters, labels, recipes), QR codes, "what is this" with the phone held up. |
+| **Light sensors** | Screen brightness; the room going dark at night puts her to sleep sooner than the clock alone; a lamp coming on in the morning wakes her. |
+| **Proximity** | Wave at the screen to talk (no wake word); a hand held over it hushes her. |
+| **Motion sensors** | Picked up → she notices ("whoa, where are we going?") and switches to handheld mode; put down → back to the stand. Face down → mute. A knock on the table → wake (if it tests well). |
+| **Barometer** | Pressure trend for the weather ribbon ("pressure's dropping, bring an umbrella"). |
+| **GPS** | Only when she's taken out of the house: local weather and "where am I". |
+| **Wi-Fi** | LAN to HA and WiseOwl; "am I home" from the network she is on. |
+| **Bluetooth LE** | Presence: which household phones/watches are near (by their HA companion beacons), and BLE thermometers if the house has any. |
+| **NFC** | Tags around the house start routines: a tag on the nightstand for "good night", one by the door for "leaving". |
+| **Fingerprint / face** | Confirms sensitive commands: unlocking a door or disarming something asks for a fingerprint on the phone (BiometricPrompt). |
+| **Vibration, flashlight** | A buzz when she wakes; the flashlight on request, and as a visual alarm. |
+| **Battery** | A built-in UPS: she stays up through power cuts and tells HA when she is running on battery. |
+| **NPU / GPU / CPU** | Models: NPU for STT/LLM prefill if the bake-off says so, GPU for the face, CPU for the rest. |
+| **USB-C** | Charging. Later: DisplayPort out to a TV (her face on the big screen), a USB microphone or Ethernet if needed. |
+| **UWB** | No job. Samsung keeps UWB ranging to its own apps and tags; noted for completeness. |
+| **Cellular** | No SIM today. If one is added, calls and texts become possible (she answers, takes messages); out of scope. |
+
+### The face
+
+A Kotlin port of `owl-avatar`: `director.py`, `scenes.py`, `fx.py` and the ribbon, drawn on a Compose canvas. The
+behaviour stays the same so both Nyxes feel like one person: the same states, scene timing, day parts, wake reactions,
+outfits, night hours and twirl. Both read one shared scene table (moved to a JSON file in owl-avatar) so a new scene
+reaches both.
+
+The art is rebuilt for the phone rather than scaled up: the source pictures are 1500×2000 and 1792×2400, so the
+existing build scripts get a `--size 1080x1440` option. The phone screen is taller than parliament's 3:4 panel, so
+the layout in portrait is:
+
+```
+┌──────────── 1080 ────────────┐
+│ ribbon: weather · time · mood│ ~110 px
+│                              │
+│        Nyx (1080×1440)       │
+│                              │
+├──────────────────────────────┤
+│ stage: captions of what was  │ ~790 px
+│ said, timers, now playing,   │
+│ camera preview when looking, │
+│ escalation indicator         │
+└──────────────────────────────┘
+```
+
+The stage is drawn in the same pastel style as the ribbon and fades out when she's idle, so at rest the screen is
+mostly her.
+
+## 7. Setting up the phone (Phase 0)
+
+1. **Update the firmware first**, to the newest One UI 8 / Android 16 build for SM-S916U1 (the phone is on a 2025-08
+   patch; it will sit on the LAN with a camera and microphones, always on).
+2. **Factory reset.** This erases everything, including the Secure Folder and the 23 accounts. Device Owner mode
+   requires a phone with no accounts and no second user, so a reset is the only way.
+3. At setup: **no Google or Samsung account**, Wi-Fi on TheOwlsNest, and in Wi-Fi settings "MAC address type: phone
+   MAC" so the DHCP reservation holds. Turn on developer options, USB debugging and wireless debugging.
+4. Install the Nyx app (a skeleton at first) and make it the owner:
+   `adb shell dpm set-device-owner house.owl.nyx/.admin.NyxAdminReceiver`. A Google account can be added afterwards if
+   the Play Store is wanted for anything.
+5. **Debloat** through Device Owner (`setApplicationHidden`, reversible) and `pm disable-user`: Bixby (and its voice
+   wake, which holds the microphone/DSP), Google Assistant hotword, Samsung Free, AR Zone, kids apps, games. Keep the
+   Home Assistant app only if its sensors are wanted (§10).
+6. **Charging.** Battery protection "Maximum" (stops at 80%); fast charging off (less heat); a 25 W USB-PD wall
+   charger and a good cable; the phone on a stand in portrait, speakers not covered. `stay_on_while_plugged_in` is
+   left off: the app keeps the screen on only while someone is there.
+7. **Network.** DHCP reservation for the phone (name `nyx-phone`), adb over Wi-Fi for development, the Nyx local API on
+   port 8370 (token-protected) for HA and the house.
+8. **System settings** the app needs: battery optimization off for Nyx, "Disable child process restrictions" on,
+   notifications silenced, screen lock none (the kiosk is the lock), auto-updates of the system at night only.
+
+**Exit test:** the phone boots straight into Nyx (a blank face is enough at this stage), survives a reboot and a
+power cut, holds at 80% charge on the charger, and is reachable by Wi-Fi adb.
+
+## 8. Running 24/7
+
+- **Thermal governor.** The app reads the battery and skin temperatures (`PowerManager` thermal status). Above
+  "moderate" it switches to the 2 B model, lowers the frame rate to 15 fps and pauses face detection; above "severe"
+  it stops local generation and escalates everything until it cools.
+- **Watchdog.** Lock-task mode plus a foreground service restarts after a crash; a `JobScheduler` heartbeat checks the
+  audio loop is alive (frames read in the last 10 s) and restarts it if not.
+- **Updates.** WiseOwl serves new builds; as Device Owner the app installs them silently and restarts itself
+  (`PackageInstaller`, no prompt). Models are downloaded to app storage over the LAN, checked by SHA-256.
+- **Health.** A new owlhouse check (`scripts/checks/nyx-phone.sh`) reads the app's `/health`: uptime, battery and
+  temperature, model loaded, wake-word alive, last turn, escalation errors. The workers then watch her like the rest
+  of the house.
+- **Soak test.** 72 hours on the charger with scripted turns every few minutes before calling it done.
+
+## 9. What root would have added, and what replaces it
+
+| With root | Without it |
+|---|---|
+| A hard charge limit at any level, or bypass charging | Samsung's 80% protection (and "pass-through" while busy where One UI offers it) |
+| Pinning CPU cores and governors | App-level throttling and the thermal governor (§8); `PerformanceHintManager` |
+| Capturing all system audio | Not needed: she only listens to the microphones, and knows what she herself plays |
+| Running Linux services (e.g. a full Hermes) as daemons | The app's foreground services; Hermes stays on WiseOwl |
+| Deep system changes (removing system apps) | Device Owner hides and disables them (reversible) |
+
+Nothing in the goals needs root.
+
+## 10. Decisions for the user
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Factory reset and Device Owner kiosk (the phone is only Nyx), or keep it a normal phone with Nyx as an app | **Reset + Device Owner.** Without it Android will kill her, other apps will take the microphone, and burn-in care is weaker. |
+| 2 | Does she ever leave the house? | Plan for **home first**, with "handheld mode" for carrying her around the house. Off-LAN use needs decision 3. |
+| 3 | The cloud fallback when WiseOwl can't be reached | A **direct cloud model** with a key kept on the phone (e.g. the same deepseek-v4.1-flash cloud the voice profile uses, or Claude), or route through a tunnel to WiseOwl. |
+| 4 | Her voice on the phone | **Kokoro now, a Piper voice trained from the house voice later** (§4). |
+| 5 | Face recognition of household members | **Opt-in, on the phone only**, after presence detection works. The phone's kids' apps suggest children in the house: only with everyone's consent. |
+| 6 | Home Assistant token | Reuse Hermes's, as owl-avatar does (the house rule so far), or give the phone its own so it can be revoked alone. **Its own** is safer for a device that could walk out of the house. |
+| 7 | Memory | Phone-only memory at first; sharing with Hermes's memory later if wanted. |
+| 8 | Where the app is built | **GitHub Actions** for builds (the repo already builds owl-node and the add-on there). WiseOwl has ~1 GB of free RAM next to Qwen, so local Gradle/NDK builds there risk freezing it, as big loads have twice before; quick local builds only with a capped Gradle heap. |
+
+## 11. Phases
+
+Each phase ends with a test the user can see or hear.
+
+| Phase | What | Exit test |
+|---|---|---|
+| **0. Prepare the phone** | §7: firmware, reset, Device Owner skeleton app, debloat, charging, network | boots into the Nyx app; survives reboot; 80% cap holds; Wi-Fi adb |
+| **1. Bake-off** | LLM runtimes × models (§3), STT, TTS, hey_nyx port, AEC barge-in test; results in `nyx-phone/docs/bakeoff.md` | a numbers table and the choice of model, runtime, STT and TTS, agreed with the user |
+| **2. Face** | Kotlin port of owl-avatar, art rebuilt at 1080 wide, ribbon, stage, night mode, burn-in care, demo mode | side by side with parliament, she looks and idles the same |
+| **3. Voice loop** | "Hey Nyx" → STT → local model (no tools) → TTS; tap to talk; barge-in; captions | a spoken conversation with Wi-Fi off; median end-of-speech → first word < 1.5 s |
+| **4. Brain** | reflexes, tools, memory, escalation to Hermes and cloud, filler lines, escalation log; 100-utterance test set | ≥ 95% right tool/escalation on the set; persona rules kept; offline she says she can't reach her big brain |
+| **5. Senses** | presence + gaze, light/dark sleep, pick-up/face-down, wave-to-talk, NFC tags, fingerprint for sensitive commands, BLE presence | each sense shown working in a short demo |
+| **6. House** | HA announcements to the phone, sensors to HA, Hermes can push reminders, owlhouse health check, Music Assistant player | "announce dinner is ready" plays on the phone; the check reports OK |
+| **7. Harden** | thermal governor, watchdog, silent self-update, 72-hour soak | 72 h with no hang, no crash loop, temperature within limits |
+| Later | the house voice as a Piper voice; TV via DisplayPort; a SIM; a LoRA of Nyx's style for the local model trained on the NAS GPU from her transcripts | — |
+
+## 12. Risks
+
+| Risk | What we do |
+|---|---|
+| The local model is too slow or too dumb for tools | Bake-off first; reflexes cover the common commands; escalate more often; 2 B + more reflexes as the floor |
+| Wake word false triggers from her own voice or the TV | Platform AEC + mute the wake word while she speaks except for barge-in at a higher cutoff; tune the cutoff per device |
+| microWakeWord's front end doesn't match on Android | Build the same TFLM micro-frontend C code with the NDK; compare features against Python on recorded audio |
+| Heat on the charger | Thermal governor, fast charging off, 80% cap, stand with airflow |
+| Burn-in | §6 measures; screen black when nobody's there |
+| Samsung kills or pauses the app | Device Owner + lock task + foreground service; battery optimization off; verified in the soak |
+| One UI updates change behaviour | Updates only at night, after a check; the app watches its own health after each |
+| WiseOwl memory pressure from new load | The phone only *calls* Hermes's existing API; no new models on WiseOwl |
+| Privacy: an always-on camera and microphone | All perception stays on the phone; face-down mute; escalation log; camera frames never stored |
+
+## Appendix: device inventory (2026-12-09)
+
+```
+ro.product.model = SM-S916U1          ro.product.device = dm2q
+ro.build.version.release = 15 (SDK 35) ro.build.version.oneui = 70000
+ro.build.display.id = AP3A.240905.015.A2.S916U1UES6DYG5
+ro.csc.sales_code = XAG               ro.build.version.security_patch = 2025-08-01
+ro.boot.flash.locked = 1              ro.boot.verifiedbootstate = green
+ro.boot.warranty_bit = 0              ro.oem_unlock_supported = (empty)
+ro.soc.model = SM8550                 ro.board.platform = kalama
+CPU max freqs: 2016000 2803200 3360000
+MemTotal 7243900 kB, MemAvailable 3117864 kB; /data 223G (101G used)
+Screen 1080x2340, density 450 (override 420)
+Features: vulkan 1.3 compute, opengles aep, nfc (+hce, ese), uwb, bluetooth_le, wifi aware/direct, fingerprint, telephony
+Vendor NPU libs: libcdsprpc.so, libSNPE.so, libSnpeHtpV73Stub.so
+Battery: health good, 4.7 Ah, protect_battery=3, adaptive_fast_charging=1, pass_through=0
+Network: Wi-Fi 6 (11ax) 5260 MHz, 192.168.1.63, randomized MAC; no SIM
+Users: 0 (Owner), 150 (Secure Folder); 23 accounts
+```
+
+Sensors: LSM6DSO accelerometer/gyro, AK09918 magnetometer, LPS22HH barometer, STK33911 front light + proximity,
+TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pocket, tilt, wake-up motion, drop, step).
+
+## Sources consulted
+
+- On-device LLMs: [Qualcomm Llama 3.2 1B on AI Hub](https://huggingface.co/qualcomm/Llama-v3.2-1B-Instruct),
+  [NPU efficiency study (2026)](https://arxiv.org/html/2607.05475v1),
+  [ExecuTorch, llama.cpp and MNN compared](https://www.alephzerolabs.com/blog/on-device-llm-android-native-2026),
+  [llama.cpp OpenCL backend docs](https://raw.githubusercontent.com/ggml-org/llama.cpp/HEAD/docs/backend/OPENCL.md),
+  [LiteRT-LM NPU guide](https://developers.google.com/edge/litert/next/litert_lm_npu),
+  [LiteRT-LM Gemma 4](https://ai.google.dev/edge/litert-lm/models/gemma-4),
+  [Gemma 4 at the edge](https://developers.googleblog.com/bring-state-of-the-art-agentic-skills-to-the-edge-with-gemma-4/),
+  [Qwen3.5 small models (Unsloth)](https://unsloth.ai/docs/models/qwen3.5.md)
+- Speech: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [releases](https://github.com/k2-fsa/sherpa-onnx/releases)
+- Hermes on Android: [Termux guide](https://hermes-agent.nousresearch.com/docs/getting-started/termux),
+  [install issue](https://github.com/NousResearch/hermes-agent/issues/31415)
+- Device owner and kiosk: [lock task mode](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode),
+  [dedicated devices](https://developer.android.com/work/dpc/dedicated-devices),
+  [FreeKiosk adb guide](https://raw.githubusercontent.com/RushB-fr/freekiosk/main/docs/adb-configuration.md)
+- Bootloader: [Samsung restricts unlocking on One UI 8](https://www.gsmarena.com/samsung_restricts_bootloader_unlocking_on_one_ui_8_devices-news-68788.php)
+
+## Phase 0 record (2026-12-09)
+
+- Firmware: S916U1UES6DYG5 (One UI 7, 2025-08) → DYI3 → One UI 8 EYJ5 → (updates the phone took by itself) →
+  FZI1 (2026-09) → **One UI 9, Android 17, S916U1UES8GZK4, patch 2026-11-05**. "Your software is up to date."
+- Factory reset, set up with no Google or Samsung account, no screen lock, Wi-Fi with the phone's own MAC
+  (bc:10:7b:76:ff:36; the old randomized one had 192.168.1.63). The phone is now **192.168.1.247**, on 6 GHz.
+- `setup/phase0.sh`: Nyx installed and made device owner; 21 apps disabled for user 0 (Bixby and its voice wake, the
+  Google app, Gemini, Android System Intelligence, Samsung extras, Facebook/OneDrive stubs); fast charging off; Nyx on
+  the Doze allow-list; time zone America/Denver.
+- Battery protection set in Settings: On, Maximum, 80% (`battery_protection_threshold=80`).
+- Exit tests: `/health` answers on the LAN with `device_owner: true, lock_task: locked`; after `adb reboot`, with no one
+  touching the phone, Nyx was back (kiosk locked, no lock screen) and `/health` answered **53 s** after the reboot.
+- Findings:
+  - USB from WiseOwl: the first port could not supply enough current (the battery drained while "charging") and
+    dropped the link; the USB-C port on bus 5 charges at 1.0–1.5 A and holds the link. A USB-C hub with power
+    passthrough made the phone the USB host, so WiseOwl could not see it (useful later for USB Ethernet or a mic).
+  - After the post-setup reboot, adb came back `unauthorized`: "Always allow" had not been kept, and a person has to
+    tap Allow. v0.2 of the app adds its own authenticated admin API on the LAN so day-to-day work doesn't depend on
+    adb.
+  - At 100% charge on the charger the phone sat at 40–41 °C with thermal status "moderate": the 80% cap matters.
+
+## v0.2 record (2026-12-09)
+
+- The app serves one HTTP API on port 8370 (`ApiServer`): `/health` stays open; everything under `/admin` needs the
+  bearer token from `~/.config/nyx-phone/api.token`, made by `build.sh` and compiled in (not in git). The host client
+  is `tools/nyx`. Routes: info, install (PackageInstaller, silent as device owner; the result is kept in preferences
+  because a self-update kills the process), files (put/list/delete under the app's files dir, sha256 checked, no
+  escaping the dir), exec (shell as the app, cwd = files dir, `$NYX_LIB` = native libs), logcat, screenshot (PixelCopy
+  of Nyx's window), dev (unlock, lock, apply, reboot, release).
+- The app is no longer testOnly, because PackageInstaller refuses testOnly APKs. Giving up device ownership is now
+  `tools/nyx dev release` (`clearDeviceOwnerApp`), not `dpm remove-active-admin`.
+- Native programs ship inside the APK (`app/jni/arm64-v8a/lib*.so`, `extractNativeLibs`), because Android 10+ won't let
+  an app execute files it wrote itself.
+- Tested on the phone: no token / wrong token → 401; `../` and `%2e%2e` paths refused; a 5 MB push with matching
+  sha256; exec and its timeout; logcat; a 1080×2340 screenshot; `install` over Wi-Fi → `INSTALL_SUCCEEDED`, back up and
+  locked in 6 s; unlock → Settings in front, lock → back in kiosk; `dev reboot` → `/health` answering in 39 s, locked,
+  and USB adb still authorized.
+- The adb "Allow" prompt is hidden by the kiosk. If adb ever needs authorizing again: `tools/nyx dev unlock` puts
+  Settings in front, the prompt can then be seen and tapped, and `tools/nyx dev lock` returns to the kiosk.
+
+## Phase 2 record (2026-12-10)
+
+- **The port** (`app/src/house/owl/nyx/face/`): `Director` (director.py, line for line), `Rig` (app.py's frame-mode
+  Rig: cross-fades, the set's think bubbles, the layer effects, the night's blue multiply), `Fx` (fx.py's particles,
+  gum bubble and sparkle twirl, drawn as shapes so they stay sharp), `Ribbon` (weather, time, mood, the same icons),
+  `Weather` (weather.py), `FaceView` (layout, frame loop at the pose's fps, taps, drift, tests). Java and Android's
+  Canvas rather than Kotlin and Compose: the app is built without Gradle, and the drawing maps one to one.
+- **One Nyx, two screens**: `app/build.sh` copies owl-avatar's art into the APK (everyday frames, the five outfits,
+  the 47 scene pictures, the effect pieces) and `tools/export-avatar.py` exports scenes.py and director.py's tables
+  to JSON, so a new scene or timing change in owl-avatar reaches the phone at its next build. (The plan's shared
+  JSON file in owl-avatar isn't needed: its Python stays the source.)
+- **Layout**: everything is drawn in owl-avatar's 480×640 space, scaled 2.25× to the screen's width. Her picture
+  stands on the bottom edge, since it cuts off at her waist; the ribbon sits under the camera cutout and the caption
+  stage is the room between them (the plan's sketch had the stage below her).
+- **Home Assistant**: `files/ha.json` on the phone (url and token, copied from Hermes's `.env` like owl-avatar's
+  install.sh does; never in git or the APK, never logged). Plain HTTP is allowed to 192.168.1.172 only
+  (`res/xml/network_security.xml`).
+- **Night and burn-in**: night hours 22:00–07:00 (`files/face.json` can change them); she falls asleep 30 s after the
+  last activity, in her nightgown, the screen multiplied towards blue and the panel at 1%; awake at night 50% at
+  most; by day the system's auto-brightness. The whole screen drifts up to 8 px every minute.
+- **Tests**: `tools/nyx face CMD [ARG]` (state, error, demo, tap, oops, twirl, next, scene, night, say) through
+  `POST /admin/face`. Checked on the phone with screenshots: calm, listening, processing, responding with a caption,
+  happy (wink), oops, offline, the twirl into the bathrobe, coffee with steam, the coffee wake reaction, asleep with
+  zzz. The weather showed partly cloudy, 34 °F.
+- **Cost**: about 12% of one core while idle-animating, 430 MB (PSS; 240 MB of decoded pictures, 164 MB of
+  textures), frames load in 0.1 s, battery 30 °C. RGB_565 or loading scene pictures on demand would halve the memory
+  if the brain needs it.
+- **Left**: rebuild the art at 1080×1440 (owl-avatar's art scripts work at 1500×2000 and shrink at the end, so a
+  `--size` option there; the renderer already takes any picture size); the user's side-by-side check with parliament.
+
+## Full-body record (2026-12-10, app v0.4)
+
+- **The user's design**: she stands head to toe on the tall screen. Everyday: white tee, black jeans, bright red 6-inch
+  stilettos, wider hips (the user's pick, stand 7). Bathrobe (shorter, pockets, the shoulder bunny): pink bunny slippers.
+  Workout: hot pink sneakers (and her high ponytail, added to the pick so it matches the workout scenes). Claude chose the
+  rest: bikini pink flip-flops, nightgown barefoot, snow coat white snow boots.
+- **The pictures**: 65 Gemini pictures, every one picked by the user from candidates: the standing picture, two poses
+  (fists up, hand in hair), five outfits, and every scene frame head to toe (the old waist-up scene picture attached for
+  the pose and props, the legs written per scene: dance steps, toe taps, a squat for the dumbbells). Picks are in
+  `~/Desktop/Avatar-images/full/picks` (not in git); prompts in owl-avatar's `art/full-prompts.json`, tool
+  `art/gemini_full.py`.
+- **New scenes** (in owl-avatar's `scenes.py`; parliament skips them, it has no waist-up pictures): **lollipop**
+  (thoughtfully enjoying a big swirl lollipop; the user asked for it), **jumping** (jumping jacks, now and then
+  instead of the dumbbells, like music turns into dancing), **posing** (fashion poses in her stilettos).
+- **The pillow**: the user saw the sleep frames' pillow change shape. Redrawn from the kept sleep frame with the pillow
+  locked (and waking is now a sleepy peek over the pillow, both arms on it: rubbing her eye gave her three arms), on
+  the phone and on parliament (`frames-scenes/sleep-deep`, `sleep-wake`).
+- **The build** (owl-avatar `art/build_full.py` → `app/art-full/`, 20 MB): pictures 1080×1920. Her expressions are
+  parliament's own (build_body/build_outfits run at full size, every expression on the standing face), laid onto the
+  full-body face as small patches: her head found by matching, eyes/brows/mouth feathered in, skin colour matched,
+  sweat drops as their own pixels. Effects are drawn through each set's map from the waist-up space, so scenes.py and
+  the director stay shared.
+- **The app**: a frame is a pose picture plus a face patch; scene pictures load when their scene starts (10 kept);
+  dance steps and jumping jacks switch almost without a cross-fade (two of her showed otherwise). 300 MB, about 11% of
+  a core, 29 °C.
+- **Earring (v0.4.1)**: the confused, surprised and thinking frames showed a drop earring instead of the hoop. Gemini had
+  drawn one on the puzzled (hand in her hair) pick; the standing pick's hoop is grafted onto it now
+  (`gemini_full.py --graft puzzled stand 618 380 660 452`; the pick as it was is in `picks-replaced/`). Parliament's
+  puzzled frames had specks of the cut-out drop earring's shine left below the hoop; `build_body.py` cuts those too.
+
+## Hoop and physics record (2026-12-10, app v0.5)
+
+- **Bigger gold hoops**: the user picked candidate 16 of `gemini_full.py --fix stand 7` (a medium plain gold hoop,
+  about half her ear's height). The ring was cut out along a fitted ellipse into `owl-avatar/art/source/jewelry/
+  hoop.png` (+ `hoop.json`: its place on the standing pick and its pivot, the top of the ring, which passes behind her
+  earlobe). Parliament: `build_body.py rehoop()` paints out the small hoop of the waist-up pictures and hangs the
+  sprite (everyday, cheer, puzzled, bathrobe, bikini, nightgown; not the snow coat's earmuffs or the workout picture's
+  own gold hoop). Phone: the picks have it grafted in (`gemini_full.py --graft ... --was`, originals in
+  `picks-replaced/`), but `build_full.py` saves the pose pictures without it (an earring-free Gemini edit,
+  `picks/stand-bare.jpg`, laid into the hoop's footprint) and ships the sprite: the app hangs and swings it.
+- **Physics** (`app/src/house/owl/nyx/face/Physics.java`): her body's motion is the anchor: where the director draws
+  her (sway, breathing, the moods' bounces, now unrounded: `Pose.at`) followed through a short critically damped
+  spring, plus the scenes' own moves (`Physics.MOVES`: a hop on each jumping jack, side steps in the dance, a dip per
+  workout rep, toe-tap bobs, hip shifts in the poses). Each change in its velocity is an impulse on the soft parts:
+  her chest (2.6 Hz spring, mostly up-down), her hair (1.5 Hz, mostly sideways) and the hoop (a 2 Hz pendulum; at
+  1.4 Hz the jumping jacks pumped it to its limit). A twirl ends with a kick. Rig bends the pictures with a mesh
+  (`drawBitmapMesh`, 27 cells across; the face patch through the same field) in three soft regions hung off each
+  picture's face centre (`"heads"` in the manifests); her face never bends. Scene pictures have their earring drawn
+  in: there the region under it swings with the pendulum. Pictures with her hands on her chest don't bounce it.
+- **Measured** (`tools/nyx face status` reports the springs, fps and draw time): 30 fps while anything moves, about
+  1 ms a frame; jumping jacks move her chest and hair about ±5 units and the hoop a few degrees, the dance swings the
+  hoop about ±10°, everything settles within a second or two of her stopping.
+- Parliament got the same physics the same day (`owl-avatar/owl_avatar/soft.py`, numpy: about 13 ms a frame on the Pi 5
+  while she moves; the region shapes are cached per face position), with the phone's short step fade between scene
+  pictures. Its earrings are drawn in, so they swing as the phone's scene pictures' do.
+- App v0.5.1: dance-3's lowered arm ended at the wrist (drawn so by Gemini). The user picked candidate 5 of four
+  with her hand drawn in; only its arm was grafted into the pick (the old one is in picks-replaced/). Parliament's
+  waist-up dance-3 crops above the hand, so it needed nothing.
+- App v0.5.2: the workout rep was a squat (her whole body jumped between up and down). It's now a curl like
+  parliament's: workout-down and workout-wake are edits of workout-up with only her arms and face changed (user's
+  picks: candidates 4 and 4), and the prompt for workout-down says so. The rep's body move in Physics.java and
+  owl_avatar/soft.py is now a 1-unit bob instead of the squat's dip.
+- App v0.5.3, after a check of all 56 scene pictures:
+  - Dark green-grey blotches on her jeans (celery, snack-bite, dance-caught, a little in rain-catch) were the
+    build's, not Gemini's: build_full.shift_bg recoloured every pixel near the backdrop's colour, and her jeans'
+    shading lies within reach of it. Now only backdrop-coloured pixels joined to the picture's edge are recoloured,
+    plus anything very close (TIGHT 16: the backdrop in gaps in her hair). owl-avatar's build_body.match_bg works
+    the same way but hasn't shown it (its frames end at her hips).
+  - jj-closed's leggings flared at the ankle; candidate 4's skin-tight ones grafted in (the user's pick).
+  - pose-1/2/3 show both eyes (no bangs over one); fixes were offered and the user kept them as they are.
+  - Rain and snow fell only over the waist-up frame's 480x640 (mapped onto her, so they stopped at her waist and
+    didn't reach the screen's sides). Fx.field() gets the whole screen in that space; they fall over all of it.
+
+## Settings, floor and shadows (2026-12-10, app v0.6)
+
+- She stands somewhere now: five painted settings behind her (art/gemini_settings.py, the user picked each):
+  her room (room 1), the same room at night (bedroom, for sleep), a rainy park path (rain), the same park in snow
+  (snow) and a beach (sunny). The scene picks the place (Rig.SCENE_SETTING), else her outfit (nightgown, bikini,
+  snow coat), else her room. A change cross-fades over 1 s.
+- Every picture of her is a cutout now (WebP with alpha; build_full.cutout: the edge-joined backdrop clear, her
+  edge part-clear with the backdrop's colour taken out). Each one's feet on the floor ("feet" in the manifests,
+  x0, x1, y per foot; a raised foot isn't one) place her shadows (v0.6.1, after the user saw her hovering over one
+  oval below her feet): a small dark one tucked behind each sole and a faint wide one behind both; as she hops the
+  feet's go and the wide one shrinks and fades.
+- Cross-fades between pictures are a true dissolve in a layer (prev x (1 - k) + cur x k, BlendMode.PLUS), since a
+  cutout no longer hides the picture under it.
+- The weather lands on the setting's ground (its far edge "far" in settings/manifest.json, down to the screen's
+  bottom): raindrops splash (a ripple and two droplets, smaller farther back), snowflakes settle and melt over 7 s.
+  Whatever lands farther back than her feet is drawn behind her.
+- Backdrop trapped between strands of her hair (a shade bluer than the rest, so the cutout kept it: the user saw it
+  in the lollipop scene) is cleared too: build_full.pockets(), above her waist only, since her jeans' highlights are
+  that colour. Parliament got the same settings and cutouts the same day.
+- v0.6.5: her room is the night version (bedroom) in the evening too, from 18:00 (the scenes' "evening") to the
+  morning, and in the night hours (Pose.dark), so it matches the screen dimming. Same on parliament.
+- v0.6.6: three more places, picked by the user: a kitchen (coffee, snack, celery), a living room (reading,
+  sketching, dozing) and a workout corner (workout, jumping jacks). The first candidates had furniture too big for
+  her; gemini_settings.py now sends a size guide (her silhouette where and as big as the phone draws her: her
+  standing picture at its own size, 422 px down). In the evening and at night they use their own evening version
+  (kitchen-night, living-night, v0.6.7, the user's picks: lamps on, a dusky window), else the night room.
+- v0.6.8: a tap (or a talk) that cuts a scene short no longer sends her back to her room: she stays in that scene's
+  place until the next scene starts (Pose.place). A scene that runs its course still ends in her room; asleep, bed.

@@ -1,0 +1,767 @@
+package house.owl.nyx.face;
+
+import android.content.res.AssetManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BlendMode;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.SystemClock;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Her art and how to compose it: owl-avatar's Rig in frame mode, head to toe for the tall screen. The pictures are
+ * owl-avatar's art/build_full.py's (assets/avatar/full-*, 1080x1920): per outfit her pose pictures, and each
+ * expression a face patch laid on its pose picture; the scene pictures whole, loaded when their scene starts.
+ * Frames cross-fade; then the set's think bubbles, the layer art's effect overlays (fx-heart, fx-listen...),
+ * particles, the gum bubble and the twirl; the night's dimming last.
+ *
+ * Everything is drawn in a 480-wide space (one picture pixel is 480/1080), H tall; the caller scales the canvas.
+ * Effect positions (scenes.py, the director, the waist-up sets' bubbles) are in the waist-up 480x640 frames' space:
+ * they're drawn through the set's "map" into this one, so they land on her.
+ */
+final class Rig {
+    static final String TAG = "NyxFace";
+    static final float W = 480, PIC_W = 1080, PIC_H = 1920, K = W / PIC_W, H = PIC_H * K;
+    private static final double FADE_S = 0.16, STEP_FADE_S = 0.05;
+    private static final int SCENE_CACHE = 10;
+    private static final Map<String, int[]> FX_NUDGE = Map.of("fx-listen", new int[]{0, -170});
+    private static final Map<String, String> FALLBACK = Map.of("fx-think-4", "fx-think-3", "fx-think-5", "fx-think-3",
+            "fx-think-6", "fx-think-3");
+
+    /** A frame: a picture, and maybe a face patch laid on it at (ax, ay) picture pixels. */
+    static final class Pic {
+        final Bitmap base, patch;
+        final int ax, ay;
+        float hx = 540, hy = 330;                    // her face's centre (picture pixels): the soft parts hang off it
+        float[] feet;                                // where her feet touch the floor: x0, x1, y (picture pixels)
+        boolean soft, chest = true, hoop;            // her hair and chest move; her chest too; the set's hoop on her
+
+        Pic(Bitmap base, Bitmap patch, int ax, int ay) {
+            this.base = base;
+            this.patch = patch;
+            this.ax = ax;
+            this.ay = ay;
+        }
+    }
+
+    /** Pictures with her hands on her chest: it doesn't bounce under them. */
+    private static final Set<String> NO_CHEST = Set.of("pose-3", "pose-wake", "dance-caught");
+
+    /** One loaded frame set (her conversation frames in one outfit). */
+    static final class Set_ {
+        final String name;
+        final Map<String, Pic> frames = new HashMap<>();
+        final Map<String, Bitmap> setFx = new HashMap<>();
+        final Map<String, int[]> setFxPos = new HashMap<>();
+        Map<String, int[]> fxNudge = FX_NUDGE;
+        int[] fxShift = {0, 0};
+        float[] map = {1, 0, 0};                     // waist-up space -> this one: scale, tx, ty
+        int bg = 0xFF333F4F;
+        Bitmap hoop;                                 // her gold hoop, hung at hoopAt + pivot (picture pixels)
+        float[] hoopAt, hoopPivot;
+
+        Set_(String name) {
+            this.name = name;
+        }
+    }
+
+    private final AssetManager am;
+    private final Set<String> dirs = new HashSet<>();
+    private final Avatar avatar;
+    private final Set<String> sceneNames = new HashSet<>();
+    private final Map<String, int[]> sceneShift = new HashMap<>();
+    private final Map<String, float[]> sceneHeads = new HashMap<>(), sceneFeet = new HashMap<>();
+    private String sceneFormat = "jpg";
+    final Physics physics = new Physics();
+    private boolean twirling;
+    private final Map<String, Pic> sceneCache = Collections.synchronizedMap(
+            new LinkedHashMap<String, Pic>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Pic> e) {
+                    return size() > SCENE_CACHE;
+                }
+            });
+    private String lastScene;
+    private final Map<String, Bitmap> layerFx = new HashMap<>();
+    private final Map<String, int[]> layerPos = new HashMap<>();
+    private Set_ set;
+    private volatile Set_ pending;
+    private volatile String loading;
+    String outfit = "everyday";
+    final Fx fx = new Fx();
+
+    // ------------------------------------------------------------------ where she is: the painted settings
+    /** A setting: its picture (the whole screen, loaded when first needed), how far down its ground starts (picture
+     * pixels) and what that ground is ("floor", "wet", "snow", "sand": the weather lands on it). */
+    static final class Setting {
+        final String file, ground;
+        final float far;
+        Bitmap bmp;
+
+        Setting(String file, String ground, float far) {
+            this.file = file;
+            this.ground = ground;
+            this.far = far;
+        }
+    }
+
+    /** The scenes that play somewhere of their own; then her outfit says; else her room. */
+    private static final Map<String, String> SCENE_SETTING = Map.ofEntries(Map.entry("rain", "rain"),
+            Map.entry("snow", "snow"), Map.entry("sunny", "beach"), Map.entry("sleep", "bedroom"),
+            Map.entry("coffee", "kitchen"), Map.entry("snack", "kitchen"), Map.entry("celery", "kitchen"),
+            Map.entry("reading", "living"), Map.entry("sketching", "living"), Map.entry("dozing", "living"),
+            Map.entry("workout", "gym"), Map.entry("jumping", "gym"));
+    /** In the evening and at night these are their NAME-night if there is one, else the night room. */
+    private static final java.util.Set<String> INDOOR = java.util.Set.of("room", "kitchen", "living", "gym");
+    private static final Map<String, String> OUTFIT_SETTING = Map.of("nightgown", "bedroom", "bikini", "beach",
+            "snowcoat", "snow");
+    private static final double SETTING_FADE_S = 1.0;
+    private static final float SETTING_H = 2340;            // a setting's picture is 1080 x 2340: the whole screen
+    private final Map<String, Setting> settings = new HashMap<>();
+    private String settingNow, settingPrev;
+    private double settingT0 = -1e9;
+    private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint layerA = new Paint(), layerB = new Paint();
+
+    private String[] prev, cur;                       // {frame, offx, offy}
+    private double fadeT0 = -1e9, fadeLen = FADE_S;
+    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint bgPaint = new Paint();
+    private final Paint dimPaint = new Paint();
+    private final RectF dst = new RectF();
+
+    Rig(AssetManager am, Avatar avatar) throws IOException {
+        this.am = am;
+        this.avatar = avatar;
+        dirs.addAll(Arrays.asList(am.list("avatar")));
+        dimPaint.setBlendMode(BlendMode.MULTIPLY);
+        loadLayerFx();
+        loadScenes();
+        loadSettings();
+        layerB.setBlendMode(BlendMode.PLUS);
+        set = loadSet("everyday");
+    }
+
+    private static double mono() {
+        return SystemClock.uptimeMillis() / 1000.0;
+    }
+
+    private JSONObject json(String path) throws IOException {
+        try (InputStream in = am.open(path)) {
+            return new JSONObject(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (org.json.JSONException e) {
+            throw new IOException(path + ": " + e.getMessage());
+        }
+    }
+
+    private Bitmap bitmap(String path) throws IOException {
+        try (InputStream in = am.open(path)) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            Bitmap b = BitmapFactory.decodeStream(in, null, o);
+            if (b == null) throw new IOException("can't decode " + path);
+            b.prepareToDraw();
+            return b;
+        }
+    }
+
+    private static float[] floats(JSONArray a, float[] dflt) throws org.json.JSONException {
+        if (a == null) return dflt;
+        float[] f = new float[a.length()];
+        for (int i = 0; i < f.length; i++) f[i] = (float) a.getDouble(i);
+        return f;
+    }
+
+    private void loadLayerFx() throws IOException {
+        try {
+            JSONObject layers = json("avatar/manifest.json").getJSONObject("layers");
+            for (Iterator<String> it = layers.keys(); it.hasNext(); ) {
+                String lid = it.next();
+                if (!lid.startsWith("fx-")) continue;
+                JSONArray p = layers.getJSONArray(lid);
+                layerPos.put(lid, new int[]{p.getInt(0), p.getInt(1)});
+                layerFx.put(lid, bitmap("avatar/" + lid + ".png"));
+            }
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    private void loadSettings() throws IOException {
+        if (!dirs.contains("settings")) return;
+        try {
+            JSONObject m = json("avatar/settings/manifest.json");
+            for (Iterator<String> it = m.keys(); it.hasNext(); ) {
+                String k = it.next();
+                JSONObject v = m.getJSONObject(k);
+                settings.put(k, new Setting(v.getString("file"), v.optString("ground", "floor"),
+                        (float) v.getDouble("far")));
+            }
+            Log.i(TAG, "art: " + settings.size() + " settings");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    private Setting setting(String name) {
+        Setting st = name == null ? null : settings.get(name);
+        if (st != null && st.bmp == null) {
+            try {
+                st.bmp = bitmap("avatar/settings/" + st.file);
+            } catch (IOException e) {
+                Log.w(TAG, "setting " + name, e);
+                return null;
+            }
+        }
+        return st != null && st.bmp != null ? st : null;
+    }
+
+    /** Where she is now: the scene's place, or her outfit's, or her room (its night version in the evening). */
+    private String settingFor(Director.Pose pose) {
+        String s = pose.place != null ? SCENE_SETTING.get(pose.place) : null;
+        if (s == null) s = OUTFIT_SETTING.get(set.name);
+        if (s == null) s = "room";
+        if (!INDOOR.contains(s) || !pose.dark) return s;
+        return settings.containsKey(s + "-night") ? s + "-night" : "bedroom";   // the evening and the night: lamps on
+    }
+
+    /** The setting (cross-fading from the last one) over the whole screen; the one now, or null if there are none. */
+    private Setting drawSetting(Canvas c, RectF screen, Director.Pose pose, double mono) {
+        String want = settingFor(pose);
+        if (!want.equals(settingNow)) {
+            settingPrev = settingNow;
+            settingNow = want;
+            settingT0 = settingPrev == null ? -1e9 : mono;
+        }
+        Setting now = setting(settingNow);
+        if (now == null) {
+            bgPaint.setColor(set.bg);
+            c.drawRect(screen, bgPaint);
+            return null;
+        }
+        double k = (mono - settingT0) / SETTING_FADE_S;
+        Setting was = k < 1 ? setting(settingPrev) : null;
+        if (was != null) c.drawBitmap(was.bmp, null, screen, paintAt(255));
+        c.drawBitmap(now.bmp, null, screen, paintAt(was != null ? (int) (255 * Math.max(0, k)) : 255));
+        paint.setAlpha(255);
+        return now;
+    }
+
+    private Paint paintAt(int alpha) {
+        paint.setAlpha(alpha);
+        return paint;
+    }
+
+    /** Her shadows on the floor: for each foot on it a small dark one tucked behind its sole (she stands on it, not
+     * above it), and a faint wide one under both. As she hops the feet's shadows go (they're not touching) and the
+     * wide one shrinks and fades. (x, y): her place now, without the hop. feet: x0, x1, y per foot, picture pixels. */
+    private void shadow(Canvas c, Pic p, float x, float y, float hop, boolean beach) {
+        if (p == null || p.feet == null || p.feet.length < 3) return;
+        float up = Math.min(1, Math.max(0, hop) / 40f);
+        float l = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
+        for (int i = 0; i + 2 < p.feet.length; i += 3) {
+            l = Math.min(l, p.feet[i]);
+            r = Math.max(r, p.feet[i + 1]);
+            b = Math.max(b, p.feet[i + 2]);
+        }
+        // the wide one, behind both feet
+        float rx = ((r - l) * K * 0.55f + 14) * (1 - 0.3f * up), ry = rx * 0.16f;
+        oval(c, x + (l + r) / 2 * K, y + b * K - ry * 0.9f, rx, ry, (int) ((beach ? 90 : 70) * (1 - 0.6f * up)));
+        if (up >= 1) return;
+        for (int i = 0; i + 2 < p.feet.length; i += 3) {             // each foot's own, where it meets the floor
+            float fw = (p.feet[i + 1] - p.feet[i]) * K;
+            float frx = fw * 0.6f + 3, fry = Math.max(3, frx * 0.3f);
+            oval(c, x + (p.feet[i] + p.feet[i + 1]) / 2 * K, y + p.feet[i + 2] * K - fry * 0.8f, frx, fry,
+                    (int) ((beach ? 200 : 175) * (1 - up)));
+        }
+    }
+
+    private void oval(Canvas c, float cx, float cy, float rx, float ry, int a) {
+        if (a <= 0 || rx <= 0) return;
+        shadowPaint.setShader(new android.graphics.RadialGradient(cx, cy, rx,
+                new int[]{(a << 24), ((a / 2) << 24), 0}, new float[]{0, 0.5f, 1},
+                android.graphics.Shader.TileMode.CLAMP));
+        c.save();
+        c.scale(1, ry / rx, cx, cy);
+        c.drawCircle(cx, cy, rx, shadowPaint);
+        c.restore();
+    }
+
+    /** The scene pictures' names (each is loaded when its scene starts). */
+    private void loadScenes() throws IOException {
+        if (!dirs.contains("full-scenes")) return;
+        try {
+            JSONObject m = json("avatar/full-scenes/manifest.json");
+            for (Iterator<String> it = m.getJSONObject("frames").keys(); it.hasNext(); ) sceneNames.add(it.next());
+            JSONObject hd = m.optJSONObject("heads");
+            if (hd != null) {
+                for (Iterator<String> it = hd.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    sceneHeads.put(k, floats(hd.getJSONArray(k), null));
+                }
+            }
+            JSONObject ft = m.optJSONObject("feet");
+            if (ft != null) {
+                for (Iterator<String> it = ft.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    JSONArray v = ft.optJSONArray(k);
+                    if (v != null) sceneFeet.put(k, floats(v, null));
+                }
+            }
+            sceneFormat = m.optString("format", "jpg");
+            JSONObject sh = m.optJSONObject("shift");
+            if (sh != null) {
+                for (Iterator<String> it = sh.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    JSONArray v = sh.getJSONArray(k);
+                    sceneShift.put(k, new int[]{v.getInt(0), v.getInt(1)});
+                }
+            }
+            Log.i(TAG, "art: " + sceneNames.size() + " scene pictures");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    private Pic scenePic(String fid) {
+        Pic p = sceneCache.get(fid);
+        if (p != null || !sceneNames.contains(fid)) return p;
+        try {
+            p = new Pic(bitmap("avatar/full-scenes/" + fid + "." + sceneFormat), null, 0, 0);
+            p.feet = sceneFeet.get(fid);
+            float[] h = sceneHeads.get(fid);
+            if (h != null) {
+                p.hx = h[0];
+                p.hy = h[1];
+            }
+            p.soft = Physics.MOVES.containsKey(fid);
+            p.chest = !NO_CHEST.contains(fid);
+            sceneCache.put(fid, p);
+        } catch (IOException e) {
+            Log.w(TAG, "scene picture " + fid, e);
+        }
+        return p;
+    }
+
+    /** A scene started: decode its pictures (and its variant's) off the drawing thread. */
+    private void prefetch(String scene) {
+        Avatar.Scene sc = scene == null ? null : avatar.byName.get(scene);
+        if (sc == null) return;
+        Set<String> want = new HashSet<>(sc.frames());
+        Avatar.Scene v = sc.variant == null ? null : avatar.byName.get(sc.variant);
+        if (v != null) want.addAll(v.frames());
+        new Thread(() -> {
+            for (String f : want) scenePic(f);
+        }, "nyx-scene").start();
+    }
+
+    boolean hasOutfit(String o) {
+        return o.equals("everyday") || dirs.contains("full-body-" + o);
+    }
+
+    boolean hasFrames(Set<String> names) {
+        for (String n : names) if (!set.frames.containsKey(n) && !sceneNames.contains(n)) return false;
+        return true;
+    }
+
+    private Set_ loadSet(String o) throws IOException {
+        String d = "avatar/full-body" + (o.equals("everyday") ? "" : "-" + o);
+        long t0 = SystemClock.uptimeMillis();
+        Set_ s = new Set_(o);
+        try {
+            JSONObject m = json(d + "/manifest.json");
+            JSONObject fr = m.getJSONObject("frames"), patches = m.getJSONObject("patches");
+            JSONObject heads = m.optJSONObject("heads");
+            JSONObject feet = m.optJSONObject("feet");
+            JSONObject hoop = m.optJSONObject("hoop");
+            if (hoop != null) {
+                s.hoop = bitmap(d + "/" + hoop.getString("file"));
+                s.hoopAt = floats(hoop.getJSONArray("at"), null);
+                s.hoopPivot = floats(hoop.getJSONArray("pivot"), null);
+            }
+            Map<String, Bitmap> loaded = new HashMap<>();
+            Map<String, Pic> pics = new HashMap<>();
+            for (Iterator<String> it = fr.keys(); it.hasNext(); ) {
+                String fid = it.next(), pn = fr.getString(fid);
+                Pic p = pics.get(pn);
+                if (p == null) {
+                    JSONObject pj = patches.getJSONObject(pn);
+                    String bn = pj.getString("base");
+                    Bitmap base = loaded.get(bn);
+                    if (base == null) loaded.put(bn, base = bitmap(d + "/" + bn));
+                    JSONArray at = pj.getJSONArray("at");
+                    pics.put(pn, p = new Pic(base, bitmap(d + "/" + pn), at.getInt(0), at.getInt(1)));
+                    JSONArray h = heads == null ? null : heads.optJSONArray(bn);
+                    if (h != null) {
+                        p.hx = (float) h.getDouble(0);
+                        p.hy = (float) h.getDouble(1);
+                    }
+                    JSONArray fa = feet == null ? null : feet.optJSONArray(bn);
+                    if (fa != null) p.feet = floats(fa, null);
+                    p.soft = true;
+                    p.hoop = s.hoop != null;
+                }
+                s.frames.put(fid, p);
+            }
+            s.map = floats(m.optJSONArray("map"), s.map);
+            JSONArray bg = m.optJSONArray("bg");
+            if (bg != null) s.bg = Fx.rgb(bg.getInt(0), bg.getInt(1), bg.getInt(2));
+            JSONObject nudge = m.optJSONObject("fx_nudge");
+            if (nudge != null) {
+                s.fxNudge = new HashMap<>();
+                for (Iterator<String> it = nudge.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    JSONArray v = nudge.getJSONArray(k);
+                    s.fxNudge.put(k, new int[]{v.getInt(0), v.getInt(1)});
+                }
+            }
+            JSONObject sfx = m.optJSONObject("fx");
+            if (sfx != null) {
+                for (Iterator<String> it = sfx.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    JSONObject v = sfx.getJSONObject(k);
+                    s.setFx.put(k, bitmap(d + "/" + v.getString("file")));
+                    JSONArray p = v.getJSONArray("pos");
+                    s.setFxPos.put(k, new int[]{p.getInt(0), p.getInt(1)});
+                }
+            }
+            JSONArray head = m.optJSONArray("head");
+            int hx = head != null ? head.getInt(0) : 240, hy = head != null ? head.getInt(1) : 270;
+            s.fxShift = new int[]{hx - 240, hy - 270};
+            Log.i(TAG, "art: " + d + " (" + s.frames.size() + " frames, " + pics.size() + " faces on "
+                    + loaded.size() + " pictures, " + (SystemClock.uptimeMillis() - t0) + " ms)");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+        return s;
+    }
+
+    /** Start loading an outfit's frames in the background (the twirl hides the swap). */
+    void prepare(String o) {
+        if (o == null || o.equals(set.name) || o.equals(loading) || (pending != null && pending.name.equals(o))) return;
+        if (!hasOutfit(o)) return;
+        loading = o;
+        new Thread(() -> {
+            try {
+                pending = loadSet(o);
+            } catch (IOException e) {
+                Log.w(TAG, "outfit " + o, e);
+            } finally {
+                loading = null;
+            }
+        }, "nyx-outfit").start();
+    }
+
+    /** Her conversation frames in this outfit (loaded now if prepare() hasn't finished). */
+    void useOutfit(String o) {
+        if (o == null || o.equals(set.name) || !hasOutfit(o)) return;
+        Set_ p = pending;
+        if (p != null && p.name.equals(o)) {
+            set = p;
+            pending = null;
+        } else {
+            try {
+                set = loadSet(o);
+            } catch (IOException e) {
+                Log.w(TAG, "outfit " + o, e);
+                return;
+            }
+        }
+        outfit = o;
+        prev = cur = null;
+    }
+
+    private Pic frame(String fid) {
+        Pic p = set.frames.get(fid);
+        return p != null ? p : scenePic(fid);
+    }
+
+    private boolean has(String fid) {
+        return set.frames.containsKey(fid) || sceneNames.contains(fid);
+    }
+
+    /** The nearest frame the set has: talking-3.closed -> talking-3 -> talking-1 -> neutral-1. */
+    String resolveFrame(String fid) {
+        if (fid == null) fid = "neutral-1";
+        int dot = fid.indexOf('.');
+        String base = dot < 0 ? fid : fid.substring(0, dot), mod = dot < 0 ? "" : fid.substring(dot);
+        if (!has(fid) && !has(base) && avatar.placeholders.containsKey(base)) fid = avatar.placeholders.get(base) + mod;
+        while (!fid.isEmpty() && !has(fid)) {
+            if (fid.contains(".")) {
+                fid = fid.substring(0, fid.lastIndexOf('.'));
+            } else if (fid.contains("-") && !fid.substring(fid.lastIndexOf('-') + 1).equals("1")) {
+                fid = fid.substring(0, fid.lastIndexOf('-')) + "-1";
+            } else {
+                fid = "neutral-1";
+                break;
+            }
+        }
+        return has(fid) ? fid : set.frames.keySet().iterator().next();
+    }
+
+    boolean fading() {
+        return mono() - fadeT0 < fadeLen;
+    }
+
+    boolean busy(Director.Pose p) {
+        return fading() || fx.live() || !p.effects.isEmpty() || p.bubble != null || p.twirl != null || moving()
+                || mono() - settingT0 < SETTING_FADE_S;
+    }
+
+    /** Whether her hair, chest or earring is still moving (or she is, in a scene's move). */
+    boolean moving() {
+        return physics.moving(mono());
+    }
+
+    /** Her head's top, in this space (the caption stage ends above it). */
+    float headTop() {
+        return 150 * K;
+    }
+
+    private void pic(Canvas c, Pic p, float x, float y, int alpha) {
+        if (p == null) return;
+        paint.setAlpha(alpha);
+        boolean bent = p.soft && warp.set(p, physics);
+        if (bent) {
+            mesh(c, p.base, 0, 0, x, y, BASE_MESH);
+            if (p.patch != null) mesh(c, p.patch, p.ax, p.ay, x, y, PATCH_MESH);
+        } else {
+            dst.set(x, y, x + p.base.getWidth() * K, y + p.base.getHeight() * K);
+            c.drawBitmap(p.base, null, dst, paint);
+            if (p.patch != null) {
+                float px = x + p.ax * K, py = y + p.ay * K;
+                dst.set(px, py, px + p.patch.getWidth() * K, py + p.patch.getHeight() * K);
+                c.drawBitmap(p.patch, null, dst, paint);
+            }
+        }
+        if (p.hoop && set.hoop != null) {                // her hoop, swinging from her earlobe
+            c.save();
+            c.translate(x + (set.hoopAt[0] + set.hoopPivot[0]) * K, y + (set.hoopAt[1] + set.hoopPivot[1]) * K);
+            c.rotate((float) Math.toDegrees(-physics.theta));
+            dst.set(-set.hoopPivot[0] * K, -set.hoopPivot[1] * K, (set.hoop.getWidth() - set.hoopPivot[0]) * K,
+                    (set.hoop.getHeight() - set.hoopPivot[1]) * K);
+            c.drawBitmap(set.hoop, null, dst, paint);
+            c.restore();
+        }
+    }
+
+    // ------------------------------------------------------------------ the soft parts, bent
+    private static final int BASE_MESH = 27, PATCH_MESH = 8;     // cells across (and as square as fits down)
+    private final Warp warp = new Warp();
+    private float[] verts = new float[0];
+    private final float[] dxy = new float[2];
+
+    /** b drawn through a mesh whose points the soft parts move; (ox, oy) its place on the picture (pixels). */
+    private void mesh(Canvas c, Bitmap b, int ox, int oy, float x, float y, int across) {
+        int mw = across, mh = Math.max(1, Math.round(across * (float) b.getHeight() / b.getWidth()));
+        int n = (mw + 1) * (mh + 1) * 2;
+        if (verts.length < n) verts = new float[n];
+        int i = 0;
+        for (int r = 0; r <= mh; r++) {
+            float py = oy + b.getHeight() * (float) r / mh;
+            for (int q = 0; q <= mw; q++) {
+                float px = ox + b.getWidth() * (float) q / mw;
+                warp.at(px, py, dxy);
+                verts[i++] = px + dxy[0];
+                verts[i++] = py + dxy[1];
+            }
+        }
+        c.save();
+        c.translate(x, y);
+        c.scale(K, K);
+        c.drawBitmapMesh(b, mw, mh, verts, 0, null, 0, paint);
+        c.restore();
+    }
+
+    /**
+     * Where the soft parts are on one picture (picture pixels), hung off her face: her chest, her hair on each side
+     * (springs), and where the picture has her earring drawn in (no hoop of the set's), the earring swinging with
+     * the hoop's pendulum. Her face itself never bends (the soft parts fade out towards it).
+     */
+    static final class Warp {
+        private final float[] r = new float[3 * 6];  // cx, cy, rx, ry, dx, dy
+        private int n;
+        private float fx, fy, ex = Float.NaN, ey, ecx, ecy, eth;
+
+        /** Set up for p now; false if nothing on it is out of place enough to bend it. */
+        boolean set(Pic p, Physics ph) {
+            float cdx = ph.chest.x / K, cdy = ph.chest.y / K, hdx = ph.hair.x / K, hdy = ph.hair.y / K;
+            n = 0;
+            if (p.chest) add(p.hx - 20, p.hy + 370, 150, 95, cdx, cdy);
+            add(p.hx - 150, p.hy + 190, 80, 130, hdx, hdy);
+            add(p.hx + 140, p.hy + 170, 90, 130, hdx, hdy);
+            fx = p.hx;
+            fy = p.hy + 10;
+            ex = p.hoop ? Float.NaN : p.hx + 99;
+            ey = p.hy + 80;
+            ecx = p.hx + 100;
+            ecy = p.hy + 130;
+            eth = ph.theta;
+            float most = Math.max(Math.max(Math.abs(cdx), Math.abs(cdy)), Math.max(Math.abs(hdx), Math.abs(hdy)));
+            return most > 0.3f || (!p.hoop && Math.abs(eth) * 100 > 0.3f);
+        }
+
+        private void add(float cx, float cy, float rx, float ry, float dx, float dy) {
+            int o = n++ * 6;
+            r[o] = cx;
+            r[o + 1] = cy;
+            r[o + 2] = rx;
+            r[o + 3] = ry;
+            r[o + 4] = dx;
+            r[o + 5] = dy;
+        }
+
+        void at(float x, float y, float[] out) {
+            float dx = 0, dy = 0;
+            for (int i = 0; i < n; i++) {
+                int o = i * 6;
+                float u = (x - r[o]) / r[o + 2], v = (y - r[o + 1]) / r[o + 3], q = u * u + v * v;
+                if (q < 1) {
+                    float w = (1 - q) * (1 - q);
+                    dx += w * r[o + 4];
+                    dy += w * r[o + 5];
+                }
+            }
+            float u = (x - fx) / 115, v = (y - fy) / 135, q = (float) Math.sqrt(u * u + v * v);
+            float k = q <= 1 ? 0 : q >= 1.4f ? 1 : (q - 1) / 0.4f;
+            k = k * k * (3 - 2 * k);
+            dx *= k;
+            dy *= k;
+            if (!Float.isNaN(ex) && y > ey) {            // the earring drawn in: swung about its top
+                float a = (x - ecx) / 45, b = (y - ecy) / 70, e = a * a + b * b;
+                if (e < 1) dx += (1 - e) * (1 - e) * eth * (y - ey);
+            }
+            out[0] = dx;
+            out[1] = dy;
+        }
+    }
+
+    private void bmp(Canvas c, Bitmap b, float x, float y, int alpha) {
+        paint.setAlpha(alpha);
+        dst.set(x, y, x + b.getWidth(), y + b.getHeight());
+        c.drawBitmap(b, null, dst, paint);
+    }
+
+    /** Paint her (480 x H space): the frame with its cross-fade, the effects, the bubble, particles, twirl. */
+    void draw(Canvas c, Director.Pose pose, double now, RectF screen) {
+        if (!java.util.Objects.equals(pose.scene, lastScene)) {
+            lastScene = pose.scene;
+            prefetch(pose.scene);
+        }
+        float m = set.map[0], sl = screen != null ? screen.left : 0, st = screen != null ? screen.top : 0,
+                sr = screen != null ? screen.right : W, sb = screen != null ? screen.bottom : H;
+        fx.field((sl - set.map[1]) / m, (st - set.map[2]) / m, (sr - set.map[1]) / m, (sb - set.map[2]) / m);
+        String fid = resolveFrame(pose.frame);
+        double mono = mono();
+        String base = fid.split("\\.")[0];
+        if (cur != null && !cur[0].split("\\.")[0].equals(base) && has(cur[0])) {
+            prev = cur;
+            fadeT0 = mono;
+            // between two scene pictures (a dance step, a jumping jack) nearly a cut: her whole body moves, and a
+            // cross-fade would show two of her
+            boolean steps = sceneNames.contains(base) && sceneNames.contains(cur[0].split("\\.")[0]);
+            fadeLen = pose.fade != null ? pose.fade : steps ? STEP_FADE_S : FADE_S;
+        }
+        physics.frame(base, mono);
+        if (pose.twirl == null && twirling) physics.spun();
+        twirling = pose.twirl != null;
+        physics.update(mono, pose.at[0], pose.at[1]);
+        float[] mv = physics.offset(mono);
+        float atx = pose.at[0] + mv[0], aty = pose.at[1] + mv[1];
+        cur = new String[]{fid, String.valueOf(atx), String.valueOf(aty)};
+        double k = (mono - fadeT0) / fadeLen;
+        boolean fading = prev != null && k < 1 && has(prev[0]);
+        Pic now_ = frame(fid), was = fading ? frame(prev[0]) : null;
+
+        // where she is, her shadow on its floor, and what's behind her
+        RectF scr = screen != null ? screen : new RectF(0, 0, W, H);
+        Setting place = drawSetting(c, scr, pose, mono);
+        float hop = physics.hop(mono);
+        Pic shadowed = now_ != null && now_.feet != null ? now_ : was;
+        float feetY = Float.NaN;
+        if (shadowed != null && shadowed.feet != null) {
+            float sx = shadowed == now_ ? atx : Float.parseFloat(prev[1]);
+            float sy = (shadowed == now_ ? aty : Float.parseFloat(prev[2])) + hop;
+            shadow(c, shadowed, sx, sy, hop, place != null && place.ground.equals("sand"));
+            float lowest = 0;
+            for (int i = 2; i < shadowed.feet.length; i += 3) lowest = Math.max(lowest, shadowed.feet[i]);
+            feetY = sy + lowest * K;
+        }
+        float far = place == null ? Float.NaN : scr.top + place.far / SETTING_H * scr.height();
+        fx.ground(place == null ? null : place.ground, (far - set.map[2]) / m, (feetY - set.map[2]) / m);
+        fx.update(now, pose.effects, pose.bursts);
+        int[] sh = sceneShift.getOrDefault(base, new int[]{0, 0});
+        c.save();
+        c.translate(set.map[1] + sh[0], set.map[2] + sh[1]);
+        c.scale(set.map[0], set.map[0]);
+        fx.draw(c, now, true);
+        c.restore();
+
+        // her: a cross-fade is a true dissolve (prev * (1 - k) + cur * k, in a layer of its own), so where only the
+        // old picture has her she fades out rather than staying until the end
+        int ox = pose.head[0], oy = pose.body[1];
+        if (fading) {
+            c.saveLayer(scr, null);
+            layerA.setAlpha((int) (255 * (1 - k)));
+            c.saveLayer(scr, layerA);
+            pic(c, was, Float.parseFloat(prev[1]), Float.parseFloat(prev[2]), 255);
+            c.restore();
+            layerB.setAlpha((int) (255 * Math.max(0, k)));
+            c.saveLayer(scr, layerB);
+            pic(c, now_, atx, aty, 255);
+            c.restore();
+            c.restore();
+        } else {
+            pic(c, now_, atx, aty, 255);
+        }
+
+        // the effects, in the waist-up frames' space, onto her
+        c.save();
+        c.translate(set.map[1] + sh[0], set.map[2] + sh[1]);
+        c.scale(set.map[0], set.map[0]);
+        boolean ownFx = avatar.ownFx.contains(pose.mood) || base.startsWith("wink") || base.startsWith("excited");
+        if (!ownFx && pose.fx != null) {
+            String lid = pose.fx;
+            if (set.setFx.containsKey(lid)) {
+                int[] p = set.setFxPos.get(lid);
+                bmp(c, set.setFx.get(lid), p[0] + ox, p[1] + oy, pose.fxAlpha);
+            } else {
+                if (!layerFx.containsKey(lid)) lid = FALLBACK.get(lid);
+                if (lid != null && layerFx.containsKey(lid)) {
+                    int[] n = set.fxNudge.getOrDefault(pose.fx, new int[]{0, 0});
+                    int[] p = layerPos.get(lid);
+                    bmp(c, layerFx.get(lid), p[0] + pose.fxAt[0] + set.fxShift[0] + n[0],
+                            p[1] + pose.fxAt[1] + set.fxShift[1] + n[1], pose.fxAlpha);
+                }
+            }
+        }
+        if (pose.bubble != null) fx.drawBubble(c, pose.bubble[1], pose.bubble[2], pose.bubble[0], pose.head[0], pose.body[1]);
+        fx.draw(c, now, false);
+        c.restore();
+        if (pose.twirl != null) fx.drawTwirl(c, pose.twirl, W / 2, H * 0.48f, 1.25f, 1.55f, screen);
+    }
+
+    /** The night: multiply everything towards a deep blue (at full dim about a quarter of the light). */
+    void dim(Canvas c, float k, RectF screen) {
+        if (k <= 0.01f) return;
+        dimPaint.setColor(Fx.rgb((int) (255 - k * 195), (int) (255 - k * 192), (int) (255 - k * 160)));
+        c.drawRect(screen, dimPaint);
+    }
+}

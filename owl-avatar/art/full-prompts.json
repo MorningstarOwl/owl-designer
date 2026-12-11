@@ -1,0 +1,448 @@
+{
+ "style": "Keep everything else about her exactly as in the attached picture: her face, her long wavy hair in pink, white and light blue with the bangs covering one eye, her blue eye, the thin gold necklace with a small ring pendant, the gold hoop earring, the same anime art style, line work and soft shading. Full-body framing: her whole body from the top of her head to the soles of her shoes is in the picture, centred, the top of her head a little below the top edge and her shoes a little above the bottom edge, nothing cut off. Exactly two arms, two hands and two legs. Plain, flat, dark slate-blue background (#333F4F) with nothing else in it: no floor, no floor line, no shadow, no room, no furniture, no scenery, no text, and no effects drawn (no steam, music notes, sparkles, raindrops, snowflakes, hearts or motion lines). Portrait, 9:16. Cute and feminine.",
+ "pictures": {
+  "stand": {
+   "refs": [
+    "body/down-worried.jpg"
+   ],
+   "prompt": "Edit the attached picture: zoom the camera out to show Nyx's whole body, head to toe. She stands relaxed and upright facing the viewer, weight on both feet, arms hanging down at her sides, the same calm slightly worried face. The same white t-shirt, the same black jeans (slim fit, full length to her ankles), the same watch and bracelets. On her feet: bright red glossy patent-leather stiletto high heels with very high 6-inch heels and pointed toes, both shoes fully visible. Take out the sweat drops."
+  },
+  "bathrobe": {
+   "refs": [
+    "stand",
+    "outfits/bathrobe-stand.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her in another outfit from the hips up. Edit the first picture: change only her clothes and shoes to the outfit in the second picture, drawn exactly the same (same colours, fabric, details and accessories), continued down her whole body. Keep her pose, body shape (her wide hips), face, hair and jewelry exactly as in the first picture. The fluffy pastel pink bathrobe reaches just below her knees. On her feet: fluffy pink bunny slippers with little bunny ears and faces, both fully visible. No heels."
+  },
+  "bikini": {
+   "refs": [
+    "stand",
+    "outfits/bikini-stand.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her in another outfit from the hips up. Edit the first picture: change only her clothes and shoes to the outfit in the second picture, drawn exactly the same (same colours, fabric, details and accessories), continued down her whole body. Keep her pose, body shape (her wide hips), face, hair and jewelry exactly as in the first picture. Bare legs. On her feet: pastel pink flip-flops, both fully visible. No heels."
+  },
+  "nightgown": {
+   "refs": [
+    "stand",
+    "outfits/nightgown-stand.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her in another outfit from the hips up. Edit the first picture: change only her clothes and shoes to the outfit in the second picture, drawn exactly the same (same colours, fabric, details and accessories), continued down her whole body. Keep her pose, body shape (her wide hips), face, hair and jewelry exactly as in the first picture. The silky pink nightgown reaches just above her knees, with lace trim at the hem too. Bare legs and bare feet, both feet fully visible. No shoes."
+  },
+  "snowcoat": {
+   "refs": [
+    "stand",
+    "outfits/snowcoat-stand.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her in another outfit from the hips up. Edit the first picture: change only her clothes and shoes to the outfit in the second picture, drawn exactly the same (same colours, fabric, details and accessories), continued down her whole body. Keep her pose, body shape (her wide hips), face, hair and jewelry exactly as in the first picture. The fluffy white winter coat reaches mid-thigh; below it soft white leggings, and on her feet fluffy white fur-trimmed snow boots, both fully visible. No heels."
+  },
+  "workout": {
+   "refs": [
+    "stand",
+    "outfits/workout-stand.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her in another outfit from the hips up. Edit the first picture: change only her clothes and shoes to the outfit in the second picture, drawn exactly the same (same colours, fabric, details and accessories), continued down her whole body. Keep her pose, body shape (her wide hips), face, hair and jewelry exactly as in the first picture. The pastel lavender high-waisted leggings go down to her ankles. On her feet: bright hot pink running sneakers with white soles and white laces, both fully visible. No heels."
+  },
+  "cheer": {
+   "refs": [
+    "stand",
+    "body/fists-calm.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her from the hips up in another pose. Edit the first picture: change only her arms and hands to the pose in the second picture, matching it exactly. Keep her legs, red stiletto heels, body shape (her wide hips), clothes, face, hair and jewelry exactly as in the first picture. Both hands are raised in loose little fists at chest height, an excited cheering pose."
+  },
+  "puzzled": {
+   "refs": [
+    "stand",
+    "body/hand-on-head.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body; the second shows her from the hips up in another pose. Edit the first picture: change only her arms and hands to the pose in the second picture, matching it exactly. Keep her legs, red stiletto heels, body shape (her wide hips), clothes, face, hair and jewelry exactly as in the first picture. One hand rests in her hair on top of her head, the other arm hangs down at her side, a puzzled pose."
+  },
+  "coffee-hold": {
+   "refs": [
+    "bathrobe",
+    "scenes/coffee-hold.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her short pink bathrobe and bunny slippers; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing cosily, knees together, one bunny slipper turned in on its toes. "
+  },
+  "read": {
+   "refs": [
+    "stand",
+    "scenes/read.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with her weight on one leg, the other foot crossed over in front at the ankle, the toe of the red heel resting on the floor. "
+  },
+  "music-left": {
+   "refs": [
+    "stand",
+    "scenes/music-left.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: bobbing to the beat: her weight on her right leg, her left heel lifted with the toe tapping the floor, hips swaying a little to her left. "
+  },
+  "dance-1": {
+   "refs": [
+    "stand",
+    "scenes/dance-1.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: dancing: stepping wide to her left with the knee bent, the other leg stretched out to the side on the toe of its heel, hips swung out. "
+  },
+  "snack-hold": {
+   "refs": [
+    "stand",
+    "scenes/snack-hold.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with one foot popped up behind her (knee bent, the red heel up), playful. "
+  },
+  "celery-hold": {
+   "refs": [
+    "stand",
+    "scenes/celery-hold.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with one foot popped up behind her (knee bent, the red heel up), playful. "
+  },
+  "doze": {
+   "refs": [
+    "stand",
+    "scenes/doze.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing drowsily, knees slightly bent and turned in, swaying. "
+  },
+  "sketch": {
+   "refs": [
+    "stand",
+    "scenes/sketch.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with her weight on one leg, the other foot crossed over in front at the ankle. "
+  },
+  "phone": {
+   "refs": [
+    "stand",
+    "scenes/phone.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with one foot popped up behind her (knee bent, the red heel up), the classic texting pose. "
+  },
+  "gum-chew": {
+   "refs": [
+    "stand",
+    "scenes/gum-chew.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with one hip cocked to the side, weight on one leg, the other knee bent and turned in. "
+  },
+  "workout-down": {
+   "refs": [
+    "workout-up",
+    "scenes/workout-down.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change only her arms and expression: lowered in a bicep curl, a pink dumbbell in each fist at her hips, a small contented smile. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size (the rep is her arms only: her legs don't move)."
+  },
+  "rain": {
+   "refs": [
+    "stand",
+    "scenes/rain.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing still under the umbrella, feet together. "
+  },
+  "snow": {
+   "refs": [
+    "snowcoat",
+    "scenes/snow.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her white snow coat, white leggings and white snow boots; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing cosily, knees together, the snow boots a little pigeon-toed. "
+  },
+  "sun-sip": {
+   "refs": [
+    "bikini",
+    "scenes/sun-sip.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her pink bikini and pink flip-flops; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing with one hip cocked, weight on one leg, the other knee bent, relaxed summer pose. "
+  },
+  "sleep": {
+   "refs": [
+    "nightgown",
+    "scenes/sleep.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her pink nightgown, barefoot; the second shows her from the hips up in a scene. Draw her whole body, head to toe, doing exactly what the second picture shows: the same pose of her head, arms and hands, the same expression and gaze, the same props drawn the same way (same colours and details), the same hair style and accessories. Her clothes, shoes, body shape (wide hips) and proportions as in the first picture. Her legs and feet: standing sleepily, knees soft, one bare foot resting on top of the other. "
+  },
+  "jj-open": {
+   "refs": [
+    "workout"
+   ],
+   "prompt": "The attached picture is Nyx's full body in her lavender workout set and hot pink sneakers. Edit it: change only her pose: a jumping jack, mid-jump with arms straight up over her head (hands nearly touching) and legs spread wide apart, both hot pink sneakers just off the floor, ponytail flying up, cheerful focused face, mouth open puffing. Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same."
+  },
+  "pose-1": {
+   "refs": [
+    "stand"
+   ],
+   "prompt": "The attached picture is Nyx's full body in her everyday white t-shirt, black jeans and bright red 6-inch stiletto heels. Edit it: change only her pose: a cute fashion-model pose: one hand on her hip, the other giving a peace sign by her cheek, one leg stepped forward with the knee bent and the red stiletto on its toe, hips swung to one side, a confident little smile with a wink. Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same."
+  },
+  "coffee-sip": {
+   "refs": [
+    "coffee-hold",
+    "scenes/coffee-sip.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "coffee-wake": {
+   "refs": [
+    "coffee-hold",
+    "scenes/coffee-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "read-page": {
+   "refs": [
+    "read",
+    "scenes/read-page.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "read-wake": {
+   "refs": [
+    "read",
+    "scenes/read-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "music-wake": {
+   "refs": [
+    "music-left",
+    "scenes/music-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "dance-caught": {
+   "refs": [
+    "dance-1",
+    "scenes/dance-caught.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "snack-bite": {
+   "refs": [
+    "snack-hold",
+    "scenes/snack-bite.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "snack-wake": {
+   "refs": [
+    "snack-hold",
+    "scenes/snack-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "celery-bite": {
+   "refs": [
+    "celery-hold",
+    "scenes/celery-bite.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "celery-wake": {
+   "refs": [
+    "celery-hold",
+    "scenes/celery-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "doze-deep": {
+   "refs": [
+    "doze",
+    "scenes/doze-deep.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "doze-wake": {
+   "refs": [
+    "doze",
+    "scenes/doze-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "sketch-judge": {
+   "refs": [
+    "sketch",
+    "scenes/sketch-judge.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "sketch-wake": {
+   "refs": [
+    "sketch",
+    "scenes/sketch-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "phone-giggle": {
+   "refs": [
+    "phone",
+    "scenes/phone-giggle.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "phone-wake": {
+   "refs": [
+    "phone",
+    "scenes/phone-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "gum-blow": {
+   "refs": [
+    "gum-chew",
+    "scenes/gum-blow.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "gum-wake": {
+   "refs": [
+    "gum-chew",
+    "scenes/gum-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "workout-wake": {
+   "refs": [
+    "workout-down",
+    "scenes/workout-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "rain-catch": {
+   "refs": [
+    "rain",
+    "scenes/rain-catch.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "rain-wake": {
+   "refs": [
+    "rain",
+    "scenes/rain-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "snow-breath": {
+   "refs": [
+    "snow",
+    "scenes/snow-breath.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "snow-wake": {
+   "refs": [
+    "snow",
+    "scenes/snow-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "sun-fan": {
+   "refs": [
+    "sun-sip",
+    "scenes/sun-fan.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "sun-wake": {
+   "refs": [
+    "sun-sip",
+    "scenes/sun-wake.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly. Keep her legs, feet, shoes, clothes and body exactly as in the first picture, in the same place, the same size."
+  },
+  "sleep-deep": {
+   "refs": [
+    "sleep"
+   ],
+   "prompt": "The attached picture is Nyx asleep standing up, hugging her pillow. Edit it: change only her head: it sinks a little lower and nestles deeper into the top of the pillow, her cheek squished against it, fast asleep, eye closed, mouth slightly open. The pillow stays exactly as it is in the attached picture: the same shape, size, angle, creases and place, hugged the same way. Keep her legs, bare feet, nightgown, body and everything else exactly the same, the same size and in the same place."
+  },
+  "sleep-wake": {
+   "refs": [
+    "sleep"
+   ],
+   "prompt": "The attached picture is Nyx asleep standing up, hugging her pillow with both arms. Edit it: change only her head and face: she is waking up, her head lifted a little off the pillow, peeking sleepily straight at the viewer over the top of the pillow, her visible eye half open, a small sleepy yawn, a little blush. Both arms stay wrapped around the pillow exactly as they are: she has exactly two arms and two hands, both on the pillow, no hand raised. The pillow stays exactly the same shape, size, angle and place. Keep her legs, bare feet, nightgown, body and everything else exactly the same, the same size and in the same place."
+  },
+  "music-right": {
+   "refs": [
+    "music-left",
+    "scenes/music-right.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly, and change her legs: the mirror image of the first picture's legs: now her weight on her left leg, her right heel lifted with the toe tapping, hips swaying a little to her right. Keep her clothes, shoes, body shape and size exactly as in the first picture, in the same place."
+  },
+  "dance-2": {
+   "refs": [
+    "dance-1",
+    "scenes/dance-2.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly, and change her legs: dancing: her feet together, up on the toes of her heels, one knee popped forward, hips swaying the other way. Keep her clothes, shoes, body shape and size exactly as in the first picture, in the same place."
+  },
+  "dance-3": {
+   "refs": [
+    "dance-1",
+    "scenes/dance-3.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly, and change her legs: dancing: stepping wide to her right with the knee bent, the other leg stretched out to the side on its toe, hips swung out to the right. Keep her clothes, shoes, body shape and size exactly as in the first picture, in the same place."
+  },
+  "dance-4": {
+   "refs": [
+    "dance-1",
+    "scenes/dance-4.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly, and change her legs: dancing: one leg kicked up behind her (knee bent, heel up high), balancing on the other. Keep her clothes, shoes, body shape and size exactly as in the first picture, in the same place."
+  },
+  "workout-up": {
+   "refs": [
+    "workout-down",
+    "scenes/workout-up.jpg"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in a scene; the second shows another moment of the same scene from the hips up. Edit the first picture: change her head, arms, hands, expression and gaze, and the props in her hands, to match the second picture exactly, and change her legs: standing up straight out of the squat, legs straight, feet flat, the same width apart. Keep her clothes, shoes, body shape and size exactly as in the first picture, in the same place."
+  },
+  "jj-closed": {
+   "refs": [
+    "jj-open"
+   ],
+   "prompt": "The attached picture is Nyx's full body. Edit it: change only her pose: the other half of a jumping jack: landed with her feet together and both hot pink sneakers flat on the floor, arms straight down by her sides, ponytail falling, the same cheerful puffing face. Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same, the same size and in the same place."
+  },
+  "pose-2": {
+   "refs": [
+    "pose-1"
+   ],
+   "prompt": "The attached picture is Nyx's full body. Edit it: change only her pose: another fashion-model pose: turned a little sideways, looking back over her shoulder at the viewer with a cute smile, one hand tucking her hair behind her ear, the other on her hip, one red stiletto lifted behind her (knee bent). Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same, the same size and in the same place."
+  },
+  "pose-3": {
+   "refs": [
+    "pose-1"
+   ],
+   "prompt": "The attached picture is Nyx's full body. Edit it: change only her pose: another fashion-model pose: both hands making a little heart shape in front of her chest, legs crossed at the knees with the red stilettos on their toes, head tilted, a sweet smile, eyes open. Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same, the same size and in the same place."
+  },
+  "pose-wake": {
+   "refs": [
+    "pose-1"
+   ],
+   "prompt": "The attached picture is Nyx's full body. Edit it: change only her pose: caught posing: standing up straight, feet together, both hands up by her chest in surprise, blushing, eyes wide looking straight at the viewer, a small embarrassed smile. Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same, the same size and in the same place."
+  },
+  "lolly-think": {
+   "refs": [
+    "stand"
+   ],
+   "prompt": "The attached picture is Nyx's full body in her everyday white t-shirt, black jeans and red 6-inch stiletto heels. Edit it: change only her pose: she is thoughtfully enjoying a big round lollipop with a pastel pink, white and light blue swirl on a white stick, the candy resting in her mouth, holding the stick lightly with one hand; her other arm folded across her waist, that hand cupping the elbow of the lollipop arm; her head tilted a little, her visible eye looking up and off to the side, dreamy and lost in thought, a faint happy blush. Her legs: weight on one leg, the other foot crossed over in front at the ankle, the toe of that red heel resting on the floor. Keep her face, hair, clothes, shoes, body shape (wide hips) and jewelry exactly the same, the same size and in the same place."
+  },
+  "lolly-savor": {
+   "refs": [
+    "lolly-think"
+   ],
+   "prompt": "The attached picture is Nyx's full body, thoughtfully enjoying a lollipop. Edit it: change only her head, arms and hands: she slowly draws the lollipop out of her mouth, savouring it, her eye closed in bliss, a soft contented smile, a little blush, her other arm still folded across her waist. Keep the same lollipop, her legs and red heels, clothes, body shape and jewelry exactly the same, the same size and in the same place."
+  },
+  "lolly-wake": {
+   "refs": [
+    "lolly-think"
+   ],
+   "prompt": "The attached picture is Nyx's full body, thoughtfully enjoying a lollipop. Edit it: change only her head, arms and hands: she notices the viewer: her head turned to look straight at the viewer with her visible eye open, a sweet playful smile, the lollipop held up beside her cheek, her other arm still folded across her waist. Keep the same lollipop, her legs and red heels, clothes, body shape and jewelry exactly the same, the same size and in the same place."
+  },
+  "workout-pony": {
+   "refs": [
+    "workout",
+    "workout-up"
+   ],
+   "prompt": "The first attached picture is Nyx's full body in her workout set. Edit it: change only her hair: put it up in the same high ponytail with the pink scrunchie as in the second picture, drawn exactly the same (same colours, same bangs over one eye). Keep her face, pose, arms, hands, workout set, hot pink sneakers, body shape and jewelry exactly the same, the same size and in the same place."
+  }
+ }
+}

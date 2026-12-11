@@ -1,0 +1,533 @@
+{
+ "bases": [
+  "bikini.webp"
+ ],
+ "bg": [
+  51,
+  63,
+  79
+ ],
+ "feet": {
+  "bikini.webp": [
+   357,
+   475,
+   1844,
+   570,
+   675,
+   1873
+  ]
+ },
+ "format": "webp",
+ "frames": {
+  "confused-1": "worried+wavy.webp",
+  "confused-1.closed": "closed+wavy.webp",
+  "confused-1.half": "weary+wavy.webp",
+  "confused-2": "worried+wavy+drops.webp",
+  "confused-2.closed": "closed+wavy+drops.webp",
+  "confused-2.half": "weary+wavy+drops.webp",
+  "confused-3": "worried+frown+drops.webp",
+  "confused-3.closed": "closed+frown+drops.webp",
+  "confused-3.half": "weary+frown+drops.webp",
+  "confused-4": "worried+wavy+drops.webp",
+  "confused-4.closed": "closed+wavy+drops.webp",
+  "confused-4.half": "weary+wavy+drops.webp",
+  "error-1": "weary+frown+drops.webp",
+  "error-1.closed": "closed+frown+drops.webp",
+  "error-2": "worried+o+drops.webp",
+  "error-2.closed": "closed+o+drops.webp",
+  "error-2.half": "weary+o+drops.webp",
+  "error-3": "wide+wavy+drops.webp",
+  "error-3.closed": "closed+wavy+drops.webp",
+  "error-3.half": "weary+wavy+drops.webp",
+  "error-4": "worried+sad+drops.webp",
+  "error-4.closed": "closed+sad+drops.webp",
+  "error-4.half": "weary+sad+drops.webp",
+  "excited-1": "wide+o.webp",
+  "excited-1.closed": "closed+o.webp",
+  "excited-1.half": "weary+o.webp",
+  "excited-2": "wide+open.webp",
+  "excited-2.closed": "closed+open.webp",
+  "excited-2.half": "weary+open.webp",
+  "excited-3": "closed+open.webp",
+  "excited-4": "wide+grin.webp",
+  "excited-4.closed": "closed+grin.webp",
+  "excited-4.half": "weary+grin.webp",
+  "happy-1": "wide+smile.webp",
+  "happy-1.closed": "closed+smile.webp",
+  "happy-1.half": "weary+smile.webp",
+  "happy-2": "closed+smile.webp",
+  "happy-3": "closed+grin.webp",
+  "happy-4": "closed+open.webp",
+  "neutral-1": "calm+smile.webp",
+  "neutral-1.closed": "closed+smile.webp",
+  "neutral-1.half": "weary+smile.webp",
+  "neutral-1.talk1": "calm+talk.webp",
+  "neutral-1.talk1.closed": "closed+talk.webp",
+  "neutral-1.talk2": "calm+o.webp",
+  "neutral-1.talk2.closed": "closed+o.webp",
+  "neutral-1.talk3": "calm+osmall.webp",
+  "neutral-1.talk3.closed": "closed+osmall.webp",
+  "neutral-1.talk4": "calm+open.webp",
+  "neutral-1.talk4.closed": "closed+open.webp",
+  "neutral-2": "weary+smile.webp",
+  "neutral-2.closed": "closed+smile.webp",
+  "neutral-3": "closed+smile.webp",
+  "sad-1": "worried+frown.webp",
+  "sad-1.closed": "closed+frown.webp",
+  "sad-1.half": "weary+frown.webp",
+  "shy-1": "calm+smile.webp",
+  "shy-1.closed": "closed+smile.webp",
+  "shy-1.half": "weary+smile.webp",
+  "shy-2": "weary+smile.webp",
+  "shy-2.closed": "closed+smile.webp",
+  "shy-3": "closed+smile.webp",
+  "shy-4": "weary+smile.webp",
+  "shy-4.closed": "closed+smile.webp",
+  "smug-1": "calm+smile.webp",
+  "smug-1.closed": "closed+smile.webp",
+  "smug-1.half": "weary+smile.webp",
+  "smug-2": "weary+smile.webp",
+  "smug-2.closed": "closed+smile.webp",
+  "smug-3": "weary+smug.webp",
+  "smug-3.closed": "closed+smug.webp",
+  "smug-4": "weary+smile.webp",
+  "smug-4.closed": "closed+smile.webp",
+  "surprised-1": "calm+osmall.webp",
+  "surprised-1.closed": "closed+osmall.webp",
+  "surprised-1.half": "weary+osmall.webp",
+  "surprised-2": "wide+osmall.webp",
+  "surprised-2.closed": "closed+osmall.webp",
+  "surprised-2.half": "weary+osmall.webp",
+  "talking-1": "calm+talk.webp",
+  "talking-1.closed": "closed+talk.webp",
+  "talking-1.half": "weary+talk.webp",
+  "thinking-1": "up-r+flat.webp",
+  "thinking-2": "up-l+flat.webp",
+  "thinking-3": "up-r+wavy.webp",
+  "thinking-4": "up-l+osmall.webp",
+  "wink-1": "calm+smile.webp",
+  "wink-1.closed": "closed+smile.webp",
+  "wink-1.half": "weary+smile.webp",
+  "wink-2": "weary+smile.webp",
+  "wink-2.closed": "closed+smile.webp",
+  "wink-3": "closed+smile.webp",
+  "wink-4": "closed+grin.webp"
+ },
+ "full": true,
+ "fx": {
+  "fx-think-1": {
+   "file": "fx-think-1.png",
+   "pos": [
+    338,
+    138
+   ]
+  },
+  "fx-think-2": {
+   "file": "fx-think-2.png",
+   "pos": [
+    338,
+    104
+   ]
+  },
+  "fx-think-3": {
+   "file": "fx-think-3.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-4": {
+   "file": "fx-think-4.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-5": {
+   "file": "fx-think-5.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-6": {
+   "file": "fx-think-6.png",
+   "pos": [
+    335,
+    20
+   ]
+  }
+ },
+ "fx_nudge": {
+  "fx-listen": [
+   0,
+   -150
+  ],
+  "fx-zzz": [
+   0,
+   50
+  ]
+ },
+ "head": [
+  234,
+  260
+ ],
+ "heads": {
+  "bikini.webp": [
+   540,
+   330
+  ]
+ },
+ "hoop": {
+  "at": [
+   615,
+   404
+  ],
+  "file": "hoop.png",
+  "pivot": [
+   24.07,
+   6.39
+  ]
+ },
+ "map": [
+  0.72222,
+  67.58,
+  -22.84
+ ],
+ "patches": {
+  "calm+o.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "calm+open.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "calm+osmall.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "calm+smile.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "calm+talk.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+frown+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+frown.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+grin.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+o+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+o.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+open.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+osmall.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+sad+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+smile.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+smug.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+talk.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+wavy+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "closed+wavy.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "up-l+flat.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "up-l+osmall.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "up-r+flat.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "up-r+wavy.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+frown+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+frown.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+grin.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+o+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+o.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+open.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+osmall.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+sad+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+smile.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+smug.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+talk.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+wavy+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "weary+wavy.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "wide+grin.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "wide+o.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "wide+open.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "wide+osmall.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "wide+smile.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "wide+wavy+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "worried+frown+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "worried+frown.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "worried+o+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "worried+sad+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "worried+wavy+drops.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  },
+  "worried+wavy.webp": {
+   "at": [
+    470,
+    201
+   ],
+   "base": "bikini.webp"
+  }
+ },
+ "set": "bikini",
+ "size": [
+  1080,
+  1920
+ ]
+}

@@ -158,8 +158,11 @@ def import_from(d):
 
 
 def build(sheet=None):
-    ref = Image.open(os.path.join(REF, "calm+smile.jpg")).convert("RGB")
     bg = Image.open(os.path.join(REF, "bg.png")).convert("RGB").getpixel((5, 5))
+    ref = next(Image.open(p) for p in (os.path.join(REF, "calm+smile." + e) for e in ("webp", "jpg")) if os.path.exists(p))
+    if ref.mode == "RGBA":                           # a cutout (cutout_frames.py): back on her backdrop to match against
+        ref = Image.alpha_composite(Image.new("RGBA", ref.size, bg + (255,)), ref)
+    ref = ref.convert("RGB")
     rtop, rcx, rw = measure(ref, bg)
     ref_small = ref.convert("L").resize((W // 2, H // 2), Image.BILINEAR)
     try:
@@ -223,8 +226,12 @@ def build(sheet=None):
         print(f"  {name}: scale {s:.3f}, head top at {anchor_scr[1]:.0f}{note}")
     Image.new("RGB", (W, H), bg).save(os.path.join(OUT, "bg.png"))
     man = {"set": "scenes", "size": [W, H], "frames": frames, "opaque": True, "format": "jpg", "source": "source/scenes"}
+    import soft
+    man["heads"] = soft.heads(OUT, [n + ".jpg" for n in frames])
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
+    import cutout_frames                         # her alone, for the settings behind her
+    cutout_frames.convert(OUT)
     missing = [n for n in NAMES if n not in frames]
     print(f"scenes: {len(frames)} of {len(NAMES)} frames built; still to draw: {', '.join(missing) or 'none'}")
     for sc in SCENES + [SLEEP]:

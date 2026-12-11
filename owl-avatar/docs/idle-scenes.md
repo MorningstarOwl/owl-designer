@@ -23,6 +23,9 @@ and a zzz.
   hands and umbrella tops may run off the top, but her hands should stay below about y 400.
 - **Same jewelry.** Keep her ear, hoop earring and gold necklace the way they are in the body pictures, so the build
   can match them across pictures as it does now. The watch and bracelets can come off where an outfit calls for it.
+  Her earring is a medium gold hoop since 2026-12-10 (the user's pick 16): `build_body.py` paints out the small hoop
+  drawn in the body pictures and hangs `art/source/jewelry/hoop.png` from her earlobe (not on the snow coat's
+  earmuffs; the workout picture keeps the gold hoop it was drawn with). The phone swings the same hoop live.
 - **The wake picture looks at you.** Each scene's wake reaction ends on a picture with her face toward the viewer and
   her eyes on them. That picture cross-fades into listening.
 - **Effects are Claude's.** Steam, music notes, raindrops, snowflakes, crumbs, hearts, sparkles, the gum bubble and
@@ -205,6 +208,17 @@ conversation frames built from its standing picture, the same as the everyday bo
 would take about 250 MB on parliament. So the app loads only the outfit she's wearing, swapping it during the sparkle
 twirl. The scenes' pictures all stay loaded: about 55 MB, and parliament has 8 GB.
 
+### Full body only (the phone, 2026-12-10)
+
+Drawn head to toe for nyx-phone (`art/gemini_full.py`, `art/build_full.py`); parliament has no waist-up pictures of
+them, so it never picks them.
+
+- **Lollipop**: thoughtfully enjoying a big swirl lollipop (`lolly-think`), now and then savouring it (`lolly-savor`),
+  a smile at you when woken (`lolly-wake`).
+- **Jumping jacks** (workout set, hot pink sneakers): `jj-open`, `jj-closed`; the workout scene's variant, like music
+  turning into dancing.
+- **Posing** (everyday, red stilettos): three fashion poses (`pose-1..3`), caught (`pose-wake`).
+
 ## The top ribbon
 
 A thin band across the top of the screen with a few helpful details. It's the one place with on-screen text outside
@@ -224,9 +238,10 @@ an animation.
   starts about 122 px down, so she normally sits clear of it. Tall things like the umbrella and parasol tops, dancing
   arms and a twirl's flying hair pass in front of it. Every effect (music notes, the thought bubble, listening arcs,
   sparkles) draws over it too.
-- **How.** The frames are whole JPEGs with the backdrop baked in. So the build also writes a cutout of each picture's
-  top strip: her pixels only, keyed off the flat backdrop colour, with a soft edge. The app draws the frame, then the
-  ribbon, then that cutout, then the effects. During a cross-fade, the cutouts fade along with their frames.
+- **How.** Since 2026-12-10 her pictures are cutouts in front of a painted setting (README, "Settings"): the app
+  draws the setting, the ribbon, her, then the effects. (Before, the frames were whole JPEGs with the backdrop baked
+  in, and the build wrote a cutout of each picture's top strip to lay back over the ribbon; the app still does that
+  for a set that isn't cut out.)
 - **Cheap.** The ribbon is drawn once and kept. It's redrawn only when the minute, the weather or the mood changes.
 - **Temperature.** The weather entity's `temperature`, rounded, shown with ° only. If the weather is unavailable or
   more than an hour old, the left side stays empty.
