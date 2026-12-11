@@ -309,6 +309,9 @@ public final class Ears {
         peakDb = Math.max(p, peakDb - 0.05);                    // a slowly falling peak
     }
 
+    /** The capture frame where the VAD last heard speech begin (-1: not yet). */
+    public volatile long speechOnFrame = -1;
+
     /** The VAD hears speech right now. */
     public boolean speaking() {
         return speaking;
@@ -437,6 +440,7 @@ public final class Ears {
         vadSamples += pcm.length;
         if (now != speaking) {
             speaking = now;
+            if (now) speechOnFrame = frame;
             if (vadTest) face(now ? "listening" : "wake");
         }
     }

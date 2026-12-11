@@ -1052,6 +1052,17 @@ Defaults unless the user says otherwise:
   `voice tts 'fillers off'` turns them off; `tts 'fillers save'` writes them to `files/test/` (copies in
   `bakeoff/samples/filler-*.wav`, not in git). In M5 the filler should move earlier, to the end of your speech, so it
   covers STT and the brain too.
+- **Acks** (the user asked, 2026-12-10, and picked one word each): say "Hey Nyx" and wait, and she answers "Hi?",
+  "Huh?", "Mhm?", "Sup?", "Here." or "Yeah?" (0.36–0.43 s; never the same as either of her last two), made at load
+  with the fillers (all eight take ~7 s, after she's ready). She waits 1.1 s after the wake: the VAD calls speech
+  ~0.25 s after it starts and a command often follows "Nyx" by 0.3–0.5 s, so at 0.65 s and 0.9 s she sometimes
+  talked over one. Her ears stay open while she says it (no echo canceller yet): anything heard that began before
+  her ack ended loses a leading ack word, so her own "Here." becomes nothing and she keeps listening, and "Sup? Lock
+  the front door" becomes the command. Tests (injected clips; 3 more didn't wake, a wake-model matter): 6 of 6
+  commands said straight on got no ack and were heard whole; 3 of 3 said after a 1.3–2.5 s pause got an ack and
+  were heard whole; 2 wake-only clips at full volume, over the real mic: she heard her own ack, dropped it, and timed
+  out with nothing heard. `voice acks off` turns them off (until a restart). Copies: `bakeoff/samples/acks/`.
+  On the wake only, not a tap.
 - **Still to come (M5/M6)**: the brain's reply streamed into the voice clause by clause, barge-in (`Tts.stop()` is
   there), and the echo canceller with her own voice playing: she ignores wakes while she talks for now.
 

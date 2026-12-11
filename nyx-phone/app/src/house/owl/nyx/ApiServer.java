@@ -359,6 +359,12 @@ final class ApiServer extends Thread {
                 else if (arg.startsWith("prepare ")) return "{\"spoken\":" + Json.str(ts.prepare(arg.substring(8), null)) + "}";
                 return "{\"tts\":" + ts.status() + "}";
             }
+            case "acks": {
+                house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
+                if (c == null) return "{\"error\":\"the conductor isn't running\"}";
+                c.setAcks(arg.equals("on"));
+                return "{\"conductor\":" + c.status() + "}";
+            }
             case "parrot": {
                 house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
                 if (c == null) return "{\"error\":\"the conductor isn't running\"}";
@@ -411,7 +417,7 @@ final class ApiServer extends Thread {
                         said == null ? "null" : house.owl.nyx.voice.Tts.get(ctx).status());
             }
             default:
-                return "{\"error\":\"cmd = status, ears, wake, listen, stt, tts, say, parrot, turns, llm, forget or restart\"}";
+                return "{\"error\":\"cmd = status, ears, wake, listen, stt, tts, say, acks, parrot, turns, llm, forget or restart\"}";
         }
     }
 

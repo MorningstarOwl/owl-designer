@@ -46,6 +46,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * "Okay," (a request), made once at load and played the moment speak() starts, while Kokoro works on the reply.
  * Not when the reply is short (it'd come almost as fast) or already starts with one ("Sure!", "Okay, ...").
  *
+ * Acks (the user asked, 2026-12-10): after "Hey Nyx" with nothing more said, she answers with one of ACKS ("Hi?",
+ * "Sup?"..., one word each), also made once at load, never the same one twice running (Conductor decides when).
+ *
  * Models in files/models/tts/kokoro/ (native/fetch.sh models): model.fp32.onnx, voices.bin, tokens.txt,
  * lexicon-us-en.txt, lexicon-nyx.txt (tools/grow-lexicon.py). Words the guard had to rewrite go to
  * files/tts-misses.txt, to grow the dictionary.
@@ -63,6 +66,8 @@ public final class Tts {
     /** Silence after a filler, so "Mm," and the reply aren't run together. */
     static final int FILLER_GAP_MS = 120;
     static final String[][] FILLERS = {{"mm", "Mm."}, {"okay", "Okay."}};
+    /** What she says when you've called her and wait: "I'm listening". */
+    static final String[] ACKS = {"Hi?", "Huh?", "Mhm?", "Sup?", "Here.", "Yeah?"};   // one word each: the user's pick
     /** Replies that already open with one of these need no filler. */
     static final Set<String> OPENERS = new HashSet<>(java.util.Arrays.asList("mm", "mmm", "hmm", "mhm", "ok", "okay",
             "sure", "yes", "yeah", "yep", "no", "nope", "oh", "ooh", "oops", "alright", "right", "well", "hey", "hi",
@@ -119,6 +124,9 @@ public final class Tts {
     private volatile boolean fillersOn = true;
     /** name → PCM at PLAY_RATE, edge silence trimmed, FILLER_GAP_MS of silence after. */
     private volatile java.util.Map<String, float[]> fillers = new java.util.HashMap<>();
+    private volatile float[][] acks = new float[0][];
+    private int lastAck = -1, lastAck2 = -1;
+    private final java.util.Random random = new java.util.Random();
 
     private Tts(Context c) {
         ctx = c.getApplicationContext();
@@ -170,9 +178,6 @@ public final class Tts {
             OfflineTts t = new OfflineTts(OfflineTtsConfig.builder().setModel(m).build());
             sampleRate = t.getSampleRate();
             t.generate("Hi.", SID, 1.0f);                    // ONNX Runtime's first-run cost, paid now
-            java.util.Map<String, float[]> f = new java.util.HashMap<>();
-            for (String[] fl : FILLERS) f.put(fl[0], trimmed(t.generate(fl[1], SID, 1.0f).getSamples()));
-            fillers = f;
             words = w;
             tts = t;
             loadMs = SystemClock.elapsedRealtime() - t0;
@@ -181,6 +186,15 @@ public final class Tts {
             error = "";
             Log.i(TAG, "Kokoro ready in " + loadMs + " ms (" + w.size() + " words, " + sampleRate + " Hz), +"
                     + (pssAfterKb - pssBeforeKb) / 1024 + " MB PSS");
+            // her fillers and acks, made once now that she can talk (each takes the voice for ~0.5 s)
+            long c0 = SystemClock.elapsedRealtime();
+            java.util.Map<String, float[]> f = new java.util.HashMap<>();
+            for (String[] fl : FILLERS) f.put(fl[0], trimmed(make(t, fl[1]), FILLER_GAP_MS));
+            fillers = f;
+            float[][] a = new float[ACKS.length][];
+            for (int i = 0; i < ACKS.length; i++) a[i] = trimmed(make(t, ACKS[i]), 0);
+            acks = a;
+            Log.i(TAG, "fillers and acks made in " + (SystemClock.elapsedRealtime() - c0) + " ms");
         } catch (Throwable e) {
             error = String.valueOf(e);
             state = "error";
@@ -188,15 +202,22 @@ public final class Tts {
         }
     }
 
-    /** Cuts the silence Kokoro leaves around a word, then adds FILLER_GAP_MS. */
-    static float[] trimmed(float[] pcm) {
+    private float[] make(OfflineTts t, String text) {
+        synchronized (this) {
+            if (tts != t) throw new IllegalStateException("reloaded meanwhile");
+            return t.generate(text, SID, 1.0f).getSamples();
+        }
+    }
+
+    /** Cuts the silence Kokoro leaves around a phrase, then adds gapMs of silence. */
+    static float[] trimmed(float[] pcm, int gapMs) {
         float th = 0.01f;
         int a = 0, b = pcm.length;
         while (a < b && Math.abs(pcm[a]) < th) a++;
         while (b > a && Math.abs(pcm[b - 1]) < th) b--;
         a = Math.max(0, a - PLAY_RATE / 200);                 // keep 5 ms before the onset
         b = Math.min(pcm.length, b + PLAY_RATE / 50);         // and 20 ms of the tail
-        float[] out = new float[b - a + PLAY_RATE * FILLER_GAP_MS / 1000];
+        float[] out = new float[b - a + PLAY_RATE * gapMs / 1000];
         System.arraycopy(pcm, a, out, 0, b - a);
         return out;
     }
@@ -338,22 +359,8 @@ public final class Tts {
                 started = true;
                 said.firstSoundMs = SystemClock.elapsedRealtime() - t0;
                 if (l != null) l.onStart(said.firstSoundMs);
-                float[] g = fpcm.clone();
-                synchronized (lastPcm) {
-                    for (float v : g) {
-                        int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
-                        lastPcm.write(x & 0xff);
-                        lastPcm.write((x >> 8) & 0xff);
-                    }
-                }
-                if (gain != 1f) for (int i = 0; i < g.length; i++) g[i] *= gain;
                 // blocks while it plays (the buffer holds 0.2 s); Kokoro is already making the reply meanwhile
-                for (int off = 0; off < g.length && !stop.get(); ) {
-                    int n = track.write(g, off, Math.min(2048, g.length - off), AudioTrack.WRITE_BLOCKING);
-                    if (n <= 0) break;
-                    off += n;
-                    written += n;
-                }
+                written += writeClip(track, fpcm, stop);
             }
             try {
                 while (true) {
@@ -404,6 +411,73 @@ public final class Tts {
         }
     }
 
+    /** Writes a pre-made clip (copied, with the gain) to the track, keeping it for `tts save`; returns samples written. */
+    private long writeClip(AudioTrack track, float[] clip, AtomicBoolean stop) {
+        float[] g = clip.clone();
+        synchronized (lastPcm) {
+            for (float v : g) {
+                int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
+                lastPcm.write(x & 0xff);
+                lastPcm.write((x >> 8) & 0xff);
+            }
+        }
+        if (gain != 1f) for (int i = 0; i < g.length; i++) g[i] *= gain;
+        long written = 0;
+        for (int off = 0; off < g.length && !stop.get(); ) {
+            int n = track.write(g, off, Math.min(2048, g.length - off), AudioTrack.WRITE_BLOCKING);
+            if (n <= 0) break;
+            off += n;
+            written += n;
+        }
+        return written;
+    }
+
+    /**
+     * Says one of her acks ("Hm?", "What's up?"...): never the one she said last or the one before. Blocks until it
+     * has played out. Null if they aren't made yet.
+     */
+    public Said ack(Listener l) {
+        float[][] a = acks;
+        if (a.length == 0) return null;
+        synchronized (speakLock) {
+            int i;
+            do i = random.nextInt(a.length); while (a.length > 2 && (i == lastAck || i == lastAck2));
+            lastAck2 = lastAck;
+            lastAck = i;
+            AtomicBoolean stop = new AtomicBoolean();
+            stopFlag = stop;
+            Said said = new Said();
+            said.text = said.spoken = ACKS[i];
+            said.filler = "ack";
+            long t0 = SystemClock.elapsedRealtime();
+            speaking = true;
+            synchronized (lastPcm) {
+                lastPcm.reset();
+            }
+            AudioTrack track = track();
+            try {
+                track.play();
+                said.firstSoundMs = said.firstWordMs = SystemClock.elapsedRealtime() - t0;
+                if (l != null) l.onStart(said.firstSoundMs);
+                long written = writeClip(track, a[i], stop);
+                said.audioMs = written * 1000L / PLAY_RATE;
+                long deadline = SystemClock.elapsedRealtime() + 1000 + said.audioMs;
+                while (!stop.get() && track.getPlaybackHeadPosition() < written - 64
+                        && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(10);
+            } finally {
+                said.stopped = stop.get();
+                track.pause();
+                track.flush();
+                track.release();
+                speaking = false;
+                utterances++;
+                last = said;
+                if (l != null) l.onDone(said.stopped);
+            }
+            return said;
+        }
+    }
+
     private AudioTrack track() {
         AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
@@ -439,8 +513,8 @@ public final class Tts {
                 old = tts;
                 tts = null;
                 state = "off";
+                if (old != null) old.release();          // not while the load thread makes an ack with it
             }
-            if (old != null) old.release();
             load();
         }
     }
@@ -484,6 +558,16 @@ public final class Tts {
             }
             sb.append(sb.length() == 0 ? "" : " ").append(writeWav("test/filler-" + e.getKey() + ".wav", b.toByteArray()));
         }
+        float[][] a = acks;
+        for (int i = 0; i < a.length; i++) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            for (float v : a[i]) {
+                int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
+                b.write(x & 0xff);
+                b.write((x >> 8) & 0xff);
+            }
+            sb.append(' ').append(writeWav(String.format(Locale.US, "test/ack-%d.wav", i), b.toByteArray()));
+        }
         return sb.toString();
     }
 
@@ -504,6 +588,7 @@ public final class Tts {
         StringBuilder sb = new StringBuilder("{\"on\":" + fillersOn + ",\"min_words\":" + FILLER_MIN_WORDS);
         for (java.util.Map.Entry<String, float[]> e : fillers.entrySet())
             sb.append(",\"").append(e.getKey()).append("_ms\":").append(e.getValue().length * 1000L / PLAY_RATE);
+        sb.append(",\"acks\":").append(acks.length);
         return sb.append('}').toString();
     }
 
