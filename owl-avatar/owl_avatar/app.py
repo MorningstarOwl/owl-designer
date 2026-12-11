@@ -356,12 +356,29 @@ class Rig:
             self._mix.blit(dst, (0, 0))
             pid, poff = self.prev
             px, py = self.fpos[pid]
-            dst.blit(self._soft(pid), (px + poff[0], py + poff[1]))
-            self._mix.blit(self._soft(fid), here)
+            self._put(dst, self._soft(pid), (px + poff[0], py + poff[1]))
+            self._put(self._mix, self._soft(fid), here)
             self._mix.set_alpha(int(255 * k))
             dst.blit(self._mix, (0, 0))
         else:
-            dst.blit(self._soft(fid), here)
+            self._put(dst, self._soft(fid), here)
+
+    @staticmethod
+    def _put(dst, pic, pos):
+        """Her picture at pos, carried on to the screen's edges where a move has lifted it off them (a hop, a step
+        up or aside): its edge rows (columns) stretched over the gap, so her legs reach the bottom (no strip of the
+        setting under her, as if she floated) and an arm out to the side isn't cut short."""
+        dst.blit(pic, pos)
+        W, H = dst.get_size()
+        w, h = pic.get_size()
+        x, y = round(pos[0]), round(pos[1])
+        gap = H - (y + h)
+        if gap > 0:
+            dst.blit(pygame.transform.scale(pic.subsurface((0, h - 2, w, 2)), (w, gap)), (x, y + h))
+        if x > 0:
+            dst.blit(pygame.transform.scale(pic.subsurface((0, 0, 2, h)), (x, h)), (0, y))
+        if x + w < W:
+            dst.blit(pygame.transform.scale(pic.subsurface((w - 2, 0, 2, h)), (W - x - w, h)), (x + w, y))
 
     def _draw_opaque(self, dst, fid, at, k, ribbon):
         """Her pictures with their backdrop, then the ribbon, then her pixels in its strip back on top."""
