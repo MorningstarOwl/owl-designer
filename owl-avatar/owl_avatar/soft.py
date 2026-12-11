@@ -8,7 +8,10 @@ velocity is an impulse on the soft parts, the other way: they stay where they we
 place jumps when her mood changes, so the anchor follows it through a short critically damped spring first.
 
 Bend(...) draws them: each soft region of a picture (hung off her face's centre, art/soft.py's "heads") displaced by
-its spring, her earring (drawn in the picture) swung about its top by the pendulum; her face never bends.
+its spring, her earring (drawn in the picture) swung about its top by the pendulum; her face never bends. Her arms
+and hands (her skin, found on each picture) are in front of her hair: the hair's bend fades out over PIN_RAMP pixels
+towards them, so a hand raised by her head stays still while the hair round it sways (and, the fade being wider than
+the hair's swing, no arm is pulled into the hair beside it).
 """
 import math
 
@@ -166,10 +169,84 @@ def _shape(head, size, chest, earring):
     return shape
 
 
-def bend(surf, head, ph, chest=True, earring=True):
+PIN_RAMP = 20              # px over which the hair's bend fades out towards her arms and hands
+PIN_START = 6              # px round them that don't bend at all (what sticks out of her outline: beads, fingertips)
+RAISED = 500               # px of her skin beside her head (above her shoulders, off her face): a hand up there
+PIN_ALWAYS = {"dance-caught"}                 # her arms out through her hair lower down, at her shoulders
+NO_HAIR = {"workout-up", "workout-wake"}     # dumbbells held up in her hair: it doesn't swing (it's tied up anyway)
+
+
+def _front(px):
+    """Her arms and hands on a picture's pixels (w, h, 3 or 4): her skin (warmer than her pink, blue and lilac hair,
+    her white shirt and its shading), without specks. _keep closes the gaps (a bracelet between wrist and hand)."""
+    r, g, b = px[..., 0], px[..., 1], px[..., 2]
+    skin = (r > g + 10) & (g > b + 6) & (r > 120)
+    if px.shape[2] == 4:
+        skin &= px[..., 3] > 128
+    n = np.zeros(skin.shape, np.int16)
+    for dx in range(-2, 3):
+        for dy in range(-2, 3):
+            n += np.roll(np.roll(skin, dx, 0), dy, 1)
+    return skin & (n >= 14)
+
+
+def _away(m, most):
+    """How far each pixel is from m, in steps (an octagonal distance), up to most."""
+    d = np.full(m.shape, most, np.float32)
+    d[m] = 0
+    cur = m.copy()
+    for i in range(1, most):
+        n = cur.copy()
+        n[1:] |= cur[:-1]
+        n[:-1] |= cur[1:]
+        n[:, 1:] |= cur[:, :-1]
+        n[:, :-1] |= cur[:, 1:]
+        if i % 2 == 0:
+            n[1:, 1:] |= cur[:-1, :-1]
+            n[1:, :-1] |= cur[:-1, 1:]
+            n[:-1, 1:] |= cur[1:, :-1]
+            n[:-1, :-1] |= cur[1:, 1:]
+        d[n & ~cur] = i
+        cur = n
+    return d
+
+
+_keeps = {}
+
+
+def _keep(surf, head, ix, iy, always=False):
+    """How much of the hair's bend each of the shape's pixels (ix, iy) takes on this picture: none on her arms and
+    hands, all of it PIN_RAMP px from them; all of it everywhere unless a hand is up by her head (or always): her
+    hair lies over her bare shoulders and chest, and should swing over them. Worked out once per picture (~25 ms)."""
+    k = (id(surf), head, always)
+    if k in _keeps and _keeps[k][0] is surf:
+        return _keeps[k][1]
+    w, h = surf.get_size()
+    x0, x1 = max(0, int(ix.min()) - PIN_RAMP), min(w, int(ix.max()) + PIN_RAMP + 1)
+    y0, y1 = max(0, int(iy.min()) - PIN_RAMP), min(h, int(iy.max()) + PIN_RAMP + 1)
+    hx, hy = head
+    bx0, bx1, by0, by1 = max(0, int(hx - 170)), min(w, int(hx + 170)), max(0, int(hy - 90)), min(h, int(hy + 100))
+    band = _front(_pixels(surf).reshape(w, h, -1)[bx0:bx1, by0:by1])
+    band[max(0, int(hx - 88) - bx0):int(hx + 88) - bx0] = False          # her face and ears
+    if not always and band.sum() < RAISED:
+        keep = np.ones(len(ix), np.float32)
+        _keeps[k] = (surf, keep)
+        return keep
+    px = _pixels(surf).reshape(w, h, -1)[x0:x1, y0:y1]
+    m = _away(_front(px), 9) <= 8                      # closed: her bracelets, watch and rings go with her arm
+    m = _away(~m, 9) > 8
+    u = np.clip((_away(m, PIN_RAMP + 7) - PIN_START) / PIN_RAMP, 0, 1)
+    keep = (u * u * (3 - 2 * u))[ix - x0, iy - y0].astype(np.float32)
+    if len(_keeps) >= 64:
+        _keeps.pop(next(iter(_keeps)))
+    _keeps[k] = (surf, keep)
+    return keep
+
+
+def bend(surf, head, ph, chest=True, earring=True, hair=True, pin=False):
     """surf with her soft parts where the physics has them (a new surface), or surf itself when nothing is out of
     place enough to show. head: her face's centre on it (pixels)."""
-    cdx, cdy, hdx, hdy = ph.chest.x, ph.chest.y, ph.hair.x, ph.hair.y
+    cdx, cdy, hdx, hdy = ph.chest.x, ph.chest.y, (ph.hair.x if hair else 0.0), (ph.hair.y if hair else 0.0)
     th = ph.theta if earring else 0.0
     if max(abs(cdx) if chest else 0, abs(cdy) if chest else 0, abs(hdx), abs(hdy)) < 0.35 and abs(th) * 60 < 0.35:
         return surf
@@ -177,6 +254,8 @@ def bend(surf, head, ph, chest=True, earring=True):
     ix0, iy0, X, Y, hair, bust, ear = _shape(tuple(head), (w, h), chest, earring)
     if not len(X):
         return surf
+    if hdx or hdy:
+        hair = hair * _keep(surf, tuple(head), ix0, iy0, pin)           # not on her arms and hands
     sx = np.clip(X - (hair * hdx + bust * cdx + ear * th), 0, w - 1.001)
     sy = np.clip(Y - (hair * hdy + bust * cdy), 0, h - 1.001)
     ix, iy = sx.astype(np.int32), sy.astype(np.int32)

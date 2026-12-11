@@ -91,6 +91,10 @@ morning and in the night hours: the pose's `dark`; the kitchen and living room h
 `kitchen-night` and `living-night`); a change cross-fades over a second. Rain and snow land on a setting's ground (its far
 edge, `far` in the manifest, in this screen's pixels): raindrops splash in a ripple, flakes settle and melt; her feet
 are below the screen, so all of that is behind her, and some rain still falls past the bottom in front of her.
+
+Her hair's swing (owl_avatar/soft.py) keeps off her arms and hands when a hand is up by her head (her skin found on
+each picture, gaps such as bracelets closed, the swing fading out over 20 px round them), so a raised arm no longer
+wobbles with her hair; the phone's Rig.Pins does the same.
 `art/build_full.py settings` writes `assets/settings/`: parliament's waist-up view of each place (`PARL_VIEW`, found by
 matching her face on both screens). For that every picture of her is a cutout: `build_body.py`, `build_outfits.py` and
 `build_scenes.py` write JPEGs on her flat backdrop and then `art/cutout_frames.py` turns each set into WebPs with alpha

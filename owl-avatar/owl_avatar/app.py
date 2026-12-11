@@ -241,7 +241,8 @@ class Rig:
         if scene and base not in soft.MOVES:
             return pic
         return soft.bend(pic, self.heads.get(fid, (238, 235)), self.phys, chest=base not in soft.NO_CHEST,
-                         earring=scene or self.outfit != "snowcoat")
+                         earring=scene or self.outfit != "snowcoat", hair=base not in soft.NO_HAIR,
+                         pin=base in soft.PIN_ALWAYS)
 
     FALLBACK = {"bg-night": "bg", "eyes-wide": "eyes-open-c", "eyes-half": "eyes-closed", "eyes-happy": "eyes-closed",
                 "blush-strong": "blush-soft", "mouth-grin": "mouth-mid", "mouth-wide": "mouth-mid", "mouth-small": "mouth-mid",

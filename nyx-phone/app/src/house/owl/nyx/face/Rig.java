@@ -52,6 +52,8 @@ final class Rig {
         float hx = 540, hy = 330;                    // her face's centre (picture pixels): the soft parts hang off it
         float[] feet;                                // where her feet touch the floor: x0, x1, y (picture pixels)
         boolean soft, chest = true, hoop;            // her hair and chest move; her chest too; the set's hoop on her
+        boolean hair = true, pinAlways;              // her hair swings; always kept off her arms (see Pins)
+        Pins pins;                                   // where her arms and hands are in front of her hair (lazily)
 
         Pic(Bitmap base, Bitmap patch, int ax, int ay) {
             this.base = base;
@@ -63,6 +65,10 @@ final class Rig {
 
     /** Pictures with her hands on her chest: it doesn't bounce under them. */
     private static final Set<String> NO_CHEST = Set.of("pose-3", "pose-wake", "dance-caught");
+    /** Dumbbells held up in her hair: it doesn't swing (it's tied up anyway). */
+    private static final Set<String> NO_HAIR = Set.of("workout-up", "workout-wake");
+    /** Her arms out through her hair at her shoulders: kept off them though no hand is up by her head. */
+    private static final Set<String> PIN_ALWAYS = Set.of("dance-caught");
 
     /** One loaded frame set (her conversation frames in one outfit). */
     static final class Set_ {
@@ -353,6 +359,8 @@ final class Rig {
             }
             p.soft = Physics.MOVES.containsKey(fid);
             p.chest = !NO_CHEST.contains(fid);
+            p.hair = !NO_HAIR.contains(fid);
+            p.pinAlways = PIN_ALWAYS.contains(fid);
             sceneCache.put(fid, p);
         } catch (IOException e) {
             Log.w(TAG, "scene picture " + fid, e);
@@ -540,7 +548,7 @@ final class Rig {
         paint.setAlpha(alpha);
         boolean bent = p.soft && warp.set(p, physics);
         if (bent) {
-            mesh(c, p.base, 0, 0, x, y, BASE_MESH);
+            mesh(c, p.base, 0, 0, x, y, warp.pinned() ? PINNED_MESH : BASE_MESH);
             if (p.patch != null) mesh(c, p.patch, p.ax, p.ay, x, y, PATCH_MESH);
         } else {
             dst.set(x, y, x + p.base.getWidth() * K, y + p.base.getHeight() * K);
@@ -564,6 +572,7 @@ final class Rig {
 
     // ------------------------------------------------------------------ the soft parts, bent
     private static final int BASE_MESH = 27, PATCH_MESH = 8;     // cells across (and as square as fits down)
+    private static final int PINNED_MESH = 54;                     // finer, so her arm's edge stays put too
     private final Warp warp = new Warp();
     private float[] verts = new float[0];
     private final float[] dxy = new float[2];
@@ -597,14 +606,17 @@ final class Rig {
      */
     static final class Warp {
         private final float[] r = new float[3 * 6];  // cx, cy, rx, ry, dx, dy
-        private int n;
+        private int n, hair0 = -1;                   // the hair's entries are hair0 and hair0 + 1
+        private Pins pins;
         private float fx, fy, ex = Float.NaN, ey, ecx, ecy, eth;
 
         /** Set up for p now; false if nothing on it is out of place enough to bend it. */
         boolean set(Pic p, Physics ph) {
-            float cdx = ph.chest.x / K, cdy = ph.chest.y / K, hdx = ph.hair.x / K, hdy = ph.hair.y / K;
+            float cdx = ph.chest.x / K, cdy = ph.chest.y / K;
+            float hdx = p.hair ? ph.hair.x / K : 0, hdy = p.hair ? ph.hair.y / K : 0;
             n = 0;
             if (p.chest) add(p.hx - 20, p.hy + 370, 150, 95, cdx, cdy);
+            hair0 = n;
             add(p.hx - 150, p.hy + 190, 80, 130, hdx, hdy);
             add(p.hx + 140, p.hy + 170, 90, 130, hdx, hdy);
             fx = p.hx;
@@ -614,6 +626,8 @@ final class Rig {
             ecx = p.hx + 100;
             ecy = p.hy + 130;
             eth = ph.theta;
+            if (p.pins == null) p.pins = Pins.of(p);
+            pins = p.hair && p.pins.on ? p.pins : null;
             float most = Math.max(Math.max(Math.abs(cdx), Math.abs(cdy)), Math.max(Math.abs(hdx), Math.abs(hdy)));
             return most > 0.3f || (!p.hoop && Math.abs(eth) * 100 > 0.3f);
         }
@@ -628,13 +642,22 @@ final class Rig {
             r[o + 5] = dy;
         }
 
+        /** Her arms are kept still on this picture (draw it through a finer mesh). */
+        boolean pinned() {
+            return pins != null;
+        }
+
         void at(float x, float y, float[] out) {
-            float dx = 0, dy = 0;
+            float dx = 0, dy = 0, keep = -1;
             for (int i = 0; i < n; i++) {
                 int o = i * 6;
                 float u = (x - r[o]) / r[o + 2], v = (y - r[o + 1]) / r[o + 3], q = u * u + v * v;
                 if (q < 1) {
                     float w = (1 - q) * (1 - q);
+                    if (pins != null && (i == hair0 || i == hair0 + 1)) {      // not on her arms and hands
+                        if (keep < 0) keep = pins.at(x, y);
+                        w *= keep;
+                    }
                     dx += w * r[o + 4];
                     dy += w * r[o + 5];
                 }
@@ -650,6 +673,114 @@ final class Rig {
             }
             out[0] = dx;
             out[1] = dy;
+        }
+    }
+
+    /**
+     * Her arms and hands on a picture, in front of her hair (owl-avatar's soft.py does the same on parliament): her
+     * skin (warmer than her pink, blue and lilac hair and her white shirt), its gaps closed (bracelets, a watch),
+     * and how much of the hair's swing each place takes: none on them and RAMP_START px round them, all of it RAMP
+     * px further out (wider than the hair's swing, so no arm is pulled into the hair beside it). Only when a hand is
+     * up by her head (or pinAlways): her hair lies over her bare shoulders and chest, and swings over them.
+     */
+    static final class Pins {
+        static final float F = 1.625f;               // these pictures' pixels per parliament pixel
+        static final int S = 4;                      // px per cell of the grid it's worked out on
+        static final float RAMP_START = 6 * F, RAMP = 20 * F, CLOSE = 8 * F, RAISED = 500 * F * F;
+        boolean on;
+        private float[] keep;
+        private int x0, y0, gw, gh;
+
+        static Pins of(Pic p) {
+            Pins k = new Pins();
+            Bitmap b = p.base;
+            int x0 = Math.max(0, (int) (p.hx - 280)), x1 = Math.min(b.getWidth(), (int) (p.hx + 280));
+            int y0 = Math.max(0, (int) (p.hy - 150)), y1 = Math.min(b.getHeight(), (int) (p.hy + 360));
+            int gw = (x1 - x0) / S, gh = (y1 - y0) / S;
+            if (gw < 4 || gh < 4) return k;
+            Bitmap crop = Bitmap.createBitmap(b, x0, y0, gw * S, gh * S);
+            Bitmap small = Bitmap.createScaledBitmap(crop, gw, gh, true);
+            int[] px = new int[gw * gh];
+            small.getPixels(px, 0, gw, 0, 0, gw, gh);
+            if (small != crop) small.recycle();
+            if (crop != b) crop.recycle();
+            boolean[] skin = new boolean[gw * gh];
+            for (int i = 0; i < px.length; i++) {
+                int c = px[i], a = c >>> 24, r = (c >> 16) & 255, g = (c >> 8) & 255, bl = c & 255;
+                skin[i] = a > 128 && r > g + 10 && g > bl + 6 && r > 120;
+            }
+            boolean[] m = new boolean[gw * gh];       // without specks: most of its 3x3 is skin too
+            int raised = 0;
+            for (int y = 0; y < gh; y++) {
+                for (int x = 0; x < gw; x++) {
+                    if (!skin[y * gw + x]) continue;
+                    int nb = 0;
+                    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+                        int xx = x + i, yy = y + j;
+                        if (xx >= 0 && yy >= 0 && xx < gw && yy < gh && skin[yy * gw + xx]) nb++;
+                    }
+                    m[y * gw + x] = nb >= 6;
+                    float fx = x0 + (x + 0.5f) * S, fy = y0 + (y + 0.5f) * S;
+                    if (m[y * gw + x] && fy > p.hy - 90 * F && fy < p.hy + 100 * F && Math.abs(fx - p.hx) > 88 * F)
+                        raised++;
+                }
+            }
+            if (!p.pinAlways && raised * S * S < RAISED) return k;
+            int close = Math.round(CLOSE / S);
+            float[] d = away(m, gw, gh, close + 1);
+            for (int i = 0; i < m.length; i++) m[i] = d[i] <= close;
+            boolean[] out = new boolean[m.length];
+            for (int i = 0; i < m.length; i++) out[i] = !m[i];
+            d = away(out, gw, gh, close + 1);
+            for (int i = 0; i < m.length; i++) m[i] = d[i] > close;
+            d = away(m, gw, gh, (int) Math.ceil((RAMP_START + RAMP) / S) + 2);
+            k.keep = new float[gw * gh];
+            for (int i = 0; i < d.length; i++) {
+                float u = Math.max(0, Math.min(1, (d[i] * S - RAMP_START) / RAMP));
+                k.keep[i] = u * u * (3 - 2 * u);
+            }
+            k.x0 = x0;
+            k.y0 = y0;
+            k.gw = gw;
+            k.gh = gh;
+            k.on = true;
+            return k;
+        }
+
+        /** Steps from m on the grid (an octagonal distance), up to most. */
+        private static float[] away(boolean[] m, int w, int h, int most) {
+            float[] d = new float[m.length];
+            boolean[] cur = m.clone(), nxt = new boolean[m.length];
+            for (int i = 0; i < m.length; i++) d[i] = m[i] ? 0 : most;
+            for (int s = 1; s < most; s++) {
+                boolean diag = s % 2 == 0;
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int i = y * w + x;
+                        boolean v = cur[i] || (x > 0 && cur[i - 1]) || (x < w - 1 && cur[i + 1])
+                                || (y > 0 && cur[i - w]) || (y < h - 1 && cur[i + w]);
+                        if (!v && diag) v = (x > 0 && y > 0 && cur[i - w - 1]) || (x < w - 1 && y > 0 && cur[i - w + 1])
+                                || (x > 0 && y < h - 1 && cur[i + w - 1]) || (x < w - 1 && y < h - 1 && cur[i + w + 1]);
+                        nxt[i] = v;
+                        if (v && !cur[i]) d[i] = s;
+                    }
+                }
+                boolean[] t = cur;
+                cur = nxt;
+                nxt = t;
+            }
+            return d;
+        }
+
+        /** How much of the hair's swing the place (x, y) on the picture takes (bilinear on the grid). */
+        float at(float x, float y) {
+            float gx = (x - x0) / S - 0.5f, gy = (y - y0) / S - 0.5f;
+            if (gx < 0 || gy < 0 || gx >= gw - 1 || gy >= gh - 1) return 1;
+            int i = (int) gx, j = (int) gy;
+            float fx = gx - i, fy = gy - j;
+            int o = j * gw + i;
+            float top = keep[o] + (keep[o + 1] - keep[o]) * fx, bot = keep[o + gw] + (keep[o + gw + 1] - keep[o + gw]) * fx;
+            return top + (bot - top) * fy;
         }
     }
 
