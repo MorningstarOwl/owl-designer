@@ -205,7 +205,7 @@ class Rig:
         return self.phys.moving(time.monotonic())
 
     def _place_for(self, pose):
-        name = SCENE_SETTING.get(pose.scene) or OUTFIT_SETTING.get(self.outfit) or "room"
+        name = SCENE_SETTING.get(pose.place) or OUTFIT_SETTING.get(self.outfit) or "room"
         if name in INDOOR and pose.dark:                 # the evening and the night: the lamps on
             name = name + "-night" if name + "-night" in self.places else "bedroom"
         return name if name in self.places else next(iter(self.places))

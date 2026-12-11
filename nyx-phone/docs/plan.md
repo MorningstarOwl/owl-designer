@@ -587,3 +587,5 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   her; gemini_settings.py now sends a size guide (her silhouette where and as big as the phone draws her: her
   standing picture at its own size, 422 px down). In the evening and at night they use their own evening version
   (kitchen-night, living-night, v0.6.7, the user's picks: lamps on, a dusky window), else the night room.
+- v0.6.8: a tap (or a talk) that cuts a scene short no longer sends her back to her room: she stays in that scene's
+  place until the next scene starts (Pose.place). A scene that runs its course still ends in her room; asleep, bed.

@@ -49,6 +49,7 @@ class Pose:
     mood: str = "calm"
     frame: str = None         # frame mode (whole-picture art): the frame to show, e.g. "talking-3"
     scene: str = None         # the idle scene playing, if any
+    place: str = None         # the scene whose place she is in: the one playing, or the one a tap or a talk cut short
     effects: tuple = ()       # (effect, (x, y)): particle emitters on now (fx.FX)
     bursts: tuple = ()        # (id, effect, (x, y)): one-off puffs (each id once)
     bubble: tuple = None      # (size 0..1, (x, y)): the gum bubble
@@ -97,6 +98,7 @@ class Director:
         self.scene_ok = scene_ok or (lambda sc: True)          # callable(Scene) -> bool: may it play (art drawn)
         self.outfit_ok = outfit_ok or (lambda o: o == "everyday")   # callable(outfit) -> bool: its art exists
         self.scene, self.sub, self.scene_t0, self.scene_until, self.sub_t0, self.sub_until = None, None, 0, 0, 0, 0
+        self.place = None                                     # a scene cut short (a tap, a talk): she stays in its place
         self.sub_checked, self.next_scene_at, self.recent, self.first_day = False, None, [], None
         self.action_t0, self.next_action, self.gum_pops, self.gum_popped = None, 0.0, False, False
         self.outfit, self.twirl_t0, self.twirl_to = "everyday", -1e9, None
@@ -196,6 +198,9 @@ class Director:
         self.cur_effects, self.cur_bubble, self.cur_tilt = (), None, 0.0
         p.frame = self._frame(mood, now)
         p.scene = (self.sub or self.scene).name if self.scene else None
+        if mood == "asleep":
+            self.place = None                                 # asleep she is in bed
+        p.place = p.scene or self.place
         p.effects, p.bubble = tuple(self.cur_effects), self.cur_bubble
         self.bursts = [b for b in self.bursts if now - b[3] < 1.0]
         p.bursts = tuple(b[:3] for b in self.bursts)
@@ -378,6 +383,7 @@ class Director:
 
     def _start_scene(self, sc, now):
         self.scene, self.sub, self.sub_checked = sc, None, False
+        self.place = None
         self.scene_t0, self.scene_until = now, now + self.rng.uniform(*SCENE_LEN)
         self.action_t0 = None
         self.next_action = now + self.rng.uniform(*sc.every) if sc.every else 0.0
@@ -390,6 +396,8 @@ class Director:
         """Back to standing: for a while (after) before the next scene, or (None) until things are calm again."""
         if self.scene and after:
             self.fade_until = now + 0.3
+        # cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
+        self.place = None if after else ((self.sub or self.scene).name if self.scene else self.place)
         self.scene = self.sub = None
         self.next_scene_at = now + self.rng.uniform(*after) if after else None
 

@@ -68,6 +68,7 @@ final class Director {
         String mood = "calm";
         String frame;
         String scene;
+        String place;                                    // the scene whose place she is in: the one playing, or one cut short
         List<Avatar.Effect> effects = new ArrayList<>();
         List<Object[]> bursts = new ArrayList<>();      // {id, name, x, y}
         float[] bubble;                                  // {size 0..1, x, y}
@@ -89,6 +90,7 @@ final class Director {
     private final Predicate<String> outfitOk;
 
     Avatar.Scene scene, sub;
+    String place;                                      // a scene cut short (a tap, a talk): she stays in its place
     private double sceneT0, sceneUntil, subT0, subUntil;
     private boolean subChecked;
     private Double nextSceneAt;
@@ -221,6 +223,8 @@ final class Director {
         curTilt = 0.0;
         p.frame = frame(m, now);
         p.scene = scene != null ? (sub != null ? sub : scene).name : null;
+        if (m.equals("asleep")) place = null;                       // asleep she is in bed
+        p.place = p.scene != null ? p.scene : place;
         p.effects = curEffects;
         p.bubble = curBubble;
         bursts.removeIf(b -> now - (double) b[4] >= 1.0);
@@ -415,6 +419,7 @@ final class Director {
         scene = sc;
         sub = null;
         subChecked = false;
+        place = null;
         sceneT0 = now;
         sceneUntil = now + uniform(A.sceneLen[0], A.sceneLen[1]);
         actionT0 = null;
@@ -429,6 +434,8 @@ final class Director {
     /** Back to standing: for a while (after: lo, hi seconds) before the next scene, or (null) until calm again. */
     void endScene(double now, double[] after) {
         if (scene != null && after != null) fadeUntil = now + 0.3;
+        // cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
+        place = after != null ? null : scene != null ? (sub != null ? sub : scene).name : place;
         scene = sub = null;
         nextSceneAt = after != null ? now + uniform(after[0], after[1]) : null;
     }

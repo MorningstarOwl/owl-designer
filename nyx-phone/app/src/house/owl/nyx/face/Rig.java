@@ -235,7 +235,7 @@ final class Rig {
 
     /** Where she is now: the scene's place, or her outfit's, or her room (its night version in the evening). */
     private String settingFor(Director.Pose pose) {
-        String s = pose.scene != null ? SCENE_SETTING.get(pose.scene) : null;
+        String s = pose.place != null ? SCENE_SETTING.get(pose.place) : null;
         if (s == null) s = OUTFIT_SETTING.get(set.name);
         if (s == null) s = "room";
         if (!INDOOR.contains(s) || !pose.dark) return s;
