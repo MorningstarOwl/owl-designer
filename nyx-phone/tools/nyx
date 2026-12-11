@@ -21,6 +21,8 @@
 #                                   record N [FILE.wav] (the mic's next N s); inject FILE.wav (heard instead
 #                                   of the mic; any WAV, made 16 kHz mono with ffmpeg); llm TEXT (ask her
 #                                   brain; answer + timings); forget; restart [cpu]
+#   nyx brain CMD [ARG]             her mind (Phase 4): status; ask TEXT (a whole turn, as if she heard it: spoken,
+#                                   with the route and timings)
 #
 # NYX_HOST (default 192.168.1.247) picks the phone; the token is ~/.config/nyx-phone/api.token, made by build.sh.
 set -euo pipefail
@@ -85,5 +87,6 @@ case $cmd in
         fi
         api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
     face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
-    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ;;
+    brain) api POST "/brain" -m 300 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
+    *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

@@ -274,6 +274,14 @@ public final class Brain {
      * Streams the answer to the listener as it is written; cancel stops it.
      */
     public Turn say(String user, int maxTokens, Listener l, AtomicBoolean cancel) {
+        return say(user, maxTokens, l, cancel, true);
+    }
+
+    /**
+     * As say(user, ...); with record false the turn isn't added to the history, and the caller adds what she really
+     * said with addHistory() (the conductor stops her after two sentences, mid-stream).
+     */
+    public Turn say(String user, int maxTokens, Listener l, AtomicBoolean cancel, boolean record) {
         List<String[]> m = new ArrayList<>();
         synchronized (lock) {
             long now = SystemClock.elapsedRealtime();
@@ -283,15 +291,20 @@ public final class Brain {
         }
         m.add(new String[]{"user", user});
         Turn t = complete(m, maxTokens, l, cancel);
-        if (t.error == null && !t.text.isEmpty()) {
-            synchronized (lock) {
-                history.add(new String[]{"user", user});
-                history.add(new String[]{"assistant", t.text.trim()});
-                while (history.size() > 2 * HISTORY_TURNS) history.remove(0);
-                lastTurnAt = SystemClock.elapsedRealtime();
-            }
-        }
+        if (record && t.error == null && !t.text.isEmpty()) addHistory(user, t.text.trim());
         return t;
+    }
+
+    /** One exchange into the recent turns (kept for 5 quiet minutes, the last 6). */
+    public void addHistory(String user, String reply) {
+        if (reply == null || reply.isEmpty()) return;
+        synchronized (lock) {
+            if (SystemClock.elapsedRealtime() - lastTurnAt > FORGET_AFTER_MS) history.clear();
+            history.add(new String[]{"user", user});
+            history.add(new String[]{"assistant", reply});
+            while (history.size() > 2 * HISTORY_TURNS) history.remove(0);
+            lastTurnAt = SystemClock.elapsedRealtime();
+        }
     }
 
     public void forget() {

@@ -23,6 +23,10 @@ Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (se
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
 **App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
+Status (2026-12-11): **Phase 4 (the brain) under way**; see "Phase 4 plan" and "Phase 4 record" at the end. **v0.8.0 (B1)**:
+she answers out loud (the core of Phase 3's M5). Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
+offline latency test) are still open.
+
 ## 1. What the phone is
 
 Read over adb on 2026-12-09 (full detail in the appendix).
@@ -1066,3 +1070,67 @@ Defaults unless the user says otherwise:
 - **Still to come (M5/M6)**: the brain's reply streamed into the voice clause by clause, barge-in (`Tts.stop()` is
   there), and the echo canceller with her own voice playing: she ignores wakes while she talks for now.
 
+
+## Phase 4 plan (2026-12-11)
+
+Exit test (§11): reflexes, tools, memory, escalation to Hermes and the cloud, filler lines, an escalation log; ≥ 95%
+right tool/escalation on a 100-utterance set, persona rules kept, and offline she says she can't reach her big brain.
+
+- **The test set:** `tests/exit-set.jsonl`, 100 new lines. They were written and committed (d26fb63) before any
+  Phase 4 rule or prompt existed, and are never tuned on. Tuning uses the bake-off's 100 (`bakeoff/testset.jsonl`).
+- **The shape:** `brain/Mind.java` runs a turn. In order:
+  1. reflexes (sentence rules, no model);
+  2. rule routing to the big brain (the bake-off showed no small model escalates well by itself);
+  3. the local model with grammar-constrained tool calls;
+  4. the big brain: Hermes `nyx-phone` through nyx.schumannmedia.net, then LAN direct, then "I can't reach my big
+     brain".
+
+| # | Version | What | What you hear or see |
+|---|---|---|---|
+| B1 | 0.8.0 | She answers: what she heard → local model → her voice, clause by clause; filler from the end of your speech; 2-sentence cap; turn log (Phase 3 M5's core) | "Hey Nyx, how are you?" is answered aloud |
+| B2 | 0.8.1 | Reflexes: time and date, timers and alarms (offline, they ring in her voice), volume, brightness, flashlight, stop, good night | a 1-minute timer rings |
+| B3 | 0.8.2 | The house: lights, fans and switches through HA's own intent handler; device states; weather. Locks, doors, the alarm and cameras always go to Hermes | "kitchen lights off" works |
+| B4 | 0.8.3 | Router + local model with tools; remember/recall in SQLite on the phone | remember, then recall |
+| B5 | 0.8.4 | The big brain (remote-brain.md R2–R4), a "let me think" filler, an escalation log | a Hermes answer in her voice; Wi-Fi off → "can't reach my big brain" |
+| B6 | — | The exit test on the phone, this record | the numbers |
+
+Defaults taken:
+- recall uses SQLite full-text search, not an embedding model (the phone has ~1.4 GB free with everything loaded);
+- `look` and `read_text` are routed, but she says her eyes aren't hooked up yet (Phase 5);
+- memory stays on the phone (decision 7).
+
+Open for the user:
+- the cloud fallback key (decision 3; none until chosen);
+- a phone-only HA token (decision 6; `ha.json` holds the shared one today);
+- picks for the new voice lines (the "let me think" filler, the timer ring).
+
+## Phase 4 record
+
+### B1, app v0.8.0 (2026-12-11): she answers out loud
+
+- **The turn:** `Conductor` → `brain/Mind.answer()`. The local brain streams into a `voice/SpeechStream`, which cuts
+  the text for Kokoro:
+  - the first chunk ends at the first clause break after 3 words;
+  - with no break, it's cut before a joining word (and, but, until…) from the 7th word, and at the 12th anyway. A
+    22-word first sentence had kept her silent for 4.8 s after her "Mm";
+  - after that, whole sentences;
+  - after two sentences (an "Oh!" or "Hey there!" of 1–2 words doesn't count) the brain is told to stop.
+- **Tts:** `speak(SpeechStream, heard, listener)` shares one playback core with `speak(text)`.
+  - The filler ("Mm," / "Okay,") is chosen from what she heard and plays at once, covering STT's tail and the brain
+    too.
+  - A reply that opens with the same word loses it ("Okay. Okay, sure" → "Okay. Sure").
+  - `onChunk` gives each chunk to the caption as it starts playing.
+- **History:** the brain's history holds what she said, not what the model wanted to say (`Brain.addHistory`).
+- **Brain down:** if the brain is down she says "Sorry, my head's a little foggy right now."
+- **Tests:**
+  - `tools/nyx brain ask TEXT` runs a whole turn from typed text.
+  - The turn log gets `reply` (route, text, LLM and TTS timings), `speech_end_to_first_sound_ms` and
+    `speech_end_to_first_word_ms`.
+- **Measured** (injected "Hey Nyx" + "How are you today?" in the house voice):
+  - end of speech → words 468 ms, → her "Mm" 508 ms, → her first word 1.74 s;
+  - first token 154 ms with the persona cached.
+  - From typed text, the first word came 1.0–1.6 s after the question for short first clauses.
+- **Seen:**
+  - The model still writes emoji (the normalizer drops them) and pads ("Oh, you want a laugh? Well, here it comes!"
+    used up both sentences before the joke). That's for the B4 prompt.
+  - The follow-up window, barge-in and the captions transcript stay with Phase 3 (M5's last part, M6, M7).

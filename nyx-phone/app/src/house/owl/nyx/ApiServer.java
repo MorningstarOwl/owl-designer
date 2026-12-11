@@ -268,6 +268,8 @@ final class ApiServer extends Thread {
         if (m.equals("GET") && p.equals("/screenshot")) return screenshot();
         if (m.equals("POST") && p.equals("/dev")) return dev(q);
         if (m.equals("POST") && p.equals("/voice")) return Res.json(200, voice(q));
+        if (m.equals("POST") && p.equals("/brain")) return Res.json(200, house.owl.nyx.brain.Admin.handle(ctx,
+                q.query.getOrDefault("cmd", "status"), q.query.getOrDefault("arg", "")));
         if (m.equals("GET") && p.equals("/voice/record")) return record(q);
         if (m.equals("POST") && p.equals("/voice/inject")) {
             house.owl.nyx.voice.Ears e = house.owl.nyx.voice.Ears.get();

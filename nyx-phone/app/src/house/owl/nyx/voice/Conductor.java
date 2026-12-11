@@ -204,9 +204,54 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                 finish(turn);
                 return;
             }
-            finish(turn);
-            if (!text.isEmpty()) caption("\u201c" + text + "\u201d");
+            if (text.isEmpty() || r.error != null) {
+                finish(turn);
+                return;
+            }
+            finish(respond(text, turn, endToText));
         });
+    }
+
+    /**
+     * On the worker, with what was heard: her mind answers aloud (Phase 4). Returns the turn's log line with the
+     * reply added. `endToText` is the end of speech → words time (0 for typed text).
+     */
+    private String respond(String text, String turn, long endToText) {
+        state = "thinking";
+        caption("\u201c" + text + "\u201d");
+        house.owl.nyx.brain.Mind.Reply rep = house.owl.nyx.brain.Mind.get(ctx).answer(text, new Tts.Listener() {
+            @Override
+            public void onStart(long ms) {
+                state = "speaking";
+                face("responding");
+            }
+
+            @Override
+            public void onChunk(String chunk) {
+                caption(chunk);
+            }
+        });
+        if (rep.said == null && !rep.text.isEmpty()) caption(rep.text);      // no voice: the words at least
+        long firstSound = rep.said != null && rep.said.firstSoundMs >= 0 ? endToText + rep.said.firstSoundMs : -1;
+        long firstWord = rep.said != null && rep.said.firstWordMs >= 0 ? endToText + rep.said.firstWordMs : -1;
+        return turn.substring(0, turn.length() - 1) + String.format(Locale.US,
+                ",\"reply\":%s,\"speech_end_to_first_sound_ms\":%d,\"speech_end_to_first_word_ms\":%d}",
+                rep.json(), firstSound, firstWord);
+    }
+
+    /** A turn from typed text (`tools/nyx brain ask`): as if heard, answered aloud. Returns its log line. */
+    public String ask(String text) throws Exception {
+        return worker.submit(() -> {
+            if (!state.equals("idle")) return "{\"error\":\"busy: " + state + "\"}";
+            state = "thinking";
+            why = "text";
+            face("processing");
+            String turn = String.format(Locale.US, "{\"at\":%d,\"why\":\"text\",\"heard\":true,\"text\":%s}",
+                    System.currentTimeMillis(), house.owl.nyx.Json.str(text));
+            String done = respond(text, turn, 0);
+            finish(done);
+            return done;
+        }).get();
     }
 
     /** On the worker: her talking face and the caption while she says it; null if her voice isn't loaded. */
