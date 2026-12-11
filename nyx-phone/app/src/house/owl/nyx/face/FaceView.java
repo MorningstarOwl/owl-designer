@@ -24,7 +24,6 @@ import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Locale;
-import java.util.Random;
 import java.util.function.Consumer;
 
 /**
@@ -41,21 +40,18 @@ import java.util.function.Consumer;
  *
  * Her full-body picture stands on the bottom edge; the stage is the room between the ribbon and her head (a long
  * caption grows down over her).
- * The whole screen drifts a few pixels every minute and the night dims it, for the AMOLED's sake.
+ * The night dims it, for the AMOLED's sake (no drift: her idle moves and scenes keep the picture changing).
  *
  * Until the voice loop exists (Phase 3) the assistant's state is local: "wake", or what a test sets (command()).
  */
 public final class FaceView extends View {
     private static final int BG = 0xFF333F4F;                 // the frames' own background (51, 63, 79)
     private static final double TAP_GAP_S = 1.5;
-    private static final int DRIFT = 8;                        // px each way
-    private static final long DRIFT_EVERY_MS = 60_000;
     private static final Object[][] DEMO = {{"wake", 6}, {"listening", 3}, {"processing", 3}, {"responding", 5},
             {"wake", 4}, {"idle", 4}, {"error", 1}, {"wake", 4}, {"night", 6}, {"offline", 5}};
     private static volatile WeakReference<FaceView> shown = new WeakReference<>(null);
 
     private final Handler h = new Handler(Looper.getMainLooper());
-    private final Random rnd = new Random();
     private Director director;
     private Rig rig;
     private Ribbon ribbon;
@@ -69,8 +65,6 @@ public final class FaceView extends View {
     private boolean ok = true;
     private Double demoT0;
     private double lastTap = -1e9;
-    private int dx, dy;
-    private long lastDrift;
     private String caption;
     private double captionAt, captionUntil;
     private String ribbonKey;
@@ -180,13 +174,6 @@ public final class FaceView extends View {
             }
             if (pose.twirl != null) rig.prepare(director.twirlTo);
             rig.useOutfit(pose.outfit);
-            long up = SystemClock.uptimeMillis();
-            if (up - lastDrift > DRIFT_EVERY_MS) {
-                lastDrift = up;
-                dx = rnd.nextInt(2 * DRIFT + 1) - DRIFT;
-                dy = rnd.nextInt(DRIFT + 1);
-                lastKey = null;
-            }
             String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
                     + weather.mood() + "|" + (director.night != null && director.night.at(now));
             boolean capMoving = caption != null && now < captionUntil + 0.6;
@@ -252,7 +239,7 @@ public final class FaceView extends View {
         }
         double now = now();
         float s = w / Rig.W;
-        float x0 = dx, y0 = hgt - Rig.H * s + dy;
+        float x0 = 0, y0 = hgt - Rig.H * s;
 
         c.save();
         c.translate(x0, y0);
@@ -262,9 +249,9 @@ public final class FaceView extends View {
         c.restore();
 
         int top = topInset();
-        float ribbonTop = top + dy * 0.5f;
+        float ribbonTop = top;
         c.save();
-        c.translate(dx, ribbonTop);
+        c.translate(0, ribbonTop);
         c.scale(s, s);
         ribbon.draw(c, now, weather.condition(), weather.temperature(), weather.mood(),
                 director.night != null && director.night.at(now));
@@ -287,7 +274,7 @@ public final class FaceView extends View {
                 .setEllipsize(android.text.TextUtils.TruncateAt.END).build();
         float pad = w * 0.045f, bh = lay.getHeight() + 2 * pad;
         float cy = top + (bottom - top) * 0.5f;
-        box.set((w - tw) / 2f - pad + dx, cy - bh / 2, (w + tw) / 2f + pad + dx, cy + bh / 2);
+        box.set((w - tw) / 2f - pad, cy - bh / 2, (w + tw) / 2f + pad, cy + bh / 2);
         int alpha = (int) (255 * a);
         capBox.setAlpha((int) (0xF0 * a));
         c.drawRoundRect(box, w * 0.05f, w * 0.05f, capBox);

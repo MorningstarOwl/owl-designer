@@ -43,7 +43,7 @@ final class Ribbon {
 
     /** weather: HA's condition and temperature (or null); mood: a word (or null). */
     void draw(Canvas c, double now, String condition, Double temp, String mood, boolean night) {
-        c.drawRect(-20, 0, Rig.W + 20, H, band);          // past both edges: the screen drifts a few px
+        c.drawRect(-20, 0, Rig.W + 20, H, band);          // past both edges
         p.setStyle(Paint.Style.FILL);
         p.setColor(Fx.PINK);
         p.setAlpha(210);

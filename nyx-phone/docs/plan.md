@@ -237,7 +237,7 @@ app watches `onTrimMemory` and drops to the 2 B model rather than get killed.
 
 | Hardware | Job |
 |---|---|
-| **Screen** | Her face (below). Burn-in care: the background drifts a few pixels every minute, the ribbon slides and changes side, idle frames are always moving, the panel dims after 2 minutes with nobody around and goes black (not just dark) when the room is dark or empty at night. |
+| **Screen** | Her face (below). Burn-in care: the ribbon slides and changes side, idle frames are always moving, the panel dims after 2 minutes with nobody around and goes black (not just dark) when the room is dark or empty at night. |
 | **Microphones** | Wake word, conversation, barge-in. Flipping the phone face-down mutes the microphones (and she shows it). |
 | **Speakers** | Her voice, timers, alarms. Later a Music Assistant player (squeezelite-style) so "play some music here" works. |
 | **Front camera** | Presence: on-device face detection (ML Kit / MediaPipe) a few times a second at low resolution. Someone walks up → the screen wakes and she looks at them: her eyes follow the face (the `eyes-open-l/r/u…` frames already exist). Optional and opt-in: recognize household members on the phone to greet them by name and tell who is talking. `look` tool for "what do you think of my outfit". |
@@ -480,7 +480,7 @@ TSL2585 rear light, hall sensor, plus Samsung's derived detectors (pick-up, pock
   (`res/xml/network_security.xml`).
 - **Night and burn-in**: night hours 22:00–07:00 (`files/face.json` can change them); she falls asleep 30 s after the
   last activity, in her nightgown, the screen multiplied towards blue and the panel at 1%; awake at night 50% at
-  most; by day the system's auto-brightness. The whole screen drifts up to 8 px every minute.
+  most; by day the system's auto-brightness. The whole screen drifted up to 8 px every minute until v0.7.x; the user found it disorienting, and her idle moves and scenes already keep the picture changing, so it was removed (2026-12-11).
 - **Tests**: `tools/nyx face CMD [ARG]` (state, error, demo, tap, oops, twirl, next, scene, night, say) through
   `POST /admin/face`. Checked on the phone with screenshots: calm, listening, processing, responding with a caption,
   happy (wink), oops, offline, the twirl into the bathrobe, coffee with steam, the coffee wake reaction, asleep with
