@@ -13,6 +13,8 @@
 #   nyx face CMD [ARG]              test the face: state wake|idle|listening|processing|responding|offline,
 #                                   error, demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
 #                                   night on|off|auto, say TEXT
+#   nyx voice CMD [ARG]             the voice loop: status, llm TEXT (ask her brain; answer + timings),
+#                                   forget, restart [cpu]
 #
 # NYX_HOST (default 192.168.1.247) picks the phone; the token is ~/.config/nyx-phone/api.token, made by build.sh.
 set -euo pipefail
@@ -50,7 +52,8 @@ case $cmd in
     push)
         [ $# -ge 2 ] || { echo "usage: nyx push LOCAL REMOTE [--exec]" >&2; exit 2; }
         q=""; [ "${3:-}" = "--exec" ] && q="?exec=1"
-        r=$(api PUT "/files/${2#/}$q" -H 'Content-Type: application/octet-stream' --data-binary @"$1")
+        # -T streams the file (--data-binary @ would read it all into memory first: models are GBs)
+        r=$(api PUT "/files/${2#/}$q" -H 'Content-Type: application/octet-stream' -T "$1")
         echo "$r" | pretty
         want=$(sha256sum "$1" | cut -d' ' -f1)
         case $r in *"$want"*) echo "sha256 ok" ;; *) echo "sha256 MISMATCH (local $want)" >&2; exit 1 ;; esac ;;
@@ -64,6 +67,7 @@ case $cmd in
     logcat) api GET "/logcat?lines=${1:-300}" ;;
     shot) out=${1:-nyx-shot.png}; api GET /screenshot -o "$out" && echo "saved $out" ;;
     dev) api POST "/dev?cmd=${1:?unlock, lock, apply, reboot or release}" | pretty ;;
+    voice) api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
     face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
-    *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

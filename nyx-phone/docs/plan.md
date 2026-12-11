@@ -21,6 +21,7 @@ director, scenes, outfits, effects and ribbon ported to Java, every mood and an 
 Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
+**App v0.7.0 (M0)**: her brain runs inside the app on the NPU (see "Phase 3 record").
 
 ## 1. What the phone is
 
@@ -863,3 +864,44 @@ Defaults unless the user says otherwise:
 - she listens at night too and wakes sleepy
 - a buzz on waking, no chime
 - the wake word files come from the hey-nyx branch
+
+## Phase 3 record
+
+### M0, app v0.7.0 (2026-12-10): the brain inside the app
+
+- **The NPU works from the app.** The bake-off's open risk is closed. `voice/Brain.java` starts llama.cpp's
+  `llama-server` (b13132 Snapdragon prebuilt, shipped in the APK as `libllama-server.so` + its libraries, 31 MB
+  stripped by `native/fetch.sh`, the APK 30 MB in all) as a child process on 127.0.0.1:8371 with a per-start key.
+  - The one thing in the way: an app's executables run in the linker's default namespace, which can't see vendor
+    libraries (`CANNOT LINK ... libOpenCL.so not found`, needed because the build links every backend). With
+    `/vendor/lib64` after the libraries' dir on `LD_LIBRARY_PATH` both GPUOpenCL and HTP0 show up, and the model
+    loads on the NPU. The manifest also asks for `libcdsprpc.so` and `libOpenCL.so` (`uses-native-library`), for a
+    JNI path later.
+  - Flags as the bake-off: `-dev HTP0 -ngl 99 -ub 128 -ot token_embd.weight=CPU -t 4`, plus `-c 4096 -np 1
+    --jinja`, thinking off per request.
+- **Speed** (`tools/nyx voice llm TEXT`; the answer also shows as a caption on her face):
+
+  | | NPU | CPU fallback (`voice restart cpu`) |
+  |---|---|---|
+  | Load | 2.1–3.0 s | 17.6 s (it repacks the weights for the CPU) |
+  | Persona prefill at start (~305 tokens) | 0.34 s | 0.35 s |
+  | First token, persona cached, 18–90 new tokens | **0.16–0.22 s** | 0.22–0.47 s |
+  | Writing | 27–29 tok/s | 25–28 tok/s |
+  | Memory | PSS 0.55 GB, but **~1.9 GB system-wide** (MemAvailable 2.36 → 4.26 GB when it was killed: the NPU's buffers don't show in PSS) | RSS 2.6 GB |
+  | Idle CPU | 0 | — |
+
+  So the CPU is a usable fallback for Phase 3's short prompt (at 6x the load time and more memory). Phase 4's
+  1,500-token tool prompt is where the NPU matters.
+- **Supervision**: killed, the server came back on the NPU within ~6 s (a clean kill leaves FastRPC usable); an
+  app update stops the old server (`files/llm.pid`) so only one runs; an NPU that fails before it is ready, or
+  twice in a row, drops to the CPU until `voice restart`. Its output goes to `files/logs/llm.log`; `/health` has
+  `brain: {state, device}`, `voice status` the rest.
+- **Persona** (`app/voice/persona.txt`, a pushed `files/voice/persona.txt` wins): the bake-off's prompt without
+  the tool and big-brain rules, saying plainly what she can't do yet. Answers on the phone ran three or four
+  sentences and once had emoji: the conductor's two-sentence cap and the TTS normalizer (M4/M5) take care of that,
+  as planned.
+- **Memory budget update**: with the brain loaded the phone has ~2.35 GB available (thermal status 0, battery
+  29.6 °C), so STT and TTS (~0.5–0.7 GB together) fit; the budget table's brain line should read ~1.9 GB.
+- `tools/nyx push` now streams the file (`curl -T`): `--data-binary @` read the whole 1.2 GB model into WiseOwl's
+  memory first. The model went over in 18 s.
+

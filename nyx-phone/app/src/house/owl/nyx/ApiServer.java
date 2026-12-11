@@ -42,6 +42,9 @@ import java.util.concurrent.TimeUnit;
  *   GET    /admin/logcat?lines=N    the app's own log
  *   GET    /admin/screenshot        PNG of Nyx's window
  *   POST   /admin/dev?cmd=...       unlock | lock | apply | reboot | release (give up device ownership)
+ *   POST   /admin/face?cmd=..&arg=  test the face (FaceView.command)
+ *   POST   /admin/voice?cmd=..&arg= the voice loop: status | llm TEXT (ask the brain; the answer as a caption) |
+ *                                   forget (the conversation) | restart [cpu] (the brain: on the NPU, or the CPU)
  */
 final class ApiServer extends Thread {
     private static final int MAX_EXEC_OUTPUT = 2 * 1024 * 1024;
@@ -258,11 +261,42 @@ final class ApiServer extends Thread {
         if (m.equals("GET") && p.equals("/logcat")) return logcat(q);
         if (m.equals("GET") && p.equals("/screenshot")) return screenshot();
         if (m.equals("POST") && p.equals("/dev")) return dev(q);
+        if (m.equals("POST") && p.equals("/voice")) return Res.json(200, voice(q));
         if (m.equals("POST") && p.equals("/face")) {
             return Res.json(200, house.owl.nyx.face.FaceView.command(q.query.getOrDefault("cmd", ""),
                     q.query.get("arg")));
         }
         return Res.json(404, "{\"error\":\"not found\"}");
+    }
+
+    private String voice(Req q) throws Exception {
+        house.owl.nyx.voice.Brain b = house.owl.nyx.voice.Brain.get();
+        if (b == null) return "{\"error\":\"the brain isn't running\"}";
+        String arg = q.query.getOrDefault("arg", "");
+        switch (q.query.getOrDefault("cmd", "status")) {
+            case "status":
+                return "{\"brain\":" + b.status() + "}";
+            case "forget":
+                b.forget();
+                return "{\"ok\":true}";
+            case "restart":
+                b.restart(arg.equals("cpu"));
+                return "{\"ok\":true}";
+            case "llm": {
+                if (arg.isEmpty()) return "{\"error\":\"arg = what to ask\"}";
+                house.owl.nyx.face.FaceView.command("state", "processing");
+                house.owl.nyx.voice.Brain.Turn t = b.say(arg, 80, null, null);
+                house.owl.nyx.face.FaceView.command("state", "wake");
+                if (t.error == null) house.owl.nyx.face.FaceView.command("say", t.text.trim());
+                return String.format(Locale.US, "{\"text\":%s,\"error\":%s,\"device\":\"%s\",\"first_token_ms\":%d,"
+                                + "\"total_ms\":%d,\"prompt_n\":%d,\"cache_n\":%d,\"predicted_n\":%d,"
+                                + "\"prompt_per_s\":%.0f,\"predicted_per_s\":%.1f}",
+                        Json.str(t.text.trim()), t.error == null ? "null" : Json.str(t.error), t.device, t.firstTokenMs,
+                        t.totalMs, t.promptN, t.cacheN, t.predictedN, t.promptPerS, t.predictedPerS);
+            }
+            default:
+                return "{\"error\":\"cmd = status, llm, forget or restart\"}";
+        }
     }
 
     private String info() {

@@ -62,6 +62,8 @@ for d in art-full/full-* art-full/settings; do
     cp "$d"/* "$OUT/assets/avatar/$(basename "$d")/"
 done
 python3 ../tools/export-avatar.py "$OUT/assets/avatar/avatar.json"
+# the voice loop's own small files (the persona; later the wake word)
+cp -r voice "$OUT/assets/"
 
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLAT" --manifest AndroidManifest.xml --java "$OUT/gen" -A "$OUT/assets" \

@@ -38,7 +38,7 @@ final class Health {
         return String.format(Locale.US,
                 "{\"app\":\"nyx\",\"version\":\"%s\",\"uptime_s\":%d,\"device_owner\":%b,\"lock_task\":\"%s\","
                         + "\"battery\":{\"level\":%d,\"status\":\"%s\",\"plugged\":%b,\"temp_c\":%.1f},"
-                        + "\"thermal_status\":%d,\"mem_avail_mb\":%d,\"mem_low\":%b,\"screen_on\":%b}",
+                        + "\"thermal_status\":%d,\"mem_avail_mb\":%d,\"mem_low\":%b,\"screen_on\":%b,\"brain\":%s}",
                 version,
                 (SystemClock.elapsedRealtime() - started) / 1000,
                 Owner.isOwner(ctx),
@@ -51,7 +51,8 @@ final class Health {
                 pm.getCurrentThermalStatus(),
                 mi.availMem / (1024 * 1024),
                 mi.lowMemory,
-                pm.isInteractive());
+                pm.isInteractive(),
+                house.owl.nyx.voice.Brain.get() == null ? "null" : house.owl.nyx.voice.Brain.get().brief());
     }
 
     static String version(Context ctx) {

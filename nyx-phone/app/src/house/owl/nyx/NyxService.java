@@ -10,7 +10,7 @@ import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 import android.util.Log;
 
-/** Keeps Nyx's process alive (a foreground service) and runs the LAN API (ApiServer). */
+/** Keeps Nyx's process alive (a foreground service), runs the LAN API (ApiServer) and starts her brain. */
 public class NyxService extends Service {
     private static final String CHANNEL = "nyx";
     private ApiServer api;
@@ -36,6 +36,7 @@ public class NyxService extends Service {
         startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         api = new ApiServer(this, 8370);
         api.start();
+        house.owl.nyx.voice.Brain.start(this);
     }
 
     @Override
