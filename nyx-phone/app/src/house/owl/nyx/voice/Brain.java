@@ -52,6 +52,8 @@ public final class Brain {
     private final File files;
     private final String key;
     private final String persona;
+    /** The tools the model may call (Phase 4: assets/brain/tools.json, a pushed files/brain/tools.json wins), or null. */
+    private final JSONArray tools;
     private volatile Process proc;
     private volatile int pid = -1;
     private volatile String state = "off";             // off, starting, ready, failed
@@ -71,6 +73,7 @@ public final class Brain {
         new SecureRandom().nextBytes(r);
         key = Base64.encodeToString(r, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         persona = readPersona();
+        tools = readTools();
     }
 
     /** Starts the brain once per process (idempotent). */
@@ -263,6 +266,8 @@ public final class Brain {
         public int promptN = -1, cacheN = -1, predictedN = -1;
         public double promptPerS = -1, predictedPerS = -1;
         public String device;
+        /** The model's tool calls: {name, arguments JSON}. */
+        public final List<String[]> toolCalls = new ArrayList<>();
     }
 
     public interface Listener {
@@ -334,6 +339,7 @@ public final class Brain {
                     .put("stream", true)
                     .put("cache_prompt", true)
                     .put("chat_template_kwargs", new JSONObject().put("enable_thinking", false));
+            if (tools != null) body.put("tools", tools).put("tool_choice", "auto").put("parallel_tool_calls", false);
             c = (HttpURLConnection) new URL("http://127.0.0.1:" + PORT + "/v1/chat/completions").openConnection();
             c.setRequestMethod("POST");
             c.setDoOutput(true);
@@ -363,6 +369,19 @@ public final class Brain {
                     JSONArray ch = j.optJSONArray("choices");
                     if (ch != null && ch.length() > 0) {
                         JSONObject d = ch.getJSONObject(0).optJSONObject("delta");
+                        JSONArray tc = d == null ? null : d.optJSONArray("tool_calls");
+                        if (tc != null) for (int k = 0; k < tc.length(); k++) {
+                            JSONObject c1 = tc.getJSONObject(k);
+                            int idx = c1.optInt("index", k);
+                            while (t.toolCalls.size() <= idx) t.toolCalls.add(new String[]{"", ""});
+                            JSONObject fn = c1.optJSONObject("function");
+                            if (fn != null) {
+                                String[] cur = t.toolCalls.get(idx);
+                                if (fn.has("name") && !fn.isNull("name")) cur[0] += fn.getString("name");
+                                if (fn.has("arguments") && !fn.isNull("arguments")) cur[1] += fn.getString("arguments");
+                            }
+                            if (t.firstTokenMs < 0) t.firstTokenMs = SystemClock.elapsedRealtime() - t0;
+                        }
                         String piece = d == null ? null : d.optString("content", null);
                         if (piece != null && !piece.isEmpty() && !"null".equals(piece)) {
                             if (t.firstTokenMs < 0) t.firstTokenMs = SystemClock.elapsedRealtime() - t0;
@@ -415,7 +434,34 @@ public final class Brain {
         return -1;
     }
 
+    /** A small file of hers: a pushed files/NAME wins over the APK's assets/NAME; null if neither is there. */
+    private String readSmall(String name) {
+        File custom = new File(files, name);
+        try {
+            if (custom.isFile()) return new String(Files.readAllBytes(custom.toPath()), StandardCharsets.UTF_8).trim();
+            try (InputStream in = ctx.getAssets().open(name)) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
+            }
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private JSONArray readTools() {
+        String s = readSmall("brain/tools.json");
+        if (s == null) return null;
+        try {
+            return new JSONArray(s);
+        } catch (Exception e) {
+            Log.e(TAG, "bad brain/tools.json", e);
+            return null;
+        }
+    }
+
+    /** Phase 4's prompt (brain/prompt.txt: her persona and when to use her tools), else Phase 3's persona. */
     private String readPersona() {
+        String p4 = readSmall("brain/prompt.txt");
+        if (p4 != null) return p4;
         File custom = new File(files, "voice/persona.txt");      // a pushed override wins
         try {
             if (custom.isFile()) return new String(Files.readAllBytes(custom.toPath()), StandardCharsets.UTF_8).trim();

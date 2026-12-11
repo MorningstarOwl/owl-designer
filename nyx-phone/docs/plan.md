@@ -24,7 +24,7 @@ Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; 
 **App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
 Status (2026-12-11): **Phase 4 (the brain) under way**; see "Phase 4 plan" and "Phase 4 record" at the end. **v0.8.0 (B1)**:
-she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms; **v0.8.2 (B3)**: the house and the weather. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
+she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms; **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
 offline latency test) are still open.
 
 ## 1. What the phone is
@@ -1201,3 +1201,39 @@ Open for the user:
 
 - **What HA can't find** ("Is the office lamp on?": there's no office area) gets "I couldn't find that in the
   house" until B5 hands it to the big brain.
+
+### B4, app v0.8.3 (2026-12-11): the local model with tools, and her memory
+
+- **The model's prompt and tools:** `app/brain/prompt.txt` (her persona, when to use a tool, when to ask the big
+  brain; a joke's first sentence is the joke) and `app/brain/tools.json` (the bake-off's 14 tools). `Brain` reads
+  them (a pushed `files/brain/...` wins) and sends the tools with every request, so the ~1,700-token prefix is read
+  once and cached: warm-up 1.5 s at start, first token ~230 ms after that.
+- **Tool calls:** `Brain` collects the model's tool calls from the stream. llama.cpp's `--jinja` tool-call parsing
+  with its lazy grammar means a call can't be malformed. `Mind` carries out the call (Hands, memory, the big brain)
+  and says how it went with no second filler.
+- **`brain/Memory.java`:** SQLite on the phone (decision 7: phone-only).
+  - `facts` uses FTS4 (porter): `remember` keeps the sentence as said; `recall` searches its meaningful words and
+    says it back in the second person ("you like your coffee with oat milk").
+  - `turns` keeps every turn for 30 days.
+  - No embedding model, to save memory (~1.4 GB free).
+- **The order in `Mind`:** rules → her memory (a question about "my …" that matches a fact she was told: recall) →
+  the local model.
+- **The exit test's harness:**
+  - `tools/nyx brain test TEXT` gives her first move, decided but not done: the model's first tool call, or
+    "none" the moment it starts answering itself. It uses a separate test memory (`memory-test.db`), emptied by
+    `test reset`, so "remember X" before "what's X?" works as it would for real.
+  - `tests/phone.py SET` runs a whole set through the phone and scores it with `tests/score.py`.
+- **The tuning set on the phone** (`bakeoff/testset.jsonl`, the bake-off's 100): **100/100 right, arguments too**.
+
+  | Decided by | Lines | Median time to the first move |
+  |---|---|---|
+  | rule | 74 | 1 ms |
+  | memory | 2 | 4 ms |
+  | model | 24 | 266 ms |
+
+  The bake-off's Qwen3.5-2B alone got 68.
+- **Checked by voice** (`brain ask`):
+  - "Remember I like my coffee with oat milk" → "Okay, I'll remember: you like your coffee with oat milk."
+  - "How do I take my coffee?" → "If I remember right, you like your coffee with oat milk."
+  - A joke now opens with the joke.
+  - "How many legs does a spider have?" → "A spider has eight legs."

@@ -24,8 +24,23 @@ public final class Admin {
                 // the first moves for a sentence, decided but not done (the exit test)
                 if (arg.isEmpty()) return "{\"error\":\"arg = what she hears\"}";
                 long t0 = android.os.SystemClock.elapsedRealtime();
-                java.util.List<Move> ms = Mind.get(ctx).route(arg);
+                java.util.List<Move> ms = Mind.get(ctx).route(arg, false);
                 return "{\"moves\":" + Rules.json(ms) + ",\"ms\":" + (android.os.SystemClock.elapsedRealtime() - t0) + "}";
+            }
+            case "test": {
+                // the exit test's route: test memory, kept between lines; "test reset" empties it
+                if (arg.equals("reset")) {
+                    Memory.test(ctx).forgetAll();
+                    return "{\"ok\":true}";
+                }
+                long t0 = android.os.SystemClock.elapsedRealtime();
+                java.util.List<Move> ms = Mind.get(ctx).route(arg, true);
+                return "{\"moves\":" + Rules.json(ms) + ",\"ms\":" + (android.os.SystemClock.elapsedRealtime() - t0) + "}";
+            }
+            case "memory": {
+                Memory mem = Memory.get(ctx);
+                if (arg.startsWith("recall ")) return "{\"found\":" + new org.json.JSONArray(mem.recall(arg.substring(7), 5)) + "}";
+                return "{\"facts\":" + mem.count() + "}";
             }
             case "timers":
                 if (arg.equals("hush")) Timers.get(ctx).hush();
@@ -34,7 +49,7 @@ public final class Admin {
                 Lines.reload();
                 return "{\"ok\":true}";
             default:
-                return "{\"error\":" + Json.str("cmd = status, ask, route, timers [hush] or lines (reload)") + "}";
+                return "{\"error\":" + Json.str("cmd = status, ask, route, test (reset), memory [recall Q], timers [hush] or lines (reload)") + "}";
         }
     }
 }

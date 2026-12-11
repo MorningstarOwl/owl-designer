@@ -229,5 +229,20 @@
   "snow_yes": [
     "No umbrella, but bundle up: snow's coming.",
     "Snow boots, not an umbrella."
+  ],
+  "remember_ok": [
+    "Got it, I'll remember that.",
+    "Noted, {fact}.",
+    "Locked in my little owl brain.",
+    "Okay, I'll remember: {fact}."
+  ],
+  "recall_found": [
+    "You told me {fact}.",
+    "If I remember right, {fact}.",
+    "{fact}. See, I listen."
+  ],
+  "recall_none": [
+    "I don't think you've told me that yet.",
+    "Hmm, that one's not in my memory. Tell me and I'll keep it."
   ]
 }

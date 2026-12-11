@@ -23,6 +23,7 @@
 #                                   brain; answer + timings); forget; restart [cpu]
 #   nyx brain CMD [ARG]             her mind (Phase 4): status; ask TEXT (a whole turn, as if she heard it: spoken,
 #                                   with the route and timings); route TEXT (her first moves, decided, not done);
+#                                   test TEXT|reset (route with the test memory); memory [recall Q];
 #                                   timers [hush]; lines (reload a pushed files/brain/lines.json)
 #
 # NYX_HOST (default 192.168.1.247) picks the phone; the token is ~/.config/nyx-phone/api.token, made by build.sh.
@@ -89,5 +90,5 @@ case $cmd in
         api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
     face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
     brain) api POST "/brain" -m 300 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
-    *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

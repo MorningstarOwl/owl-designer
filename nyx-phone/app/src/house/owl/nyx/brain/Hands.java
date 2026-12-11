@@ -62,6 +62,8 @@ public final class Hands {
             case "ha_call":
             case "ha_state":
             case "weather":
+            case "remember":
+            case "recall":
                 return true;
             default:
                 return false;
@@ -89,6 +91,10 @@ public final class Hands {
                     return haState(heard);
                 case "weather":
                     return weather(m, heard);
+                case "remember":
+                    return remember(m, heard);
+                case "recall":
+                    return recall(m, heard);
                 case "look":
                 case "read_text":
                     return new Done(lines.pick("eyes_not_yet")).fail("the camera tools come in Phase 5");
@@ -247,6 +253,27 @@ public final class Hands {
         dpm.setSystemSetting(admin, Settings.System.SCREEN_BRIGHTNESS, String.valueOf(Math.round(pct * 255 / 100.0)));
         Done d = new Done(lines.pick("brightness", "level", String.valueOf(pct)));
         d.fact = "brightness " + pct + "%";
+        return d;
+    }
+
+    // ------------------------------------------------------------------ her memory
+
+    Done remember(Move m, String heard) {
+        String fact = m.str("fact");
+        if (fact == null || fact.isBlank()) fact = Rules.clean(heard);
+        fact = fact.replaceAll("[.!?]+$", "").trim();
+        Memory.get(ctx).remember(fact);
+        Done d = new Done(lines.pick("remember_ok", "fact", Memory.toYou(fact)));
+        d.fact = "remembered: " + fact;
+        return d;
+    }
+
+    Done recall(Move m, String heard) {
+        String q = m.str("query");
+        List<String> found = Memory.get(ctx).recall(q == null || q.isBlank() ? heard : q + " " + heard, 1);
+        if (found.isEmpty()) return new Done(lines.pick("recall_none")).fail("recall: nothing for " + q);
+        Done d = new Done(lines.pick("recall_found", "fact", Memory.toYou(found.get(0))));
+        d.fact = "recalled: " + found.get(0);
         return d;
     }
 

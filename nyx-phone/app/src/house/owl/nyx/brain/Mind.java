@@ -26,7 +26,7 @@ import java.util.Locale;
 public final class Mind {
     public static final String TAG = "NyxMind";
     /** Her persona's rule, enforced here: one or two sentences, and the model may write at most this much. */
-    public static final int MAX_SENTENCES = 2, MAX_TOKENS = 80;
+    public static final int MAX_SENTENCES = 2, MAX_TOKENS = 120;
 
     private static volatile Mind instance;
     private final Context ctx;
@@ -46,6 +46,8 @@ public final class Mind {
     public static final class Reply {
         public String route = "local", text = "", error;
         public long firstTokenMs = -1, brainMs = -1;
+        /** Say the next line with no filler (one has already played this turn). */
+        boolean plain;
         public List<Move> moves = new ArrayList<>();
         public List<String> facts = new ArrayList<>();
         public Brain.Turn turn;
@@ -72,9 +74,71 @@ public final class Mind {
         }
     }
 
-    /** The first moves for `heard`, without doing anything (`brain route`, the exit test). */
-    public List<Move> route(String heard) {
-        return Rules.parse(heard);
+    /**
+     * The first moves for `heard`, decided but not done (`brain route`, the exit test): the rules, her memory, then
+     * the local model's first move (a tool call, or "none" as soon as it starts to answer). With `test`, the test's
+     * own memory is used, and what it's told to remember is kept there so later questions can find it.
+     */
+    public List<Move> route(String heard, boolean test) {
+        Memory mem = test ? Memory.test(ctx) : Memory.get(ctx);
+        List<Move> ms = byRules(heard, mem);
+        if (test) for (Move m : ms) if (m.tool.equals("remember") && m.str("fact") != null) mem.remember(m.str("fact"));
+        if (!ms.isEmpty()) return ms;
+        Brain b = Brain.get();
+        List<Move> out = new ArrayList<>();
+        if (b == null) return out;
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        Brain.Turn t = b.say(heard, MAX_TOKENS, piece -> {
+            if (!piece.isBlank()) stop.set(true);          // she's answering herself: that's her move
+        }, stop, false);
+        Move m = t.toolCalls.isEmpty() ? new Move("none") : fromCall(t.toolCalls.get(0));
+        m.by = "model";
+        if (t.error != null && !t.error.equals("cancelled")) m.why = "error: " + t.error;
+        out.add(m);
+        return out;
+    }
+
+    /** The rules, then her memory: a question about something she was told ("how do I take my coffee?"). */
+    List<Move> byRules(String heard, Memory mem) {
+        List<Move> ms = Rules.parse(heard);
+        if (!ms.isEmpty()) return ms;
+        String t = Rules.clean(heard);
+        boolean question = heard.trim().endsWith("?") || t.matches("^(?:what|when|where|who|which|how|do|does|did|is|are|was|tell me)\\b.*");
+        if (question && t.matches(".*\\b(?:my|i|i'm|me|mine)\\b.*")) {
+            List<String> kw = Memory.keywords(t);
+            for (String f : mem.recall(t, 1)) {
+                int hits = 0;
+                List<String> fw = Memory.keywords(f);
+                for (String k : kw) for (String w : fw) if (w.startsWith(k) || k.startsWith(w)) {
+                    hits++;
+                    break;
+                }
+                if (hits >= 1 && hits * 2 >= kw.size()) {
+                    Move m = new Move("recall").arg("query", t);
+                    m.by = "memory";
+                    ms.add(m);
+                }
+            }
+        }
+        return ms;
+    }
+
+    /** A tool call from the model as a move. */
+    static Move fromCall(String[] call) {
+        Move m = new Move(call[0].trim());
+        try {
+            if (!call[1].isBlank()) {
+                org.json.JSONObject a = new org.json.JSONObject(call[1]);
+                for (java.util.Iterator<String> it = a.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    Object v = a.get(k);
+                    m.arg(k, v == org.json.JSONObject.NULL ? null : v);
+                }
+            }
+        } catch (Exception e) {
+            m.why = "bad arguments: " + call[1];
+        }
+        return m;
     }
 
     /**
@@ -84,8 +148,29 @@ public final class Mind {
     public Reply answer(String heard, Tts.Listener l) {
         Timers.get(ctx).hush();                       // anything said to her stops a ringing timer
         Reply r = new Reply();
-        r.moves = Rules.parse(heard);
-        if (r.moves.isEmpty()) return local(heard, null, l, r);
+        Memory mem = Memory.get(ctx);
+        r.moves = byRules(heard, mem);
+        if (r.moves.isEmpty()) {
+            local(heard, null, l, r);
+            if (r.turn != null && !r.turn.toolCalls.isEmpty() && r.text.isEmpty()) {
+                // the model chose a tool: do it, and say how it went (her filler has already played)
+                Move m = fromCall(r.turn.toolCalls.get(0));
+                m.by = "model";
+                r.moves.add(m);
+                r.route = "model:" + m.tool;
+                r.plain = true;
+            } else {
+                mem.turn(heard, r.text, r.route);
+                return r;
+            }
+        }
+        Reply done = act(heard, l, r);
+        mem.turn(heard, done.text, done.route);
+        return done;
+    }
+
+    /** Does r.moves and says what happened. */
+    private Reply act(String heard, Tts.Listener l, Reply r) {
         Move m0 = r.moves.get(0);
         if (m0.tool.equals("none")) {
             if (m0.safety) {                           // a fixed, checked line, said straight away
@@ -99,7 +184,7 @@ public final class Mind {
             r.route = "big";
             return speak(Lines.get(ctx).pick("big_not_yet"), heard, l, r);
         }
-        r.route = "reflex";
+        if (!r.route.startsWith("model")) r.route = m0.by.equals("memory") ? "memory" : "reflex";
         StringBuilder say = new StringBuilder();
         for (Move m : r.moves) {
             Hands.Done d = hands.run(m, heard);
@@ -114,7 +199,7 @@ public final class Mind {
     private Reply speak(String text, String heard, Tts.Listener l, Reply r) {
         r.text = text;
         Tts tts = Tts.get(ctx);
-        if (!text.isEmpty() && tts.ready()) r.said = tts.speak(text, heard, l);
+        if (!text.isEmpty() && tts.ready()) r.said = r.plain ? tts.speakPlain(text, l) : tts.speak(text, heard, l);
         Brain b = Brain.get();
         if (b != null) b.addHistory(heard, text);
         Log.i(TAG, r.route + ": \"" + heard + "\" → \"" + text + "\"");
