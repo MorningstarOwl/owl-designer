@@ -101,6 +101,13 @@ public final class Admin {
                 t.start();
                 return "{\"started\":true,\"back_in_s\":90}";
             }
+            case "primary": {
+                // "on": the big brain answers by default (the local model only picks phone tools, and answers offline);
+                // "off": the Phase 4 order, the local model answers and escalates
+                BigBrain bb = BigBrain.get(ctx);
+                if (arg.equals("on") || arg.equals("off")) bb.primary = arg.equals("on");
+                return "{\"big_primary\":" + bb.primary + "}";
+            }
             case "timers":
                 if (arg.equals("hush")) Timers.get(ctx).hush();
                 return "{\"timers\":" + Timers.get(ctx).json() + "}";
@@ -108,7 +115,7 @@ public final class Admin {
                 Lines.reload();
                 return "{\"ok\":true}";
             default:
-                return "{\"error\":" + Json.str("cmd = status, ask, route, test (reset), memory [recall Q], escalations [N], big [ROUTES], offline [result], timers [hush] or lines (reload)") + "}";
+                return "{\"error\":" + Json.str("cmd = status, ask, route, test (reset), memory [recall Q], escalations [N], big [ROUTES], primary [on|off], offline [result], timers [hush] or lines (reload)") + "}";
         }
     }
 }

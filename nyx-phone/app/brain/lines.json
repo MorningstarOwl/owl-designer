@@ -259,5 +259,10 @@
     "Still digging.",
     "Still on it.",
     "Bear with me, it's thinking hard."
+  ],
+  "chat_hold": [
+    "Hmm, one sec.",
+    "Let me think.",
+    "Ooh, hang on."
   ]
 }

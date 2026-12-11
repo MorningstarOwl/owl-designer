@@ -29,6 +29,8 @@ public final class Mind {
     public static final int MAX_SENTENCES = 2, MAX_TOKENS = 120;
     /** With no word from the big brain this long, she says she's still on it. */
     static final long STILL_AFTER_MS = 4500;
+    /** Answering by default, with no word from the big brain this long, she says "one sec". */
+    static final long HOLD_AFTER_MS = 3000;
     private static final java.util.regex.Pattern JOKE = java.util.regex.Pattern.compile("\\b(?:joke|jokes|riddle|pun|knock knock)\\b");
 
     private static volatile Mind instance;
@@ -53,6 +55,9 @@ public final class Mind {
         boolean plain;
         /** She has already said she's thinking (the small model stalled): the big brain needs no "let me think". */
         boolean thought;
+        /** The big brain answering by default (not a question routed to it): no "let me ask my big brain", and the
+         *  local model answers if it can't be reached. */
+        boolean chat;
         public List<Move> moves = new ArrayList<>();
         public List<String> facts = new ArrayList<>();
         public Brain.Turn turn;
@@ -94,9 +99,24 @@ public final class Mind {
         List<Move> ms = byRules(heard, mem);
         if (test) for (Move m : ms) if (m.tool.equals("remember") && m.str("fact") != null) mem.remember(m.str("fact"));
         if (!ms.isEmpty()) return ms;
-        Brain b = Brain.get();
         List<Move> out = new ArrayList<>();
-        if (b == null) return out;
+        Move m = modelMove(heard);
+        BigBrain bb = BigBrain.get(ctx);
+        if (bb.primary && !phoneTool(m, heard)) {
+            // what a real turn does: not one of the phone's own tools, so the big brain answers
+            Move b = new Move("ask_big_brain");
+            b.by = "default";
+            b.why = m == null ? "no local model" : "the local model said " + m.tool;
+            m = b;
+        }
+        if (m != null) out.add(m);
+        return out;
+    }
+
+    /** The local model's first move: a tool call, or "none" the moment it starts answering itself (~270 ms). */
+    Move modelMove(String heard) {
+        Brain b = Brain.get();
+        if (b == null) return null;
         java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
         Brain.Turn t = b.say(heard, MAX_TOKENS, piece -> {
             if (!piece.isBlank()) stop.set(true);          // she's answering herself: that's her move
@@ -104,8 +124,36 @@ public final class Mind {
         Move m = t.toolCalls.isEmpty() ? new Move("none") : fromCall(t.toolCalls.get(0));
         m.by = "model";
         if (t.error != null && !t.error.equals("cancelled")) m.why = "error: " + t.error;
-        out.add(m);
-        return out;
+        return m;
+    }
+
+    /**
+     * The phone's own tools the local model may pick, each with words the sentence must also have: a pick without them
+     * (the camera for "what's the capital of France?") goes to the big brain instead. The eyes aren't here: the rules
+     * catch "what do you see", and a wrong camera pick only costs a useless answer.
+     */
+    static final java.util.Map<String, java.util.regex.Pattern> PHONE_TOOLS = new java.util.HashMap<>();
+
+    static {
+        String[][] t = {
+                {"get_time", "\\b(?:time|clock|date|day|today|o'?clock|hour)\\b"},
+                {"timer", "\\b(?:timer|minutes?|seconds?|hours?|countdown)\\b"},
+                {"alarm", "\\b(?:alarm|wake me|get me up)\\b"},
+                {"flashlight", "\\b(?:flash ?light|torch|light)\\b"},
+                {"set_volume", "\\b(?:volume|loud|louder|quiet|quieter|softer|mute|hear you|can't hear)\\b"},
+                {"set_brightness", "\\b(?:bright|brighter|brightness|dim|dimmer|screen|too dark)\\b"},
+                {"ha_call", "\\b(?:lights?|lamps?|fans?|switch|plug|turn|switch|dim|on|off)\\b"},
+                {"ha_state", "\\b(?:lights?|lamps?|fans?|switch|plug|on|off|open|closed|temperature|humid\\w*)\\b"},
+                {"weather", "\\b(?:weather|rain\\w*|snow\\w*|sunny|cloudy|wind\\w*|cold|hot|warm|umbrella|jacket|outside|forecast)\\b"},
+                {"remember", "\\b(?:remember|don't forget|note that|keep in mind)\\b"},
+                {"recall", "\\b(?:my|mine|i told you|remember|did i)\\b"},
+        };
+        for (String[] x : t) PHONE_TOOLS.put(x[0], java.util.regex.Pattern.compile(x[1]));
+    }
+
+    static boolean phoneTool(Move m, String heard) {
+        java.util.regex.Pattern p = m == null ? null : PHONE_TOOLS.get(m.tool);
+        return p != null && p.matcher(heard.toLowerCase(Locale.US)).find();
     }
 
     /** The rules, then her memory: a question about something she was told ("how do I take my coffee?"). */
@@ -160,7 +208,24 @@ public final class Mind {
         Reply r = new Reply();
         Memory mem = Memory.get(ctx);
         r.moves = byRules(heard, mem);
+        BigBrain bb = BigBrain.get(ctx);
+        if (r.moves.isEmpty() && bb.primary && bb.online() && bb.configured()) {
+            // the big brain answers; the local model only says whether it's one of the phone's own tools
+            Move m = modelMove(heard);
+            if (phoneTool(m, heard)) {
+                r.moves.add(m);
+                r.route = "model:" + m.tool;
+            } else {
+                Move b = new Move("ask_big_brain");
+                b.by = "default";
+                b.why = "she asks the big brain by default";
+                if (m != null) r.facts.add("model: " + m.tool + (m.why.isEmpty() ? "" : " (" + m.why + ")"));
+                r.moves.add(b);
+                r.chat = true;
+            }
+        }
         if (r.moves.isEmpty()) {
+            // the big brain is out of reach (or primary is off): the local model answers
             local(heard, null, l, r);
             if (r.turn != null && !r.turn.toolCalls.isEmpty() && r.text.isEmpty()) {
                 // the model chose a tool: do it, and say how it went (her filler has already played)
@@ -240,6 +305,7 @@ public final class Mind {
         Lines lines = Lines.get(ctx);
         String question = m.str("question") == null || m.by.equals("model") && m.str("question").length() < heard.length() / 2
                 ? heard : m.str("question");
+        if (r.chat) return chat(heard, m, l, r);
         if (!bb.online() || !bb.configured()) {
             r.big = bb.ask(question, m.why, null, null, null);       // logged, and returns at once
             r.route = "big:offline";
@@ -297,6 +363,82 @@ public final class Mind {
         }
         Brain b = Brain.get();
         // the history (and the next escalation's context) keeps the answer, not her "let me think"
+        String answer = r.big != null && r.big.answered() ? r.big.text : r.text;
+        if (b != null) b.addHistory(heard, clip(answer, 400));
+        Log.i(TAG, r.route + ": \"" + heard + "\" → \"" + r.text + "\"");
+        return r;
+    }
+
+    /**
+     * The big brain answering by default: her usual filler, Hermes's answer streamed (two sentences), a "one sec"
+     * line if it's slow, and the local model's own answer if Hermes can't be reached or says nothing.
+     */
+    private Reply chat(String heard, Move m, Tts.Listener l, Reply r) {
+        BigBrain bb = BigBrain.get(ctx);
+        Lines lines = Lines.get(ctx);
+        String context = context(heard);
+        SpeechStream s = new SpeechStream(JOKE.matcher(heard.toLowerCase(Locale.US)).find() ? MAX_SENTENCES + 1 : MAX_SENTENCES);
+        java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
+        Object gate = new Object();
+        Thread hold = new Thread(() -> {
+            SystemClock.sleep(HOLD_AFTER_MS);
+            synchronized (gate) {
+                if (!heardBack.get() && !s.ended()) {
+                    s.allow(1);
+                    s.add(lines.pick("chat_hold") + " ");
+                }
+            }
+        }, "nyx-chat-hold");
+        hold.setDaemon(true);
+        hold.start();
+        Thread ask = new Thread(() -> {
+            try {
+                r.big = bb.ask(heard, m.why, context, piece -> {
+                    synchronized (gate) {
+                        heardBack.set(true);
+                        s.add(piece);
+                    }
+                }, s.cancelFlag());
+                if (!r.big.answered() && !s.cancelFlag().get()) {
+                    // Hermes is out of reach: the local model answers instead
+                    synchronized (gate) {
+                        heardBack.set(true);
+                    }
+                    Brain b = Brain.get();
+                    java.util.concurrent.atomic.AtomicBoolean spoke = new java.util.concurrent.atomic.AtomicBoolean();
+                    if (b != null) {
+                        r.turn = b.say(heard, MAX_TOKENS, piece -> {
+                            if (!piece.isBlank()) spoke.set(true);
+                            s.add(piece);
+                        }, s.cancelFlag(), false);
+                        r.facts.add("big brain unanswered (" + r.big.error + "): the local model answered");
+                    }
+                    if (!spoke.get()) s.add(lines.pick("big_failed"));
+                }
+            } finally {
+                s.end();
+            }
+        }, "nyx-chat");
+        ask.start();
+        Tts tts = Tts.get(ctx);
+        r.said = tts.ready() ? tts.speak(s, heard, l) : null;
+        if (r.said == null) {
+            try {
+                while (s.next() != null) ;
+            } catch (InterruptedException ignored) {
+            }
+        }
+        try {
+            ask.join(BigBrain.TOTAL_MS + 15000);
+        } catch (InterruptedException ignored) {
+        }
+        r.text = s.spoken();
+        if (r.big != null) {
+            r.route = r.big.answered() ? "chat:" + r.big.route : "chat:local";
+            r.firstTokenMs = r.big.answered() ? r.big.firstTokenMs : r.turn != null ? r.turn.firstTokenMs : -1;
+            if (!r.big.answered() && r.text.isEmpty()) r.error = r.big.error;
+        }
+        Brain b = Brain.get();
         String answer = r.big != null && r.big.answered() ? r.big.text : r.text;
         if (b != null) b.addHistory(heard, clip(answer, 400));
         Log.i(TAG, r.route + ": \"" + heard + "\" → \"" + r.text + "\"");

@@ -394,6 +394,8 @@ public final class Brain {
                             if (t.firstTokenMs < 0) t.firstTokenMs = SystemClock.elapsedRealtime() - t0;
                         }
                         String piece = d == null ? null : d.optString("content", null);
+                        // with thinking off, Qwen now and then still writes a stray think tag: never say it
+                        if (piece != null) piece = piece.replace("<think>", "").replace("</think>", "");
                         if (piece != null && !piece.isEmpty() && !"null".equals(piece)) {
                             if (t.firstTokenMs < 0) t.firstTokenMs = SystemClock.elapsedRealtime() - t0;
                             text.append(piece);

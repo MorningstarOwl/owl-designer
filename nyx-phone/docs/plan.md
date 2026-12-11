@@ -27,7 +27,7 @@ Status (2026-12-11, later): **Phase 4 (the brain) done**, app v0.8.9; see "Phase
 end. The held-out exit set scored 100/100 on the phone (right tool or escalation, arguments too); offline she says
 she can't reach her big brain. **v0.8.0 (B1)**: she answers out loud; **v0.8.1 (B2)**: reflexes, timers and alarms;
 **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory;
-**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test; **v0.8.10–0.8.13**: short Hermes answers and the user's line picks. Phase 3's M6 (barge-in), M7 (captions, tap
+**v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test; **v0.8.10–0.8.13**: short Hermes answers and the user's line picks; **v0.8.15–0.8.18**: the big brain first (see "Big brain first" at the end). Phase 3's M6 (barge-in), M7 (captions, tap
 to talk) and M8 (the offline latency test) are still open.
 
 ## 1. What the phone is
@@ -1365,3 +1365,70 @@ The user said to use the provisional lines and decide the rest, and to make the 
   talk is mostly fine but still drifts now and then (one reply rambled about a camera tool). The levers are a bigger
   local model or sending small talk to Hermes too (Phase 5).
 - **The exit set again**, on v0.8.13: still 100/100, arguments too.
+
+## Big brain first (2026-12-11, app v0.8.15–0.8.18)
+
+The user asked to use the big brain for nearly everything, with the local model kept only for tasks it's known to
+handle, and then to plan those tasks.
+
+**What a turn does now:**
+1. **Rules first, unchanged:** reflexes (time, timers, alarms, flashlight, volume, screen, the house, the weather,
+   remember), the fixed safety lines, "never mind", and the rule routes to the big brain. These aren't the local
+   model: they're instant and exact (77 of the exit set's 100 lines).
+2. **Her memory:** a "my …" question that matches a fact she was told.
+3. **Otherwise the big brain answers** (`Mind.chat`).
+   - First, the local model says in ~270 ms whether the sentence is one of the phone's own tools. Its pick only
+     counts when the sentence also has that tool's words; otherwise the big brain answers. Before that guard it
+     picked the camera for "What's the capital of France?".
+   - Her usual filler ("Mm,"/"Okay,") plays at once. Hermes's answer streams in, two sentences (three for a joke).
+   - After 3 s of silence she says a `chat_hold` line ("Hmm, one sec.").
+   - Turns that go to Hermes by default skip "let me ask my big brain"; that line stays for questions the rules
+     send there.
+4. **When Hermes can't be reached** (both routes fail) the local model answers in the same breath. With no network at
+   all, the Phase 4 order runs: the local model answers, and questions for the big brain get "I can't reach my big
+   brain".
+
+`tools/nyx brain primary on|off` switches it (`files/brain.json` `big_primary` keeps it); off is the Phase 4 order.
+
+**Measured on the phone (v0.8.16–0.8.18):**
+
+| | Before (local model) | Now (Hermes by default) |
+|---|---|---|
+| First token | ~0.27 s | 0.54–2.6 s (tunnel; about 1 s typical, 2.6 s when it looked up the time and weather) |
+| First word, from the text | 1.1–2.9 s | 1.3–3.4 s, about 1.9 s typical (the filler plays at 0.05–0.16 s) |
+
+- **The answers:** "Who are you?", "favorite book" (The Night Circus), a real owl joke with its punchline, "Paris,
+  of course", "Eight. Insects get six…". No more "I'm just a phone", camera rambles or invented house news.
+- **The exit set:** 100/100. The 77 rule lines are unchanged, and the 23 the local model used to answer now go to
+  Hermes. `score.py` counts "she answers herself" as right when the big brain answers by default.
+- **Hermes unreachable** (`brain big none`): small talk was answered by the local model, and "Broncos last night"
+  got "my big brain went quiet".
+- **Wi-Fi really off** (`brain offline`): the same as before. She can't reach her big brain for the two questions
+  that need it, and the time and a joke still work.
+- **Fixed:** the local model sometimes writes a stray `</think>` even with thinking off. The stream drops the tag.
+  The stray reasoning before it can't be told apart in time, and only reaches the offline path.
+
+### The local model's jobs: the plan
+
+The local model is Qwen3.5-2B on the NPU, ~1.9 GB, first token ~0.27 s. A job stays local only if a test set shows
+it's reliable. It stays loaded, because the offline path needs it at once.
+
+| # | Job | Status | How it's checked | Bar |
+|---|---|---|---|---|
+| L1 | **Phone-tool picker:** when the rules miss, is this one of the phone's own tools, and with what arguments? | on (v0.8.16) | the tool lines of both sets with the rules off; the 56 non-tool lines for false picks; then a week of real turns from `turns.jsonl` | ≥ 95% right tool, no false pick that acts |
+| L2 | **Offline voice:** small talk, jokes, simple facts when the big brain can't be reached; anything needing knowledge gets the "can't reach" line | on | `brain offline` and `tests/persona.py` with `brain big none` | no unsafe or made-up claims; slips logged |
+| L3 | **Remember-worthy:** after a Hermes turn, off the critical path, does it hold a fact about the household worth keeping ("I'm allergic to cats")? If so, `remember` it, and say so next time | to try | a new set of 50 turns, half with a fact | ≥ 90% precision (a wrong memory is worse than none) |
+| L4 | **Still talking to me?** In the follow-up window after she answers (Phase 3 M5), is the next sentence for her or for the room? | to try, with Phase 3's follow-up window | recorded room speech, both kinds | ≥ 95% on "for the room" (a false answer is rude) |
+| L5 | **Rules' safety net:** a sentence the rules half-match (a phone tool's words but no rule fired) goes to L1 instead of straight to Hermes | already how L1 works | as L1 | as L1 |
+
+**Not local, and why:**
+- a better filler chosen by the model: a fixed line is instant, and the model's would arrive after Hermes's first
+  words;
+- shortening Hermes's answers: its SOUL now does that at the source;
+- the eyes (Phase 5): they need a vision model, not this one.
+
+**Next steps for the plan:**
+1. Measure L1 alone, with the rules off, to see how good the picker really is.
+2. Look at a week of real turns: how often does L1 fire and act? If it's rare, the ~270 ms it adds before every
+   Hermes turn can be hidden by starting Hermes at the same time.
+3. Try L3.

@@ -5,6 +5,8 @@
                                      `brain route`), each {"tool", "args", "by"}; an empty list = left to the model
 Right = the first move's tool is one of `want` (the exit test's "right tool / right escalate-or-not").
 Args right = also the expected args where the set gives them.
+With the big brain first, a line that wants "none" (she answers herself) is also right when it goes to the big brain
+by default (by "default"); a tool line must still get its tool.
 """
 import json, sys
 from collections import Counter, defaultdict
@@ -27,6 +29,8 @@ def main(setf, movesf, verbose=True):
         first = ms[0] if ms else {"tool": "(model)", "args": {}, "by": "-"}
         if not ms: left += 1
         ok = first["tool"] in it["want"]
+        # big brain first (2026-12-11): "she answers herself" now means the big brain answers by default
+        if not ok and first.get("by") == "default" and first["tool"] == "ask_big_brain" and "none" in it["want"]: ok = True
         cat = it.get("cat") or ("big" if it["want"] == ["ask_big_brain"] else "self" if it["want"] == ["none"] else "tool" if len(it["want"]) == 1 else "safety")
         cats[cat][1] += 1
         if ok:

@@ -60,13 +60,17 @@ public final class BigBrain {
     private long sessionAt;
     /** Routes to try, in order (files/brain.json "big_routes" overrides, for tests: ["lan"], ["tunnel"], []). */
     private volatile List<String> routes = new ArrayList<>(List.of("tunnel", "lan"));
+    /** The big brain answers whatever the rules and the phone's tools don't (brain.json "big_primary", default on). */
+    public volatile boolean primary = true;
 
     private BigBrain(Context c) {
         ctx = c.getApplicationContext();
         try {
             File f = new File(ctx.getFilesDir(), "brain.json");
             if (f.isFile()) {
-                JSONArray a = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)).optJSONArray("big_routes");
+                JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+                primary = o.optBoolean("big_primary", true);
+                JSONArray a = o.optJSONArray("big_routes");
                 if (a != null) {
                     List<String> r = new ArrayList<>();
                     for (int i = 0; i < a.length(); i++) r.add(a.getString(i));
