@@ -21,7 +21,7 @@ director, scenes, outfits, effects and ribbon ported to Java, every mood and an 
 Then (same day) **app v0.4: Nyx head to toe** at the phone's full resolution (see "Full-body record"). Left: the user's side-by-side check with parliament.
 
 Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; see "Phase 3 plan" at the end.
-**App v0.7.0 (M0)**: her brain runs inside the app on the NPU (see "Phase 3 record").
+**App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears (see "Phase 3 record").
 
 ## 1. What the phone is
 
@@ -756,6 +756,10 @@ The bake-off flagged this as Phase 3's first risk. Everything so far ran from `a
 
 #### M6, v0.8.1: barge-in
 
+*(After M1: the capture source is VOICE_RECOGNITION with the AEC/NS effects attached, since VOICE_COMMUNICATION is
+a call path here that gates the room to zeros outside a call. M6 compares that against VOICE_COMMUNICATION in
+communication mode with her voice playing, the one setting where the call path is meant to run.)*
+
 - **While she speaks:**
   - The wake word stays on at a higher cutoff (start at 0.97 and tune it).
   - A wake or a tap flushes the AudioTrack, empties the TTS queue, and closes the SSE connection (llama-server stops
@@ -904,4 +908,34 @@ Defaults unless the user says otherwise:
   29.6 °C), so STT and TTS (~0.5–0.7 GB together) fit; the budget table's brain line should read ~1.9 GB.
 - `tools/nyx push` now streams the file (`curl -T`): `--data-binary @` read the whole 1.2 GB model into WiseOwl's
   memory first. The model went over in 18 s.
+
+### M1, app v0.7.1 (2026-12-10): her ears
+
+- **`voice/Ears.java`**: `AudioRecord` at 16 kHz mono in 10 ms frames, always on while she's up, with a 30 s ring.
+  The Android echo canceller and noise suppressor are attached where offered (both are, automatic gain isn't);
+  frames go to listeners (the wake word next) and to Silero VAD v5 (sherpa-onnx, `files/models/vad/`, 2.3 MB),
+  which runs only while someone wants utterances: 0.5 threshold, 400 ms silence ends one, 15 s at most.
+- **sherpa-onnx from Java without Gradle**: its v2.0.4 Android build (`libsherpa-onnx-jni.so` + `libonnxruntime.so`,
+  added by `native/fetch.sh`; the APK is now 40 MB) exports the same JNI functions its desktop `java-api` binds, and
+  reads the same config field names, so the needed java-api classes are copied unchanged into
+  `app/src/com/k2fsa/sherpa/onnx/` (Apache-2.0, LICENSE there) with a two-line `LibraryLoader` of our own.
+- **Permissions and lifetime**: RECORD_AUDIO is granted by device-owner policy (`Owner.apply`). The service is
+  `specialUse|microphone`; the home screen asks it to take the microphone type each time it shows (Android won't
+  start a microphone service from boot). With the screen off (power key, the phone dozing) the ears kept recording
+  real sound, not zeros.
+- **The source matters on this phone.** VOICE_COMMUNICATION (the plan's choice) is a call path: outside a call it
+  gates the room to exact digital zeros, with short bursts of noise between, and a voice clip played near the phone
+  came out as nothing at all; in communication mode it was no better while nothing played. MIC, VOICE_RECOGNITION
+  and UNPROCESSED all pass the room (noise floors -57, -52 and -66 dBFS next to WiseOwl's fans). The default is
+  now **VOICE_RECOGNITION** (Android's source for speech recognition: flat, no gain control); `dumpsys audio`
+  shows the echo canceller and noise suppressor applied to it at the device. `files/ears.json` (`voice ears
+  'source X'`, `'mode normal|communication'`) changes it for the M6 echo tests.
+- **VAD, measured with `voice inject`** (a WAV heard in place of the microphone, at its pace): a 17.4 s file with
+  four speech parts (her voice-lab lines and a house-voice "Hey Nix") gave four utterances at the right places, each
+  ended **406–412 ms** after the last speech (the 400 ms setting plus ~10 ms). `voice ears on` put her face in
+  "listening" (the sound-wave rings) while speech was heard.
+- **Cost** (`top` on the app): 12.8% of a core with the ears on (the face alone was ~11%, so capture is ~1–2%),
+  16.9% with the VAD running too (Silero itself measures 3.5% of a core). Capture rate 15,990 Hz measured.
+- Not tested: real voices in the room. WiseOwl's speaker is too faint for it (a clip came through ~15 dB over the
+  fan noise, at loose timing over the LAN); the wake word milestone and the user's own voice will.
 

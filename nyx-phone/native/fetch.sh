@@ -18,6 +18,8 @@ JNI=$APP/jni/arm64-v8a
 # name | url | sha256 | where in $STORE
 ITEMS=(
 "llama.cpp b13132 (Snapdragon: CPU + Hexagon NPU)|https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-android-arm64-snapdragon.tar.gz|023344fd27a2fd9bf3bdf3d30dcef5b6e89effeb1e8b0e4983257f83b853c3fd|llama.cpp-snapdragon"
+"sherpa-onnx 2.0.4 Android JNI (VAD, STT, TTS)|https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2|f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305|sherpa-onnx-jni"
+"Silero VAD v5|https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx|6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396|stt"
 "Qwen3.5-2B Q4_0 (the everyday brain)|https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf|cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1|qwen3.5-2b-q4_0"
 )
 
@@ -36,8 +38,9 @@ fetch() {  # url sha dir -> path
 
 case ${1:-libs} in
 models)
-    q=$(fetch "$(cut -d'|' -f2 <<<"${ITEMS[1]}")" "$(cut -d'|' -f3 <<<"${ITEMS[1]}")" "$(cut -d'|' -f4 <<<"${ITEMS[1]}")")
-    echo "nyx-phone/tools/nyx push $q models/llm/qwen3.5-2b-q4_0.gguf"
+    item() { fetch "$(cut -d'|' -f2 <<<"$1")" "$(cut -d'|' -f3 <<<"$1")" "$(cut -d'|' -f4 <<<"$1")"; }
+    echo "nyx-phone/tools/nyx push $(item "${ITEMS[2]}") models/vad/silero_vad_v5.onnx"
+    echo "nyx-phone/tools/nyx push $(item "${ITEMS[3]}") models/llm/qwen3.5-2b-q4_0.gguf"
     ;;
 libs)
     [ -x "$STRIP" ] || { echo "no NDK llvm-strip at $STRIP" >&2; exit 1; }
@@ -59,6 +62,13 @@ libs)
     cp "$L/lib/libggml-htp-v73.so" "$JNI/"
     # Android only extracts lib*.so from an APK, and only lets an app execute what it extracted.
     "$STRIP" --strip-unneeded -o "$JNI/libllama-server.so" "$L/bin/llama-server"
+    # sherpa-onnx: the JNI library and onnxruntime (the Java side is in app/src/com/k2fsa/sherpa/onnx)
+    x=$STORE/x-sherpa-android
+    [ -f "$x/jniLibs/arm64-v8a/libsherpa-onnx-jni.so" ] || { mkdir -p "$x" && tar xjf \
+        "$STORE/sherpa-onnx-jni/sherpa-onnx-v2.0.4-android.tar.bz2" -C "$x"; }
+    for f in libsherpa-onnx-jni.so libonnxruntime.so; do
+        "$STRIP" --strip-unneeded -o "$JNI/$f" "$x/jniLibs/arm64-v8a/$f"
+    done
     echo "app/jni/arm64-v8a: $(du -sh "$JNI" | cut -f1)"
     ;;
 *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

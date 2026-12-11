@@ -43,8 +43,11 @@ import java.util.concurrent.TimeUnit;
  *   GET    /admin/screenshot        PNG of Nyx's window
  *   POST   /admin/dev?cmd=...       unlock | lock | apply | reboot | release (give up device ownership)
  *   POST   /admin/face?cmd=..&arg=  test the face (FaceView.command)
- *   POST   /admin/voice?cmd=..&arg= the voice loop: status | llm TEXT (ask the brain; the answer as a caption) |
+ *   POST   /admin/voice?cmd=..&arg= the voice loop: status | ears on|off (her face listens while she hears
+ *                                   speech) | llm TEXT (ask the brain; the answer as a caption) |
  *                                   forget (the conversation) | restart [cpu] (the brain: on the NPU, or the CPU)
+ *   GET    /admin/voice/record?s=N  the next N seconds of the microphone, as a WAV
+ *   POST   /admin/voice/inject      body = a 16 kHz mono WAV, heard in place of the microphone (tests)
  */
 final class ApiServer extends Thread {
     private static final int MAX_EXEC_OUTPUT = 2 * 1024 * 1024;
@@ -262,6 +265,23 @@ final class ApiServer extends Thread {
         if (m.equals("GET") && p.equals("/screenshot")) return screenshot();
         if (m.equals("POST") && p.equals("/dev")) return dev(q);
         if (m.equals("POST") && p.equals("/voice")) return Res.json(200, voice(q));
+        if (m.equals("GET") && p.equals("/voice/record")) return record(q);
+        if (m.equals("POST") && p.equals("/voice/inject")) {
+            house.owl.nyx.voice.Ears e = house.owl.nyx.voice.Ears.get();
+            if (e == null || q.length <= 0 || q.length > 32L * 1024 * 1024) return Res.json(400, "{\"error\":\"need her ears and a WAV\"}");
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[65536];
+            long left = q.length;
+            while (left > 0) {
+                int n = q.body.read(chunk, 0, (int) Math.min(chunk.length, left));
+                if (n < 0) break;
+                buf.write(chunk, 0, n);
+                left -= n;
+            }
+            double s = e.inject(buf.toByteArray());
+            if (s < 0) return Res.json(400, "{\"error\":\"a 16 kHz mono 16-bit WAV, please\"}");
+            return Res.json(200, String.format(Locale.US, "{\"seconds\":%.2f}", s));
+        }
         if (m.equals("POST") && p.equals("/face")) {
             return Res.json(200, house.owl.nyx.face.FaceView.command(q.query.getOrDefault("cmd", ""),
                     q.query.get("arg")));
@@ -269,13 +289,37 @@ final class ApiServer extends Thread {
         return Res.json(404, "{\"error\":\"not found\"}");
     }
 
+    private Res record(Req q) throws Exception {
+        house.owl.nyx.voice.Ears e = house.owl.nyx.voice.Ears.get();
+        int s = Integer.parseInt(q.query.getOrDefault("s", "5"));
+        byte[] wav = e == null ? null : e.record(s);
+        if (wav == null) return Res.json(409, "{\"error\":\"her ears are off\"}");
+        Res r = new Res();
+        r.type = "audio/wav";
+        r.body = wav;
+        return r;
+    }
+
     private String voice(Req q) throws Exception {
         house.owl.nyx.voice.Brain b = house.owl.nyx.voice.Brain.get();
+        house.owl.nyx.voice.Ears ears = house.owl.nyx.voice.Ears.get();
         if (b == null) return "{\"error\":\"the brain isn't running\"}";
         String arg = q.query.getOrDefault("arg", "");
         switch (q.query.getOrDefault("cmd", "status")) {
             case "status":
-                return "{\"brain\":" + b.status() + "}";
+                return "{\"brain\":" + b.status() + ",\"ears\":" + (ears == null ? "null" : ears.status()) + "}";
+            case "ears":
+                if (ears == null) return "{\"error\":\"her ears haven't started\"}";
+                if (arg.startsWith("source ") || arg.startsWith("mode ")) {
+                    String[] kv = arg.split(" ", 2);
+                    String bad = ears.configure(kv[0], kv[1].trim());
+                    if (bad != null) return "{\"error\":" + Json.str(kv[0] + " = " + bad) + "}";
+                    Thread.sleep(1500);
+                } else if (arg.equals("restart")) {
+                    ears.restart();
+                    Thread.sleep(1500);
+                } else ears.vadTest(arg.equals("on"));
+                return "{\"ears\":" + ears.status() + "}";
             case "forget":
                 b.forget();
                 return "{\"ok\":true}";
@@ -295,7 +339,7 @@ final class ApiServer extends Thread {
                         t.totalMs, t.promptN, t.cacheN, t.predictedN, t.promptPerS, t.predictedPerS);
             }
             default:
-                return "{\"error\":\"cmd = status, llm, forget or restart\"}";
+                return "{\"error\":\"cmd = status, ears, llm, forget or restart\"}";
         }
     }
 

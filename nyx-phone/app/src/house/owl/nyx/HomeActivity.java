@@ -72,6 +72,7 @@ public class HomeActivity extends Activity {
         if (SystemClock.uptimeMillis() > noRelockUntil) lock();
         shown = new WeakReference<>(this);
         face.resume();
+        NyxService.start(this, NyxService.ACTION_EARS);
     }
 
     @Override

@@ -51,6 +51,9 @@ final class Owner {
 
             dpm.setPermissionGrantState(a, c.getPackageName(), Manifest.permission.POST_NOTIFICATIONS,
                     DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            // Her ears. Granted by policy, so nobody has to tap a prompt (and it can't be revoked in Settings).
+            dpm.setPermissionGrantState(a, c.getPackageName(), Manifest.permission.RECORD_AUDIO,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             Log.i(TAG, "owner setup applied");
         } catch (RuntimeException e) {
             Log.e(TAG, "owner setup failed", e);

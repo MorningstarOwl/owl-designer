@@ -5,14 +5,17 @@
      to give up device ownership use POST /admin/dev?cmd=release (see README). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="house.owl.nyx"
-    android:versionCode="19"
-    android:versionName="0.7.0">
+    android:versionCode="20"
+    android:versionName="0.7.1">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -81,7 +84,7 @@
         <service
             android:name=".NyxService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Always-on home voice assistant" />

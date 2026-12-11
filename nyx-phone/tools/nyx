@@ -13,8 +13,11 @@
 #   nyx face CMD [ARG]              test the face: state wake|idle|listening|processing|responding|offline,
 #                                   error, demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
 #                                   night on|off|auto, say TEXT
-#   nyx voice CMD [ARG]             the voice loop: status, llm TEXT (ask her brain; answer + timings),
-#                                   forget, restart [cpu]
+#   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears
+#                                   speech); ears 'source X' | 'mode normal|communication' | restart;
+#                                   record N [FILE.wav] (the mic's next N s); inject FILE.wav (heard instead
+#                                   of the mic; any WAV, made 16 kHz mono with ffmpeg); llm TEXT (ask her
+#                                   brain; answer + timings); forget; restart [cpu]
 #
 # NYX_HOST (default 192.168.1.247) picks the phone; the token is ~/.config/nyx-phone/api.token, made by build.sh.
 set -euo pipefail
@@ -67,7 +70,17 @@ case $cmd in
     logcat) api GET "/logcat?lines=${1:-300}" ;;
     shot) out=${1:-nyx-shot.png}; api GET /screenshot -o "$out" && echo "saved $out" ;;
     dev) api POST "/dev?cmd=${1:?unlock, lock, apply, reboot or release}" | pretty ;;
-    voice) api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
+    voice)
+        if [ "${1:-}" = record ]; then
+            out=${3:-nyx-mic.wav}; api GET "/voice/record?s=${2:-5}" -m 60 -o "$out" && echo "saved $out"; exit
+        fi
+        if [ "${1:-}" = inject ]; then
+            [ -f "${2:-}" ] || { echo "usage: nyx voice inject FILE.wav" >&2; exit 2; }
+            t=$(mktemp --suffix=.wav -p "${XDG_CACHE_HOME:-$HOME/.cache}")
+            ffmpeg -loglevel error -y -i "$2" -ac 1 -ar 16000 -sample_fmt s16 "$t"
+            api POST /voice/inject -H 'Content-Type: audio/wav' --data-binary @"$t" | pretty; rm -f "$t"; exit
+        fi
+        api POST "/voice" -m 120 -G --data-urlencode "cmd=${1:-status}" --data-urlencode "arg=${2:-}" | pretty ;;
     face) api POST "/face" -G --data-urlencode "cmd=${1:?see nyx help}" --data-urlencode "arg=${2:-}" | pretty ;;
-    *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac
