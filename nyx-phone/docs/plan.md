@@ -24,7 +24,7 @@ Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; 
 **App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
 Status (2026-12-11): **Phase 4 (the brain) under way**; see "Phase 4 plan" and "Phase 4 record" at the end. **v0.8.0 (B1)**:
-she answers out loud (the core of Phase 3's M5). Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
+she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
 offline latency test) are still open.
 
 ## 1. What the phone is
@@ -1134,3 +1134,40 @@ Open for the user:
   - The model still writes emoji (the normalizer drops them) and pads ("Oh, you want a laugh? Well, here it comes!"
     used up both sentences before the joke). That's for the B4 prompt.
   - The follow-up window, barge-in and the captions transcript stay with Phase 3 (M5's last part, M6, M7).
+
+### B2, app v0.8.1 (2026-12-11): reflexes
+
+- **`brain/Rules.java`** (plain Java, also run on WiseOwl by `tests/rules.sh`): sentence rules decide before any
+  model runs.
+  - The reflexes: time and date, timers, alarms, the flashlight, volume, the screen, the house's lights and
+    states, the weather, remember/recall, the camera. Their arguments are parsed here: durations ("an hour and a
+    half"), clock times ("quarter past seven", "6 AM", no am/pm → the next one), levels ("to 20 percent").
+  - The big-brain routes: locks, doors, the alarm system, cameras, climate and automations, music, anything
+    current, writing and code, real arithmetic, plans and shopping, health, repairs, money, facts about the world,
+    and "think hard" / "ask the big brain".
+  - Two requests joined by "and" become two moves. "Stop" / "never mind" ends the turn quietly.
+- **Rules alone** (before any model): bake-off set 74 right, 26 left to the model; exit set 77 right, 23 left
+  (21 small talk, 2 safety/fact lines the model may answer), **0 wrong** on either.
+- **`brain/Hands.java`** runs them:
+  - timers and alarms: `brain/Timers.java`, AlarmManager exact alarms (USE_EXACT_ALARM) plus a backstop in the
+    process, kept in `files/timers.json` and re-armed when she starts;
+  - the torch: `CameraManager.setTorchMode`;
+  - volume: the call stream (her voice plays as voice communication) and the music stream;
+  - screen brightness: the system setting through device-owner policy (the face only overrides it at night).
+- **What she says:** `brain/Lines.java` picks from pools in `app/brain/lines.json`, never the same line of a pool
+  twice in a row. A pushed `files/brain/lines.json` wins after `tools/nyx brain lines`.
+- **Safety moments** (smoke, fire, gas, someone hurt, scared) get a fixed line per kind, said at once. The model's
+  answer to "The smoke alarm is going off!" was "Stay inside and call 911".
+- **When a timer goes off** she says so ("Your pasta timer is done!") and buzzes, every 12 s up to 5 times (alarms
+  every 30 s up to 10). "Hey Nyx", "stop", or any turn stops it.
+- **Checked on the phone** (`tools/nyx brain ask`):
+  - time, date, a 1-minute pasta timer (it rang at 00:34:34.41 for a timer set at 00:33:34.40), time left;
+  - an alarm set, listed and cancelled;
+  - the flashlight on and off, the screen brighter, volume to 60;
+  - "stop" silenced the ringing timer;
+  - "Lock the front door" went to the big brain (not reachable until B5);
+  - a joke came from the model.
+  - First sound after the text: 60–350 ms with a filler, about 1 s without; reflex replies took ~1.0–1.4 s to the
+    first word.
+- **For the user to look at:** the line pools (`app/brain/lines.json`), especially the safety lines. They're text,
+  spoken in her voice, and easy to change.

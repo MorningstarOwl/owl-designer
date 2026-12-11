@@ -20,8 +20,21 @@ public final class Admin {
                 if (c == null) return "{\"error\":\"the conductor isn't running\"}";
                 return "{\"turn\":" + c.ask(arg) + "}";
             }
+            case "route": {
+                // the first moves for a sentence, decided but not done (the exit test)
+                if (arg.isEmpty()) return "{\"error\":\"arg = what she hears\"}";
+                long t0 = android.os.SystemClock.elapsedRealtime();
+                java.util.List<Move> ms = Mind.get(ctx).route(arg);
+                return "{\"moves\":" + Rules.json(ms) + ",\"ms\":" + (android.os.SystemClock.elapsedRealtime() - t0) + "}";
+            }
+            case "timers":
+                if (arg.equals("hush")) Timers.get(ctx).hush();
+                return "{\"timers\":" + Timers.get(ctx).json() + "}";
+            case "lines":
+                Lines.reload();
+                return "{\"ok\":true}";
             default:
-                return "{\"error\":" + Json.str("cmd = status or ask") + "}";
+                return "{\"error\":" + Json.str("cmd = status, ask, route, timers [hush] or lines (reload)") + "}";
         }
     }
 }

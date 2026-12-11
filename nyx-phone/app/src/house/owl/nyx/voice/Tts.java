@@ -317,6 +317,20 @@ public final class Tts {
         return play(t, said, () -> it.hasNext() ? it.next() : null, fillerFor(heard, chunks), null, l);
     }
 
+    /** As speak(text, l) with no filler: an announcement (a timer going off), not an answer. */
+    public Said speakPlain(String text, Listener l) {
+        OfflineTts t = tts;
+        if (t == null) return null;
+        Said said = new Said();
+        said.text = text;
+        String prepared = prepare(text, said);
+        said.spoken = prepared;
+        List<String> chunks = TextNorm.sentences(prepared);
+        if (chunks.isEmpty()) return said;
+        java.util.Iterator<String> it = chunks.iterator();
+        return play(t, said, () -> it.hasNext() ? it.next() : null, null, null, l);
+    }
+
     /**
      * Says a reply while it is being written (Phase 4): chunks come from `s` as the brain streams them. The
      * filler, if any, is chosen from what she heard alone and plays at once, covering the brain's first words

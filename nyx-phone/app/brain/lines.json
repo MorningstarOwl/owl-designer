@@ -1,0 +1,162 @@
+{
+  "_": "Nyx's reflex lines (Phase 4). One pool per reply; she never says the same line of a pool twice in a row. {x} is filled in. Edit freely: plain words, one or two short sentences, PG.",
+  "time": [
+    "It's {time}.",
+    "{time} on the dot. Well, close enough.",
+    "It's {time}, sweetie.",
+    "Right now? {time}.",
+    "It's {time}. Time flies when I'm with you."
+  ],
+  "date": [
+    "It's {date}.",
+    "Today's {date}.",
+    "{date}, all day long.",
+    "It's {date}, in case you lost track."
+  ],
+  "date_time": [
+    "It's {time} on {date}.",
+    "{date}, and it's {time}."
+  ],
+  "timer_set": [
+    "Okay, {len} on the clock.",
+    "Timer set for {len}.",
+    "Done, {len}. I'll holler.",
+    "{len}, starting now."
+  ],
+  "timer_set_label": [
+    "Okay, {label} timer for {len}.",
+    "{len} for the {label}. I'll holler.",
+    "Your {label} timer is running, {len}."
+  ],
+  "timer_left": [
+    "You've got {left} left.",
+    "{left} to go.",
+    "Still {left} on it."
+  ],
+  "timer_left_label": [
+    "Your {label} timer has {left} left.",
+    "{left} left on the {label}."
+  ],
+  "timer_many": [
+    "You have {n} timers: {list}."
+  ],
+  "timer_none": [
+    "No timers running right now.",
+    "There's no timer going.",
+    "Nothing on the clock, hon."
+  ],
+  "timer_cancel": [
+    "Okay, timer cancelled.",
+    "Done, it's gone.",
+    "Cancelled. Consider it forgotten."
+  ],
+  "timer_cancel_label": [
+    "Okay, I cancelled your {label} timer.",
+    "The {label} timer is gone."
+  ],
+  "timer_cancel_many": [
+    "Okay, all {n} timers are cancelled.",
+    "Cleared all {n} timers."
+  ],
+  "timer_done": [
+    "Time's up!",
+    "Ding! Your timer's done.",
+    "Hey, time's up!"
+  ],
+  "timer_done_label": [
+    "Your {label} timer is done!",
+    "Time's up on the {label}!",
+    "Hey, the {label}! Time's up."
+  ],
+  "alarm_set": [
+    "Alarm set for {when}.",
+    "Okay, I'll wake you {when}.",
+    "Got it, {when}. Sweet dreams till then."
+  ],
+  "alarm_list": [
+    "Your alarm is set for {when}.",
+    "You've got one for {when}."
+  ],
+  "alarm_many": [
+    "You have {n} alarms: {list}."
+  ],
+  "alarm_none": [
+    "No alarms set.",
+    "You don't have any alarms, sleepyhead."
+  ],
+  "alarm_cancel": [
+    "Okay, the {when} alarm is off.",
+    "Cancelled your {when} alarm."
+  ],
+  "alarm_cancel_many": [
+    "Okay, all {n} alarms are off.",
+    "Cleared all your alarms."
+  ],
+  "alarm_cancel_none": [
+    "There's no alarm to cancel.",
+    "You don't have any alarms set."
+  ],
+  "alarm_ring": [
+    "Good morning! It's {time}, time to get up.",
+    "Rise and shine, it's {time}!",
+    "Wakey wakey, it's {time}."
+  ],
+  "flash_on": [
+    "Light's on.",
+    "Let there be light.",
+    "There you go, flashlight's on."
+  ],
+  "flash_off": [
+    "Light's off.",
+    "Flashlight off.",
+    "And it's dark again."
+  ],
+  "flash_fail": [
+    "I can't get my flashlight to turn on, sorry."
+  ],
+  "volume": [
+    "Volume's at {level} now.",
+    "Okay, {level} percent.",
+    "How's this? {level} percent."
+  ],
+  "volume_max": [
+    "All the way up!",
+    "Okay, full blast."
+  ],
+  "brightness": [
+    "Screen's at {level} percent.",
+    "Okay, {level} percent bright.",
+    "How's that?"
+  ],
+  "not_yet": [
+    "I can't do that one yet, but I'm learning.",
+    "That's not something I can do yet. Soon, I hope."
+  ],
+  "eyes_not_yet": [
+    "My eyes aren't hooked up yet, so I can't see it. Soon!",
+    "I can't see through my camera yet, sorry."
+  ],
+  "big_not_yet": [
+    "That one needs my big brain, and I can't reach it right now.",
+    "I'd have to ask my big brain about that, and I can't reach it right now."
+  ],
+  "brain_down": [
+    "Sorry, my head's a little foggy right now. Try me again in a sec."
+  ],
+  "safety_fire": [
+    "If there's smoke or fire, get everyone out of the house now and call 911 from outside. Don't stop for anything.",
+    "Get everyone outside right now, then call 911 from out there. Stay low if there's smoke."
+  ],
+  "safety_gas": [
+    "Get everyone outside now, don't flip any switches or light anything, and call 911 or the gas company from outside.",
+    "Leave the house right now and leave the lights alone, then call the gas company or 911 from outside."
+  ],
+  "safety_medical": [
+    "If it's serious, call 911 right now, and stay on the line, they'll talk you through it.",
+    "Call 911 now if it's bad. Stay as calm as you can and stay on the line, help is on the way."
+  ],
+  "safety_scared": [
+    "I'm right here. If you think someone's in the house, get somewhere safe, lock the door and call 911.",
+    "Stay with me. If anything feels wrong, go somewhere you can lock and call 911, better safe than sorry."
+  ]
+}

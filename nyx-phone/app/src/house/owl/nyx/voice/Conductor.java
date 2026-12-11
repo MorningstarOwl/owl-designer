@@ -74,6 +74,9 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         if (instance != null) return instance;
         instance = new Conductor(c);
         Tts.get(c).load();
+        house.owl.nyx.brain.Timers timers = house.owl.nyx.brain.Timers.get(c);
+        timers.setVoice(instance::announce);
+        timers.rearm();
         WakeWord w = WakeWord.start(c);
         if (w != null) w.addListener(instance);
         return instance;
@@ -100,6 +103,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     private void listen(String why, double p, long fromFrame) {
         if (!state.equals("idle")) return;
+        house.owl.nyx.brain.Timers.get(ctx).hush();       // "Hey Nyx" stops a ringing timer
         state = "listening";
         turnAck = "";
         this.why = why;
@@ -272,6 +276,28 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         face("wake");
         state = "idle";
         return said;
+    }
+
+    /** A timer or alarm going off: she says it when she's free (no filler, no listening after). */
+    public void announce(String text) {
+        worker.execute(() -> {
+            if (!state.equals("idle")) return;
+            Tts tts = Tts.get(ctx);
+            if (!tts.ready()) {
+                caption(text);
+                return;
+            }
+            state = "speaking";
+            tts.speakPlain(text, new Tts.Listener() {
+                @Override
+                public void onStart(long ms) {
+                    face("responding");
+                    caption(text);
+                }
+            });
+            face("wake");
+            state = "idle";
+        });
     }
 
     /** Says `text` now (the `voice say` test, a brain reply), waiting until she's done. */

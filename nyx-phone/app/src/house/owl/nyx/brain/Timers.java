@@ -1,0 +1,283 @@
+package house.owl.nyx.brain;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Her timers and alarms (Phase 4 B2). They work offline: Android's AlarmManager wakes the app at the time
+ * (USE_EXACT_ALARM), and the list is kept in files/timers.json so a restart re-arms them. When one goes off she
+ * says so in her voice (and buzzes), again every RING_EVERY_S until it's stopped ("stop", any new turn, a tap) or
+ * RING_TIMES have passed.
+ */
+public final class Timers {
+    static final String TAG = "NyxTimers";
+    static final int TIMER_RING_EVERY_S = 12, TIMER_RING_TIMES = 5, ALARM_RING_EVERY_S = 30, ALARM_RING_TIMES = 10;
+    /** One that should have gone off while she was down rings late if it's no later than this. */
+    static final long LATE_OK_MS = 10 * 60_000;
+
+    public static final class Item {
+        public int id;
+        public String kind;          // "timer" or "alarm"
+        public String label = "";
+        public long at;              // epoch ms
+        public int seconds;          // a timer's length
+
+        JSONObject json() throws Exception {
+            return new JSONObject().put("id", id).put("kind", kind).put("label", label).put("at", at).put("seconds", seconds);
+        }
+
+        static Item of(JSONObject j) {
+            Item i = new Item();
+            i.id = j.optInt("id");
+            i.kind = j.optString("kind", "timer");
+            i.label = j.optString("label", "");
+            i.at = j.optLong("at");
+            i.seconds = j.optInt("seconds");
+            return i;
+        }
+    }
+
+    private static volatile Timers instance;
+    private final Context ctx;
+    private final List<Item> items = new ArrayList<>();
+    private final ScheduledExecutorService ringer = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> ringing;
+    private int nextId = 1;
+    /** Announces a line in her voice (the conductor sets it). */
+    public interface Voice {
+        void announce(String text);
+    }
+
+    private volatile Voice voice;
+
+    private Timers(Context c) {
+        ctx = c.getApplicationContext();
+        load();
+    }
+
+    public static synchronized Timers get(Context c) {
+        if (instance == null) instance = new Timers(c);
+        return instance;
+    }
+
+    public void setVoice(Voice v) {
+        voice = v;
+    }
+
+    // ------------------------------------------------------------------ the list
+
+    public synchronized Item add(String kind, long at, int seconds, String label) {
+        Item i = new Item();
+        i.id = nextId++;
+        i.kind = kind;
+        i.at = at;
+        i.seconds = seconds;
+        i.label = label == null ? "" : label;
+        items.add(i);
+        arm(i);
+        save();
+        Log.i(TAG, kind + " " + i.id + " at " + at + " (" + i.label + ")");
+        return i;
+    }
+
+    public synchronized List<Item> list(String kind) {
+        List<Item> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (Item i : items) if (i.kind.equals(kind) && i.at > now - 1000) out.add(i);
+        out.sort((a, b) -> Long.compare(a.at, b.at));
+        return out;
+    }
+
+    public synchronized boolean remove(int id) {
+        for (Item i : items) {
+            if (i.id == id) {
+                items.remove(i);
+                disarm(i);
+                save();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ Android's alarms
+
+    private PendingIntent intent(Item i) {
+        Intent in = new Intent(ctx, Receiver.class).putExtra("id", i.id);
+        return PendingIntent.getBroadcast(ctx, i.id, in, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private void arm(Item i) {
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, i.at, intent(i));
+        } catch (SecurityException e) {
+            Log.w(TAG, "no exact alarms; inexact instead", e);
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, i.at, intent(i));
+        }
+        // and a backstop in the process, in case the broadcast comes late
+        ringer.schedule(() -> fired(i.id), Math.max(0, i.at - System.currentTimeMillis()) + 1500, TimeUnit.MILLISECONDS);
+    }
+
+    private void disarm(Item i) {
+        ctx.getSystemService(AlarmManager.class).cancel(intent(i));
+    }
+
+    /** At boot / service start: re-arm what's still ahead, ring what was missed by a little, drop the rest. */
+    public synchronized void rearm() {
+        long now = System.currentTimeMillis();
+        List<Item> late = new ArrayList<>();
+        for (Item i : new ArrayList<>(items)) {
+            if (i.at > now) arm(i);
+            else if (now - i.at < LATE_OK_MS) late.add(i);
+            else items.remove(i);
+        }
+        save();
+        for (Item i : late) ringer.schedule(() -> fired(i.id), 5, TimeUnit.SECONDS);
+    }
+
+    /** It's time (from the broadcast or the backstop, whichever comes first). */
+    void fired(int id) {
+        Item it = null;
+        synchronized (this) {
+            for (Item i : items) if (i.id == id) it = i;
+            if (it == null) return;              // already rung, or cancelled
+            items.remove(it);
+            save();
+        }
+        Log.i(TAG, it.kind + " " + id + " went off");
+        ring(it);
+    }
+
+    // ------------------------------------------------------------------ ringing
+
+    private synchronized void ring(Item it) {
+        hush();
+        Lines lines = Lines.get(ctx);
+        String text;
+        if (it.kind.equals("alarm")) {
+            text = lines.pick("alarm_ring", "time", Say.clock(LocalTime.now()));
+        } else {
+            text = it.label.isEmpty() ? lines.pick("timer_done") : lines.pick("timer_done_label", "label", it.label);
+        }
+        int every = it.kind.equals("alarm") ? ALARM_RING_EVERY_S : TIMER_RING_EVERY_S;
+        int times = it.kind.equals("alarm") ? ALARM_RING_TIMES : TIMER_RING_TIMES;
+        int[] n = {0};
+        final String said = text;
+        ringing = ringer.scheduleWithFixedDelay(() -> {
+            if (n[0]++ >= times) {
+                hush();
+                return;
+            }
+            buzz();
+            Voice v = voice;
+            if (v != null) v.announce(said);
+        }, 0, every, TimeUnit.SECONDS);
+    }
+
+    /** Stops a ringing timer or alarm. True if one was ringing. */
+    public synchronized boolean hush() {
+        if (ringing == null) return false;
+        ringing.cancel(false);
+        ringing = null;
+        return true;
+    }
+
+    public synchronized boolean isRinging() {
+        return ringing != null;
+    }
+
+    private void buzz() {
+        try {
+            Vibrator v = ctx.getSystemService(Vibrator.class);
+            if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 300, 150, 300, 150, 300}, -1));
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    // ------------------------------------------------------------------ the file
+
+    private File file() {
+        return new File(ctx.getFilesDir(), "timers.json");
+    }
+
+    private void load() {
+        try {
+            File f = file();
+            if (!f.isFile()) return;
+            JSONObject j = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            nextId = j.optInt("next", 1);
+            JSONArray a = j.optJSONArray("items");
+            if (a != null) for (int i = 0; i < a.length(); i++) items.add(Item.of(a.getJSONObject(i)));
+        } catch (Exception e) {
+            Log.w(TAG, "couldn't read timers.json", e);
+        }
+    }
+
+    private void save() {
+        try {
+            JSONArray a = new JSONArray();
+            for (Item i : items) a.put(i.json());
+            Files.write(file().toPath(), new JSONObject().put("next", nextId).put("items", a).toString()
+                    .getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.w(TAG, "couldn't save timers.json", e);
+        }
+    }
+
+    public synchronized String json() {
+        try {
+            JSONArray a = new JSONArray();
+            for (Item i : items) a.put(i.json());
+            return new JSONObject().put("items", a).put("ringing", ringing != null).toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    /** When the next `HH:MM` comes round (today if still ahead, else tomorrow), as epoch ms. */
+    public static long nextAt(String hhmm) {
+        LocalTime t = LocalTime.parse(hhmm, DateTimeFormatter.ofPattern("HH:mm"));
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime at = now.toLocalDate().atTime(t);
+        if (!at.isAfter(now)) at = at.plusDays(1);
+        return at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    }
+
+    /** AlarmManager's broadcast. */
+    public static final class Receiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context c, Intent intent) {
+            int id = intent.getIntExtra("id", -1);
+            Timers.get(c).fired(id);
+        }
+    }
+
+    static String fmt(Locale l, String f, Object... a) {
+        return String.format(l, f, a);
+    }
+}
