@@ -817,7 +817,7 @@ Levers, in order of preference:
 2. A 0.3 s VAD tail.
 3. Fewer ORT threads fighting llama's CPU threads while she speaks.
 4. Running STT on the segment while you're still talking, so only the tail is left at the end.
-5. A pre-made acknowledgement ("Mm," / "Okay,"). That one is the user's call (Q1).
+5. A pre-made acknowledgement ("Mm," / "Okay,"): the user said yes (2026-12-10); in since M4.
 
 ### Memory (the 8 GB phone, 7.2 GB visible)
 
@@ -1044,6 +1044,14 @@ Defaults unless the user says otherwise:
   `voice say TEXT` speaks with the talking face and the caption; `voice llm` now speaks its reply (first sound 1.25 s
   after the brain finished).
 - **Cost**: Kokoro loads in 1.9–2.9 s (with a warm-up line). Idle, the app is still ~9.5% of a core.
+- **Fillers** (the user said yes to Q1, 2026-12-10): "Mm," (0.47 s) and "Okay," (0.61 s) are made by Kokoro once at
+  load, edge silence trimmed plus a 120 ms gap, and played the moment `speak()` starts while Kokoro makes the reply.
+  "Mm," when she's answering a question (or doesn't know what she's answering), "Okay," for a request. None when the
+  reply's first sentence is under 4 words (it comes in ~0.8 s anyway) or already opens with "Sure", "Okay", "Oh"...
+  Measured: first sound 0.05–0.27 s instead of 0.7–1.8 s; the reply itself still starts at 1.0–1.7 s.
+  `voice tts 'fillers off'` turns them off; `tts 'fillers save'` writes them to `files/test/` (copies in
+  `bakeoff/samples/filler-*.wav`, not in git). In M5 the filler should move earlier, to the end of your speech, so it
+  covers STT and the brain too.
 - **Still to come (M5/M6)**: the brain's reply streamed into the voice clause by clause, barge-in (`Tts.stop()` is
   there), and the echo canceller with her own voice playing: she ignores wakes while she talks for now.
 

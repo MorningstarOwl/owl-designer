@@ -17,7 +17,7 @@
 #                                   speech); ears 'source X' | 'mode normal|communication' | restart;
 #                                   wake ['cutoff X' | 'rewind MS' | trace | 'trace get'] (Hey Nyx); listen (as if woken);
 #                                   stt [load|'pad MS'] (speech to text); turns [N] (the last turns' timings);
-#                                   say TEXT (in her voice); tts [load|'gain X'|'prepare TEXT']; parrot on|off;
+#                                   say TEXT (in her voice); tts [load|'gain X'|'prepare TEXT'|'fillers on|off|save']; parrot on|off;
 #                                   record N [FILE.wav] (the mic's next N s); inject FILE.wav (heard instead
 #                                   of the mic; any WAV, made 16 kHz mono with ffmpeg); llm TEXT (ask her
 #                                   brain; answer + timings); forget; restart [cpu]

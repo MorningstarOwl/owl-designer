@@ -41,6 +41,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * on another, so she starts talking after the first sentence is made. Playback is USAGE_VOICE_COMMUNICATION on the
  * loudspeaker, so the echo canceller has her voice as its reference (M6).
  *
+ * Fillers (the user said yes, 2026-12-10): Kokoro needs ~0.45 s per sentence plus ~0.7 s per second of speech, so
+ * a reply whose first sentence is long would start 1-2 s late. She covers that with a short "Mm," (a question) or
+ * "Okay," (a request), made once at load and played the moment speak() starts, while Kokoro works on the reply.
+ * Not when the reply is short (it'd come almost as fast) or already starts with one ("Sure!", "Okay, ...").
+ *
  * Models in files/models/tts/kokoro/ (native/fetch.sh models): model.fp32.onnx, voices.bin, tokens.txt,
  * lexicon-us-en.txt, lexicon-nyx.txt (tools/grow-lexicon.py). Words the guard had to rewrite go to
  * files/tts-misses.txt, to grow the dictionary.
@@ -53,6 +58,19 @@ public final class Tts {
     private volatile int threads = 5;
     private volatile String provider = "cpu", modelFile = "model.fp32.onnx";
     static final float LENGTH_SCALE = 0.982f;
+    /** A filler goes first when the reply's first sentence has at least this many words (~1 s or more to make). */
+    static final int FILLER_MIN_WORDS = 4;
+    /** Silence after a filler, so "Mm," and the reply aren't run together. */
+    static final int FILLER_GAP_MS = 120;
+    static final String[][] FILLERS = {{"mm", "Mm."}, {"okay", "Okay."}};
+    /** Replies that already open with one of these need no filler. */
+    static final Set<String> OPENERS = new HashSet<>(java.util.Arrays.asList("mm", "mmm", "hmm", "mhm", "ok", "okay",
+            "sure", "yes", "yeah", "yep", "no", "nope", "oh", "ooh", "oops", "alright", "right", "well", "hey", "hi",
+            "hello", "um", "uh", "ah", "aw", "aww", "got", "done", "absolutely", "of", "good", "morning", "night", "thanks"));
+    private static final Set<String> QUESTION_WORDS = new HashSet<>(java.util.Arrays.asList("what", "what's", "whats",
+            "who", "who's", "whose", "when", "where", "where's", "why", "how", "how's", "which", "is", "are", "am",
+            "was", "were", "do", "does", "did", "can", "could", "will", "would", "should", "shall", "have", "has",
+            "tell", "any", "anything", "remind"));
 
     public interface Listener {
         /** Her first sound is playing (ms since speak() was called). */
@@ -66,15 +84,17 @@ public final class Tts {
 
     /** One utterance's facts, for the turn log. */
     public static final class Said {
-        public volatile long firstChunkMs = -1, firstSoundMs = -1, totalSynthMs, audioMs;
+        public volatile long firstChunkMs = -1, firstSoundMs = -1, firstWordMs = -1, totalSynthMs, audioMs;
         public volatile int chunks, misses;
         public volatile boolean stopped;
-        public volatile String text = "", spoken = "";
+        public volatile String text = "", spoken = "", filler = "";
 
         String json() {
-            return String.format(Locale.US, "{\"first_chunk_ms\":%d,\"first_sound_ms\":%d,\"synth_ms\":%d,"
-                            + "\"audio_ms\":%d,\"rtf\":%.3f,\"chunks\":%d,\"misses\":%d,\"stopped\":%b,\"spoken\":%s}",
-                    firstChunkMs, firstSoundMs, totalSynthMs, audioMs, audioMs > 0 ? totalSynthMs / (double) audioMs : 0,
+            return String.format(Locale.US, "{\"first_chunk_ms\":%d,\"first_sound_ms\":%d,\"first_word_ms\":%d,"
+                            + "\"filler\":%s,\"synth_ms\":%d,\"audio_ms\":%d,\"rtf\":%.3f,\"chunks\":%d,\"misses\":%d,"
+                            + "\"stopped\":%b,\"spoken\":%s}",
+                    firstChunkMs, firstSoundMs, firstWordMs, filler.isEmpty() ? "null" : house.owl.nyx.Json.str(filler),
+                    totalSynthMs, audioMs, audioMs > 0 ? totalSynthMs / (double) audioMs : 0,
                     chunks, misses, stopped, house.owl.nyx.Json.str(spoken));
         }
     }
@@ -96,6 +116,9 @@ public final class Tts {
     private volatile AtomicBoolean stopFlag = new AtomicBoolean();
     private volatile boolean speaking;
     private float gain = 1.0f;
+    private volatile boolean fillersOn = true;
+    /** name → PCM at PLAY_RATE, edge silence trimmed, FILLER_GAP_MS of silence after. */
+    private volatile java.util.Map<String, float[]> fillers = new java.util.HashMap<>();
 
     private Tts(Context c) {
         ctx = c.getApplicationContext();
@@ -147,6 +170,9 @@ public final class Tts {
             OfflineTts t = new OfflineTts(OfflineTtsConfig.builder().setModel(m).build());
             sampleRate = t.getSampleRate();
             t.generate("Hi.", SID, 1.0f);                    // ONNX Runtime's first-run cost, paid now
+            java.util.Map<String, float[]> f = new java.util.HashMap<>();
+            for (String[] fl : FILLERS) f.put(fl[0], trimmed(t.generate(fl[1], SID, 1.0f).getSamples()));
+            fillers = f;
             words = w;
             tts = t;
             loadMs = SystemClock.elapsedRealtime() - t0;
@@ -160,6 +186,42 @@ public final class Tts {
             state = "error";
             Log.e(TAG, "Kokoro didn't load", e);
         }
+    }
+
+    /** Cuts the silence Kokoro leaves around a word, then adds FILLER_GAP_MS. */
+    static float[] trimmed(float[] pcm) {
+        float th = 0.01f;
+        int a = 0, b = pcm.length;
+        while (a < b && Math.abs(pcm[a]) < th) a++;
+        while (b > a && Math.abs(pcm[b - 1]) < th) b--;
+        a = Math.max(0, a - PLAY_RATE / 200);                 // keep 5 ms before the onset
+        b = Math.min(pcm.length, b + PLAY_RATE / 50);         // and 20 ms of the tail
+        float[] out = new float[b - a + PLAY_RATE * FILLER_GAP_MS / 1000];
+        System.arraycopy(pcm, a, out, 0, b - a);
+        return out;
+    }
+
+    /**
+     * Which filler goes before `reply` (null for none): none if they're off, the reply's first sentence is short,
+     * or it opens with one already. "Mm," when what she heard was a question (or isn't known), "Okay," for a request.
+     */
+    String fillerFor(String heard, List<String> chunks) {
+        if (!fillersOn || chunks.isEmpty() || fillers.isEmpty()) return null;
+        String[] first = chunks.get(0).trim().split("\\s+");
+        if (first.length < FILLER_MIN_WORDS) return null;
+        if (OPENERS.contains(bare(first[0]))) return null;
+        if (heard == null || heard.isBlank()) return "mm";
+        String h = heard.trim();
+        String w0 = bare(h.split("\\s+")[0]);
+        if (w0.equals("hey") || w0.equals("nyx")) {          // "Hey Nyx, what's..."
+            String[] ws = h.split("\\s+");
+            for (String w : ws) if (!bare(w).equals("hey") && !bare(w).equals("nyx")) { w0 = bare(w); break; }
+        }
+        return h.endsWith("?") || QUESTION_WORDS.contains(w0) ? "mm" : "okay";
+    }
+
+    private static String bare(String w) {
+        return w.toLowerCase(Locale.US).replaceAll("[^a-z']", "");
     }
 
     private static void readWords(File f, Set<String> out) throws Exception {
@@ -211,6 +273,11 @@ public final class Tts {
      * happened, or null if her voice isn't loaded.
      */
     public Said speak(String text, Listener l) {
+        return speak(text, null, l);
+    }
+
+    /** As speak(text, l); `heard` is what she's answering (it picks the filler: "Mm," or "Okay,"), or null. */
+    public Said speak(String text, String heard, Listener l) {
         OfflineTts t = tts;
         if (t == null) return null;
         synchronized (speakLock) {
@@ -263,8 +330,32 @@ public final class Tts {
             AudioTrack track = track();
             track.play();              // started now, while Kokoro works: play() itself takes ~100+ ms
             long written = 0;
+            boolean started = false;
+            String filler = fillerFor(heard, chunks);
+            float[] fpcm = filler == null ? null : fillers.get(filler);
+            if (fpcm != null) {
+                said.filler = filler;
+                started = true;
+                said.firstSoundMs = SystemClock.elapsedRealtime() - t0;
+                if (l != null) l.onStart(said.firstSoundMs);
+                float[] g = fpcm.clone();
+                synchronized (lastPcm) {
+                    for (float v : g) {
+                        int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
+                        lastPcm.write(x & 0xff);
+                        lastPcm.write((x >> 8) & 0xff);
+                    }
+                }
+                if (gain != 1f) for (int i = 0; i < g.length; i++) g[i] *= gain;
+                // blocks while it plays (the buffer holds 0.2 s); Kokoro is already making the reply meanwhile
+                for (int off = 0; off < g.length && !stop.get(); ) {
+                    int n = track.write(g, off, Math.min(2048, g.length - off), AudioTrack.WRITE_BLOCKING);
+                    if (n <= 0) break;
+                    off += n;
+                    written += n;
+                }
+            }
             try {
-                boolean started = false;
                 while (true) {
                     float[] pcm = q.take();
                     if (pcm == end || stop.get()) break;
@@ -276,9 +367,10 @@ public final class Tts {
                         }
                     }
                     if (gain != 1f) for (int i = 0; i < pcm.length; i++) pcm[i] *= gain;
+                    if (said.firstWordMs < 0) said.firstWordMs = SystemClock.elapsedRealtime() - t0;
                     if (!started) {
                         started = true;
-                        said.firstSoundMs = SystemClock.elapsedRealtime() - t0;
+                        said.firstSoundMs = said.firstWordMs;
                         if (l != null) l.onStart(said.firstSoundMs);
                     }
                     for (int off = 0; off < pcm.length && !stop.get(); ) {
@@ -359,7 +451,11 @@ public final class Tts {
         synchronized (lastPcm) {
             d = lastPcm.toByteArray();
         }
-        File f = new File(ctx.getFilesDir(), "test/tts-last.wav");
+        return writeWav("test/tts-last.wav", d);
+    }
+
+    private String writeWav(String name, byte[] d) throws Exception {
+        File f = new File(ctx.getFilesDir(), name);
         f.getParentFile().mkdirs();
         java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         h.put("RIFF".getBytes()).putInt(36 + d.length).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1)
@@ -372,6 +468,25 @@ public final class Tts {
         return f.getPath();
     }
 
+    public void setFillers(boolean on) {
+        fillersOn = on;
+    }
+
+    /** Writes each filler as she plays it to files/test/filler-NAME.wav (to hear them). */
+    public String saveFillers() throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, float[]> e : fillers.entrySet()) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            for (float v : e.getValue()) {
+                int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
+                b.write(x & 0xff);
+                b.write((x >> 8) & 0xff);
+            }
+            sb.append(sb.length() == 0 ? "" : " ").append(writeWav("test/filler-" + e.getKey() + ".wav", b.toByteArray()));
+        }
+        return sb.toString();
+    }
+
     public void setGain(float g) {
         gain = Math.max(0.1f, Math.min(4f, g));
     }
@@ -380,9 +495,16 @@ public final class Tts {
         Said s = last;
         return String.format(Locale.US, "{\"model\":\"kokoro-v1.0\",\"voice\":\"heart+xiaoyi (sid %d)\","
                         + "\"state\":\"%s\",\"error\":%s,\"load_ms\":%d,\"pss_mb\":%d,\"words\":%d,\"play_hz\":%d,"
-                        + "\"threads\":%d,\"provider\":\"%s\",\"model_file\":\"%s\",\"length_scale\":%.3f,\"gain\":%.2f,\"speaking\":%b,\"utterances\":%d,\"misses\":%d,\"last\":%s}",
+                        + "\"threads\":%d,\"provider\":\"%s\",\"model_file\":\"%s\",\"length_scale\":%.3f,\"gain\":%.2f,\"fillers\":%s,\"speaking\":%b,\"utterances\":%d,\"misses\":%d,\"last\":%s}",
                 SID, state, house.owl.nyx.Json.str(error), loadMs, (pssAfterKb - pssBeforeKb) / 1024, words.size(),
-                PLAY_RATE, threads, provider, modelFile, LENGTH_SCALE, gain, speaking, utterances, totalMisses, s == null ? "null" : s.json());
+                PLAY_RATE, threads, provider, modelFile, LENGTH_SCALE, gain, fillerStatus(), speaking, utterances, totalMisses, s == null ? "null" : s.json());
+    }
+
+    private String fillerStatus() {
+        StringBuilder sb = new StringBuilder("{\"on\":" + fillersOn + ",\"min_words\":" + FILLER_MIN_WORDS);
+        for (java.util.Map.Entry<String, float[]> e : fillers.entrySet())
+            sb.append(",\"").append(e.getKey()).append("_ms\":").append(e.getValue().length * 1000L / PLAY_RATE);
+        return sb.append('}').toString();
     }
 
     public String brief() {

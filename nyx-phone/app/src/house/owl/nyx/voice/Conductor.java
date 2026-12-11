@@ -139,7 +139,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                     r.error == null ? "" : ",\"stt_error\":" + house.owl.nyx.Json.str(r.error));
             Log.i(TAG, "heard " + turn);
             if (parrot && !text.isEmpty()) {
-                Tts.Said said = speakNow(text);
+                Tts.Said said = speakNow(text, text);
                 if (said != null) turn = turn.substring(0, turn.length() - 1) + ",\"tts\":" + said.json() + "}";
                 finish(turn);
                 return;
@@ -150,14 +150,14 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     }
 
     /** On the worker: her talking face and the caption while she says it; null if her voice isn't loaded. */
-    private Tts.Said speakNow(String text) {
+    private Tts.Said speakNow(String text, String heard) {
         Tts tts = Tts.get(ctx);
         if (!tts.ready()) {
             Log.w(TAG, "her voice isn't loaded: " + tts.brief());
             return null;
         }
         state = "speaking";
-        Tts.Said said = tts.speak(text, new Tts.Listener() {
+        Tts.Said said = tts.speak(text, heard, new Tts.Listener() {
             @Override
             public void onStart(long ms) {
                 face("responding");
@@ -171,7 +171,12 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     /** Says `text` now (the `voice say` test, a brain reply), waiting until she's done. */
     public Tts.Said say(String text) throws Exception {
-        return worker.submit(() -> speakNow(text)).get();
+        return say(text, null);
+    }
+
+    /** As say(text); `heard` is what she's answering (it picks her filler), or null. */
+    public Tts.Said say(String text, String heard) throws Exception {
+        return worker.submit(() -> speakNow(text, heard)).get();
     }
 
     public void setParrot(boolean on) {

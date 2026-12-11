@@ -350,6 +350,8 @@ final class ApiServer extends Thread {
                 else if (arg.startsWith("gain ")) ts.setGain(Float.parseFloat(arg.substring(5).trim()));
                 else if (arg.startsWith("threads ")) ts.setThreads(Integer.parseInt(arg.substring(8).trim()));
                 else if (arg.equals("save")) return "{\"saved\":" + Json.str(ts.saveLast()) + "}";
+                else if (arg.equals("fillers save")) return "{\"saved\":" + Json.str(ts.saveFillers()) + "}";
+                else if (arg.startsWith("fillers ")) ts.setFillers(arg.endsWith(" on"));
                 else if (arg.startsWith("config ")) {          // config THREADS PROVIDER MODEL_FILE
                     String[] c = arg.substring(7).trim().split("\\s+");
                     ts.reconfigure(Integer.parseInt(c[0]), c[1], c[2]);
@@ -399,7 +401,7 @@ final class ApiServer extends Thread {
                 house.owl.nyx.face.FaceView.command("state", "wake");
                 // she says it (M4); with no voice loaded it's a caption, as before
                 house.owl.nyx.voice.Conductor cv = house.owl.nyx.voice.Conductor.get();
-                house.owl.nyx.voice.Tts.Said said = t.error == null && cv != null ? cv.say(t.text.trim()) : null;
+                house.owl.nyx.voice.Tts.Said said = t.error == null && cv != null ? cv.say(t.text.trim(), arg) : null;
                 if (t.error == null && said == null) house.owl.nyx.face.FaceView.command("say", t.text.trim());
                 return String.format(Locale.US, "{\"text\":%s,\"error\":%s,\"device\":\"%s\",\"first_token_ms\":%d,"
                                 + "\"total_ms\":%d,\"prompt_n\":%d,\"cache_n\":%d,\"predicted_n\":%d,"
