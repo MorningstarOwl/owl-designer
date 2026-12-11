@@ -67,7 +67,7 @@ public final class Tts {
     static final int FILLER_GAP_MS = 120;
     static final String[][] FILLERS = {{"mm", "Mm."}, {"okay", "Okay."}};
     /** What she says when you've called her and wait: "I'm listening". */
-    static final String[] ACKS = {"Hi?", "Huh?", "Yes?", "Sup?", "Here.", "Yeah?"};   // one word each: the user's pick ("Yes?" after trying Mhm?, Uh-hmm?, Uh-huh.)
+    static final String[] ACKS = {"Hi?", "Huh?", "Yes.", "Sup?", "Here.", "Yeah?"};   // one word each: the user's pick (a flat "Yes." after Mhm?, Uh-hmm?, Uh-huh.)
     /** Replies that already open with one of these need no filler. */
     static final Set<String> OPENERS = new HashSet<>(java.util.Arrays.asList("mm", "mmm", "hmm", "mhm", "ok", "okay",
             "sure", "yes", "yeah", "yep", "no", "nope", "oh", "ooh", "oops", "alright", "right", "well", "hey", "hi",
