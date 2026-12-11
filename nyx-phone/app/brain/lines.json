@@ -158,5 +158,76 @@
   "safety_scared": [
     "I'm right here. If you think someone's in the house, get somewhere safe, lock the door and call 911.",
     "Stay with me. If anything feels wrong, go somewhere you can lock and call 911, better safe than sorry."
+  ],
+  "house_on": [
+    "Done, {what} on.",
+    "There you go, {what} on.",
+    "{what} on, sweetie."
+  ],
+  "house_off": [
+    "Done, {what} off.",
+    "Okay, {what} off.",
+    "Lights out. Well, {what} off, anyway."
+  ],
+  "house_set": [
+    "Done, {what} at {pct} percent.",
+    "Okay, {what} set to {pct} percent."
+  ],
+  "house_done": [
+    "Done.",
+    "All set.",
+    "Okay, done."
+  ],
+  "state_yes": [
+    "Yes, {what} on.",
+    "Yep, {what} on right now."
+  ],
+  "state_no": [
+    "No, it's off.",
+    "Nope, all off."
+  ],
+  "reading": [
+    "It's {value} in the {room}.",
+    "The {room} is at {value}."
+  ],
+  "house_says": [
+    "{speech}."
+  ],
+  "house_unknown": [
+    "Hmm, I couldn't find that in the house.",
+    "I'm not sure which one you mean, sorry."
+  ],
+  "house_unreachable": [
+    "I can't reach the house right now.",
+    "The house isn't answering me right now, sorry."
+  ],
+  "weather_now": [
+    "It's {temp} degrees and {cond} out.",
+    "Right now it's {cond} and {temp} degrees.",
+    "{temp} degrees and {cond}, love."
+  ],
+  "weather_day": [
+    "{day}: {cond}, with a high of {hi} and a low of {lo}{rain}.",
+    "{day} looks {cond}, {hi} for a high and {lo} overnight{rain}."
+  ],
+  "weather_week": [
+    "This week, highs from {min} to {max}, {wet}.",
+    "Highs between {min} and {max} this week, {wet}."
+  ],
+  "umbrella_yes": [
+    "Yes, bring an umbrella.",
+    "I'd grab an umbrella."
+  ],
+  "umbrella_no": [
+    "Nope, no umbrella needed.",
+    "You can leave the umbrella home."
+  ],
+  "weather_unreachable": [
+    "I can't get the weather right now.",
+    "My weather window is fogged up right now, sorry."
+  ],
+  "snow_yes": [
+    "No umbrella, but bundle up: snow's coming.",
+    "Snow boots, not an umbrella."
   ]
 }

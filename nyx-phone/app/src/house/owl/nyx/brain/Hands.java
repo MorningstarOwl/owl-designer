@@ -59,6 +59,9 @@ public final class Hands {
             case "set_brightness":
             case "look":
             case "read_text":
+            case "ha_call":
+            case "ha_state":
+            case "weather":
                 return true;
             default:
                 return false;
@@ -80,6 +83,12 @@ public final class Hands {
                     return volume(m);
                 case "set_brightness":
                     return brightness(m);
+                case "ha_call":
+                    return haCall(m, heard);
+                case "ha_state":
+                    return haState(heard);
+                case "weather":
+                    return weather(m, heard);
                 case "look":
                 case "read_text":
                     return new Done(lines.pick("eyes_not_yet")).fail("the camera tools come in Phase 5");
@@ -239,6 +248,131 @@ public final class Hands {
         Done d = new Done(lines.pick("brightness", "level", String.valueOf(pct)));
         d.fact = "brightness " + pct + "%";
         return d;
+    }
+
+    // ------------------------------------------------------------------ the house
+
+    private House house;
+
+    private synchronized House house() {
+        if (house == null) house = new House(ctx);
+        return house;
+    }
+
+    /** Done.ok = false with fact "house: not found" when HA can't resolve it (Mind gives it to the big brain). */
+    Done haCall(Move m, String heard) {
+        House.Result r = house().conversation(heard);
+        if (r.unreachable) return new Done(lines.pick("house_unreachable")).fail("house: unreachable (" + r.code + ")");
+        if (!r.ok) return new Done(lines.pick("house_unknown")).fail("house: not found (" + r.code + ": " + r.speech + ")");
+        // several at once in one area: "the kitchen lights", not "4 of them"
+        String what = r.names.size() > 2 && r.areas.size() == 1
+                ? "the " + r.areas.get(0).toLowerCase(java.util.Locale.US) + " lights are" : what(r.names);
+        String action = m.str("action");
+        Done d;
+        if (what.isEmpty()) d = new Done(lines.pick("house_done"));
+        else if ("set_brightness".equals(action) && m.args.get("brightness_pct") != null)
+            d = new Done(lines.pick("house_set", "what", what, "pct", String.valueOf(m.args.get("brightness_pct"))));
+        else d = new Done(lines.pick("turn_off".equals(action) ? "house_off" : "house_on", "what", what));
+        d.fact = "house: " + r.speech + " " + r.names;
+        return d;
+    }
+
+    Done haState(String heard) {
+        House h = house();
+        House.Result r = new House.Result();
+        if (heard.toLowerCase(java.util.Locale.US).matches(".*\\b(?:temperature|how (?:hot|cold|warm|chilly|humid)|humid|humidity)\\b.*")) {
+            String v = h.reading(heard, r);
+            if (v != null) {
+                Done d = new Done(lines.pick("reading", "value", v, "room", r.names.get(0).toLowerCase(java.util.Locale.US)));
+                d.fact = "house: " + r.names.get(0) + " " + v;
+                return d;
+            }
+            if (r.unreachable) return new Done(lines.pick("house_unreachable")).fail("house: unreachable (" + r.code + ")");
+        }
+        r = h.conversation(heard);
+        if (r.unreachable) return new Done(lines.pick("house_unreachable")).fail("house: unreachable (" + r.code + ")");
+        if (!r.ok) return new Done(lines.pick("house_unknown")).fail("house: not found (" + r.code + ": " + r.speech + ")");
+        String sp = r.speech.trim();
+        Done d;
+        if (sp.matches("(?i)^yes\\b.*")) {
+            // HA names the ones that are on after "Yes, "
+            String on = sp.replaceFirst("(?i)^yes[,.]?\\s*", "").replaceAll("[.!]+$", "");
+            List<String> names = on.isEmpty() ? r.names : java.util.Arrays.asList(on.split("\\s*(?:,|\\band\\b)\\s*"));
+            d = new Done(lines.pick("state_yes", "what", what(names)));
+        }
+        else if (sp.matches("(?i)^no\\b.*")) d = new Done(lines.pick("state_no"));
+        else d = new Done(lines.pick("house_says", "speech", sp.replaceAll("[.!]+$", "")));
+        d.fact = "house: " + sp;
+        return d;
+    }
+
+    /** "the kitchen main lights are" / "the living room accent light is": names as she says them. */
+    static String what(List<String> names) {
+        if (names.isEmpty()) return "";
+        List<String> ns = new ArrayList<>();
+        for (String n : names) ns.add(n.toLowerCase(java.util.Locale.US));
+        String list = ns.size() == 1 ? ns.get(0) : ns.size() == 2 ? ns.get(0) + " and " + ns.get(1)
+                : ns.size() + " of them";
+        boolean plural = ns.size() > 1 || ns.get(0).endsWith("s");
+        return (ns.size() > 2 ? "" : "the ") + list + (plural ? " are" : " is");
+    }
+
+    Done weather(Move m, String heard) {
+        String when = m.str("when") == null ? "now" : m.str("when");
+        String h = heard.toLowerCase(java.util.Locale.US);
+        boolean wet = h.matches(".*\\b(?:rain|raining|rainy|umbrella|snow|snowing|snowy|storm|stormy|wet)\\b.*");
+        House.Weather w;
+        try {
+            w = house().weather(!when.equals("now") || wet);
+        } catch (Exception e) {
+            return new Done(lines.pick("weather_unreachable")).fail("weather: " + e);
+        }
+        String say;
+        if (when.equals("week") && !w.days.isEmpty()) {
+            double mn = 999, mx = -999;
+            List<String> wetDays = new ArrayList<>(), snowDays = new ArrayList<>();
+            for (int i = 0; i < Math.min(7, w.days.size()); i++) {
+                double[] d = w.days.get(i);
+                mn = Math.min(mn, d[0]);
+                mx = Math.max(mx, d[0]);
+                String c = w.dayConditions.get(i);
+                if (c.contains("snow")) snowDays.add(i == 0 ? "today" : w.dayNames.get(i));
+                else if ((d[2] >= 40) || c.contains("rain") || c.contains("pouring") || c.contains("lightning"))
+                    wetDays.add(i == 0 ? "today" : w.dayNames.get(i));
+            }
+            String wetS = wetDays.isEmpty() && snowDays.isEmpty() ? "and dry all week"
+                    : (snowDays.isEmpty() ? "" : "snow " + on(snowDays)) + (!snowDays.isEmpty() && !wetDays.isEmpty() ? ", " : "")
+                    + (wetDays.isEmpty() ? "" : "rain " + on(wetDays));
+            say = lines.pick("weather_week", "min", r(mn), "max", r(mx), "wet", wetS);
+        } else if (!when.equals("now") || (wet && !w.days.isEmpty())) {
+            int i = when.equals("tomorrow") ? 1 : 0;
+            if (i >= w.days.size()) return new Done(lines.pick("weather_unreachable")).fail("weather: no forecast");
+            double[] d = w.days.get(i);
+            String cond = House.condition(w.dayConditions.get(i));
+            boolean snow = cond.contains("snow");
+            String rain = !Double.isNaN(d[2]) && d[2] >= 20 ? ", and a " + r(d[2]) + " percent chance of " + (snow ? "snow" : "rain") : "";
+            say = lines.pick("weather_day", "day", i == 0 ? "Today" : "Tomorrow", "cond", cond, "hi", r(d[0]), "lo", r(d[1]), "rain", rain);
+            if (wet) say = lines.pick(snow ? "snow_yes" : !Double.isNaN(d[2]) && d[2] >= 40 || cond.contains("rain")
+                    || cond.contains("pouring") ? "umbrella_yes" : "umbrella_no") + " " + say;
+        } else {
+            say = lines.pick("weather_now", "temp", r(w.temp), "cond", House.condition(w.condition));
+        }
+        Done dn = new Done(say);
+        dn.fact = "weather " + when + ": " + w.condition + " " + w.temp;
+        return dn;
+    }
+
+    private static String r(double v) {
+        return Double.isNaN(v) ? "unknown" : String.valueOf(Math.round(v));
+    }
+
+    private static String on(List<String> days) {
+        return (days.get(0).equals("today") ? "" : "on ") + join(days);
+    }
+
+    private static String join(List<String> xs) {
+        if (xs.size() == 1) return xs.get(0);
+        return String.join(", ", xs.subList(0, xs.size() - 1)) + " and " + xs.get(xs.size() - 1);
     }
 
     static LocalDate today() {

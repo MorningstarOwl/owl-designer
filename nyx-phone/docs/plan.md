@@ -24,7 +24,7 @@ Status (2026-12-10, evening): **Phase 3 (the voice loop) planned and started**; 
 **App v0.7.0 (M0)**: her brain runs inside the app on the NPU; **v0.7.1 (M1)**: her ears; **v0.7.2 (M2)**: "Hey Nyx"; **v0.7.3 (M3)**: she hears you; **v0.7.4 (M4)**: she speaks in her voice (see "Phase 3 record").
 
 Status (2026-12-11): **Phase 4 (the brain) under way**; see "Phase 4 plan" and "Phase 4 record" at the end. **v0.8.0 (B1)**:
-she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
+she answers out loud (the core of Phase 3's M5); **v0.8.1 (B2)**: reflexes, timers and alarms; **v0.8.2 (B3)**: the house and the weather. Phase 3's M6 (barge-in), M7 (captions, tap to talk) and M8 (the
 offline latency test) are still open.
 
 ## 1. What the phone is
@@ -1171,3 +1171,33 @@ Open for the user:
     first word.
 - **For the user to look at:** the line pools (`app/brain/lines.json`), especially the safety lines. They're text,
   spoken in her voice, and easy to change.
+
+### B3, app v0.8.2 (2026-12-11): the house and the weather
+
+- **`brain/House.java`** talks to Home Assistant on the LAN with the token in `files/ha.json` (the same one the
+  face's weather uses; decision 6, a phone-only token, is still the user's).
+  - **Switching and simple state questions:** HA's own local intent handler, `conversation.home_assistant`. It
+    knows the house's names and areas and only what is exposed to Assist.
+    - The house's voice path goes local intents → Owl Router → Hermes voice. The phone uses only the first step:
+      what HA can't resolve is the phone's big brain's (B5), so the phone never reaches the voice profile through
+      HA. Locks, doors, the alarm and cameras never get here (Rules).
+  - **A room's temperature or humidity:** the area's sensors, averaged, through the template API. HA's agent alone
+    said "not aware of any area called bedroom".
+  - **The weather:** `weather.openweathermap` now, plus `weather.get_forecasts` (daily) for today, tomorrow and
+    the week, with umbrella/snow answers.
+  - **Room names:** "bedroom" means Master Bedroom, "foyer" Front Foyer. "In here" becomes the phone's room once
+    `files/brain.json` says `{"room": "..."}` (not set: where the phone stands is the user's to say).
+- **Checked on the phone:**
+
+  | Asked | She said |
+  |---|---|
+  | "What's the weather like?" | "40 degrees and clear, love." |
+  | "Do I need an umbrella tomorrow?" | "No umbrella, but bundle up: snow's coming. Tomorrow: snowy, with a high of 29 and a low of 9, and a 96 percent chance of snow." |
+  | "What's the forecast for this week?" | "This week, highs from 28 to 41, snow today and Saturday, rain on Tuesday and Thursday." |
+  | "How warm is it in the living room?" | "The living room is at 68 degrees." |
+  | "Is the living room light on?" | "Yes, the living room accent light is on." |
+  | "Are the kitchen lights still on?" | "No, it's off." |
+  | "Turn off the kitchen lights." | HA turned off four kitchen lights (all already off at 1 AM, so nothing visible changed); she said "the kitchen lights are off" |
+
+- **What HA can't find** ("Is the office lamp on?": there's no office area) gets "I couldn't find that in the
+  house" until B5 hands it to the big brain.
