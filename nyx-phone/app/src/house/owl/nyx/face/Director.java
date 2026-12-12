@@ -97,6 +97,8 @@ final class Director {
     private final List<String> recent = new ArrayList<>();
     private int firstDay = -1;
     private Double actionT0;
+    String emote;                                      // the scene playing because it was chosen (the emote button)
+    private Double emoteUntil;                         // when it ends (null: when its action has played)
     private double nextAction;
     private boolean gumPops, gumPopped;
     String outfit = "everyday", twirlTo;
@@ -191,6 +193,7 @@ final class Director {
         double dt = lastNow == null ? 0.05 : Math.max(0.0, Math.min(0.5, now - lastNow));
         lastNow = now;
         if (mood != null && now >= moodUntil) mood = null;
+        if (emote != null) lastActivity = now;           // an emote keeps her awake (and isn't drowsy)
         boolean perk = now - tapAt < 4.0 && !active(st);
         boolean nightNow = night != null && night.at(now);
 
@@ -200,7 +203,7 @@ final class Director {
         else if (perk) m = "perk";
         else if (!ok) m = "offline";
         else if (nightNow && now - lastActivity > 30) m = "asleep";
-        else if ("idle".equals(st)) m = "drowsy";
+        else if ("idle".equals(st) && emote == null) m = "drowsy";
         else m = "calm";
 
         float target = m.equals("asleep") ? 1f : nightNow ? 0.45f : 0f;
@@ -387,6 +390,31 @@ final class Director {
         return blink(now, "neutral-1", false);
     }
 
+    // ------------------------------------------------------------------ emotes (the button)
+    /** Play scene name now, on demand: its action once (after a moment of its loop), or a while if it has none;
+     *  then she goes back to what she was doing. False if she can't (no such scene, or its pictures missing). */
+    boolean emote(String name, double now) {
+        Avatar.Scene sc = A.byName.get(name);
+        if (sc == null || !sceneOk.test(sc)) return false;
+        mood = null;
+        tapAt = -1e9;
+        perkSteps = null;
+        lastActivity = now;
+        startScene(sc, now);
+        boolean acts = sc.every != null && sc.action.length > 0;
+        if (acts) nextAction = now + EMOTE_LEAD_S;
+        emote = name;
+        emoteUntil = acts ? null : now + A.emoteS;
+        return true;
+    }
+
+    /** Stop the chosen scene: she stands a while (the usual gap) before the next. */
+    void stopEmote(double now) {
+        if (emote != null) endScene(now, A.sceneGap);
+    }
+
+    private static final double EMOTE_LEAD_S = 0.9;    // its loop first, as she gets going
+
     // ------------------------------------------------------------------ idle scenes
     void startScene(String name, double now) {
         Avatar.Scene sc = A.byName.get(name);
@@ -418,6 +446,8 @@ final class Director {
     }
 
     private void startScene(Avatar.Scene sc, double now) {
+        emote = null;
+        emoteUntil = null;
         scene = sc;
         sub = null;
         subChecked = false;
@@ -439,6 +469,8 @@ final class Director {
         // cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
         place = after != null ? null : scene != null ? (sub != null ? sub : scene).name : place;
         scene = sub = null;
+        emote = null;
+        emoteUntil = null;
         nextSceneAt = after != null ? now + uniform(after[0], after[1]) : null;
     }
 
@@ -508,6 +540,10 @@ final class Director {
             }
             if (scene == null) return null;
         }
+        if (emote != null && emoteUntil != null && now >= emoteUntil) {      // a chosen scene without an action: done
+            endScene(now, A.sceneGap);
+            return null;
+        }
         if (now >= sceneUntil && actionT0 == null) {     // (an action plays to its end: the dance)
             endScene(now, A.sceneGap);
             return null;
@@ -544,6 +580,10 @@ final class Director {
                 } else {
                     actionT0 = null;
                     nextAction = now + uniform(cur.every[0], cur.every[1]);
+                    if (emote != null) {                 // a chosen scene's action has played: done
+                        endScene(now, A.sceneGap);
+                        return null;
+                    }
                 }
             }
         }

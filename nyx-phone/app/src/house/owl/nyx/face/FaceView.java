@@ -57,6 +57,7 @@ public final class FaceView extends View {
     private Ribbon ribbon;
     private Weather weather;
     private Director.Pose pose;
+    private Avatar avatar;
     private String lastKey, lastMood, lastScene;
     private boolean running;
     private String failure;
@@ -94,6 +95,19 @@ public final class FaceView extends View {
 
     private final Runnable tick = this::tick;
 
+    // the emote button (bottom right) and its menu: scenes to play on demand (scenes.EMOTES)
+    private final Paint uiFill = new Paint(Paint.ANTI_ALIAS_FLAG), uiRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint uiText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF uiBtn = new RectF();
+    private final java.util.List<RectF> uiItems = new java.util.ArrayList<>();
+    private final java.util.List<String> uiNames = new java.util.ArrayList<>();      // each item's scene ("": stop)
+    private java.util.List<String[]> emotes;          // {scene, label}: the ones whose pictures are here
+    private boolean menuOpen;
+    private double menuAt = -1e9, menuTouched;
+    private int uiDown = UI_NONE;                     // what a press began on: none, the button, an item, outside
+    private static final int UI_NONE = -3, UI_BUTTON = -2, UI_OUTSIDE = -1;
+    private static final double MENU_FADE_S = 0.2, MENU_IDLE_S = 10;
+
     public FaceView(Context c) {
         super(c);
         fill.setColor(BG);
@@ -103,6 +117,7 @@ public final class FaceView extends View {
         try {
             JSONObject cfg = config(c);
             Avatar a = Avatar.load(c.getAssets());
+            avatar = a;
             rig = new Rig(c.getAssets(), a);
             weather = new Weather(c);
             weather.start();
@@ -180,6 +195,7 @@ public final class FaceView extends View {
             double now = now();
             String[] s = snapshot(now);
             pose = director.pose(now, s[0], s[0] != null && Boolean.parseBoolean(s[1]), s[2]);
+            if (menuOpen && now - menuTouched > MENU_IDLE_S) openMenu(false, now);   // left open: it goes
             if (!pose.mood.equals(lastMood)) {
                 Log.i(Rig.TAG, "mood " + pose.mood + " (assistant " + (s[0] == null ? "unreachable" : s[0]) + ")");
                 lastMood = pose.mood;
@@ -193,7 +209,7 @@ public final class FaceView extends View {
             String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
                     + weather.mood() + "|" + (director.night != null && director.night.at(now));
             boolean capMoving = (caption != null || heard != null) && now < captionUntil + 0.6;
-            boolean busy = rig.busy(pose) || capMoving;
+            boolean busy = rig.busy(pose) || capMoving || menuMoving(now);
             String key = pose.key();
             if (!key.equals(lastKey) || busy || !rk.equals(ribbonKey)) {
                 lastKey = key;
@@ -278,6 +294,122 @@ public final class FaceView extends View {
 
         drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + rig.headTop() * s);
         rig.dim(c, pose.dim, screen);
+        drawEmotes(c, now, w, hgt);
+    }
+
+    // ------------------------------------------------------------------ the emote button
+    /** The scenes the menu offers: scenes.EMOTES whose pictures (and outfit) the phone has. */
+    private java.util.List<String[]> emotes() {
+        if (emotes == null) {
+            emotes = new java.util.ArrayList<>();
+            for (String[] e : avatar.emotes) {
+                Avatar.Scene sc = avatar.byName.get(e[0]);
+                if (rig.hasFrames(sc.frames()) && rig.hasOutfit(sc.outfit)) emotes.add(e);
+            }
+        }
+        return emotes;
+    }
+
+    /** The button shows unless she's asleep, in a conversation, or there's nothing to choose. */
+    private boolean emoteButton(double now) {
+        if (pose == null || pose.asleep || emotes().isEmpty()) return false;
+        String st = snapshot(now)[0];
+        return st == null || !(st.equals("listening") || st.equals("processing") || st.equals("responding"));
+    }
+
+    private void openMenu(boolean open, double now) {
+        if (open != menuOpen) menuAt = now;
+        menuOpen = open;
+        menuTouched = now;
+        lastKey = null;
+        invalidate();
+    }
+
+    private boolean menuMoving(double now) {
+        return now - menuAt < MENU_FADE_S + 0.05;
+    }
+
+    private void drawEmotes(Canvas c, double now, int w, int hgt) {
+        uiItems.clear();
+        uiNames.clear();
+        if (!emoteButton(now)) {
+            if (menuOpen) menuOpen = false;
+            uiBtn.setEmpty();
+            return;
+        }
+        WindowInsets wi = getRootWindowInsets();
+        int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
+        float r = w * 0.068f, cx = w - w * 0.105f, cy = hgt - bottom - w * 0.105f;
+        uiBtn.set(cx - r * 1.3f, cy - r * 1.3f, cx + r * 1.3f, cy + r * 1.3f);    // a little bigger to touch
+        int night = pose.dim > 0.3f ? 150 : 255;
+        uiFill.setColor(0xFFFFF4FA);
+        uiFill.setAlpha(menuOpen ? night : night * 4 / 5);
+        uiFill.setShadowLayer(w * 0.012f, 0, w * 0.004f, 0x55000000);
+        c.drawCircle(cx, cy, r, uiFill);
+        uiRing.setStyle(Paint.Style.STROKE);
+        uiRing.setStrokeWidth(w * 0.005f);
+        uiRing.setColor(director.emote != null || menuOpen ? 0xFFE07AB0 : 0xFFE8B4D0);
+        uiRing.setAlpha(night);
+        c.drawCircle(cx, cy, r, uiRing);
+        uiText.setTextAlign(Paint.Align.CENTER);
+        uiText.setTextSize(r * 0.95f);
+        uiText.setColor(0xFF3A3150);
+        uiText.setAlpha(night);
+        String icon = menuOpen ? "\u2715" : "\uD83D\uDC83";                    // ✕ or 💃
+        Paint.FontMetrics fm = uiText.getFontMetrics();
+        c.drawText(icon, cx, cy - (fm.ascent + fm.descent) / 2, uiText);
+
+        double k = Math.min(1, (now - menuAt) / MENU_FADE_S);
+        double a = menuOpen ? k : 1 - k;
+        if (a <= 0) return;
+        java.util.List<String[]> items = new java.util.ArrayList<>(emotes());
+        if (director.emote != null) items.add(0, new String[]{"", "Stop"});
+        float ph = w * 0.105f, gap = w * 0.022f, pw = w * 0.5f, right = cx + r, y = cy - r - gap * 1.5f;
+        float lift = (float) ((1 - a) * w * 0.04f);
+        uiText.setTextAlign(Paint.Align.LEFT);
+        uiText.setTextSize(w * 0.046f);
+        fm = uiText.getFontMetrics();
+        for (int i = items.size() - 1; i >= 0; i--) {
+            String[] e = items.get(i);
+            RectF box = new RectF(right - pw, y - ph + lift, right, y + lift);
+            boolean on = e[0].equals(director.emote);
+            uiFill.setColor(on ? 0xFFF7C6DE : e[0].isEmpty() ? 0xFFEDE6F2 : 0xFFFFF4FA);
+            uiFill.setAlpha((int) (night * 0.94 * a));
+            c.drawRoundRect(box, ph / 2, ph / 2, uiFill);
+            uiText.setAlpha((int) (night * a));
+            String label = (on ? "\u266A  " : e[0].isEmpty() ? "\u25A0  " : "") + e[1];       // ♪ playing, ■ stop
+            c.drawText(label, box.left + ph * 0.45f, box.centerY() - (fm.ascent + fm.descent) / 2, uiText);
+            if (menuOpen) {
+                uiItems.add(0, box);
+                uiNames.add(0, e[0]);
+            }
+            y -= ph + gap;
+        }
+    }
+
+    /** What a touch at (x, y) is on: the button, a menu item (its index), outside the open menu, or none of it. */
+    private int uiAt(float x, float y) {
+        if (!uiBtn.isEmpty() && uiBtn.contains(x, y)) return UI_BUTTON;
+        for (int i = 0; i < uiItems.size(); i++) if (uiItems.get(i).contains(x, y)) return i;
+        return menuOpen ? UI_OUTSIDE : UI_NONE;
+    }
+
+    private void uiTapped(int what) {
+        double now = now();
+        if (what == UI_BUTTON) {
+            openMenu(!menuOpen, now);
+        } else if (what >= 0 && what < uiNames.size()) {
+            String name = uiNames.get(what);
+            if (name.isEmpty()) {
+                director.stopEmote(now);
+                Log.i(Rig.TAG, "emote stopped");
+            } else {
+                Log.i(Rig.TAG, "emote " + name + (director.emote(name, now) ? "" : ": can't"));
+            }
+            openMenu(false, now);
+        } else {
+            openMenu(false, now);                       // a tap beside the open menu just closes it
+        }
     }
 
     /** The stage: what she's saying, in a soft bubble between the ribbon and her head; fades in and out. */
@@ -321,6 +453,8 @@ public final class FaceView extends View {
         if (director == null) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                uiDown = uiAt(e.getX(), e.getY());
+                if (uiDown != UI_NONE) return true;         // the emote button or its menu: not a tap on her
                 Log.i(Rig.TAG, String.format(Locale.US, "touch at %.0f,%.0f (pressure %.2f, size %.2f, tool %d)",
                         e.getX(), e.getY(), e.getPressure(), e.getSize(), e.getToolType(0)));
                 downAt = SystemClock.uptimeMillis();
@@ -330,6 +464,12 @@ public final class FaceView extends View {
                 h.postDelayed(longPress, LONG_PRESS_MS);
                 return true;
             case MotionEvent.ACTION_UP:
+                if (uiDown != UI_NONE) {
+                    int what = uiDown;
+                    uiDown = UI_NONE;
+                    if (what == UI_OUTSIDE || what == uiAt(e.getX(), e.getY())) uiTapped(what);
+                    return true;
+                }
                 h.removeCallbacks(longPress);
                 if (!pressHandled) {
                     pressHandled = true;
@@ -337,6 +477,7 @@ public final class FaceView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                uiDown = UI_NONE;
                 h.removeCallbacks(longPress);
                 pressHandled = true;
                 return true;
@@ -415,7 +556,7 @@ public final class FaceView extends View {
 
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
-     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, night=on|off|auto, say=TEXT (hers, alone),
+     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], night=on|off|auto, say=TEXT (hers, alone),
      * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD
      * (the 3D lab, a test: HomeActivity). Returns a short JSON answer.
      */
@@ -487,6 +628,28 @@ public final class FaceView extends View {
             case "capdone":
                 capDone();
                 break;
+            case "emote": {                         // emote: the menu's list; emote NAME: play it; emote menu|close
+                if (arg.equals("menu") || arg.equals("close")) {
+                    openMenu(arg.equals("menu"), now);
+                    break;
+                }
+                if (arg.equals("stop")) {
+                    director.stopEmote(now);
+                    break;
+                }
+                if (arg.isEmpty()) {
+                    StringBuilder b = new StringBuilder("{\"emotes\":[");
+                    for (String[] e : emotes()) {
+                        if (b.charAt(b.length() - 1) != '[') b.append(',');
+                        b.append("[").append(house.owl.nyx.Json.str(e[0])).append(',')
+                                .append(house.owl.nyx.Json.str(e[1])).append("]");
+                    }
+                    return b.append("],\"playing\":").append(house.owl.nyx.Json.str(
+                            director.emote == null ? "" : director.emote)).append("}").toString();
+                }
+                if (!director.emote(arg, now)) return "{\"error\":\"no emote " + arg + " here\"}";
+                break;
+            }
             case "status":
                 break;
             case "lab": {
@@ -494,15 +657,16 @@ public final class FaceView extends View {
                 return l == null ? "{\"error\":\"no lab\"}" : l.apply(arg);
             }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night, say, heard, says, capdone, lab or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, say, heard, says, capdone, lab or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;
         Physics ph = rig.physics;
-        return String.format(Locale.US, "{\"ok\":true,\"mood\":%s,\"scene\":%s,\"outfit\":%s,\"frame\":%s,"
+        return String.format(Locale.US, "{\"ok\":true,\"mood\":%s,\"scene\":%s,\"emote\":%s,\"menu\":%b,\"outfit\":%s,\"frame\":%s,"
                         + "\"soft\":{\"chest\":[%.1f,%.1f],\"hair\":[%.1f,%.1f],\"hoop_deg\":%.1f},"
                         + "\"fps\":%d,\"draw_ms\":%d}",
                 house.owl.nyx.Json.str(p == null ? "" : p.mood), house.owl.nyx.Json.str(p == null || p.scene == null ? "" : p.scene),
+                house.owl.nyx.Json.str(director.emote == null ? "" : director.emote), menuOpen,
                 house.owl.nyx.Json.str(rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame),
                 ph.chest.x, ph.chest.y, ph.hair.x, ph.hair.y, Math.toDegrees(ph.theta), fpsNow(), drawMs);
     }

@@ -62,6 +62,8 @@ final class Avatar {
 
     double[] sceneAfterTalk, sceneLen, sceneGap, variantLen;
     double sceneFade, wakeMax, twirlS, variantAfter, variantChance;
+    final List<String[]> emotes = new ArrayList<>();       // {scene, label}: the emote button's menu (scenes.EMOTES)
+    double emoteS = 15;
     final Set<String> bursts = new HashSet<>();
     final Map<String, Step[]> sequences = new HashMap<>();
     final Map<String, Boolean> sequenceLoops = new HashMap<>();
@@ -125,6 +127,14 @@ final class Avatar {
             a.byName.put(s.name, s);
         }
         a.sleep = scene(j.getJSONObject("sleep"));
+        JSONArray em = j.optJSONArray("emotes");
+        if (em != null) {
+            for (int i = 0; i < em.length(); i++) {
+                JSONArray e = em.getJSONArray(i);
+                if (a.byName.containsKey(e.getString(0))) a.emotes.add(new String[]{e.getString(0), e.getString(1)});
+            }
+        }
+        a.emoteS = j.optDouble("emote_s", 15);
         JSONObject ph = j.getJSONObject("placeholders");
         for (Iterator<String> it = ph.keys(); it.hasNext(); ) {
             String k = it.next();

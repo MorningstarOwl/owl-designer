@@ -98,6 +98,13 @@ class Scene:
         return {f for f, _ in self.loop + self.action + self.wake}
 
 
+# the phone's emote button (phone only): scenes to play on demand, in the menu's order, each with its label there. A
+# scene with an action plays it once (after a moment of its loop); one without plays a while (EMOTE_S); then she goes
+# back to what she was doing. A new dance: draw it as a scene, then list it here.
+EMOTES = (("bestie", "BESTie dance"), ("dance", "Groove"), ("headphones", "Headphones"), ("posing", "Strike a pose"),
+          ("jumping", "Jumping jacks"), ("gum", "Bubble gum"))
+EMOTE_S = 15.0
+
 SCENES = [
     Scene("coffee", outfit="bathrobe", parts=("morning",),
           loop=(("coffee-hold", 9),), every=(6, 10), action=(("coffee-sip", 1.5),),

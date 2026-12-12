@@ -12,6 +12,7 @@
 #   nyx dev unlock|lock|apply|reboot|release
 #   nyx face CMD [ARG]              test the face: state wake|idle|listening|processing|responding|offline,
 #                                   error [WHY], demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
+#                                   emote [NAME|menu|close|stop] (the emote button: no NAME lists them),
 #                                   night on|off|auto, say TEXT, heard TEXT, says TEXT, capdone
 #   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears
 #                                   speech); ears 'source X' | 'mode normal|communication' | restart;
