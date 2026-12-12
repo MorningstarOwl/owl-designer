@@ -25,6 +25,55 @@ def day_part(minute):
     return None
 
 
+# her dance (phone only): a K-pop dance cover's 47 seconds, one picture per pose of the video's dancer
+# (166: her poses on the beats and halfway between, from owl-avatar/art/dance_ref.py's stick figures),
+# each held until the next
+BESTIE = (
+    ("bestie-01-1", 0.33), ("bestie-01b-1", 0.5), ("bestie-01-2", 0.33), ("bestie-01b-2", 0.34),
+    ("bestie-01-3", 0.16), ("bestie-01b-3", 0.34), ("bestie-01-4", 0.16), ("bestie-01b-4", 0.34),
+    ("bestie-01-5", 0.16), ("bestie-01b-5", 0.34), ("bestie-02-1", 0.16), ("bestie-02b-1", 0.34),
+    ("bestie-02-2", 0.16), ("bestie-02b-2", 0.34), ("bestie-02-3", 0.16), ("bestie-02b-3", 0.34),
+    ("bestie-02-4", 0.16), ("bestie-02b-4", 0.34), ("bestie-02-5", 0.16), ("bestie-02b-5", 0.34),
+    ("bestie-03-1", 0.16), ("bestie-03b-1", 0.34), ("bestie-03-2", 0.16), ("bestie-03b-2", 0.34),
+    ("bestie-03-3", 0.16), ("bestie-03b-3", 0.34), ("bestie-03-4", 0.16), ("bestie-03b-4", 0.34),
+    ("bestie-03-5", 0.33), ("bestie-03b-5", 0.5), ("bestie-04-1", 0.17), ("bestie-04b-1", 0.33),
+    ("bestie-04-2", 0.17), ("bestie-04b-2", 0.33), ("bestie-04-3", 0.17), ("bestie-04b-3", 0.33),
+    ("bestie-04-4", 0.17), ("bestie-04b-4", 0.33), ("bestie-04-5", 0.17), ("bestie-04b-5", 0.33),
+    ("bestie-05-1", 0.17), ("bestie-05b-1", 0.33), ("bestie-05-2", 0.17), ("bestie-05b-2", 0.33),
+    ("bestie-05-3", 0.33), ("bestie-05b-3", 0.5), ("bestie-05-4", 0.34), ("bestie-05b-4", 0.5),
+    ("bestie-05-5", 0.16), ("bestie-05b-5", 0.34), ("bestie-06-1", 0.16), ("bestie-06b-1", 0.34),
+    ("bestie-06-2", 0.16), ("bestie-06b-2", 0.34), ("bestie-06-3", 0.16), ("bestie-06b-3", 0.34),
+    ("bestie-06-4", 0.16), ("bestie-06b-4", 0.34), ("bestie-06-5", 0.16), ("bestie-06b-5", 0.34),
+    ("bestie-07-1", 0.16), ("bestie-07b-1", 0.34), ("bestie-07-2", 0.33), ("bestie-07b-2", 0.33),
+    ("bestie-07-3", 0.17), ("bestie-07b-3", 0.33), ("bestie-07-4", 0.17), ("bestie-07b-4", 0.33),
+    ("bestie-07-5", 0.17), ("bestie-07b-5", 0.33), ("bestie-08-1", 0.34), ("bestie-08b-1", 0.5),
+    ("bestie-08-2", 0.33), ("bestie-08b-2", 0.5), ("bestie-08-3", 0.33), ("bestie-08b-3", 0.34),
+    ("bestie-08-4", 0.16), ("bestie-08b-4", 0.34), ("bestie-08-5", 0.16), ("bestie-08b-5", 0.34),
+    ("bestie-09-1", 0.33), ("bestie-09b-1", 0.33), ("bestie-09-2", 0.34), ("bestie-09b-2", 0.33),
+    ("bestie-09-3", 0.17), ("bestie-09b-3", 0.33), ("bestie-09-4", 0.17), ("bestie-09b-4", 0.33),
+    ("bestie-09-5", 0.17), ("bestie-09b-5", 0.33), ("bestie-10-1", 0.33), ("bestie-10b-1", 0.34),
+    ("bestie-10-2", 0.16), ("bestie-10b-2", 0.34), ("bestie-10-3", 0.16), ("bestie-10b-3", 0.34),
+    ("bestie-10-4", 0.16), ("bestie-10b-4", 0.34), ("bestie-10-5", 0.33), ("bestie-10b-5", 0.5),
+    ("bestie-11-1", 0.33), ("bestie-11b-1", 0.34), ("bestie-11-2", 0.16), ("bestie-11b-2", 0.34),
+    ("bestie-11-3", 0.33), ("bestie-11b-3", 0.33), ("bestie-11-4", 0.17), ("bestie-11b-4", 0.33),
+    ("bestie-11-5", 0.34), ("bestie-11b-5", 0.33), ("bestie-12-1", 0.33), ("bestie-12b-1", 0.34),
+    ("bestie-12-2", 0.16), ("bestie-12b-2", 0.34), ("bestie-12-3", 0.16), ("bestie-12b-3", 0.34),
+    ("bestie-12-4", 0.16), ("bestie-12b-4", 0.34), ("bestie-12-5", 0.16), ("bestie-12b-5", 0.34),
+    ("bestie-13-1", 0.16), ("bestie-13b-1", 0.34), ("bestie-13-2", 0.33), ("bestie-13b-2", 0.33),
+    ("bestie-13-3", 0.17), ("bestie-13b-3", 0.33), ("bestie-13-4", 0.17), ("bestie-13b-4", 0.33),
+    ("bestie-13-5", 0.17), ("bestie-13b-5", 0.33), ("bestie-14-1", 0.17), ("bestie-14b-1", 0.33),
+    ("bestie-14-2", 0.34), ("bestie-14b-2", 0.5), ("bestie-14-3", 0.16), ("bestie-14b-3", 0.34),
+    ("bestie-14-4", 0.16), ("bestie-14b-4", 0.34), ("bestie-14-5", 0.16), ("bestie-14b-5", 0.34),
+    ("bestie-15-1", 0.33), ("bestie-15b-1", 0.5), ("bestie-15-2", 0.17), ("bestie-15b-2", 0.33),
+    ("bestie-15-3", 0.17), ("bestie-15b-3", 0.33), ("bestie-15-4", 0.17), ("bestie-15b-4", 0.33),
+    ("bestie-15-5", 0.17), ("bestie-15b-5", 0.33), ("bestie-16-1", 0.17), ("bestie-16b-1", 0.33),
+    ("bestie-16-2", 0.17), ("bestie-16b-2", 0.33), ("bestie-16-3", 0.33), ("bestie-16b-3", 0.34),
+    ("bestie-16-4", 0.16), ("bestie-16b-4", 0.34), ("bestie-16-5", 0.16), ("bestie-16b-5", 0.34),
+    ("bestie-17-1", 0.16), ("bestie-17b-1", 0.34), ("bestie-17-2", 0.16), ("bestie-17b-2", 0.34),
+    ("bestie-17-3", 0.16), ("bestie-17b-3", 0.34),
+)
+
+
 @dataclass(frozen=True)
 class Scene:
     name: str
@@ -109,6 +158,18 @@ SCENES = [
           loop=(("pose-1", 2.2), ("pose-2", 2.2), ("pose-3", 2.2)),
           wake=(("pose-wake", 0.5),),
           fx=(("sparkles", CHEST),), wake_fx=(("sweat", RIGHT_OF_HEAD),)),
+    # full body only (the phone): bopping to the music, now and then the whole dance
+    Scene("bestie", parts=("afternoon", "evening"),
+          loop=(("bestie-01-1", 0.45), ("bestie-01b-1", 0.45)), tilt=3, every=(20, 45),
+          action=BESTIE,
+          wake=(("bestie-17-1", 0.6),),
+          fx=(("notes", HEAD),), action_fx=(("notes-lots", HEAD),), wake_fx=(("sparkle-pop", HEAD),)),
+    # full body only (the phone): softly dancing to the music in her pink headphones, eyes closed
+    Scene("headphones", parts=("morning", "afternoon", "evening"),
+          loop=(("phones-1", 0.8), ("phones-2", 0.8), ("phones-3", 0.7), ("phones-5", 0.8), ("phones-3", 0.7),
+                ("phones-4", 0.6)), tilt=3,
+          wake=(("phones-6", 0.6),),
+          fx=(("notes", HEAD),), wake_fx=(("sweat", RIGHT_OF_HEAD),)),
     Scene("rain", parts=("morning", "midday", "afternoon", "evening"), weather="rain",
           loop=(("rain", 9),), every=(8, 12), action=(("rain-catch", 2.0),),
           wake=(("rain-wake", 0.4),),

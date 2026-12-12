@@ -209,19 +209,21 @@ def cut(name, prefix, n=None, ref="stand", face=True):
     hs = sorted(p[4] - p[3] for p in grounded)
     print("  heights", [p[4] - p[3] for p in parts])
     scale = (s_sole - s_top) / hs[len(hs) // 2]
+    import build_full as BF
+    above = round(BF.TOP * stand.width / BF.FW) if prefix.startswith(BF.SOLID) else 0   # room for raised hands
+
     def frames(scale):
         for lo, hi, _, top, sole, cx in parts:
             base = sole if abs(sole - floor) < 0.03 * tall else floor
             crop = sheet.crop((lo, 0, hi, sheet.height))
             big = crop.resize((round(crop.width * scale), round(crop.height * scale)), Image.LANCZOS)
-            out = Image.new("RGB", stand.size, bg)
-            out.paste(big, (round(s_cx - cx * scale), round(s_sole - base * scale)))
+            out = Image.new("RGB", (stand.width, stand.height + above), bg)
+            out.paste(big, (round(s_cx - cx * scale), round(above + s_sole - base * scale)))
             yield out, base != sole and round((floor - sole) * scale)
 
     # then her face against the standing picture's (her height changes with her pose, her face doesn't): the median
     # of the figures where it's found well
     if face:
-        import build_full as BF
         k = stand.width / BF.FW
         tpl = stand.crop(tuple(round(v * k) for v in (380, 160, 700, 440)))
         found = []
@@ -235,6 +237,12 @@ def cut(name, prefix, n=None, ref="stand", face=True):
             fix = sorted(found)[len(found) // 2]
             print(f"  her face {fix:.3f} of the standing picture's (from {len(found)} figures)")
             scale /= fix
+    # a size measured afterwards (a dance's sheets against each other and the video: sheets/sizes.json)
+    sizes = os.path.join(SHEETS, "sizes.json")
+    adjust = json.load(open(sizes)).get(name, 1.0) if os.path.exists(sizes) else 1.0
+    if adjust != 1.0:
+        print(f"  sized by {adjust:.3f} (sizes.json)")
+        scale *= adjust
     for i, (out, up) in enumerate(frames(scale)):
         dst = os.path.join(F.PICKS, f"{prefix}-{i + 1}.jpg")
         out.save(dst, quality=95)

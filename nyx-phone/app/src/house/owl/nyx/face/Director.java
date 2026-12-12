@@ -508,7 +508,7 @@ final class Director {
             }
             if (scene == null) return null;
         }
-        if (now >= sceneUntil) {
+        if (now >= sceneUntil && actionT0 == null) {     // (an action plays to its end: the dance)
             endScene(now, A.sceneGap);
             return null;
         }

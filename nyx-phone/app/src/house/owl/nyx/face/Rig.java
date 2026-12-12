@@ -16,12 +16,14 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -40,7 +42,8 @@ final class Rig {
     static final String TAG = "NyxFace";
     static final float W = 480, PIC_W = 1080, PIC_H = 1920, K = W / PIC_W, H = PIC_H * K;
     private static final double FADE_S = 0.16, STEP_FADE_S = 0.05;
-    private static final int SCENE_CACHE = 10;
+    private static final int SCENE_CACHE = 14;
+    private static final int AHEAD = 5;              // a long action's next pictures decoded ahead (the dance's)
     private static final Map<String, int[]> FX_NUDGE = Map.of("fx-listen", new int[]{0, -170});
     private static final Map<String, String> FALLBACK = Map.of("fx-think-4", "fx-think-3", "fx-think-5", "fx-think-3",
             "fx-think-6", "fx-think-3");
@@ -51,6 +54,7 @@ final class Rig {
         final int ax, ay;
         float hx = 540, hy = 330;                    // her face's centre (picture pixels): the soft parts hang off it
         float[] feet;                                // where her feet touch the floor: x0, x1, y (picture pixels)
+        float top;                                   // pixels the picture reaches above the frame (a hand raised high)
         boolean soft, chest = true, hoop;            // her hair and chest move; her chest too; the set's hoop on her
         boolean hair = true, pinAlways;              // her hair swings; always kept off her arms (see Pins)
         Pins pins;                                   // where her arms and hands are in front of her hair (lazily)
@@ -65,6 +69,9 @@ final class Rig {
 
     /** Pictures with her hands on her chest: it doesn't bounce under them. */
     private static final Set<String> NO_CHEST = Set.of("pose-3", "pose-wake", "dance-caught");
+    // pictures of a drawn dance (one per pose of a video's dancer, scenes.py's BESTIE): her hair and chest move,
+    // pushed by her head's jump from one pose to the next (Physics.jolt) rather than by MOVES
+    private static final String DRAWN = "bestie-";
     /** Dumbbells held up in her hair: it doesn't swing (it's tied up anyway). */
     private static final Set<String> NO_HAIR = Set.of("workout-up", "workout-wake");
     /** Her arms out through her hair at her shoulders: kept off them though no hand is up by her head. */
@@ -94,6 +101,7 @@ final class Rig {
     private final Set<String> sceneNames = new HashSet<>();
     private final Map<String, int[]> sceneShift = new HashMap<>();
     private final Map<String, float[]> sceneHeads = new HashMap<>(), sceneFeet = new HashMap<>();
+    private final Map<String, Integer> sceneTop = new HashMap<>();
     private String sceneFormat = "jpg";
     final Physics physics = new Physics();
     private boolean twirling;
@@ -105,6 +113,8 @@ final class Rig {
                 }
             });
     private String lastScene;
+    private final java.util.concurrent.ExecutorService decoder =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "nyx-scene"));
     private final Map<String, Bitmap> layerFx = new HashMap<>();
     private final Map<String, int[]> layerPos = new HashMap<>();
     private Set_ set;
@@ -332,6 +342,15 @@ final class Rig {
                 }
             }
             sceneFormat = m.optString("format", "jpg");
+            // pictures taller than the frame, reaching this many pixels above it (the dance's raised hands): their
+            // heads and feet are in their own pixels
+            JSONObject tp = m.optJSONObject("top");
+            if (tp != null) {
+                for (Iterator<String> it = tp.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    sceneTop.put(k, tp.getInt(k));
+                }
+            }
             JSONObject sh = m.optJSONObject("shift");
             if (sh != null) {
                 for (Iterator<String> it = sh.keys(); it.hasNext(); ) {
@@ -351,13 +370,18 @@ final class Rig {
         if (p != null || !sceneNames.contains(fid)) return p;
         try {
             p = new Pic(bitmap("avatar/full-scenes/" + fid + "." + sceneFormat), null, 0, 0);
+            p.top = sceneTop.getOrDefault(fid, 0);
             p.feet = sceneFeet.get(fid);
+            if (p.feet != null && p.top > 0) {               // the shadow's feet: in the frame's pixels
+                p.feet = p.feet.clone();
+                for (int i = 2; i < p.feet.length; i += 3) p.feet[i] -= p.top;
+            }
             float[] h = sceneHeads.get(fid);
             if (h != null) {
                 p.hx = h[0];
                 p.hy = h[1];
             }
-            p.soft = Physics.MOVES.containsKey(fid);
+            p.soft = Physics.MOVES.containsKey(fid) || fid.startsWith(DRAWN);
             p.chest = !NO_CHEST.contains(fid);
             p.hair = !NO_HAIR.contains(fid);
             p.pinAlways = PIN_ALWAYS.contains(fid);
@@ -368,16 +392,37 @@ final class Rig {
         return p;
     }
 
-    /** A scene started: decode its pictures (and its variant's) off the drawing thread. */
+    /** A scene started: decode its pictures (and its variant's) off the drawing thread; of a long action (the
+     *  dance: more pictures than the cache holds) only the first few, the rest as it gets to them (readAhead). */
     private void prefetch(String scene) {
         Avatar.Scene sc = scene == null ? null : avatar.byName.get(scene);
         if (sc == null) return;
-        Set<String> want = new HashSet<>(sc.frames());
+        List<String> want = new ArrayList<>();
         Avatar.Scene v = sc.variant == null ? null : avatar.byName.get(sc.variant);
-        if (v != null) want.addAll(v.frames());
-        new Thread(() -> {
+        for (Avatar.Scene s : v == null ? List.of(sc) : List.of(sc, v)) {
+            for (Avatar.Step st : s.loop) want.add(st.frame);
+            for (Avatar.Step st : s.wake) want.add(st.frame);
+            for (int i = 0; i < s.action.length && i < AHEAD; i++) want.add(s.action[i].frame);
+        }
+        if (sc.action.length <= SCENE_CACHE - AHEAD) want.addAll(sc.frames());
+        decoder.execute(() -> {
             for (String f : want) scenePic(f);
-        }, "nyx-scene").start();
+        });
+    }
+
+    /** The scene's picture is base now: decode the action's next few, if it's in a long one. */
+    private void readAhead(String base) {
+        Avatar.Scene sc = lastScene == null ? null : avatar.byName.get(lastScene);
+        if (sc == null || sc.action.length <= SCENE_CACHE - AHEAD) return;
+        for (int i = 0; i < sc.action.length; i++) {
+            if (!sc.action[i].frame.equals(base)) continue;
+            List<String> next = new ArrayList<>();
+            for (int j = i + 1; j <= i + AHEAD && j < sc.action.length; j++) next.add(sc.action[j].frame);
+            decoder.execute(() -> {
+                for (String f : next) scenePic(f);
+            });
+            return;
+        }
     }
 
     boolean hasOutfit(String o) {
@@ -545,6 +590,7 @@ final class Rig {
 
     private void pic(Canvas c, Pic p, float x, float y, int alpha) {
         if (p == null) return;
+        y -= p.top * K;                                  // a picture taller than the frame starts above it
         paint.setAlpha(alpha);
         boolean bent = p.soft && warp.set(p, physics);
         if (bent) {
@@ -802,13 +848,20 @@ final class Rig {
         String fid = resolveFrame(pose.frame);
         double mono = mono();
         String base = fid.split("\\.")[0];
+        String was0 = null;                              // the picture it just changed from
         if (cur != null && !cur[0].split("\\.")[0].equals(base) && has(cur[0])) {
+            was0 = cur[0].split("\\.")[0];
             prev = cur;
             fadeT0 = mono;
             // between two scene pictures (a dance step, a jumping jack) nearly a cut: her whole body moves, and a
             // cross-fade would show two of her
             boolean steps = sceneNames.contains(base) && sceneNames.contains(cur[0].split("\\.")[0]);
             fadeLen = pose.fade != null ? pose.fade : steps ? STEP_FADE_S : FADE_S;
+        }
+        if (was0 != null && sceneNames.contains(base)) readAhead(base);
+        if (was0 != null && base.startsWith(DRAWN)) {   // a new pose of the dance: pushed by her head's jump
+            float[] h0 = sceneHeads.get(was0), h1 = sceneHeads.get(base);
+            if (h0 != null && h1 != null) physics.jolt((h1[0] - h0[0]) * K, (h1[1] - h0[1]) * K);
         }
         physics.frame(base, mono);
         if (pose.twirl == null && twirling) physics.spun();

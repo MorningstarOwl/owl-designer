@@ -115,13 +115,15 @@ def edge_connected(mask, bottom=True):
     return m.point(lambda v: 255 if v == 128 else 0)
 
 
-def full(name):
+def full(name, top=0):
+    """name's pick at the phone's size: FW x FH (top: that many pixels more above, for a picture taller than the
+    frame)."""
     p = glob.glob(os.path.join(PICKS, name + ".*"))
     if not p:
         raise SystemExit(f"no pick for {name} in {PICKS}")
     im = Image.open(p[0]).convert("RGB")
     h = round(im.height * FW / im.width)
-    im = im.resize((FW, h), Image.LANCZOS).crop((0, h - FH, FW, h)) if h >= FH else \
+    im = im.resize((FW, h), Image.LANCZOS).crop((0, h - FH - top, FW, h)) if h >= FH + top else \
         im.resize((FW, h), Image.LANCZOS)
     return shift_bg(im, BG)
 
@@ -350,24 +352,32 @@ def build_scenes():
     face = stand.crop((380, 160, 700, 440))                   # her face and the hair around it on the standing picture
     names = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames})
     frames, shift, missing, heads, feet_of = {}, {}, [], {}, {}
+    tops = {}
     for n in names:
         if not glob.glob(os.path.join(PICKS, n + ".*")):
             missing.append(n)
             continue
-        im = full(n)
-        cut = cutout(im, keep=n.startswith(SOLID) or None)
+        top = TOP if n.startswith(SOLID) else 0
+        im = full(n, top)
+        if top:
+            tops[n] = top
+        score, s, x, y = locate(face, im, [0.97, 1.0, 1.03], (180, top, 900, 700 + top))
+        # backdrop trapped in her hair: looked for down to her chest (a dancing picture's jeans can be anywhere below,
+        # and their seams are the backdrop's colour too)
+        to = y + 520 if top and score < 40 else top + round(FH * 0.46)
+        cut = cutout(im, keep=n.startswith(SOLID) or None, pockets_to=to)
         cut.save(os.path.join(out, n + ".webp"), "WEBP", quality=90, alpha_quality=100, method=4)
         feet_of[n] = feet(cut)
         frames[n] = [0, 0]
-        score, s, x, y = locate(face, im, [0.97, 1.0, 1.03], (180, 0, 900, 700))
-        dx, dy = round((x - 380) * LK), round((y - 160) * LK)
+        dx, dy = round((x - 380) * LK), round((y - top - 160) * LK)
         if score < 40 and (abs(dx) > 3 or abs(dy) > 3):
             shift[n] = [dx, dy]
-        heads[n] = [HEAD[0] + x - 380, HEAD[1] + y - 160] if score < 40 else list(HEAD)
+        # (a taller picture's heads and feet in its own pixels)
+        heads[n] = [HEAD[0] + x - 380, HEAD[1] + y - 160] if score < 40 else [HEAD[0], HEAD[1] + top]
     with open(os.path.join(OUT, "full-body", "manifest.json")) as f:
         lmap = json.load(f)["map"]
     man = {"set": "scenes", "full": True, "size": [FW, FH], "frames": frames, "shift": shift, "map": lmap, "heads": heads,
-           "format": "webp", "feet": feet_of}
+           "format": "webp", "feet": feet_of, "top": tops}
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
     print(f"full-scenes: {len(frames)} pictures; effects shifted for {shift}; still to draw: {missing or 'none'}")
@@ -400,14 +410,16 @@ def pockets(dist, back, to, near=30, least=25):
 
 
 SOLID = ("bestie-",)     # pictures cut from a sheet whose shading can match the backdrop: see solid()
+TOP = 480                # and taller than the frame by this (their hands raised high): the phone draws them higher
 
 
-def solid(dist, far=60, close=15):
+def solid(dist, far=20, close=15):
     """Her whole silhouette (255) on a picture: what's far from the backdrop, its gaps closed (close px), its holes
     filled. For pictures whose shading (blue-grey jeans) comes as near the backdrop as the edge flood's reach, where a
     gap in her outline lets the flood into her: the flood stays outside this (an enclosed hole of exact backdrop
     colour, between an arm and her side, still goes clear by the TIGHT rule)."""
-    m = dist.point(lambda d: 255 if d > far else 0)
+    # (the backdrop's speckle filtered out first: it is then within ~10 of its colour, her greyest jeans ~30)
+    m = dist.filter(ImageFilter.MedianFilter(5)).point(lambda d: 255 if d > far else 0)
     m = m.filter(ImageFilter.MaxFilter(close)).filter(ImageFilter.MinFilter(close))
     w, h = m.size
     pad = Image.new("L", (w + 2, h + 2), 0)
