@@ -66,6 +66,8 @@ python3 ../tools/export-avatar.py "$OUT/assets/avatar/avatar.json"
 cp -r voice "$OUT/assets/"
 # her mind's small files (Phase 4): reflex lines, the local model's prompt and tools
 cp -r brain "$OUT/assets/"
+# the 3D lab (a test, opt-in: LAB3D=1 nyx-phone/app/build.sh): see nyx-phone/lab3d/stage.sh
+if [ -n "${LAB3D:-}" ]; then ../lab3d/stage.sh "$OUT/assets/lab3d"; fi
 
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLAT" --manifest AndroidManifest.xml --java "$OUT/gen" -A "$OUT/assets" \

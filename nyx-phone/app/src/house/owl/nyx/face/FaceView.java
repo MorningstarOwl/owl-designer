@@ -81,6 +81,8 @@ public final class FaceView extends View {
      * didn't want it (no voice loop yet), in which case the tap is her playful reaction as before.
      */
     public static volatile java.util.function.BooleanSupplier talkTap;
+    /** The 3D lab (a test: a sample 3D character in a web view over the face); HomeActivity sets it. */
+    public static volatile java.util.function.Function<String, String> labHook;
     private String ribbonKey;
     private Consumer<Float> brightness;
     private Float lastBrightness;
@@ -414,8 +416,8 @@ public final class FaceView extends View {
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
      * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, night=on|off|auto, say=TEXT (hers, alone),
-     * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY]. Returns a short
-     * JSON answer.
+     * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD
+     * (the 3D lab, a test: HomeActivity). Returns a short JSON answer.
      */
     public static String command(String cmd, String arg) throws InterruptedException {
         FaceView v = shown.get();
@@ -487,8 +489,12 @@ public final class FaceView extends View {
                 break;
             case "status":
                 break;
+            case "lab": {
+                java.util.function.Function<String, String> l = labHook;
+                return l == null ? "{\"error\":\"no lab\"}" : l.apply(arg);
+            }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night, say, heard, says, capdone or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, night, say, heard, says, capdone, lab or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;
