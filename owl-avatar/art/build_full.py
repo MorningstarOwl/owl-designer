@@ -355,7 +355,7 @@ def build_scenes():
             missing.append(n)
             continue
         im = full(n)
-        cut = cutout(im)
+        cut = cutout(im, keep=n.startswith(SOLID) or None)
         cut.save(os.path.join(out, n + ".webp"), "WEBP", quality=90, alpha_quality=100, method=4)
         feet_of[n] = feet(cut)
         frames[n] = [0, 0]
@@ -399,16 +399,39 @@ def pockets(dist, back, to, near=30, least=25):
     return out
 
 
-def cutout(img, bg=None, bottom=True, pockets_to=None):
+SOLID = ("bestie-",)     # pictures cut from a sheet whose shading can match the backdrop: see solid()
+
+
+def solid(dist, far=60, close=15):
+    """Her whole silhouette (255) on a picture: what's far from the backdrop, its gaps closed (close px), its holes
+    filled. For pictures whose shading (blue-grey jeans) comes as near the backdrop as the edge flood's reach, where a
+    gap in her outline lets the flood into her: the flood stays outside this (an enclosed hole of exact backdrop
+    colour, between an arm and her side, still goes clear by the TIGHT rule)."""
+    m = dist.point(lambda d: 255 if d > far else 0)
+    m = m.filter(ImageFilter.MaxFilter(close)).filter(ImageFilter.MinFilter(close))
+    w, h = m.size
+    pad = Image.new("L", (w + 2, h + 2), 0)
+    pad.paste(m, (1, 1))
+    ImageDraw.floodfill(pad, (0, 0), 128)
+    return pad.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
+
+
+def cutout(img, bg=None, bottom=True, pockets_to=None, keep=None):
     """img (RGB, on the flat backdrop bg) as RGBA: her alone, for a painted setting behind her. The backdrop (joined to
     the edge, or near-exactly its colour in gaps in her hair: as in shift_bg) goes clear; the pixels at her edge, half
     outline half backdrop, go part clear by how far they are from the backdrop, with the backdrop's colour taken out
     of them (so no slate fringe on a bright setting). pockets_to: how far down to look for backdrop trapped in her
-    hair (pockets()); by default a full-length picture's 46%, above her jeans."""
+    hair (pockets()); by default a full-length picture's 46%, above her jeans. keep: her silhouette (solid(); True:
+    found here), which the edge flood never enters."""
     bg = bg or BG
     diff = ImageChops.difference(img, Image.new("RGB", img.size, bg)).split()
     dist = ImageChops.add(ImageChops.add(diff[0], diff[1]), diff[2])
-    back = ImageChops.lighter(edge_connected(dist.point(lambda d: 255 if d < 45 else 0), bottom),
+    near = dist.point(lambda d: 255 if d < 45 else 0)
+    if keep is True:
+        keep = solid(dist)
+    if keep is not None:
+        near = ImageChops.subtract(near, keep)
+    back = ImageChops.lighter(edge_connected(near, bottom),
                               dist.point(lambda d: 255 if d < TIGHT else 0))
     back = ImageChops.lighter(back, pockets(dist, back, pockets_to or round(img.height * 0.46)))
     band = ImageChops.subtract(back.filter(ImageFilter.MaxFilter(5)), back)          # her edge, 2 px in

@@ -158,7 +158,7 @@ def _measure(m):
     return top, y1, cx
 
 
-def cut(name, prefix, n=None, ref="stand"):
+def cut(name, prefix, n=None, ref="stand", face=True):
     """The picked sheet's figures, left to right, each as a picture like the picks (picks/<prefix>-<i>.jpg), standing
     where she stands in the standing pick (soles on its soles, legs on its legs). One scale for the whole sheet, so
     they stay alike: from the figures standing on the floor. A figure off the sheet's floor (a
@@ -209,15 +209,36 @@ def cut(name, prefix, n=None, ref="stand"):
     hs = sorted(p[4] - p[3] for p in grounded)
     print("  heights", [p[4] - p[3] for p in parts])
     scale = (s_sole - s_top) / hs[len(hs) // 2]
-    for i, (lo, hi, _, top, sole, cx) in enumerate(parts):
-        base = sole if abs(sole - floor) < 0.03 * tall else floor
-        crop = sheet.crop((lo, 0, hi, sheet.height))
-        big = crop.resize((round(crop.width * scale), round(crop.height * scale)), Image.LANCZOS)
-        out = Image.new("RGB", stand.size, bg)
-        out.paste(big, (round(s_cx - cx * scale), round(s_sole - base * scale)))
+    def frames(scale):
+        for lo, hi, _, top, sole, cx in parts:
+            base = sole if abs(sole - floor) < 0.03 * tall else floor
+            crop = sheet.crop((lo, 0, hi, sheet.height))
+            big = crop.resize((round(crop.width * scale), round(crop.height * scale)), Image.LANCZOS)
+            out = Image.new("RGB", stand.size, bg)
+            out.paste(big, (round(s_cx - cx * scale), round(s_sole - base * scale)))
+            yield out, base != sole and round((floor - sole) * scale)
+
+    # then her face against the standing picture's (her height changes with her pose, her face doesn't): the median
+    # of the figures where it's found well
+    if face:
+        import build_full as BF
+        k = stand.width / BF.FW
+        tpl = stand.crop(tuple(round(v * k) for v in (380, 160, 700, 440)))
+        found = []
+        for out, _ in frames(scale):
+            top, _, cx = _measure(_mask(out, bg))
+            d, fs, _, _ = BF.locate(tpl, out, [0.84 + 0.04 * i for i in range(9)],
+                                    (max(0, int(cx) - 500), max(0, top - 150), min(out.width, int(cx) + 500), top + 500))
+            if d < 30:
+                found.append(fs)
+        if found:
+            fix = sorted(found)[len(found) // 2]
+            print(f"  her face {fix:.3f} of the standing picture's (from {len(found)} figures)")
+            scale /= fix
+    for i, (out, up) in enumerate(frames(scale)):
         dst = os.path.join(F.PICKS, f"{prefix}-{i + 1}.jpg")
         out.save(dst, quality=95)
-        print(f"  {dst}" + ("" if base == sole else f"  (off the floor by {round((floor - sole) * scale)} px)"))
+        print(f"  {dst}" + (f"  (off the floor by {up} px)" if up else ""))
     print(f"scale {scale:.3f}")
 
 
