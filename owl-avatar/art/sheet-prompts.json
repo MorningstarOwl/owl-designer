@@ -1,0 +1,33 @@
+{
+  "style": "Keep her exactly as in the first attached picture in every figure: her face, her long wavy hair in pink, white and light blue with the bangs covering her right eye, her one visible blue eye (her left), the thin gold necklace with a small ring pendant, the gold hoop earring in her left ear, the same anime art style, line work and soft shading. Every figure is the same height and complete from the top of her head to the soles of her shoes, nothing cut off, with clear empty space between neighbouring figures (no figure overlaps another). Exactly two arms, two hands and two legs on each figure. Plain, flat, dark slate-blue background (#333F4F) with nothing else in it: no floor, no floor line, no shadows, no text, no numbers, no labels, no arrows, no frames and no effects drawn (no motion lines, sparkles or music notes). Cute and feminine.",
+  "sheets": {
+    "twirl-everyday": {
+      "refs": [
+        "stand",
+        "pose-2"
+      ],
+      "prompt": "Make a character turnaround sheet of Nyx, the girl in the attached pictures (the second shows her turned sideways): one single row of eight full-body figures of her side by side, evenly spaced, all standing on the same baseline. In every figure she holds the same twirling pose: up on the toes of both bright red stilettos with her feet close together, her right arm raised in a soft curve above her head, her left arm curved in front of her chest (like a ballerina turning), a happy smile; her hair and t-shirt hem swing out a little with the turn. The eight figures are her turning on the spot in front of a fixed camera, in this order from left to right: 1 facing the viewer; 2 turned 45 degrees to the viewer's right (a three-quarter view); 3 in profile, facing the viewer's right; 4 a three-quarter back view, facing away and to the right; 5 her back to the viewer; 6 a three-quarter back view, facing away and to the left; 7 in profile, facing the viewer's left; 8 turned 45 degrees to the viewer's left (a three-quarter view). The same white t-shirt, the same black slim jeans, the watch on her right wrist and the bracelets on her left, the same bright red glossy 6-inch stiletto heels, her body shape with wide hips, in every figure."
+    },
+    "kpop-a-everyday": {
+      "refs": [
+        "stand",
+        "pose-1"
+      ],
+      "prompt": "Make a sheet of Nyx, the girl in the attached pictures, dancing an energetic, cute K-pop girl-group style routine: one single row of six full-body figures of her side by side, evenly spaced, all standing on the same baseline, all facing the viewer, each a sharp dance pose (a move's hit on the beat), in this order from left to right: 1 the ready pose before the music: feet together, head bowed, her right hand on her hip, her left arm straight down; 2 head up with a wink, a finger heart by her cheek, her hip popped to one side; 3 a shoulder shimmy: both shoulders raised, loose fists by her chest, knees a little bent, a cheeky grin; 4 pointing at the viewer with her right hand, her left hand on her hip, weight on one leg, a confident smile; 5 a body wave: chest pushed forward, hips back, knees bent, arms down by her sides, her hair swinging; 6 a hair flip: head tossed to one side, one hand sweeping through her hair, the other hand on her hip, a playful smile. Keep every pose compact enough to fit its own space in the row (no arm stretched far out to the side). The same white t-shirt, the same black slim jeans, the watch on her right wrist and the bracelets on her left, the same bright red glossy 6-inch stiletto heels, her body shape with wide hips, in every figure."
+    },
+    "kpop-b-everyday": {
+      "refs": [
+        "stand",
+        "pose-1"
+      ],
+      "prompt": "Make a sheet of Nyx, the girl in the attached pictures, dancing the chorus of an energetic, cute K-pop girl-group style routine: one single row of six full-body figures of her side by side, evenly spaced, all standing on the same baseline, all facing the viewer, each a sharp dance pose (a move's hit on the beat), in this order from left to right: 1 a big heart: both arms raised above her head, hands touching to make a heart shape, a sweet smile; 2 a hip sway: hips swung to her left, both hands at her hips, one knee popped forward; 3 a cross step: her legs crossed mid-step, her forearms crossed in an X in front of her chest; 4 a little jump: both feet off the ground with the knees bent and the heels kicked up behind her, both arms raised in a narrow V over her head, laughing; 5 waving: both hands up above her head swaying to one side, hips swaying the other way; 6 the finishing pose: a peace sign by her eye with a wink, the other hand on her hip, one leg kicked back with the knee bent. Keep every pose compact enough to fit its own space in the row (no arm stretched far out to the side). The same white t-shirt, the same black slim jeans, the watch on her right wrist and the bracelets on her left, the same bright red glossy 6-inch stiletto heels, her body shape with wide hips, in every figure."
+    },
+    "phones-everyday": {
+      "refs": [
+        "stand",
+        "pose-2"
+      ],
+      "prompt": "Make a sheet of Nyx, the girl in the attached pictures, softly dancing by herself to music in her headphones: she wears big, cute over-ear headphones, a pastel pink headband with round white ear cups, the same headphones drawn exactly the same in every figure, over her hair. One single row of six full-body figures of her side by side, evenly spaced, all standing on the same baseline, all facing the viewer, in this order from left to right: 1 swaying to the music, eyes closed, head tilted to one side, hands relaxed by her sides, a small happy smile; 2 one hand holding an ear cup, snapping the fingers of her other hand by her hip, hips swaying the other way, eyes closed; 3 both hands up loosely at shoulder height snapping her fingers, knees a little bent, humming with her eyes closed; 4 a little bounce up on the toes of her heels, one knee lifted, arms loosely bent, a dreamy smile; 5 swaying to the other side, head tilted the other way, one hand on an ear cup, eyes closed, smiling; 6 caught dancing: eyes wide open looking at the viewer, blushing, lifting one ear cup off her ear with one hand, a surprised little smile. Keep every pose compact enough to fit its own space in the row (no arm stretched far out to the side). The same white t-shirt, the same black slim jeans, the watch on her right wrist and the bracelets on her left, the same bright red glossy 6-inch stiletto heels, her body shape with wide hips, in every figure."
+    }
+  }
+}
