@@ -29,7 +29,10 @@ she can't reach her big brain. **v0.8.0 (B1)**: she answers out loud; **v0.8.1 (
 **v0.8.2 (B3)**: the house and the weather; **v0.8.3 (B4)**: the local model with tools, and her memory;
 **v0.8.4–0.8.8 (B5)**: the big brain; **v0.8.9 (B6)**: the exit test; **v0.8.10–0.8.13**: short Hermes answers and the user's line picks; **v0.8.15–0.8.18**: the big brain first (see "Big brain first" at the end).
 **v0.8.19**: Phase 3's M6 (barge-in) and M7 (captions, tap to talk) are in (see "Barge-in, taps and captions" at the
-end); M6's acoustic checks with the user's voice and M8 (the offline latency test) are still open.
+end); M6's acoustic checks with the user's voice are still open. **v0.8.20**: M8's automated half ran (see "The
+offline test" at the end): her first word, her filler, comes 0.52 s after you stop (the bar is 1.5 s; the user
+decided on 2026-12-11 that the filler counts), and her answer's own first word 2.1 s, which nothing tried on the
+phone's CPU shortens (see "Kokoro's cost"). Left for M8: the user's offline talk.
 
 ## 1. What the phone is
 
@@ -367,7 +370,7 @@ Each phase ends with a test the user can see or hear.
 | **0. Prepare the phone** | §7: firmware, reset, Device Owner skeleton app, debloat, charging, network | boots into the Nyx app; survives reboot; 80% cap holds; Wi-Fi adb |
 | **1. Bake-off** | LLM runtimes × models (§3), STT, TTS, hey_nyx port, AEC barge-in test; results in `nyx-phone/docs/bakeoff.md` | a numbers table and the choice of model, runtime, STT and TTS, agreed with the user |
 | **2. Face** | Kotlin port of owl-avatar, art rebuilt at 1080 wide, ribbon, stage, night mode, burn-in care, demo mode | side by side with parliament, she looks and idles the same |
-| **3. Voice loop** | "Hey Nyx" → STT → local model (no tools) → TTS; tap to talk; barge-in; captions | a spoken conversation with Wi-Fi off; median end-of-speech → first word < 1.5 s |
+| **3. Voice loop** | "Hey Nyx" → STT → local model (no tools) → TTS; tap to talk; barge-in; captions | a spoken conversation with Wi-Fi off; median end-of-speech → first word < 1.5 s (her filler counts: the user, 2026-12-11) |
 | **4. Brain** | reflexes, tools, memory, escalation to Hermes and cloud, filler lines, escalation log; 100-utterance test set | ≥ 95% right tool/escalation on the set; persona rules kept; offline she says she can't reach her big brain |
 | **5. Senses** | presence + gaze, light/dark sleep, pick-up/face-down, wave-to-talk, NFC tags, fingerprint for sensitive commands, BLE presence | each sense shown working in a short demo |
 | **6. House** | HA announcements to the phone, sensors to HA, Hermes can push reminders, owlhouse health check, Music Assistant player | "announce dinner is ready" plays on the phone; the check reports OK |
@@ -1479,4 +1482,97 @@ Written during v0.8.15–0.8.18 (those builds already carried it, uncommitted), 
    out loud in the room, so they wait for a time that suits the user.
 3. The rewind: 150 ms cleared the stray "It's" on the synthetic clips; check against real speech before changing
    the 300 ms default (M3 chose it so a command said straight after "Nyx" keeps its first word).
+
+## The offline test (2026-12-11, app v0.8.20: Phase 3 M8, the automated half)
+
+**How it ran:** `tests/offline/run.sh`. The phone's Wi-Fi was off (`tools/nyx dev wifi off 1500`, new in v0.8.20: it
+comes back on by itself), and the admin API was reached over USB (`adb forward tcp:8370 tcp:8370`,
+`NYX_HOST=127.0.0.1`). 50 clips of "Hey Nix, …" were injected as heard: 10 harmless lines (`tests/offline/lines.txt`:
+the time and date, small talk, a joke, "who won the game") in 5 Piper voices (`make-clips.sh`, through WiseOwl's
+Wyoming Piper), in a fixed shuffled order. Her voice played at gain 0.4. Raw lines: `results-2026-12-11.jsonl`;
+`stats.py` gives the table.
+
+**Result:** 42 turns (8 clips didn't wake her: 6 of the 10 in the arctic "slt" voice, a synthetic-voice miss, not a
+wake regression).
+
+| Route | n | End of speech → first sound (median / p90) | → first word | → text |
+|---|---|---|---|---|
+| all | 42 | **516 / 552 ms** | **2135 / 2626 ms** | 464 / 481 ms |
+| local model | 30 | 516 / 533 | 2276 / 2757 | 460 / 481 |
+| rules (time, date) | 7 | 521 / 755 | 1570 / 1792 | 463 / 467 |
+| "can't reach my big brain" | 5 | 548 / 557 | 1628 / 1641 | 466 / 482 |
+
+- **First sound passes easily:** her filler ("Mm,"/"Okay,") is playing half a second after you stop.
+- **First word fails the 1.5 s bar** (median 2.1 s). For a local answer: 0.46 s to the text (the VAD's 0.4 s tail
+  plus 54 ms of Moonshine), 0.31 s to the model's first token, then Kokoro makes the whole first sentence (13 words
+  typical, about 1.3 s) before a word of it plays. Even a rule's 6-word line takes Kokoro about 1.0 s. This is the
+  budget table's "biggest piece", as predicted.
+- **A shorter first chunk doesn't help (measured, not built):** Kokoro costs about 0.6 s per chunk plus 0.09 s
+  per word (1 word ~0.7 s, 4 words ~1.05 s, 8 words ~1.33 s, steady state; 3, 4 and 5 threads alike), and
+  SpeechStream already cuts the first chunk at a clause break or joining word (median 6 words in this run).
+  Replaying the run's 42 answers through tighter rules (a joining word from the 4th word, a hard cut at 5–8 words)
+  saves 0.05–0.16 s at the median and makes cuts like "My big brain is out of reach right | now", which she'd say
+  as two utterances. The fixed ~0.6 s per call is the gap.
+- **What could close it:** Kokoro's per-call cost (where the fixed 0.6 s goes; an ONNX Runtime provider such as
+  XNNPACK); a 0.3 s VAD tail (−0.1 s for every turn); or counting her filler as her first word, which is how the
+  user's yes to fillers was asked ("so her first word comes in under a second"): by that reading the bar is met at
+  0.52 s, with a ~1.1 s pause after "Mm," before the answer.
+- **Heat:** the battery went from 29.4 °C to 34.6 °C over the 50 turns (on the charger, capped at 80%).
+- **What the offline model says** (L2) is mostly fine, but it drifts: at 8 PM it talked about "a lovely morning"
+  and "coffee brewing and the heater is on"; "a fun fact about the moon" got "A moon that looks like a big, fuzzy
+  ball"; a misheard "Squat time, is it?" got a made-up promise to remember the weather. The rules' time and date
+  were right, and "who won the game" got the plain "can't reach my big brain".
+- **The wake's leftovers:** "Squat time", "S what do owls eat", "To one the game" are the end of "Nix" in the 300 ms
+  rewind (see the M6 notes on the rewind).
+
+**The bar, settled (the user, 2026-12-11):** her filler counts as her first word, as the question that brought
+fillers in put it ("so her first word comes in under a second"). The automated half passes: **0.52 s median, 0.55 s
+p90**. The answer's own first word (2.1 s median, a ~1.1 s pause after "Mm,") stays on record; "Kokoro's cost" below
+says what was tried and what's left (streaming the decoder; a 0.3 s VAD tail).
+
+**Still to do for M8:** the real exit test, where the user talks with her for a few minutes with Wi-Fi off
+(`tools/nyx dev wifi off 900`; she's reachable over USB meanwhile); then the Phase 3 record and §4/§5.
+
+## Kokoro's cost (2026-12-11: the M8 probe)
+
+Why each chunk of her voice costs ~0.6 s plus ~0.09 s a word, measured on the phone (`sherpa-onnx-offline-tts` from
+`/data/local/tmp/nyx`) and profiled op by op with ONNX Runtime 1.32 on WiseOwl (same fp32 model, her voice, sid 5):
+
+- **The decoder is ~90% of the time** (the vocoder: Conv ~50%, Sin ~24%, the rest small). The text side (ALBERT, the
+  text encoder, the duration and pitch predictors) is under 10 ms; sherpa's own work around the model is ~7 ms. The
+  decoder's time goes with the number of audio frames it makes.
+- **About 1 s of every chunk's audio is edge frames:** Kokoro gives the opening pad token 16–19 frames (25 ms each),
+  the last sound 16–21 and the final punctuation 9–13. The decoder makes all of it; sherpa then shrinks the silent
+  stretches to 20% (`ScaleSilence`). "Sure." is 1.45 s of audio for 0.42 s of word. On the phone, synthesis time is
+  the audio made × ~0.49: 1 word 0.71 s, 4 words 1.10 s, 8 words 1.34 s, matching the app's 0.70 / 1.05 / 1.33.
+- **Capping those frames doesn't work:** the decoder needs them to start the first sound and to end the last one.
+  `tools/kokoro-cap-silence.py` caps durations inside the graph by token id; with the pad capped (3–12 frames) the
+  first word is clipped ("Owls eat" → "It's", "Why did" → "Did", checked with the house's Whisper); with the last
+  sound capped at 10 frames "mice" became "mat". Capping only the punctuation keeps every word and saves ~0.07 s
+  of synthesis a chunk: not worth shipping.
+- **Threads:** 3, 4 and 5 are alike in steady state. **NNAPI** runs (sherpa logs "Use nnapi") but is 11% slower
+  (RTF 0.76 vs 0.68). **XNNPACK isn't in this ONNX Runtime build** at all: sherpa logs "Available providers:
+  NnapiExecutionProvider, CPUExecutionProvider … Fallback to cpu!", so M4's "XNNPACK changed nothing" was a
+  fallback, and XNNPACK is still untried.
+
+**XNNPACK, tried:** Microsoft's onnxruntime-android 1.32.0 (Maven Central, sha1 checked; kept in
+`~/models/nyx-phone/ort-android-1.32.0`) has a real XNNPACK provider. sherpa 2.0.4 imports `OrtGetApiBase@VERS_1.28.2`,
+so `tools/ort-retag.py` renames the library's symbol version (the C API itself serves older versions); the CLI then
+loads it and runs. On the phone, same 4 sentences, 5 threads: shipped 1.28.2 CPU RTF **0.694**, 1.32 CPU 0.745,
+1.32 XNNPACK 0.768 (0.798 on 4 threads). No gain, because **all 97 of Kokoro's convolutions are 1-D** (90 Conv,
+7 ConvTranspose) and ONNX Runtime's XNNPACK provider only takes 2-D ones: it loads and runs nothing.
+
+**The 1-D convolutions as 2-D, tried:** `tools/onnx-conv1d-to-2d.py` rewrites all 97 (`[N,C,L]` → `[N,C,1,L]`,
+kernels `[1,k]`, weights reshaped). With the random-noise nodes seeded, the output matches the original (same
+durations and length; 1e-6 on a short line, at most 0.016 on a sample of the longer ones). On the phone, same 4
+sentences: shipped CPU RTF **0.675**; ORT 1.32 with the 2-D model: CPU 0.728, XNNPACK 0.759 (5 threads), 0.779 (4),
+0.915 (3). Still slower. XNNPACK now changes the timing, so it likely runs the convolutions, but it works in NHWC
+and the decoder's other ops (instance norm, the Snake activations' Sin/Mul/Pow) don't, so every convolution is
+wrapped in layout transposes that cost more than it saves. (sherpa can't show which provider ran each node.)
+
+**Conclusion:** on this phone's CPU, the shipped ONNX Runtime 1.28.2 on 5 threads is the fastest Kokoro we have;
+threads, NNAPI, XNNPACK (both forms), a newer runtime and capping the edge frames all lose or cost words. What
+would still change the first word: (1) streaming the decoder (run it on the first ~1 s of frames while the rest
+waits: graph surgery, the most work); (2) a 0.3 s VAD tail (−0.1 s every turn); (3) counting her filler as her
+first word (see "The offline test").
 

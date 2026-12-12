@@ -41,7 +41,8 @@ import java.util.concurrent.TimeUnit;
  *   POST   /admin/exec?timeout=S    body = a shell command, run as the app (cwd = files dir); answers code + output
  *   GET    /admin/logcat?lines=N    the app's own log
  *   GET    /admin/screenshot        PNG of Nyx's window
- *   POST   /admin/dev?cmd=...       unlock | lock | apply | reboot | release (give up device ownership)
+ *   POST   /admin/dev?cmd=...       unlock | lock | apply | reboot | release (give up device ownership) |
+ *                                   wifi&arg=on|off [S] (off comes back on by itself after S s, default 900)
  *   POST   /admin/face?cmd=..&arg=  test the face (FaceView.command)
  *   POST   /admin/voice?cmd=..&arg= the voice loop: status | ears on|off (her face listens while she hears
  *                                   speech) | wake [cutoff X | barge X | rewind MS | trace | trace get] | listen (as if woken) | tap (a quick tap) |
@@ -582,6 +583,45 @@ final class ApiServer extends Thread {
         return r;
     }
 
+    /** Brings Wi-Fi back after `dev wifi off S`; null while none is due. */
+    private static volatile java.util.concurrent.ScheduledFuture<?> wifiBack;
+    private static final java.util.concurrent.ScheduledExecutorService wifiTimer =
+            Executors.newSingleThreadScheduledExecutor();
+
+    /**
+     * `dev wifi` (status) | `on` | `off [S]`: as device owner she may switch Wi-Fi. Off always comes back on by itself
+     * after S seconds (default 900, at most 3600), since this API goes dark with it: the offline test (M8) reaches
+     * her over USB meanwhile (`adb forward tcp:8370 tcp:8370`, NYX_HOST=127.0.0.1), and `adb shell svc wifi enable`
+     * is the back door.
+     */
+    @SuppressWarnings("deprecation")
+    private Res wifi(String arg) {
+        android.net.wifi.WifiManager wm = ctx.getSystemService(android.net.wifi.WifiManager.class);
+        String[] a = arg.trim().split("\\s+");
+        boolean ok = true;
+        if (a[0].equals("off")) {
+            int secs = 900;
+            if (a.length > 1) secs = Math.max(10, Math.min(3600, Integer.parseInt(a[1])));
+            if (wifiBack != null) wifiBack.cancel(false);
+            wifiBack = wifiTimer.schedule(() -> {
+                Log.i(Owner.TAG, "wifi back on, as `dev wifi off` set");
+                wm.setWifiEnabled(true);
+                wifiBack = null;
+            }, secs, TimeUnit.SECONDS);
+            Log.i(Owner.TAG, "wifi off for " + secs + " s");
+            ok = wm.setWifiEnabled(false);
+        } else if (a[0].equals("on")) {
+            if (wifiBack != null) wifiBack.cancel(false);
+            wifiBack = null;
+            ok = wm.setWifiEnabled(true);
+        } else if (!a[0].isEmpty()) {
+            return Res.json(400, "{\"error\":\"arg = on, off [SECONDS] or nothing (status)\"}");
+        }
+        java.util.concurrent.ScheduledFuture<?> back = wifiBack;
+        return Res.json(200, String.format(Locale.US, "{\"ok\":%b,\"enabled\":%b,\"back_on_in_s\":%d}", ok,
+                wm.isWifiEnabled(), back == null ? -1 : back.getDelay(TimeUnit.SECONDS)));
+    }
+
     private Res dev(Req q) {
         String cmd = q.query.getOrDefault("cmd", "");
         switch (cmd) {
@@ -597,8 +637,10 @@ final class ApiServer extends Thread {
                 return Res.json(202, "{\"ok\":true}");
             case "release":
                 return Res.json(200, "{\"released\":" + Owner.release(ctx) + "}");
+            case "wifi":
+                return wifi(q.query.getOrDefault("arg", ""));
             default:
-                return Res.json(400, "{\"error\":\"cmd = unlock, lock, apply, reboot or release\"}");
+                return Res.json(400, "{\"error\":\"cmd = unlock, lock, apply, reboot, release or wifi\"}");
         }
     }
 }
