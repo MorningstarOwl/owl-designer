@@ -144,11 +144,14 @@ def _profile(m, axis):
 
 
 def _measure(m):
-    """(top of her head, soles, legs' centre x) of the one figure in mask m. The head's top is the first row at least
-    a tenth of her height wide, so a hand raised over her head doesn't count."""
+    """(top of her head, soles, legs' centre x) of the one figure in mask m. The head's top is that of what's left of
+    her with everything thinner than her head taken away (arms, hands, a heart made with them over her head):
+    the mask, an eighth the size, opened by 15 of its pixels."""
+    from PIL import ImageFilter
     x0, y0, x1, y1 = m.getbbox()
-    rows = _profile(m, 1)
-    top = next(y for y in range(y0, y1) if rows[y] >= 0.1 * (y1 - y0))
+    small = m.resize((max(1, m.width // 8), max(1, m.height // 8)), Image.BOX).point(lambda v: 255 if v > 127 else 0)
+    core = small.filter(ImageFilter.MinFilter(15)).filter(ImageFilter.MaxFilter(15))
+    top = 8 * core.getbbox()[1] if core.getbbox() else y0
     legs = m.crop((x0, int(y1 - 0.35 * (y1 - top)), x1, y1))
     cols = _profile(legs, 0)
     cx = x0 + sum(i * c for i, c in enumerate(cols)) / max(1, sum(cols))
@@ -156,9 +159,10 @@ def _measure(m):
 
 
 def cut(name, prefix, n=None, ref="stand"):
-    """The picked sheet's figures, left to right, each as a picture like the picks (picks/<prefix>-<i>.jpg): her size
-    from the first figure against the standing pick (one scale for the whole sheet, so they stay alike), standing
-    where she stands in it (soles on its soles, legs on its legs)."""
+    """The picked sheet's figures, left to right, each as a picture like the picks (picks/<prefix>-<i>.jpg), standing
+    where she stands in the standing pick (soles on its soles, legs on its legs). One scale for the whole sheet, so
+    they stay alike: from the figures standing on the floor. A figure off the sheet's floor (a
+    jump) keeps its height above it."""
     got = glob.glob(os.path.join(SHEETS, "picks", name + ".*"))
     if not got:
         sys.exit(f"no pick of {name} (--pick {name} K)")
@@ -191,20 +195,29 @@ def cut(name, prefix, n=None, ref="stand"):
     print(f"{name}: {len(figs)} figures at {figs}")
     stand = Image.open(F.pick_of(ref)).convert("RGB")
     s_top, s_sole, s_cx = _measure(_mask(stand, _bg(stand)))
-    scale = None
+    parts = []
     for i, (a, b) in enumerate(figs):
         lo = (figs[i - 1][1] + a) // 2 if i else 0
         hi = (b + figs[i + 1][0]) // 2 if i + 1 < len(figs) else sheet.width
-        crop, cm = sheet.crop((lo, 0, hi, sheet.height)), m.crop((lo, 0, hi, sheet.height))
-        top, sole, cx = _measure(cm)
-        if scale is None:
-            scale = (s_sole - s_top) / (sole - top)
+        cm = m.crop((lo, 0, hi, sheet.height))
+        parts.append((lo, hi, cm.getbbox()[1]) + _measure(cm))
+    # the sheet's floor: the middle figure's soles; a figure clearly above it (a jump) stays above it
+    floor = sorted(p[4] for p in parts)[len(parts) // 2]
+    tall = max(p[4] - p[3] for p in parts)
+    grounded = [p for p in parts if abs(p[4] - floor) < 0.03 * tall]
+    # her size: the median of the figures standing on the floor
+    hs = sorted(p[4] - p[3] for p in grounded)
+    print("  heights", [p[4] - p[3] for p in parts])
+    scale = (s_sole - s_top) / hs[len(hs) // 2]
+    for i, (lo, hi, _, top, sole, cx) in enumerate(parts):
+        base = sole if abs(sole - floor) < 0.03 * tall else floor
+        crop = sheet.crop((lo, 0, hi, sheet.height))
         big = crop.resize((round(crop.width * scale), round(crop.height * scale)), Image.LANCZOS)
         out = Image.new("RGB", stand.size, bg)
-        out.paste(big, (round(s_cx - cx * scale), round(s_sole - sole * scale)))
+        out.paste(big, (round(s_cx - cx * scale), round(s_sole - base * scale)))
         dst = os.path.join(F.PICKS, f"{prefix}-{i + 1}.jpg")
         out.save(dst, quality=95)
-        print(f"  {dst}")
+        print(f"  {dst}" + ("" if base == sole else f"  (off the floor by {round((floor - sole) * scale)} px)"))
     print(f"scale {scale:.3f}")
 
 
