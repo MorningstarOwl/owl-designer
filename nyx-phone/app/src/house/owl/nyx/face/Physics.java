@@ -31,7 +31,13 @@ final class Physics {
             Map.entry("pose-1", new float[]{-4, 0, 2, 0.25f}),
             Map.entry("pose-2", new float[]{4, 1, 2, 0.25f}),
             Map.entry("pose-3", new float[]{0, -1, 2, 0.25f}),
-            Map.entry("pose-wake", new float[]{0, 0, 0, 0}));
+            Map.entry("pose-wake", new float[]{0, 0, 0, 0}),
+            Map.entry("phones-1", new float[]{-2, 0, 0, 0}),
+            Map.entry("phones-2", new float[]{2, 0, 1, 0.3f}),
+            Map.entry("phones-3", new float[]{0, 1, 1, 0.3f}),
+            Map.entry("phones-4", new float[]{0, -1, 4, 0.35f}),
+            Map.entry("phones-5", new float[]{2, 0, 0, 0}),
+            Map.entry("phones-6", new float[]{0, 0, 0, 0}));
 
     /** A damped spring holding a soft part to her body: its displacement from rest (x, y). */
     static final class Spring {
@@ -101,6 +107,18 @@ final class Physics {
             hopT = m[3];
         }
     }
+
+    /** Her head jumped (dx, dy) between two drawn pictures (the dance's poses): the soft parts stay behind a moment,
+     *  as if she'd moved there quickly. A big jump counts as a smaller one: the spring would fly off. */
+    void jolt(float dx, float dy) {
+        float dvx = JOLT * Math.max(-JOLT_MAX, Math.min(JOLT_MAX, dx));
+        float dvy = JOLT * Math.max(-JOLT_MAX, Math.min(JOLT_MAX, dy));
+        chest.kick(dvx, dvy);
+        hair.kick(dvx, dvy);
+        omega -= dvx / HOOP_L;
+    }
+
+    private static final float JOLT = 9f, JOLT_MAX = 9f;     // velocity per pixel jumped; the most pixels counted
 
     /** She just spun around: everything soft is still going round. */
     void spun() {

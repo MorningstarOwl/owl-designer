@@ -447,7 +447,7 @@ class Director:
                     self.next_scene_at = now + 60
             if self.scene is None:
                 return None
-        if now >= self.scene_until:
+        if now >= self.scene_until and self.action_t0 is None:     # (an action plays to its end: the dance)
             self._end_scene(now)
             return None
         sc = self.scene

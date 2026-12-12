@@ -37,6 +37,7 @@ public class HomeActivity extends Activity {
     private static volatile WeakReference<HomeActivity> shown = new WeakReference<>(null);
     private final Handler h = new Handler(Looper.getMainLooper());
     private FaceView face;
+    private android.widget.FrameLayout root;
     private long noRelockUntil;
     private int cornerTaps;
     private long cornerStart;
@@ -52,7 +53,10 @@ public class HomeActivity extends Activity {
         setTurnScreenOn(true);
         face = new FaceView(this);
         face.onBrightness(this::setBrightness);
-        setContentView(face);
+        root = new android.widget.FrameLayout(this);
+        root.addView(face);
+        setContentView(root);
+        FaceView.labHook = this::lab;
         NyxService.start(this);
         Owner.apply(this);
         handleDev(getIntent());
@@ -71,7 +75,8 @@ public class HomeActivity extends Activity {
         hideBars();
         if (SystemClock.uptimeMillis() > noRelockUntil) lock();
         shown = new WeakReference<>(this);
-        face.resume();
+        if (labView == null) face.resume();
+        else labView.onResume();
         NyxService.start(this, NyxService.ACTION_EARS);
     }
 
@@ -79,11 +84,14 @@ public class HomeActivity extends Activity {
     protected void onPause() {
         if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
+        if (labView != null) labView.onPause();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        closeLab();
+        FaceView.labHook = null;
         face.release();
         super.onDestroy();
     }
@@ -180,6 +188,101 @@ public class HomeActivity extends Activity {
         if (c == null) return;
         c.hide(WindowInsets.Type.systemBars());
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    // ------------------------------------------------------------------ the 3D lab (a test, 2026-12-12)
+    /*
+     * A sample 3D character (three.js + three-vrm in a web view, nyx-phone/lab3d/, in the APK only when built with
+     * LAB3D=1) over her face, to see how a rigged 3D Nyx would look and cost on this screen: `nyx face lab on [QUERY]`,
+     * `lab off`, `lab stats`, or a command for the page (demo, idle, dance, dance-long, soft, walk, twirl,
+     * headphones, hud). The face is paused while it shows; taps go to the page (the escape corner still works).
+     */
+    private static final String LAB_HOST = "appassets.androidplatform.net";
+    private android.webkit.WebView labView;
+    private volatile String labStats = "{}";
+
+    /** Runs on the main thread (FaceView.command). */
+    private String lab(String arg) {
+        String a = arg.trim();
+        if (a.equals("on") || a.startsWith("on ")) {
+            if (labView != null) closeLab();
+            try {
+                getAssets().open("lab3d/index.html").close();
+            } catch (java.io.IOException e) {
+                return "{\"error\":\"this build has no lab (build with LAB3D=1)\"}";
+            }
+            openLab(a.substring(2).trim());
+            return "{\"ok\":true,\"lab\":\"on\"}";
+        }
+        if (a.equals("off")) {
+            closeLab();
+            return "{\"ok\":true,\"lab\":\"off\"}";
+        }
+        if (labView == null) return "{\"error\":\"the lab is off (lab on)\"}";
+        if (!a.isEmpty() && !a.equals("stats")) {
+            labView.evaluateJavascript("window.lab && window.lab(" + org.json.JSONObject.quote(a) + ")", null);
+        }
+        return "{\"ok\":true,\"stats\":" + labStats + "}";
+    }
+
+    @android.annotation.SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    private void openLab(String query) {
+        android.webkit.WebView w = new android.webkit.WebView(this);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.setBackgroundColor(0xFF333F4F);
+        w.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView v,
+                                                                             android.webkit.WebResourceRequest r) {
+                android.net.Uri u = r.getUrl();
+                if (!LAB_HOST.equals(u.getHost())) return null;
+                String path = u.getPath() == null ? "/" : u.getPath();
+                try {
+                    java.io.InputStream in = getAssets().open(path.substring(1));
+                    return new android.webkit.WebResourceResponse(mime(path), "utf-8", in);
+                } catch (java.io.IOException e) {
+                    Log.w("NyxLab", "no asset " + path);
+                    return new android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                            java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
+                }
+            }
+        });
+        w.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                Log.i("NyxLab", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+        w.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void stats(String s) {
+                labStats = s;
+            }
+        }, "NyxLab");
+        labStats = "{}";
+        root.addView(w, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        labView = w;
+        face.pause();
+        w.loadUrl("https://" + LAB_HOST + "/lab3d/index.html" + (query.isEmpty() ? "" : "?" + query.replace(' ', '&')));
+        Log.i("NyxLab", "lab on " + query);
+    }
+
+    private void closeLab() {
+        if (labView == null) return;
+        root.removeView(labView);
+        labView.destroy();
+        labView = null;
+        Log.i("NyxLab", "lab off");
+        if (shown.get() == this) face.resume();
+    }
+
+    private static String mime(String path) {
+        if (path.endsWith(".html")) return "text/html";
+        if (path.endsWith(".js")) return "text/javascript";
+        if (path.endsWith(".webp")) return "image/webp";
+        if (path.endsWith(".bvh")) return "text/plain";
+        return "application/octet-stream";
     }
 
     /** The face's brightness for the panel: 0..1, or -1 for the system's own (auto) brightness. */

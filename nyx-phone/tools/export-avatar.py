@@ -42,6 +42,7 @@ out = {
     "parts": [list(p) for p in S.PARTS],
     "points": {"mouth": S.MOUTH, "chest": S.CHEST, "head": S.HEAD},
     "scenes": [scene(sc) for sc in S.SCENES],
+    "emotes": [list(e) for e in S.EMOTES], "emote_s": S.EMOTE_S,
     "sleep": scene(S.SLEEP),
     "placeholders": S.PLACEHOLDERS,
 }
