@@ -24,7 +24,7 @@ static int8_t s_mute[NYX_SPK_CHANNELS + 1];
 static int16_t s_vol[NYX_SPK_CHANNELS + 1];  // 1/256 dB; master + L + R
 
 #define VOL_MIN (-127 * 128)  // -63.5 dB, the DAC's floor
-#define VOL_MAX 0
+#define VOL_MAX (24 * 128)    // +12 dB: the stock firmware also runs the DAC above 0 dB (to ~+11) at full volume
 #define VOL_RES 128           // 0.5 dB, the DAC's step
 
 bool usb_spk_streaming(void) { return s_spk_on; }
