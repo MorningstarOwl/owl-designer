@@ -62,7 +62,10 @@ class Port:
             r, _, _ = select.select([self.fd], [], [], left)
             if not r:
                 return
-            data = os.read(self.fd, 4096)
+            try:
+                data = os.read(self.fd, 4096)
+            except BlockingIOError:
+                continue  # another reader (nyx-pe-bridge --send) took the bytes first
             if not data:
                 raise OSError("device closed")
             self.buf += data
@@ -154,7 +157,9 @@ def serve(port, feed):
                     vol = pw_step(sink, int(line.split()[1]) * STEP)
                     if vol is not None:
                         port.send(f"vol {vol}")
+                    log("pe", line, "-> volume", vol)
             elif line == "btn down":
+                log("pe", line, "-> push-to-talk")
                 if feed and not feed.send_ptt():
                     log("push-to-talk: engine not reachable")
             elif line.startswith(("mute ", "jack ", "btn ", "stats", "pong")):
