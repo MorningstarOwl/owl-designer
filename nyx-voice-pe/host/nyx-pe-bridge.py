@@ -13,7 +13,7 @@ Environment: NYX_PE_ENGINE (127.0.0.1:8362), NYX_PE_SATELLITE (empty = the prima
 (/home/grace/owl-avatar, for its VoiceFeed client), NYX_PE_STEP (volume % per detent, 3), NYX_PE_NIGHT
 (defaults to OWL_AVATAR_NIGHT or 22:00-07:00), NYX_PE_BRIGHT_DAY / NYX_PE_BRIGHT_NIGHT (60 / 8).
 """
-import argparse, glob, os, re, select, subprocess, sys, termios, threading, time
+import argparse, glob, json, os, re, select, subprocess, sys, termios, threading, time, urllib.request
 
 ENGINE = os.environ.get("NYX_PE_ENGINE", "127.0.0.1:8362")
 SATELLITE = os.environ.get("NYX_PE_SATELLITE", "") or None
@@ -114,6 +114,28 @@ def pw_step(sink, delta):
 
 # ---------------------------------------------------------------- the engine
 
+def stop_ringing():
+    """Stops every looping sound on the hub (an alarm ringing); returns the blocks stopped."""
+    base = f"http://{ENGINE}/api/dsp"
+    try:
+        with urllib.request.urlopen(f"{base}/sounds", timeout=3) as r:
+            playing = json.load(r).get("playing") or {}
+    except (OSError, ValueError):
+        return []
+    stopped = []
+    for blk, st in playing.items():
+        if not st.get("loop"):
+            continue
+        req = urllib.request.Request(f"{base}/controls/set", method="POST",
+                                     data=json.dumps({"key": f"{blk}.stop", "source": "voice-pe-button"}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=3).close()
+            stopped.append(blk)
+        except OSError as e:
+            log(f"stop {blk}: {e}")
+    return stopped
+
 def voice_feed():
     if AVATAR_DIR not in sys.path:
         sys.path.insert(0, AVATAR_DIR)
@@ -161,6 +183,10 @@ def serve(port, feed):
                         port.send(f"vol {vol}")
                     log("pe", line, "-> volume", vol)
             elif line == "btn down":
+                stopped = stop_ringing()
+                if stopped:
+                    log("pe", line, "-> stopped", ", ".join(stopped))
+                    continue
                 log("pe", line, "-> push-to-talk")
                 if feed and not feed.send_ptt():
                     log("push-to-talk: engine not reachable")
