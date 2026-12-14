@@ -116,6 +116,8 @@ static void render(float px[LED_COUNT][3], float t)
         float lvl;
         audio_spk_level(&lvl);
         float a = 0.15f + 0.85f * fminf(1.0f, sqrtf(lvl) * 1.4f);
+        if (lvl < 0.003f)  // her voice plays on another speaker: breathe instead
+            a = 0.3f + 0.5f * (0.5f + 0.5f * sinf(t * 2.0f * (float)M_PI * 1.2f));
         for (int i = 0; i < LED_COUNT; i++) put(px, i, R * a, G * a, B * a);
         break;
     }

@@ -19,6 +19,8 @@ ENGINE = os.environ.get("NYX_PE_ENGINE", "127.0.0.1:8362")
 SATELLITE = os.environ.get("NYX_PE_SATELLITE", "") or None
 AVATAR_DIR = os.environ.get("NYX_PE_AVATAR_DIR", "/home/grace/owl-avatar")
 STEP = int(os.environ.get("NYX_PE_STEP", "3"))
+# the speaker the dial turns: part of a PipeWire sink name (the Voice PE's own speaker unless set)
+SINK = os.environ.get("NYX_PE_SINK", "Nyx_Voice_PE")
 NIGHT = os.environ.get("NYX_PE_NIGHT") or os.environ.get("OWL_AVATAR_NIGHT") or "22:00-07:00"
 BRIGHT_DAY = int(os.environ.get("NYX_PE_BRIGHT_DAY", "60"))
 BRIGHT_NIGHT = int(os.environ.get("NYX_PE_BRIGHT_NIGHT", "8"))
@@ -83,14 +85,14 @@ class Port:
 # ---------------------------------------------------------------- PipeWire volume
 
 def pw_sink():
-    """The Voice PE's PipeWire sink name, or None."""
+    """The PipeWire sink the dial turns (the first whose name contains SINK), or None."""
     try:
         out = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     for line in out.splitlines():
         f = line.split("\t")
-        if len(f) > 1 and "Nyx_Voice_PE" in f[1]:
+        if len(f) > 1 and SINK in f[1]:
             return f[1]
     return None
 
