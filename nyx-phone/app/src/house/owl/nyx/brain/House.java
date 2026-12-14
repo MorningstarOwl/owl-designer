@@ -32,8 +32,9 @@ import java.util.regex.Pattern;
  * - A room's temperature or humidity: that area's sensors, read through HA's template API.
  * - The weather: `weather.openweathermap` now, and its daily forecast (weather.get_forecasts).
  *
- * "In here" is the phone's own room (files/brain.json {"room": "Living Room"}); "bedroom" means the master bedroom
- * unless brain.json's "aliases" say otherwise.
+ * "In here" is the phone's own room (files/brain.json {"room": "Master Bedroom"}); "bedroom" means the master bedroom
+ * unless brain.json's "aliases" say otherwise. A lights or fans command that names no room means her room too
+ * ("turn off the lights" from the phone: the master bedroom's), as a Voice PE in a room would.
  */
 public final class House {
     static final String TAG = "NyxHouse";
@@ -123,8 +124,38 @@ public final class House {
         return t;
     }
 
-    /** HA's own intent handler on `text`. */
+    private static final Pattern GENERIC = Pattern.compile("\\b(?:lights?|lamps?|fans?)\\b");
+    private static final Pattern WHOLE_HOUSE = Pattern.compile("\\b(?:all|every\\w*|house|home|downstairs|upstairs)\\b");
+
+    /** A lights or fans command naming no room (after rooms()) gets "in the <her room>"; anything else is as said. */
+    String here(String t) {
+        if (room.isEmpty() || !GENERIC.matcher(t).find() || WHOLE_HOUSE.matcher(t).find()) return t;
+        String r = room.toLowerCase(Locale.US);
+        if (t.contains(r)) return t;
+        try {
+            for (String[] a : areas()) {
+                String n = a[1].toLowerCase(Locale.US);
+                if (t.contains(n) || t.replace("'", "").contains(n.replace("'", ""))) return t;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "no areas, so no room added: " + e);
+            return t;
+        }
+        return t + " in the " + r;
+    }
+
+    /** HA's own intent handler on `text`; with her room added (here()), and as said if that finds nothing. */
     public Result conversation(String text) {
+        String said = rooms(text), mine = here(said);
+        Result r = conversation1(mine);
+        if (!mine.equals(said) && !r.ok && !r.unreachable) {
+            Log.i(TAG, "nothing in her room for \"" + mine + "\"; as said");
+            r = conversation1(said);
+        }
+        return r;
+    }
+
+    private Result conversation1(String text) {
         Result r = new Result();
         if (!configured()) {
             r.unreachable = true;
@@ -132,7 +163,7 @@ public final class House {
             return r;
         }
         try {
-            String body = new JSONObject().put("text", rooms(text)).put("language", "en")
+            String body = new JSONObject().put("text", text).put("language", "en")
                     .put("agent_id", "conversation.home_assistant").toString();
             JSONObject res = new JSONObject(call("POST", "/api/conversation/process", body)).getJSONObject("response");
             r.raw = res;

@@ -5,6 +5,9 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
@@ -30,12 +33,15 @@ import java.util.concurrent.TimeUnit;
 /**
  * Her timers and alarms (Phase 4 B2). They work offline: Android's AlarmManager wakes the app at the time
  * (USE_EXACT_ALARM), and the list is kept in files/timers.json so a restart re-arms them. When one goes off she
- * says so in her voice (and buzzes), again every RING_EVERY_S until it's stopped ("stop", any new turn, a tap) or
- * RING_TIMES have passed.
+ * says so in her voice (and buzzes), again every RING_EVERY_S until it's stopped ("stop", any new turn, a tap, the
+ * alarm button's Stop) or RING_TIMES have passed. An alarm also plays files/alarm.mp3 (pushed with `tools/nyx push`;
+ * not in git) on a loop at the alarm volume, after her line, until it's stopped; without the file it's voice and buzz.
  */
 public final class Timers {
     static final String TAG = "NyxTimers";
-    static final int TIMER_RING_EVERY_S = 12, TIMER_RING_TIMES = 5, ALARM_RING_EVERY_S = 30, ALARM_RING_TIMES = 10;
+    static final int TIMER_RING_EVERY_S = 12, TIMER_RING_TIMES = 5, ALARM_RING_EVERY_S = 30, ALARM_RING_TIMES = 20;
+    static final String ALARM_SOUND = "alarm.mp3";
+    static final float ALARM_VOLUME = 0.8f;          // of the alarm stream's range, set when it rings
     /** One that should have gone off while she was down rings late if it's no later than this. */
     static final long LATE_OK_MS = 10 * 60_000;
 
@@ -66,6 +72,23 @@ public final class Timers {
     private final List<Item> items = new ArrayList<>();
     private final ScheduledExecutorService ringer = Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> ringing;
+    private MediaPlayer sound;
+    private Item rang;                               // what's ringing now (null: nothing)
+    /** Told when the list or the ringing changes (the face's alarm button). */
+    public interface Watcher {
+        void changed();
+    }
+
+    private volatile Watcher watcher;
+
+    public void setWatcher(Watcher w) {
+        watcher = w;
+    }
+
+    private void changed() {
+        Watcher w = watcher;
+        if (w != null) w.changed();
+    }
     private int nextId = 1;
     /** Announces a line in her voice (the conductor sets it). */
     public interface Voice {
@@ -101,6 +124,7 @@ public final class Timers {
         arm(i);
         save();
         Log.i(TAG, kind + " " + i.id + " at " + at + " (" + i.label + ")");
+        changed();
         return i;
     }
 
@@ -118,6 +142,7 @@ public final class Timers {
                 items.remove(i);
                 disarm(i);
                 save();
+                changed();
                 return true;
             }
         }
@@ -177,6 +202,7 @@ public final class Timers {
 
     private synchronized void ring(Item it) {
         hush();
+        rang = it;
         Lines lines = Lines.get(ctx);
         String text;
         if (it.kind.equals("alarm")) {
@@ -188,6 +214,7 @@ public final class Timers {
         int times = it.kind.equals("alarm") ? ALARM_RING_TIMES : TIMER_RING_TIMES;
         int[] n = {0};
         final String said = text;
+        final boolean music = it.kind.equals("alarm") && new File(ctx.getFilesDir(), ALARM_SOUND).isFile();
         ringing = ringer.scheduleWithFixedDelay(() -> {
             if (n[0]++ >= times) {
                 hush();
@@ -195,20 +222,58 @@ public final class Timers {
             }
             buzz();
             Voice v = voice;
-            if (v != null) v.announce(said);
+            if (v != null && (!music || n[0] == 1)) v.announce(said);     // with the sound: her line once
         }, 0, every, TimeUnit.SECONDS);
+        if (music) ringer.schedule(this::startSound, 5, TimeUnit.SECONDS);
+        changed();
+    }
+
+    private synchronized void startSound() {
+        if (ringing == null || sound != null) return;
+        try {
+            AudioManager am = ctx.getSystemService(AudioManager.class);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+            am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * ALARM_VOLUME)), 0);
+            MediaPlayer p = new MediaPlayer();
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            p.setDataSource(new File(ctx.getFilesDir(), ALARM_SOUND).getPath());
+            p.setLooping(true);
+            p.prepare();
+            p.start();
+            sound = p;
+            Log.i(TAG, "alarm sound on");
+        } catch (Exception e) {
+            Log.w(TAG, "no alarm sound", e);
+        }
     }
 
     /** Stops a ringing timer or alarm. True if one was ringing. */
     public synchronized boolean hush() {
+        if (sound != null) {
+            try {
+                sound.stop();
+            } catch (RuntimeException ignored) {
+            }
+            sound.release();
+            sound = null;
+        }
         if (ringing == null) return false;
         ringing.cancel(false);
         ringing = null;
+        rang = null;
+        Log.i(TAG, "hushed");
+        changed();
         return true;
     }
 
     public synchronized boolean isRinging() {
         return ringing != null;
+    }
+
+    /** What's ringing now, or null. */
+    public synchronized Item ringingItem() {
+        return ringing == null ? null : rang;
     }
 
     private void buzz() {
