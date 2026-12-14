@@ -40,9 +40,10 @@ The first time, while the stock firmware runs, its USB serial/JTAG port is there
 idf.py -p /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_*-if00 flash
 ```
 
-After that the port is ours. `nyx-pe-bridge.py --send bootloader` reboots it into the ROM's download mode (the
-Espressif USB serial/JTAG port comes back), then flash as above. If that ever fails: hold the center button while
-plugging the USB cable in.
+After that the port is ours: `idf.py build && tools/flash.sh` sends `bootloader` (the firmware drops off the bus and
+reboots into the ROM's download mode, as the Espressif USB serial/JTAG port) and flashes, hands-off, in ~7 s. If
+the download port never shows, flash.sh power-cycles the USB port with `uhubctl` (installed on parliament) so the
+installed firmware boots again; then hold the center button while plugging the USB cable in.
 
 ## Restore the stock firmware
 
@@ -56,4 +57,15 @@ esptool --chip esp32s3 -p <port> write_flash 0 ~/voice-pe-backup/voice-pe-0994d0
 
 `host/nyx-pe-bridge.py` (stdlib only) runs as a systemd user service on parliament (`host/nyx-pe-bridge.service`):
 the ring follows the living room satellite's state from the hub engine, the dial steps the PipeWire volume of
-the Voice PE sink, a button tap is push-to-talk.
+the sink named by `NYX_PE_SINK`, a button tap is push-to-talk.
+
+How parliament uses it (since 2026-12-14): the Voice PE is Nyx's **microphone** (Owl wire `wwm1` → `aec1|mic`) and
+her dial, button, mute switch and ring. She still **speaks through the Whisplay** (`wws1`), and the dial turns the
+Whisplay: the Voice PE's own speaker tops out too quietly (her reply already peaks near 0 dBFS; the firmware's
+volume range reaches +12 dB, past which it only clips). With no audio through the Voice PE the ring breathes
+while she speaks. Owl's `aec1` (reference `vrep|out`) does the echo cancelling; the XMOS AEC has nothing to cancel.
+
+`host/51-nyx-voice-pe.conf` (WirePlumber, `~/.config/wireplumber/wireplumber.conf.d/`) gives the Voice PE bigger
+ALSA periods. **Restarting WirePlumber on parliament stalls on the AES67 nodes and leaves every ALSA node without
+ports** (the living room voice goes deaf): restart `owl-node-audio-1` right after (`sudo docker restart
+owl-node-audio-1`) and the links come back.
