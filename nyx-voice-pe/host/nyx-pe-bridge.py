@@ -182,8 +182,11 @@ def main():
             sys.exit("no Nyx Voice PE found")
         p = Port(path)
         p.send(a.send)
-        for line in p.lines(1.0):
-            print(line)
+        try:
+            for line in p.lines(1.0):
+                print(line)
+        except OSError:
+            pass  # the device left (reboot, bootloader)
         return
 
     feed = voice_feed()

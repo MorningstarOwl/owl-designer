@@ -52,7 +52,7 @@ extern "C" {
 #define NYX_RESOLUTION 16
 #define NYX_FRAME_SZ (NYX_BYTES_PER_SAMPLE * NYX_SPK_CHANNELS)
 #define NYX_EP_SZ ((NYX_SAMPLE_RATE / 1000 + 1) * NYX_FRAME_SZ)  // one extra frame for rate corrections
-#define NYX_SPK_FIFO_PACKETS 8
+#define NYX_SPK_FIFO_PACKETS 32  // 16 ms cushion: the host pauses up to ~15 ms now and then
 #define NYX_MIC_FIFO_PACKETS 8
 
 #define CFG_TUD_AUDIO_ENABLE_FEEDBACK_EP 1

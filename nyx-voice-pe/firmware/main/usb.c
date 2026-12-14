@@ -253,3 +253,8 @@ void tud_cdc_rx_cb(uint8_t itf)
         }
     }
 }
+
+void usb_detach(void)
+{
+    tud_disconnect();
+}

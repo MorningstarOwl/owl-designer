@@ -4,12 +4,14 @@
 //  - mic: XMOS 16 kHz I2S (ch0 AGC, ch1 NS) -> 3x polyphase upsampler -> TinyUSB IN FIFO at 48 kHz. TinyUSB's IN
 //    flow control sizes packets (47/48/49 frames) from the FIFO level, so the host follows the XMOS clock too.
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "board.h"
 #include "driver/i2s_std.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hw.h"
@@ -24,11 +26,46 @@ static i2s_chan_handle_t s_tx, s_rx;
 #define MIC_IN_FRAMES 16  // 1 ms at 16 kHz
 #define MIC_OUT_FRAMES (MIC_IN_FRAMES * UPS_L)
 
-enum { ST_SPK_UNDERRUN, ST_SPK_FRAMES, ST_MIC_OVERRUN, ST_MIC_FRAMES, ST_COUNT };
+enum { ST_SPK_UNDERRUN, ST_SPK_FRAMES, ST_MIC_OVERRUN, ST_MIC_FRAMES, ST_SPK_EMPTY, ST_RX_PKTS, ST_RX_GAPS, ST_COUNT };
 static volatile uint32_t s_stats[ST_COUNT];
 static volatile float s_spk_peak;
+static volatile uint32_t s_fifo_min = UINT32_MAX, s_fifo_max, s_rx_maxgap_us;
+static volatile int64_t s_rx_last_us;
 
 uint32_t audio_stat(int which) { return (which >= 0 && which < ST_COUNT) ? s_stats[which] : 0; }
+
+// Counts speaker packets and the longest gap between them (ISR context).
+bool tud_audio_rx_done_isr(uint8_t rhport, uint16_t n_bytes_received, uint8_t func_id, uint8_t ep_out,
+                           uint8_t cur_alt_setting)
+{
+    (void)rhport; (void)n_bytes_received; (void)func_id; (void)ep_out; (void)cur_alt_setting;
+    int64_t now = esp_timer_get_time();
+    if (s_rx_last_us) {
+        uint32_t gap = (uint32_t)(now - s_rx_last_us);
+        if (gap > s_rx_maxgap_us) s_rx_maxgap_us = gap;
+        if (gap > 1500) s_stats[ST_RX_GAPS]++;
+    }
+    s_rx_last_us = now;
+    s_stats[ST_RX_PKTS]++;
+    return true;
+}
+
+// One line of counters; the min/max/gap figures restart after each call.
+void audio_stats_line(char *buf, size_t n)
+{
+    uint32_t fmin = s_fifo_min == UINT32_MAX ? 0 : s_fifo_min;
+    snprintf(buf, n,
+             "stats spk_frames=%lu spk_underruns=%lu spk_empty=%lu rx_pkts=%lu rx_gaps=%lu rx_maxgap_us=%lu "
+             "fifo_min=%lu fifo_max=%lu fifo_half=%u mic_frames=%lu mic_overruns=%lu spk=%d mic=%d",
+             (unsigned long)s_stats[ST_SPK_FRAMES], (unsigned long)s_stats[ST_SPK_UNDERRUN],
+             (unsigned long)s_stats[ST_SPK_EMPTY], (unsigned long)s_stats[ST_RX_PKTS], (unsigned long)s_stats[ST_RX_GAPS],
+             (unsigned long)s_rx_maxgap_us, (unsigned long)fmin, (unsigned long)s_fifo_max,
+             (unsigned)(CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ / 2), (unsigned long)s_stats[ST_MIC_FRAMES],
+             (unsigned long)s_stats[ST_MIC_OVERRUN], usb_spk_streaming(), usb_mic_streaming());
+    s_fifo_min = UINT32_MAX;
+    s_fifo_max = 0;
+    s_rx_maxgap_us = 0;
+}
 
 void audio_spk_level(float *out) { *out = s_spk_peak; }
 
@@ -82,11 +119,17 @@ static void spk_task(void *arg)
                 primed = true;
             }
             if (primed) {
+                uint32_t lvl = tud_audio_available();
+                if (lvl < s_fifo_min) s_fifo_min = lvl;
+                if (lvl > s_fifo_max) s_fifo_max = lvl;
                 got = tud_audio_read(usb, sizeof(usb));
                 got -= got % 4;
                 if (got < sizeof(usb)) {
                     s_stats[ST_SPK_UNDERRUN]++;
-                    if (got == 0) primed = false;  // stream paused: buffer up again before resuming
+                    if (got == 0) {
+                        s_stats[ST_SPK_EMPTY]++;
+                        primed = false;  // stream paused: buffer up again before resuming
+                    }
                 }
             }
         } else {

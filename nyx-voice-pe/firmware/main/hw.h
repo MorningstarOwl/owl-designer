@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -17,6 +18,7 @@ void amp_enable(bool on);
 esp_err_t audio_start(void);
 void audio_spk_level(float *out);                 // recent speaker peak, 0..1 (for the LED ring)
 uint32_t audio_stat(int which);                   // counters for `stats`
+void audio_stats_line(char *buf, size_t n);        // the `stats` reply (resets min/max)
 
 // usb.c
 esp_err_t usb_start(void);
@@ -24,6 +26,7 @@ bool usb_spk_streaming(void);
 bool usb_mic_streaming(void);
 void usb_cdc_write(const char *s);                // thread-safe, line oriented, dropped when no one listens
 bool usb_cdc_connected(void);
+void usb_detach(void);                            // drop off the bus (before a reboot into download mode)
 
 // leds.c
 esp_err_t leds_start(void);

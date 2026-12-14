@@ -43,7 +43,7 @@ bool ctrl_mic_muted(void) { return s_muted; }
 static void sendf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void sendf(const char *fmt, ...)
 {
-    char buf[200];
+    char buf[320];
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(buf, sizeof(buf) - 2, fmt, ap);
@@ -117,9 +117,9 @@ void ctrl_handle_line(char *line)
     } else if (!strcmp(cmd, "state")) {
         send_state();
     } else if (!strcmp(cmd, "stats")) {
-        sendf("stats spk_frames=%lu spk_underruns=%lu mic_frames=%lu mic_overruns=%lu spk=%d mic=%d",
-              (unsigned long)audio_stat(1), (unsigned long)audio_stat(0), (unsigned long)audio_stat(3),
-              (unsigned long)audio_stat(2), usb_spk_streaming(), usb_mic_streaming());
+        char st[300];
+        audio_stats_line(st, sizeof(st));
+        sendf("%s", st);
     } else if (!strcmp(cmd, "info")) {
         send_hello();
     } else if (!strcmp(cmd, "ping")) {
@@ -129,6 +129,12 @@ void ctrl_handle_line(char *line)
     } else if (!strcmp(cmd, "bootloader")) {
         sendf("# rebooting into the ROM download mode");
         vTaskDelay(pdMS_TO_TICKS(100));
+        usb_detach();  // the host must see the device leave, or it keeps talking to a device that is gone
+        vTaskDelay(pdMS_TO_TICKS(200));
+        // Hand the internal PHY back to the USB serial/JTAG unit (the RTC register survives the restart), so the
+        // ROM enumerates as the stock Espressif USB-JTAG download port instead of a half-set-up OTG device.
+        SET_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL);
+        CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_USB_PHY_SEL);
         REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
         esp_restart();
     } else {
