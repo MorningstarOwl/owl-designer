@@ -682,6 +682,17 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                     return self._send(200, self.ctl.recall(b.get("preset") or b.get("name") or b.get("id"), fade_s=b.get("fade_s"), source=b.get("source") or "api"))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
+            if p == "/api/dsp/voice/timer-alarm":
+                blk = b.get("block")                     # the Voice assistant block whose satellite it is (else the hub's)
+                v = self.ctl.voices.by_block(blk) if (blk and self.ctl.voices) else self.ctl.voice
+                if not v:
+                    return self._send(404, {"ok": False, "error": "the voice satellite is not running (OWL_VOICE off?)" if not blk
+                                            else f"no voice assistant for block {blk!r}"})
+                kw = {k: b[k] for k in ("alarm", "sound", "say", "tts", "tts_voice") if k in b}
+                try:
+                    return self._send(200, v.set_timer_alarm(source=b.get("source") or "api", **kw))
+                except ValueError as e:
+                    return self._send(400, {"ok": False, "error": str(e)})
             if p == "/api/dsp/voice/forget":
                 blk = b.get("block")                     # 0.14: the Voice assistant block whose satellite forgets
                 v = self.ctl.voices.by_block(blk) if (blk and self.ctl.voices) else self.ctl.voice
