@@ -51,6 +51,18 @@ plays two soft equal-pitch pulses ("still working") into the same sink as a repl
 THINK_REPEAT_S (4 s) up to THINK_MAX times, until the reply starts or the run ends. It plays for PTT and wake-word runs
 alike. OWL_VOICE_THINK=0 turns it off; OWL_VOICE_THINK_DELAY_S / _REPEAT_S / _VOLUME (0.30) / _HZ (523) tune it.
 
+Timers. "Set a timer for 5 minutes" makes HA keep the timer and tell the satellite: timer-started {id, name,
+total_seconds}, timer-updated {id, is_active, total_seconds = what is left} on a pause, a resume or added time,
+timer-cancelled {id}, and timer-finished {id} when it runs out. HA plays nothing itself when a timer finishes: the
+satellite must. Up to 0.14.1 we ignored all four, so a timer ran out in silence (2026-12-08, living room). Now the
+satellite keeps the list (status `timers`: id, name, total_s, remaining_s, ends_at, active, ringing; the avatar draws
+the countdown from it) and on timer-finished rings an alarm, one cycle of the satellite's timer sound looped, into the
+reply sink, so it ducks the music like a reply, for at most OWL_VOICE_TIMER_RING_S (300 s). The wake word, a tap or PTT
+silences it (that PTT starts no run). The sound is voice.timer_sound (a select in HA via MQTT; persisted with the wake
+switch): chimes.py's built-ins, music-box-lullaby by default (OWL_VOICE_TIMER_SOUND); choosing one plays it once as a
+preview. OWL_VOICE_TIMER_VOLUME (0.70) sets the level. Timers live in memory: one
+finished after a restart still rings (HA still sends timer-finished), but its countdown is not shown before that.
+
 Reply playback never holds up the link. HA sends the reply audio faster than it plays, and the thread that reads HA's
 events used to write it into pw-play itself: once the pipe held ~1.5 s, every write waited for the speaker, and then
 the end of the reply was waited out too. HA heard no pong for 5 s, dropped the link and reconnected, and the
@@ -63,6 +75,7 @@ import collections, json, os, queue, re, socket, struct, subprocess, threading, 
 
 from .. import config
 from ..config import atomic_write, read_json
+from . import chimes
 
 MIC_RATE, MIC_CH, MIC_WIDTH = 16000, 1, 2
 CHUNK = 1024 * MIC_CH * MIC_WIDTH          # 64 ms of 16 kHz mono
@@ -113,6 +126,10 @@ THINK_REPEAT_S = float(os.environ.get("OWL_VOICE_THINK_REPEAT_S") or 4.0)
 THINK_MAX = 8                 # 3 + 7 x 4 = 31 s of cues at most, well inside RUN_TIMEOUT_S
 THINK_VOLUME = float(os.environ.get("OWL_VOICE_THINK_VOLUME") or 0.30)
 THINK_HZ = float(os.environ.get("OWL_VOICE_THINK_HZ") or 523.0)
+# Timers (see the module docstring): HA keeps the timer, the satellite rings when HA says it finished.
+TIMER_RING_S = float(os.environ.get("OWL_VOICE_TIMER_RING_S") or 300.0)       # rings at most this long
+TIMER_VOLUME = float(os.environ.get("OWL_VOICE_TIMER_VOLUME") or 0.70)
+TIMER_SOUND = os.environ.get("OWL_VOICE_TIMER_SOUND") or chimes.DEFAULT                # chimes.NAMES
 WAKE_ENGINE = (os.environ.get("OWL_VOICE_WAKE_ENGINE") or "local").lower()   # local (on this box) | ha (HA's wake stage)
 WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      # openWakeWord's default, as HA's add-on
 WAKE_REFRACTORY_S = 2.0
@@ -161,6 +178,85 @@ def think_pcm(rate=CUE_RATE, hz=THINK_HZ):
             out += struct.pack("<h", int(32767 * 0.6 * env * s))
         out += b"\x00\x00" * int(rate * 0.09)      # 90 ms between the pulses
     return bytes(out)
+
+
+class _Alarm:
+    """A ringing timer: one cycle of its sound (`pcm`: bytes, or a function rendering them in this thread) looped
+    into one pw-play from its own thread until stop() or `limit` seconds."""
+
+    def __init__(self, cmd, limit, pcm, done=None, spawn=None):
+        self.cmd, self.limit, self.pcm = cmd, float(limit), pcm
+        self.started, self.cycles, self.why = time.time(), 0, None
+        self.p, self.error = None, None
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._done, self._spawn = done, spawn or subprocess.Popen
+        self.thread = threading.Thread(target=self._run, daemon=True, name="voice-alarm")
+        self.thread.start()
+
+    def ringing(self):
+        return not self._stop.is_set() and self.thread.is_alive()
+
+    def stop(self, why):
+        with self._lock:
+            if self._stop.is_set():
+                return False
+            self.why = why
+            self._stop.set()
+            p = self.p
+        if p is not None:
+            try:
+                p.kill()
+            except Exception:
+                pass
+        return True
+
+    def _run(self):
+        p = None
+        try:
+            if callable(self.pcm):
+                self.pcm = self.pcm()
+            p = self._spawn(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+            with self._lock:
+                self.p = p
+            if self._stop.is_set():
+                p.kill()
+            while not self._stop.is_set() and time.time() - self.started < self.limit:
+                try:
+                    p.stdin.write(self.pcm)        # waits for the speaker once the pipe is full
+                    p.stdin.flush()
+                except (OSError, ValueError) as e:
+                    if not self._stop.is_set():
+                        self.error = f"the player stopped taking audio ({type(e).__name__})"
+                    break
+                self.cycles += 1
+            with self._lock:
+                if not self._stop.is_set():
+                    self.why = self.why or (self.error or f"rang for {self.limit:.0f} s")
+                    self._stop.set()
+            try:
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
+            try:
+                p.wait(3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        except Exception as e:
+            self.error = self.why = f"{type(e).__name__}: {e}"
+            self._stop.set()
+            if p is not None:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+        finally:
+            if self._done:
+                try:
+                    self._done(self)
+                except Exception as e:
+                    log(f"alarm done: {type(e).__name__}: {e}")
 
 
 def encode_event(typ, data=None, payload=b""):
@@ -517,6 +613,8 @@ class Voice(threading.Thread):
         # 0.14: the address Home Assistant first ran the satellite from; only it (and OWL_VOICE_ALLOW) may hold the
         # control link. Forget it (forget_ha, while HA is offline) when HA moves.
         self.ha_ip = saved.get("ha_ip") or None
+        self.timer_sound = saved.get("timer_sound") if saved.get("timer_sound") in chimes.SOUNDS else (
+            TIMER_SOUND if TIMER_SOUND in chimes.SOUNDS else chimes.DEFAULT)
         self.ha_allow = {a.strip() for a in (os.environ.get("OWL_VOICE_ALLOW") or "").split(",") if a.strip()}
         self.wake_engine = WAKE_ENGINE if WAKE_ENGINE in ("local", "ha") else "local"
         self._detector, self._phase, self._cmd_until = None, None, 0.0   # local engine: phase wake | command
@@ -532,6 +630,7 @@ class Voice(threading.Thread):
         self._link_lost_at = time.time()   # when the last control link went away (orphan warning)
         self._last_probe_at, self._orphan_warned_at = 0.0, 0.0
         self._rec, self._play = None, None
+        self.timers, self._alarm = {}, None   # HA's timers on this satellite (id -> dict), the ringing alarm
         self._halt = threading.Event()
         self._listen_until = 0
         self._zc = None
@@ -593,6 +692,7 @@ class Voice(threading.Thread):
                     "last_error": self.last_error, "ha": "connected" if self.ha_connected else "disconnected",
                     "ha_enabled": self.ha_enabled, "ha_peer": self.ha_peer, "port": self.port, "runs": self.runs,
                     "ha_ip": self.ha_ip, "ha_allow": sorted(self.ha_allow),
+                    "timers": self._timer_list(), "timer_sound": self.timer_sound,
                     "satellite": self.block_id, "prefix": self.prefix, "name": self.name, "mdns": self.mdns,
                     "mic_node": self.mic_node(), "reply_node": self.reply_node(), "hold": self.hold,
                     "wired_by": ("override" if self.mic_override else "block" if self._block() is not None else "guess"),
@@ -617,6 +717,8 @@ class Voice(threading.Thread):
     def ptt(self, source="api"):
         """Start a PTT window (a trigger: ends at the end of the utterance, or after max_listen_s). In wake-word mode with
         the on-device engine it starts a command run as if the wake word had been heard (a tap on the avatar's screen)."""
+        if self._silence_alarm(f"push-to-talk ({source})"):
+            return {"ok": True, "state": self.state, "note": "silenced the timer alarm"}
         tap = None
         with self.lock:
             if not self.ha_connected:
@@ -714,7 +816,7 @@ class Voice(threading.Thread):
 
     def _persist(self):
         atomic_write(self.state_file, {"wake": self.wake_wanted, "wake_model": self.wake_model, "changed": time.time(),
-                                       "ha_ip": self.ha_ip})
+                                       "ha_ip": self.ha_ip, "timer_sound": self.timer_sound})
 
     def _remember(self, on):
         """The switch survives restarts and reboots: a listening satellite comes back listening."""
@@ -990,6 +1092,7 @@ class Voice(threading.Thread):
             self._log(f"wake word heard but HA is not connected: {e}")
             return
         self._set(state="listening", last_text="", last_reply="", last_error="")
+        self._silence_alarm("wake word")
         self._chime()
 
     def _end_command(self, why):
@@ -1069,6 +1172,8 @@ class Voice(threading.Thread):
         self._advertise()
         threading.Thread(target=self._watchdog, daemon=True).start()
         threading.Thread(target=self._thinker, daemon=True, name="voice-think").start()
+        # the timer sound renders in pure Python (about 1.5 s on a Pi 5): do it now, not when a timer finishes
+        threading.Thread(target=chimes.pcm, args=(self.timer_sound,), daemon=True, name="voice-chimes").start()
         while not self._halt.is_set():
             try:
                 conn, addr = self.srv.accept()
@@ -1241,6 +1346,7 @@ class Voice(threading.Thread):
             self.wake_detections += 1
             self.run_started = time.time()
             self._set(state="listening", last_text="", last_reply="", last_error="")
+            self._silence_alarm("wake word")
             self._log(f"wake word detected ({data.get('name')!r}), listening for the command")
             self._chime()                     # the audible cue: a blip, then talk
         elif typ == "transcript":
@@ -1277,10 +1383,128 @@ class Voice(threading.Thread):
                 self._stop_listening("pipeline error")
                 self._set(last_error=f"{data.get('code') or 'error'}: {data.get('text') or ''}", state="idle")
             self._log(f"pipeline error: {data}")
+        elif typ in ("timer-started", "timer-updated", "timer-cancelled", "timer-finished"):
+            self._timer_event(typ, data)
         elif typ in ("detection", "detect", "streaming-started", "streaming-stopped") or (typ or "").startswith("timer-"):
             pass
         else:
             self._log(f"unhandled event {typ} {data}")
+
+    # ------------------------------------------------------------------ timers (HA keeps them, we show and ring)
+    def _timer_list(self, now=None):
+        """The timers for the status (and the avatar's countdown): soonest first, remaining_s as of now."""
+        now = time.time() if now is None else now
+        with self.lock:
+            out = []
+            for t in self.timers.values():
+                t = dict(t)
+                if t.get("active") and t.get("ends_at"):
+                    t["remaining_s"] = max(0, round(t["ends_at"] - now))
+                out.append(t)
+        return sorted(out, key=lambda t: (not t.get("ringing"), t.get("remaining_s") or 0, t.get("started_at") or 0))
+
+    def _timer_event(self, typ, data):
+        """timer-started {id, total_seconds, name, start_hours/minutes/seconds}, timer-updated {id, is_active,
+        total_seconds}, timer-cancelled {id}, timer-finished {id}. HA's total_seconds is what is LEFT when it sends
+        the event (a pause or added time sends timer-updated with the new remainder)."""
+        now, tid = time.time(), str(data.get("id") or "")
+        with self.lock:
+            timers = {k: dict(v) for k, v in self.timers.items()}
+            t = timers.get(tid)
+            secs = max(0, int(data.get("total_seconds") or 0))
+            if typ == "timer-started":
+                t = {"id": tid, "name": data.get("name") or "", "total_s": secs, "remaining_s": secs,
+                     "ends_at": now + secs, "active": True, "ringing": False, "started_at": now}
+            elif typ == "timer-updated":
+                active = bool(data.get("is_active", True))
+                t = t or {"id": tid, "name": "", "total_s": secs, "ringing": False, "started_at": now}
+                t.update(remaining_s=secs, active=active, ends_at=now + secs if active else None,
+                         total_s=max(int(t.get("total_s") or 0), secs))
+            elif typ == "timer-cancelled":
+                timers.pop(tid, None)
+                t = None
+            else:                                  # timer-finished (also for a timer set before we restarted)
+                t = t or {"id": tid, "name": "", "total_s": 0, "started_at": now}
+                t.update(remaining_s=0, ends_at=now, active=False, ringing=True, finished_at=now)
+            if t is not None:
+                timers[tid] = t
+            self.timers = timers
+            ringing = any(x.get("ringing") for x in timers.values())
+        what = (t or {}).get("name") or "timer"
+        if typ == "timer-started":
+            self._log(f"{what} started: {secs} s")
+        elif typ == "timer-updated":
+            self._log(f"{what} updated: {secs} s left" + ("" if t.get("active") else " (paused)"))
+        elif typ == "timer-cancelled":
+            self._log(f"timer {tid} cancelled")
+        else:
+            self._log(f"{what} finished: ringing")
+        if typ == "timer-finished":
+            self._ring()
+        elif not ringing:
+            self._silence_alarm(f"timer {typ[6:]}", drop=False)
+        self._set()
+
+    def _ring(self):
+        """Start the alarm into the reply sink (a reply's way out: it ducks the music) unless it is ringing already."""
+        with self.lock:
+            if self._alarm is not None and self._alarm.ringing():
+                return
+            target = self.reply_node()
+            cmd = ["pw-play", "--raw", "--rate", str(CUE_RATE), "--channels", "1", "--format", "s16",
+                   "--volume", f"{TIMER_VOLUME:.2f}",
+                   "-P", '{ node.name = "owl-voice-alarm" node.description = "owl voice timer alarm" '
+                         'media.role = Notification }']
+            if target:
+                cmd += ["--target", target]
+            cmd.append("-")
+            sound = self.timer_sound
+            self._alarm = _Alarm(cmd, TIMER_RING_S, lambda: chimes.pcm(sound), done=self._alarm_done,
+                                 spawn=getattr(self, "_spawn", None))
+        self._log(f"timer alarm ringing ({sound}) into {target or 'the default sink'} (at most {TIMER_RING_S:.0f} s)")
+
+    def set_timer_sound(self, name, source="api"):
+        """Choose the timer alarm's sound (voice.timer_sound): one of chimes.NAMES. Persisted; plays it once as a
+        preview (not while a run is in flight or the alarm rings)."""
+        name = str(name or "").strip()
+        if name not in chimes.SOUNDS:
+            raise RuntimeError(f"no timer sound {name!r}; choose one of {', '.join(chimes.NAMES)}")
+        with self.lock:
+            self.timer_sound = name
+            quiet = self.state in ("listening", "processing", "responding") or (
+                self._alarm is not None and self._alarm.ringing())
+        self._remember(self.wake_wanted)
+        self._set()
+        self._log(f"timer sound -> {name!r} ({source})")
+        if not quiet:
+            threading.Thread(target=lambda: self._play_cue(chimes.pcm(name), TIMER_VOLUME, f"timer sound {name!r}"),
+                             daemon=True, name="voice-timer-preview").start()
+        return {"ok": True, "timer_sound": name}
+
+    def _silence_alarm(self, why, drop=True):
+        """Stop a ringing alarm (the wake word, a tap / PTT, a cancel, stopping). True when one was ringing. drop: the
+        finished timers leave the list too."""
+        with self.lock:
+            a = self._alarm
+        if a is None or not a.stop(why):
+            return False
+        if drop:
+            self._drop_finished()
+        return True
+
+    def _alarm_done(self, a):
+        with self.lock:
+            if self._alarm is a:
+                self._alarm = None
+        self._log(f"timer alarm stopped ({a.why}) after {time.time() - a.started:.1f} s")
+        self._drop_finished()
+
+    def _drop_finished(self):
+        with self.lock:
+            if not any(t.get("ringing") for t in self.timers.values()):
+                return
+            self.timers = {k: v for k, v in self.timers.items() if not v.get("ringing")}
+        self._set()
 
     # ------------------------------------------------------------------ reply playback (into the ducker's sidechain)
     def _chime(self):
@@ -1333,7 +1557,7 @@ class Voice(threading.Thread):
             try:
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      start_new_session=True)
-                p.communicate(pcm, timeout=5)
+                p.communicate(pcm, timeout=len(pcm) / (CUE_RATE * 2) + 5)
                 self._log(f"{what} cue played ({len(pcm) / (CUE_RATE * 2):.2f} s at {volume:.2f} into "
                     f"{target or 'the default sink'})")
             except Exception as e:
@@ -1508,6 +1732,7 @@ class Voice(threading.Thread):
         self._halt.set()
         self._stop_listening("stopping")
         self._abort_play("satellite stopping")
+        self._silence_alarm("satellite stopping")
         for link in list(self._links):
             try:
                 link.close("satellite stopping")
