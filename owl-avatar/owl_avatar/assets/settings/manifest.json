@@ -1,0 +1,52 @@
+{
+ "beach": {
+  "far": 692,
+  "file": "beach.jpg",
+  "ground": "sand"
+ },
+ "bedroom": {
+  "far": 680,
+  "file": "bedroom.jpg",
+  "ground": "floor"
+ },
+ "gym": {
+  "far": 741,
+  "file": "gym.jpg",
+  "ground": "floor"
+ },
+ "kitchen": {
+  "far": 888,
+  "file": "kitchen.jpg",
+  "ground": "floor"
+ },
+ "kitchen-night": {
+  "far": 888,
+  "file": "kitchen-night.jpg",
+  "ground": "floor"
+ },
+ "living": {
+  "far": 815,
+  "file": "living.jpg",
+  "ground": "floor"
+ },
+ "living-night": {
+  "far": 815,
+  "file": "living-night.jpg",
+  "ground": "floor"
+ },
+ "rain": {
+  "far": 539,
+  "file": "rain.jpg",
+  "ground": "wet"
+ },
+ "room": {
+  "far": 680,
+  "file": "room.jpg",
+  "ground": "floor"
+ },
+ "snow": {
+  "far": 539,
+  "file": "snow.jpg",
+  "ground": "snow"
+ }
+}

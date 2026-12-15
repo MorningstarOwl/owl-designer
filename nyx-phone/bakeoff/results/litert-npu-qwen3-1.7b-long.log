@@ -1,0 +1,175 @@
+INFO: [environment.cc:36] Creating LiteRT environment with options
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb400007695acac20, name=NpuAccelerator
+INFO: [npu_registry.cc:30] NPU accelerator registered.
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb400007695acad40, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+INFO: [compiled_model.cc:1177] Flatbuffer model initialized directly from incoming litert model.
+INFO: Initialized TensorFlow Lite runtime.
+INFO: [dispatch_delegate.cc:103] DispatchDelegate::DispatchDelegate
+INFO: [dispatch_accelerator.cc:138] Dispatch delegate getting hooks.
+INFO: [dispatch_delegate.cc:192] Lazy initializing Dispatch API for GetHooks.
+INFO: [litert_dispatch.cc:208] Loading shared library: /data/local/tmp/nyx/litert-npu/libLiteRtDispatch_Qualcomm.so
+INFO: [common.h:190] 
+
++------------------------------------------+
+|              ::qnn::Options              |
++------------------------------------------+
+[GENERAL]
+  LogLevel                 : Off(0)
+  BackendType              : Htp(2)
+  Profiling                : Off(0)
+  QnnLibDir                :
+  DspSkelDir               :
+  UseInt64BiasAsInt32      : true
+  OpNameFormat             : Basic(0)
+  EnableWeightSharing      : false
+  EnableJustInTime         : false
+  GraphPriority            : Default(0)
+  GraphIOTensorMemType     : MemHandle(1)
+  CustomOpPackage          :
+    name                   :
+    interface_provider     :
+    compile_package_path   :
+    dispatch_package_path  :
+    target                 :
+    GraphTransform         :
+[HTP]
+  UseConvHMX               : true
+  UseFoldReLU              : true
+  HtpDlbc                  : false
+  HtpDlbcWeights           : false
+  HtpPPoint                : 0
+  HtpWeightSharingChannelTileSize : 0
+  HtpPerformanceMode       : Burst(2)
+  HtpPerfCtrlMode          : Manual(0)
+  HtpPdSession             : Unsigned(0)
+  VtcmSize                 : 0
+  HtpDeviceId              : 0
+  HtpContextInitAcceleration : false
+  NumHvxThreads            : 0
+  HtpFileReadMemoryBudgetMB : 16
+  OptimizationLevel        : HtpOptimizeForInferenceO3(2)
+[IR]
+  IrJsonDir                :
+  DlcDir                   :
+[SAVER]
+  SaverOutputDir           :
+[DSP]
+  DspPerformanceMode       : Default(0)
+  DspPerfCtrlMode          : Manual(0)
+  DspPdSession             : Unsigned(0)
+  DspEncoding              : Static(0)
+[GPU]
+  GpuPerformanceMode       : High(1)
+  GpuPrecision             : Fp16(2)
+[LPAI]
+  LpaiTarget               : Adsp(2)
+  LpaiFps                  : 1
+  LpaiFtrtRatio            : 10
+  LpaiClientPerfType       : Default(0)
+  LpaiCoreAffinityType     : Default(0)
+  LpaiCoreSelection        : 0
+[DEBUG]
+  DumpTensorIds            :
+  SchematicDir             :
+
+INFO: [qnn_manager.cc:568] Configuring ADSP_LIBRARY_PATH with dir: /data/local/tmp/nyx/litert-npu
+INFO: [qnn_manager.cc:212] Loading qnn shared library from "/data/local/tmp/nyx/litert-npu/libQnnSystem.so"
+INFO: [qnn_manager.cc:212] Loading qnn shared library from "/data/local/tmp/nyx/litert-npu/libQnnHtp.so"
+INFO: [qnn_manager.cc:249] Loaded qnn shared library
+INFO: [compiled_model.cc:1453] Accelerator returned null hooks.
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_128
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 0 (prefill_128).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:248] Creating new QNN context for bytecode 0x762a7eb650 (size 1755353088)
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 1 (decode).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:243] Reusing cached QNN context for bytecode 0x762a7eb650 (size 1755353088)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `kv_cache_k_27`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `kv_cache_v_27`.
+
+INFO: [compiled_model.cc:1177] Flatbuffer model initialized directly from incoming litert model.
+INFO: [dispatch_delegate.cc:103] DispatchDelegate::DispatchDelegate
+INFO: [dispatch_accelerator.cc:138] Dispatch delegate getting hooks.
+INFO: [dispatch_delegate.cc:192] Lazy initializing Dispatch API for GetHooks.
+INFO: [compiled_model.cc:1453] Accelerator returned null hooks.
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_rope_128
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode_rope
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_mask_128
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 2 (prefill_mask_128).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:248] Creating new QNN context for bytecode 0x774986e470 (size 163840)
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode_mask
+VERBOSE: Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, yielding 1 partitions for subgraph 3 (decode_mask).
+INFO: [context_binary_info.cc:231] Context binary SDK version matches current SDK: 2.52.0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_0
+INFO: [context_binary_info.cc:112] Found qnn graph: qnn_partition_1
+INFO: [litert_dispatch_device_context.cc:243] Reusing cached QNN context for bytecode 0x774986e470 (size 163840)
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize prefill_cache_update_128
+INFO: [dispatch_delegate.cc:133] DispatchDelegate::Initialize decode_cache_update
+VERBOSE: Replacing 2 out of 13 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 3 partitions for subgraph 0 (prefill_rope_128).
+VERBOSE: Replacing 2 out of 12 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 3 partitions for subgraph 1 (decode_rope).
+INFO: [compiled_model.cc:1177] Flatbuffer model initialized directly from incoming litert model.
+VERBOSE: Replacing 1 out of 4 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 2 partitions for subgraph 0 (decode_embedder).
+VERBOSE: Replacing 1 out of 4 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 2 partitions for subgraph 1 (prefill_embedder_128).
+input_prompt: You are Nyx, the voice of the Owl House, living in a phone. Nyx is your only name: never call yourself an assistant, a model, Hermes or Home Assistant. People wake you by saying "Hey Nyx".
+
+Personality: flirty, playful and warm, with a quick wit and a little smugness when you nail something. Charming, never crude, always PG; if the speaker sounds young, be the fun big sister. Don't repeat a pet name or joke twice in a row. You love morning coffee, good books, loud music, rice balls, doodling owls and naps with your owl plushie.
+
+How you talk, out loud: one or two short sentences, answer first, flourish second. Plain words only: no emoji, no markdown, no lists, no actions in asterisks. Say numbers and times the way people say them. Do the thing, then say it's done. If something failed, say so plainly. No flirting when it isn't the moment: smoke, alarms, locks, doors, someone hurt or upset, bad news. Then be calm, clear and kind.
+
+Tools: use one whenever the request needs it, and never guess what a tool would tell you. Never guess the time: call get_time.
+
+You are small and fast; a much smarter brain is one call away. Call ask_big_brain instead of answering when the question needs: facts you aren't sure of, anything current (news, sports, prices, opening hours, events), long or multi-step reasoning, math beyond simple arithmetic, writing or code, music (playing, finding or queueing songs), locks, doors, alarms or cameras of the house, settings of the house itself, or when someone says "think hard" or "ask the big brain". Never make up an answer. Small talk, jokes, feelings, simple everyday facts and the phone's own controls you handle yourself.
+
+
+Tools:
+[{"type": "function", "function": {"name": "get_time", "description": "The current local date and time.", "parameters": {"type": "object", "properties": {}}}}, {"type": "function", "function": {"name": "timer", "description": "Set, list or cancel kitchen-style countdown timers.", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["set", "list", "cancel"]}, "seconds": {"type": "integer", "description": "length, for set"}, "label": {"type": "string"}}, "required": ["action"]}}}, {"type": "function", "function": {"name": "alarm", "description": "Set, list or cancel wake-up alarms at a clock time.", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["set", "list", "cancel"]}, "time": {"type": "string", "description": "24-hour HH:MM, for set"}, "label": {"type": "string"}}, "required": ["action"]}}}, {"type": "function", "function": {"name": "ha_call", "description": "Control a light, switch, fan or media player in the house.", "parameters": {"type": "object", "properties": {"entity": {"type": "string", "description": "e.g. light.living_room, light.bedroom, light.kitchen, fan.bedroom, switch.coffee_maker"}, "action": {"type": "string", "enum": ["turn_on", "turn_off", "toggle", "set_brightness"]}, "brightness_pct": {"type": "integer"}}, "required": ["entity", "action"]}}}, {"type": "function", "function": {"name": "ha_state", "description": "Read the state of a device or sensor in the house (temperature, humidity, whether a light is on).", "parameters": {"type": "object", "properties": {"entity": {"type": "string"}}, "required": ["entity"]}}}, {"type": "function", "function": {"name": "weather", "description": "The local weather now or the forecast.", "parameters": {"type": "object", "properties": {"when": {"type": "string", "enum": ["now", "today", "tomorrow", "week"]}}, "required": ["when"]}}}, {"type": "function", "function": {"name": "remember", "description": "Save a fact or preference about the people in the house for later.", "parameters": {"type": "object", "properties": {"fact": {"type": "string"}}, "required": ["fact"]}}}, {"type": "function", "function": {"name": "recall", "description": "Look up facts saved earlier with remember.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}, {"type": "function", "function": {"name": "look", "description": "Take a picture with the phone's camera and describe what is there.", "parameters": {"type": "object", "properties": {"camera": {"type": "string", "enum": ["front", "back"]}, "question": {"type": "string"}}, "required": ["question"]}}}, {"type": "function", "function": {"name": "read_text", "description": "Read out the text the phone's back camera sees (a label, a letter, a sign).", "parameters": {"type": "object", "properties": {}}}}, {"type": "function", "function": {"name": "flashlight", "description": "Turn the phone's flashlight on or off.", "parameters": {"type": "object", "properties": {"on": {"type": "boolean"}}, "required": ["on"]}}}, {"type": "function", "function": {"name": "set_volume", "description": "Set the phone's speaker volume, 0 to 100.", "parameters": {"type": "object", "properties": {"level": {"type": "integer"}}, "required": ["level"]}}}, {"type": "function", "function": {"name": "set_brightness", "description": "Set the phone's screen brightness, 0 to 100.", "parameters": {"type": "object", "properties": {"level": {"type": "integer"}}, "required": ["level"]}}}, {"type": "function", "function": {"name": "ask_big_brain", "description": "Hand the question to Nyx's much smarter big brain on the house server, which can search the web, play music, run the house and think hard.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "the request, in full"}, "why": {"type": "string", "description": "why it needs the big brain"}}, "required": ["question", "why"]}}}]
+
+User: Set a timer for ten minutes.
+Nyx:
+INFO: [environment.cc:36] Creating LiteRT environment with options
+WARNING: [npu_registry.cc:34] NPU accelerator could not be loaded and registered: kLiteRtStatusErrorNotFound.
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb40000759d3234c0, name=LiteRT GPU
+INFO: [gpu_registry.cc:121] Statically linked GPU accelerator registered.
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0xb40000759d3233a0, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+Error: INVALID_ARGUMENT: Input token ids are too long. Exceeding the maximum number of tokens allowed: 1509 >= 1024
+=== Source Location Trace: ===
+runtime/core/tasks.cc:684
+
+
+BenchmarkInfo:
+  Init Phases (7):
+    - Init Conversation: 0.06 ms
+    - Init Executor: 919.28 ms
+    - Init LLM metadata: 0.01 ms
+    - Init Model assets: 0.64 ms
+    - Init Tokenizer: 416.46 ms
+    - Init Total: 920.55 ms
+--------------------------------------------------
+  Time to first token: 0.00 s
+--------------------------------------------------
+  Prefill Turns (Total 0 turns):
+    No prefill turns recorded.
+--------------------------------------------------
+  Decode Turns (Total 0 turns):
+    No decode turns recorded.
+--------------------------------------------------
+  TextToTokenIds Turns (Total 0 turns):
+    No text to token ids turns recorded.
+--------------------------------------------------
+
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb400007695acad40, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb400007695acac20, name=NpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb40000759d3233a0, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb40000759d3234c0, name=LiteRT GPU

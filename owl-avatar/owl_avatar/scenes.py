@@ -10,6 +10,7 @@ from dataclasses import dataclass
 # where things are on the screen in today's standing pictures (480x640): her mouth, her chest (where props are held),
 # her head, the space beside it
 MOUTH, CHEST, HEAD = (238, 302), (240, 405), (240, 235)
+GUM = (228, 295)        # her pursed lips in gum-blow (the bubble grows from there): a little up and left of MOUTH
 LEFT_OF_HEAD, RIGHT_OF_HEAD = (120, 220), (360, 220)
 
 # the day between the night hours (minutes after midnight, local time)
@@ -22,6 +23,89 @@ def day_part(minute):
         if a <= minute < b:
             return name
     return None
+
+
+# her dance (phone only): a K-pop dance cover's 47 seconds, one picture per pose of the video's dancer
+# (166: her poses on the beats and halfway between, from owl-avatar/art/dance_ref.py's stick figures),
+# each held until the next
+BESTIE = (
+    ("bestie-01-1", 0.33), ("bestie-01b-1", 0.5), ("bestie-01-2", 0.33), ("bestie-01b-2", 0.34),
+    ("bestie-01-3", 0.16), ("bestie-01b-3", 0.34), ("bestie-01-4", 0.16), ("bestie-01b-4", 0.34),
+    ("bestie-01-5", 0.16), ("bestie-01b-5", 0.34), ("bestie-02-1", 0.16), ("bestie-02b-1", 0.34),
+    ("bestie-02-2", 0.16), ("bestie-02b-2", 0.34), ("bestie-02-3", 0.16), ("bestie-02b-3", 0.34),
+    ("bestie-02-4", 0.16), ("bestie-02b-4", 0.34), ("bestie-02-5", 0.16), ("bestie-02b-5", 0.34),
+    ("bestie-03-1", 0.16), ("bestie-03b-1", 0.34), ("bestie-03-2", 0.16), ("bestie-03b-2", 0.34),
+    ("bestie-03-3", 0.16), ("bestie-03b-3", 0.34), ("bestie-03-4", 0.16), ("bestie-03b-4", 0.34),
+    ("bestie-03-5", 0.33), ("bestie-03b-5", 0.5), ("bestie-04-1", 0.17), ("bestie-04b-1", 0.33),
+    ("bestie-04-2", 0.17), ("bestie-04b-2", 0.33), ("bestie-04-3", 0.17), ("bestie-04b-3", 0.33),
+    ("bestie-04-4", 0.17), ("bestie-04b-4", 0.33), ("bestie-04-5", 0.17), ("bestie-04b-5", 0.33),
+    ("bestie-05-1", 0.17), ("bestie-05b-1", 0.33), ("bestie-05-2", 0.17), ("bestie-05b-2", 0.33),
+    ("bestie-05-3", 0.33), ("bestie-05b-3", 0.5), ("bestie-05-4", 0.34), ("bestie-05b-4", 0.5),
+    ("bestie-05-5", 0.16), ("bestie-05b-5", 0.34), ("bestie-06-1", 0.16), ("bestie-06b-1", 0.34),
+    ("bestie-06-2", 0.16), ("bestie-06b-2", 0.34), ("bestie-06-3", 0.16), ("bestie-06b-3", 0.34),
+    ("bestie-06-4", 0.16), ("bestie-06b-4", 0.34), ("bestie-06-5", 0.16), ("bestie-06b-5", 0.34),
+    ("bestie-07-1", 0.16), ("bestie-07b-1", 0.34), ("bestie-07-2", 0.33), ("bestie-07b-2", 0.33),
+    ("bestie-07-3", 0.17), ("bestie-07b-3", 0.33), ("bestie-07-4", 0.17), ("bestie-07b-4", 0.33),
+    ("bestie-07-5", 0.17), ("bestie-07b-5", 0.33), ("bestie-08-1", 0.34), ("bestie-08b-1", 0.5),
+    ("bestie-08-2", 0.33), ("bestie-08b-2", 0.5), ("bestie-08-3", 0.33), ("bestie-08b-3", 0.34),
+    ("bestie-08-4", 0.16), ("bestie-08b-4", 0.34), ("bestie-08-5", 0.16), ("bestie-08b-5", 0.34),
+    ("bestie-09-1", 0.33), ("bestie-09b-1", 0.33), ("bestie-09-2", 0.34), ("bestie-09b-2", 0.33),
+    ("bestie-09-3", 0.17), ("bestie-09b-3", 0.33), ("bestie-09-4", 0.17), ("bestie-09b-4", 0.33),
+    ("bestie-09-5", 0.17), ("bestie-09b-5", 0.33), ("bestie-10-1", 0.33), ("bestie-10b-1", 0.34),
+    ("bestie-10-2", 0.16), ("bestie-10b-2", 0.34), ("bestie-10-3", 0.16), ("bestie-10b-3", 0.34),
+    ("bestie-10-4", 0.16), ("bestie-10b-4", 0.34), ("bestie-10-5", 0.33), ("bestie-10b-5", 0.5),
+    ("bestie-11-1", 0.33), ("bestie-11b-1", 0.34), ("bestie-11-2", 0.16), ("bestie-11b-2", 0.34),
+    ("bestie-11-3", 0.33), ("bestie-11b-3", 0.33), ("bestie-11-4", 0.17), ("bestie-11b-4", 0.33),
+    ("bestie-11-5", 0.34), ("bestie-11b-5", 0.33), ("bestie-12-1", 0.33), ("bestie-12b-1", 0.34),
+    ("bestie-12-2", 0.16), ("bestie-12b-2", 0.34), ("bestie-12-3", 0.16), ("bestie-12b-3", 0.34),
+    ("bestie-12-4", 0.16), ("bestie-12b-4", 0.34), ("bestie-12-5", 0.16), ("bestie-12b-5", 0.34),
+    ("bestie-13-1", 0.16), ("bestie-13b-1", 0.34), ("bestie-13-2", 0.33), ("bestie-13b-2", 0.33),
+    ("bestie-13-3", 0.17), ("bestie-13b-3", 0.33), ("bestie-13-4", 0.17), ("bestie-13b-4", 0.33),
+    ("bestie-13-5", 0.17), ("bestie-13b-5", 0.33), ("bestie-14-1", 0.17), ("bestie-14b-1", 0.33),
+    ("bestie-14-2", 0.34), ("bestie-14b-2", 0.5), ("bestie-14-3", 0.16), ("bestie-14b-3", 0.34),
+    ("bestie-14-4", 0.16), ("bestie-14b-4", 0.34), ("bestie-14-5", 0.16), ("bestie-14b-5", 0.34),
+    ("bestie-15-1", 0.33), ("bestie-15b-1", 0.5), ("bestie-15-2", 0.17), ("bestie-15b-2", 0.33),
+    ("bestie-15-3", 0.17), ("bestie-15b-3", 0.33), ("bestie-15-4", 0.17), ("bestie-15b-4", 0.33),
+    ("bestie-15-5", 0.17), ("bestie-15b-5", 0.33), ("bestie-16-1", 0.17), ("bestie-16b-1", 0.33),
+    ("bestie-16-2", 0.17), ("bestie-16b-2", 0.33), ("bestie-16-3", 0.33), ("bestie-16b-3", 0.34),
+    ("bestie-16-4", 0.16), ("bestie-16b-4", 0.34), ("bestie-16-5", 0.16), ("bestie-16b-5", 0.34),
+    ("bestie-17-1", 0.16), ("bestie-17b-1", 0.34), ("bestie-17-2", 0.16), ("bestie-17b-2", 0.34),
+    ("bestie-17-3", 0.16), ("bestie-17b-3", 0.34),
+)
+
+# Between some of the dance's poses: RIFE's in-betweens (art/inbetween.py), where her move is small enough for it to
+# draw (her arms and legs smear on the big ones, which stay a quick cut). A pose here gets its in-betweens to the next
+# pose: <pose>-i1.. (INBETWEEN_FPS of them a second of its hold), its hold shared out evenly among them. Chosen by
+# their ghost score (under 0.03: how much of her RIFE draws half-clear) and by eye, 2026-12-14.
+INBETWEEN_FPS = 12
+INBETWEEN = frozenset({
+    "bestie-01-1", "bestie-01-2", "bestie-01-3", "bestie-01-4", "bestie-01-5", "bestie-01b-2", "bestie-01b-3",
+    "bestie-01b-4", "bestie-02-1", "bestie-02-2", "bestie-02-3", "bestie-02-4", "bestie-02-5", "bestie-03-1",
+    "bestie-03-2", "bestie-03-3", "bestie-03-4", "bestie-03-5", "bestie-03b-1", "bestie-03b-2", "bestie-03b-3",
+    "bestie-03b-4", "bestie-04-2", "bestie-04-4", "bestie-04-5", "bestie-04b-1", "bestie-05-1", "bestie-05-2",
+    "bestie-05-3", "bestie-05-4", "bestie-05-5", "bestie-05b-3", "bestie-06-1", "bestie-06-2", "bestie-06-3",
+    "bestie-06-4", "bestie-06-5", "bestie-07-1", "bestie-07-2", "bestie-07-3", "bestie-07-4", "bestie-07-5",
+    "bestie-07b-1", "bestie-07b-2", "bestie-07b-3", "bestie-08-4", "bestie-08-5", "bestie-08b-3", "bestie-08b-4",
+    "bestie-08b-5", "bestie-09-1", "bestie-09-2", "bestie-09-3", "bestie-09-4", "bestie-09-5", "bestie-10-1",
+    "bestie-10-2", "bestie-10-3", "bestie-10-4", "bestie-10-5", "bestie-10b-5", "bestie-11-1", "bestie-11-3",
+    "bestie-11-4", "bestie-12-2", "bestie-12-3", "bestie-12-4", "bestie-12-5", "bestie-13-3", "bestie-13-4",
+    "bestie-13-5", "bestie-13b-2", "bestie-13b-4", "bestie-14-2", "bestie-14-3", "bestie-14-4", "bestie-14-5",
+    "bestie-15-1", "bestie-15-3", "bestie-15-4", "bestie-15-5", "bestie-15b-1", "bestie-16-1", "bestie-16-2",
+    "bestie-16-3", "bestie-16-4", "bestie-16-5", "bestie-16b-3", "bestie-17-1", "bestie-17-2", "bestie-17-3"})
+
+
+def inbetweens(hold):
+    """How many in-betweens a pose held this long gets."""
+    return max(0, round(hold * INBETWEEN_FPS) - 1)
+
+
+def smoothed(steps, which=INBETWEEN):
+    """steps with the in-betweens of the poses in which put in (the last step's move is out of the action: none)."""
+    out = []
+    for i, (f, d) in enumerate(steps):
+        n = inbetweens(d) if f in which and i < len(steps) - 1 else 0
+        out += [(f, round(d / (n + 1), 4))] + [(f"{f}-i{k}", round(d / (n + 1), 4)) for k in range(1, n + 1)]
+    return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -47,6 +131,13 @@ class Scene:
     def frames(self):
         return {f for f, _ in self.loop + self.action + self.wake}
 
+
+# the phone's emote button (phone only): scenes to play on demand, in the menu's order, each with its label there. A
+# scene with an action plays it once (after a moment of its loop); one without plays a while (EMOTE_S); then she goes
+# back to what she was doing. A new dance: draw it as a scene, then list it here.
+EMOTES = (("bestie", "BESTie dance"), ("dance", "Groove"), ("headphones", "Headphones"), ("posing", "Strike a pose"),
+          ("jumping", "Jumping jacks"), ("gum", "Bubble gum"))
+EMOTE_S = 15.0
 
 SCENES = [
     Scene("coffee", outfit="bathrobe", parts=("morning",),
@@ -92,7 +183,34 @@ SCENES = [
     Scene("workout", outfit="workout", parts=("morning", "afternoon"),
           loop=(("workout-down", 1.0), ("workout-up", 1.0)),
           wake=(("workout-wake", 0.5),),
+          fx=(("sparkles", CHEST), ("sweat", RIGHT_OF_HEAD)), variant="jumping"),
+    # full body only (the phone): jumping jacks in her hot pink sneakers, now and then instead of the dumbbells
+    Scene("jumping", outfit="workout", weight=0,
+          loop=(("jj-open", 0.35), ("jj-closed", 0.35)),
+          wake=(("jj-closed", 0.25), ("workout-wake", 0.5)),
           fx=(("sparkles", CHEST), ("sweat", RIGHT_OF_HEAD))),
+    # full body only (the phone): thoughtfully enjoying a lollipop
+    Scene("lollipop", parts=("midday", "afternoon", "evening"),
+          loop=(("lolly-think", 9),), every=(7, 12), action=(("lolly-savor", 2.0),),
+          wake=(("lolly-wake", 0.5),),
+          action_fx=(("hearts", RIGHT_OF_HEAD),)),
+    # full body only (the phone): fashion poses in her red stilettos
+    Scene("posing", parts=("afternoon", "evening"),
+          loop=(("pose-1", 2.2), ("pose-2", 2.2), ("pose-3", 2.2)),
+          wake=(("pose-wake", 0.5),),
+          fx=(("sparkles", CHEST),), wake_fx=(("sweat", RIGHT_OF_HEAD),)),
+    # full body only (the phone): bopping to the music, now and then the whole dance
+    Scene("bestie", parts=("afternoon", "evening"),
+          loop=(("bestie-01-1", 0.45), ("bestie-01b-1", 0.45)), tilt=3, every=(20, 45),
+          action=smoothed(BESTIE),
+          wake=(("bestie-17-1", 0.6),),
+          fx=(("notes", HEAD),), action_fx=(("notes-lots", HEAD),), wake_fx=(("sparkle-pop", HEAD),)),
+    # full body only (the phone): softly dancing to the music in her pink headphones, eyes closed
+    Scene("headphones", parts=("morning", "afternoon", "evening"),
+          loop=(("phones-1", 0.8), ("phones-2", 0.8), ("phones-3", 0.7), ("phones-5", 0.8), ("phones-3", 0.7),
+                ("phones-4", 0.6)), tilt=3,
+          wake=(("phones-6", 0.6),),
+          fx=(("notes", HEAD),), wake_fx=(("sweat", RIGHT_OF_HEAD),)),
     Scene("rain", parts=("morning", "midday", "afternoon", "evening"), weather="rain",
           loop=(("rain", 9),), every=(8, 12), action=(("rain-catch", 2.0),),
           wake=(("rain-wake", 0.4),),
@@ -132,4 +250,7 @@ PLACEHOLDERS = {
     "snow": "neutral-1", "snow-breath": "neutral-3", "snow-wake": "happy-1",
     "sun-sip": "neutral-3", "sun-fan": "smug-3", "sun-wake": "wink-4",
     "sleep": "neutral-3", "sleep-deep": "neutral-3", "sleep-wake": "neutral-2",
+    "jj-open": "excited-1", "jj-closed": "neutral-1",
+    "lolly-think": "thinking-1", "lolly-savor": "happy-2", "lolly-wake": "happy-1",
+    "pose-1": "wink-4", "pose-2": "smug-3", "pose-3": "happy-1", "pose-wake": "surprised-1",
 }

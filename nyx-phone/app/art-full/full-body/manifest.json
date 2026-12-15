@@ -1,0 +1,615 @@
+{
+ "bases": [
+  "cheer.webp",
+  "puzzled.webp",
+  "stand.webp"
+ ],
+ "bg": [
+  51,
+  63,
+  79
+ ],
+ "feet": {
+  "cheer.webp": [
+   355,
+   477,
+   1846,
+   578,
+   672,
+   1878
+  ],
+  "puzzled.webp": [
+   355,
+   476,
+   1846,
+   578,
+   672,
+   1878
+  ],
+  "stand.webp": [
+   355,
+   477,
+   1846,
+   578,
+   672,
+   1878
+  ]
+ },
+ "format": "webp",
+ "frames": {
+  "confused-1": "puzzled-worried+wavy.webp",
+  "confused-1.closed": "puzzled-closed+wavy.webp",
+  "confused-1.half": "puzzled-weary+wavy.webp",
+  "confused-2": "puzzled-worried+wavy+drops.webp",
+  "confused-2.closed": "puzzled-closed+wavy+drops.webp",
+  "confused-2.half": "puzzled-weary+wavy+drops.webp",
+  "confused-3": "worried+frown+drops.webp",
+  "confused-3.closed": "closed+frown+drops.webp",
+  "confused-3.half": "weary+frown+drops.webp",
+  "confused-4": "worried+wavy+drops.webp",
+  "confused-4.closed": "closed+wavy+drops.webp",
+  "confused-4.half": "weary+wavy+drops.webp",
+  "error-1": "weary+frown+drops.webp",
+  "error-1.closed": "closed+frown+drops.webp",
+  "error-2": "worried+o+drops.webp",
+  "error-2.closed": "closed+o+drops.webp",
+  "error-2.half": "weary+o+drops.webp",
+  "error-3": "wide+wavy+drops.webp",
+  "error-3.closed": "closed+wavy+drops.webp",
+  "error-3.half": "weary+wavy+drops.webp",
+  "error-4": "worried+sad+drops.webp",
+  "error-4.closed": "closed+sad+drops.webp",
+  "error-4.half": "weary+sad+drops.webp",
+  "excited-1": "cheer-wide+o.webp",
+  "excited-1.closed": "cheer-closed+o.webp",
+  "excited-1.half": "cheer-weary+o.webp",
+  "excited-2": "cheer-wide+open.webp",
+  "excited-2.closed": "cheer-closed+open.webp",
+  "excited-2.half": "cheer-weary+open.webp",
+  "excited-3": "cheer-closed+open.webp",
+  "excited-4": "cheer-wide+grin.webp",
+  "excited-4.closed": "cheer-closed+grin.webp",
+  "excited-4.half": "cheer-weary+grin.webp",
+  "happy-1": "wide+smile.webp",
+  "happy-1.closed": "closed+smile.webp",
+  "happy-1.half": "weary+smile.webp",
+  "happy-2": "closed+smile.webp",
+  "happy-3": "closed+grin.webp",
+  "happy-4": "closed+open.webp",
+  "neutral-1": "calm+smile.webp",
+  "neutral-1.closed": "closed+smile.webp",
+  "neutral-1.half": "weary+smile.webp",
+  "neutral-1.talk1": "calm+talk.webp",
+  "neutral-1.talk1.closed": "closed+talk.webp",
+  "neutral-1.talk2": "calm+o.webp",
+  "neutral-1.talk2.closed": "closed+o.webp",
+  "neutral-1.talk3": "calm+osmall.webp",
+  "neutral-1.talk3.closed": "closed+osmall.webp",
+  "neutral-1.talk4": "calm+open.webp",
+  "neutral-1.talk4.closed": "closed+open.webp",
+  "neutral-2": "weary+smile.webp",
+  "neutral-2.closed": "closed+smile.webp",
+  "neutral-3": "closed+smile.webp",
+  "sad-1": "worried+frown.webp",
+  "sad-1.closed": "closed+frown.webp",
+  "sad-1.half": "weary+frown.webp",
+  "shy-1": "calm+smile.webp",
+  "shy-1.closed": "closed+smile.webp",
+  "shy-1.half": "weary+smile.webp",
+  "shy-2": "weary+smile.webp",
+  "shy-2.closed": "closed+smile.webp",
+  "shy-3": "closed+smile.webp",
+  "shy-4": "weary+smile.webp",
+  "shy-4.closed": "closed+smile.webp",
+  "smug-1": "calm+smile.webp",
+  "smug-1.closed": "closed+smile.webp",
+  "smug-1.half": "weary+smile.webp",
+  "smug-2": "weary+smile.webp",
+  "smug-2.closed": "closed+smile.webp",
+  "smug-3": "weary+smug.webp",
+  "smug-3.closed": "closed+smug.webp",
+  "smug-4": "weary+smile.webp",
+  "smug-4.closed": "closed+smile.webp",
+  "surprised-1": "calm+osmall.webp",
+  "surprised-1.closed": "closed+osmall.webp",
+  "surprised-1.half": "weary+osmall.webp",
+  "surprised-2": "puzzled-wide+osmall.webp",
+  "surprised-2.closed": "puzzled-closed+osmall.webp",
+  "surprised-2.half": "puzzled-weary+osmall.webp",
+  "talking-1": "calm+talk.webp",
+  "talking-1.closed": "closed+talk.webp",
+  "talking-1.half": "weary+talk.webp",
+  "thinking-1": "puzzled-up-r+flat.webp",
+  "thinking-2": "puzzled-up-l+flat.webp",
+  "thinking-3": "puzzled-up-r+wavy.webp",
+  "thinking-4": "puzzled-up-l+osmall.webp",
+  "wink-1": "calm+smile.webp",
+  "wink-1.closed": "closed+smile.webp",
+  "wink-1.half": "weary+smile.webp",
+  "wink-2": "weary+smile.webp",
+  "wink-2.closed": "closed+smile.webp",
+  "wink-3": "closed+smile.webp",
+  "wink-4": "closed+grin.webp"
+ },
+ "full": true,
+ "fx": {
+  "fx-think-1": {
+   "file": "fx-think-1.png",
+   "pos": [
+    338,
+    138
+   ]
+  },
+  "fx-think-2": {
+   "file": "fx-think-2.png",
+   "pos": [
+    338,
+    104
+   ]
+  },
+  "fx-think-3": {
+   "file": "fx-think-3.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-4": {
+   "file": "fx-think-4.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-5": {
+   "file": "fx-think-5.png",
+   "pos": [
+    335,
+    20
+   ]
+  },
+  "fx-think-6": {
+   "file": "fx-think-6.png",
+   "pos": [
+    335,
+    20
+   ]
+  }
+ },
+ "fx_nudge": {
+  "fx-listen": [
+   0,
+   -150
+  ],
+  "fx-zzz": [
+   0,
+   50
+  ]
+ },
+ "head": [
+  234,
+  260
+ ],
+ "heads": {
+  "cheer.webp": [
+   540,
+   330
+  ],
+  "puzzled.webp": [
+   540,
+   330
+  ],
+  "stand.webp": [
+   540,
+   330
+  ]
+ },
+ "hoop": {
+  "at": [
+   615,
+   404
+  ],
+  "file": "hoop.png",
+  "pivot": [
+   24.07,
+   6.39
+  ]
+ },
+ "map": [
+  0.72233,
+  68.17,
+  -22.86
+ ],
+ "patches": {
+  "calm+o.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "calm+open.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "calm+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "calm+smile.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "calm+talk.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "cheer-closed+grin.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-closed+o.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-closed+open.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-weary+grin.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-weary+o.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-weary+open.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-wide+grin.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-wide+o.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "cheer-wide+open.webp": {
+   "at": [
+    471,
+    276
+   ],
+   "base": "cheer.webp"
+  },
+  "closed+frown+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+frown.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+grin.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+o+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+o.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+open.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+sad+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+smile.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+smug.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+talk.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "closed+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "puzzled-closed+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-closed+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-closed+wavy.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-up-l+flat.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-up-l+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-up-r+flat.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-up-r+wavy.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-weary+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-weary+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-weary+wavy.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-wide+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-worried+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "puzzled-worried+wavy.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "puzzled.webp"
+  },
+  "weary+frown+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+frown.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+o+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+osmall.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+sad+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+smile.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+smug.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+talk.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "weary+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "wide+smile.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "wide+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "worried+frown+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "worried+frown.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "worried+o+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "worried+sad+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  },
+  "worried+wavy+drops.webp": {
+   "at": [
+    471,
+    201
+   ],
+   "base": "stand.webp"
+  }
+ },
+ "set": "body",
+ "size": [
+  1080,
+  1920
+ ]
+}

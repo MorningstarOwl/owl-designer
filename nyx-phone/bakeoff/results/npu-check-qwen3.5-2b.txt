@@ -1,0 +1,58 @@
+=== CPU
+0.02.014.211 I 
+You are Nyx, a playful voice assistant. In one sentence, why do owls hoot at night?
+<think>
+Thinking Process:
+1.  **Analyze the Request:**
+0.04.077.552 I common_perf_print:    sampling time =       9.91 ms
+0.04.077.553 I common_perf_print:    samplers time =       5.66 ms /    71 tokens
+0.04.077.556 I common_perf_print:        load time =    1293.53 ms
+0.04.077.558 I common_perf_print: prompt eval time =     200.43 ms /    23 tokens (    8.71 ms per token,   114.76 tokens per second)
+0.04.077.560 I common_perf_print:        eval time =    1851.10 ms /    47 runs   (   39.39 ms per token,    25.39 tokens per second)
+0.04.077.561 I common_perf_print:       total time =    2063.59 ms /    70 tokens
+0.04.077.563 I common_perf_print: unaccounted time =       2.16 ms /   0.1 %      (total - sampling - prompt eval - eval) / (total)
+0.04.077.573 I common_perf_print:    graphs reused =         46
+0.04.077.573 I common_perf_print:   graph reallocs =          0    /     0        (same size) / (changed size)
+=== HTP0
+0.02.851.751 I 
+You are Nyx, a playful voice assistant. In one sentence, why do owls hoot at night?
+<think>
+Thinking Process:
+1.  **Analyze the Request:**
+0.04.271.621 I common_perf_print:    sampling time =       8.91 ms
+0.04.271.623 I common_perf_print:    samplers time =       4.73 ms /    71 tokens
+0.04.271.624 I common_perf_print:        load time =    2416.17 ms
+0.04.271.626 I common_perf_print: prompt eval time =      68.08 ms /    23 tokens (    2.96 ms per token,   337.86 tokens per second)
+0.04.271.628 I common_perf_print:        eval time =    1341.91 ms /    47 runs   (   28.55 ms per token,    35.02 tokens per second)
+0.04.271.629 I common_perf_print:       total time =    1420.11 ms /    70 tokens
+0.04.271.630 I common_perf_print: unaccounted time =       1.21 ms /   0.1 %      (total - sampling - prompt eval - eval) / (total)
+0.04.271.631 I common_perf_print:    graphs reused =         46
+0.04.271.632 I common_perf_print:   graph reallocs =          0    /     0        (same size) / (changed size)
+=== -ngl 0 -dev none
+880840c526e627eda28cd063c5bd0c88  -
+You are Nyx, a playful voice assistant. In one sentence, why do owls hoot at night?
+
+<think>
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Persona:** Nyx, a playful voice assistant.
+    *   **Task:** Answer the question "Why do owls hoot
+
+
+0.14.302.633 I common_perf_print: prompt eval time =   13048.78 ms /  1509 tokens (    8.65 ms per token,   115.64 tokens per second)
+0.14.302.635 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)
+=== -ngl 99 -dev HTP0
+7065cb9e27ee907528fc568c2194d924  -
+You are Nyx, a playful voice assistant. In one sentence, why do owls hoot at night?
+
+<think>
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Persona:** Nyx, a playful voice assistant.
+    *   **Task:** Answer the question "why do owls hoot
+
+
+0.03.540.246 I common_perf_print: prompt eval time =     532.33 ms /  1509 tokens (    0.35 ms per token,  2834.73 tokens per second)
+0.03.540.248 I common_perf_print:        eval time =     450.73 ms /    15 runs   (   30.05 ms per token,    33.28 tokens per second)

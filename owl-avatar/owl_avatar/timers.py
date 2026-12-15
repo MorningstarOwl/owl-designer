@@ -4,7 +4,8 @@ The engine's voice status carries `timers` (owl-node voice.py): id, name, total_
 seconds; the engine runs on this same machine, so the clocks agree), active (False = paused) and ringing (it ran out
 and the alarm sounds). Each timer gets a card: a ring that empties as time runs out, its name, and the time left.
 A finished one becomes a big flashing "Time's up!" card until the alarm is silenced (the wake word or a tap) and the
-engine drops it. Drawn in code with pygame, like fx.py; the surface is redrawn only when what it shows changes
+engine drops it. When the engine plays the hub's alarm music for it (owl-node's timer_alarm), alarms.py's Stop card
+takes over and says "Time's up!" (app.py leaves the ringing timer out of these cards then). Drawn in code with pygame, like fx.py; the surface is redrawn only when what it shows changes
 (once a second while counting, a few times a second while ringing).
 """
 import math
@@ -79,8 +80,8 @@ class TimerCards:
     """surface(now, timers) -> (a full-screen transparent overlay, or None when there are no timers). The same
     surface object comes back while nothing on it changed, so the app can tell when to redraw."""
 
-    def __init__(self, size=(480, 640)):
-        self.size = size
+    def __init__(self, size=(480, 640), bottom=MARGIN):
+        self.size, self.bottom = size, bottom             # bottom: room kept free below the cards (the alarm button)
         self.key, self.surf = None, None
 
     @staticmethod
@@ -100,7 +101,7 @@ class TimerCards:
             return self.surf
         W, H = self.size
         s = pygame.Surface((W, H), pygame.SRCALPHA)
-        y = H - MARGIN
+        y = H - self.bottom
         more = len(ts) - len(shown)
         if more:
             f = _font(18)

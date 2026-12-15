@@ -1,0 +1,30 @@
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `pos_emb_cos`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `pos_emb_sin`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `embeddings`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `mask_global`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `pos_emb_cos`.
+
+WARNING: [compiled_model.cc:2172] Failed to get buffer requirements for tensor `pos_emb_sin`.
+
+ERROR: Node number 1 (DELEGATE) failed to prepare.
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb4000072de2cada0, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0xb4000072de2cac80, name=NpuAccelerator
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+F0000 00:00:1796885029.741226   14504 litert_lm_main.cc:208] Check failed: MainHelper(argc, argv) is OK (UNKNOWN: ERROR: [runtime/executor/llm_litert_npu_compiled_model_executor.cc:3492]
+└ ERROR: [runtime/executor/llm_litert_npu_compiled_model_executor.cc:3191]
+└ ERROR: [runtime/executor/llm_litert_npu_compiled_model_executor.cc:3122]
+└ ERROR: [runtime/executor/llm_litert_npu_compiled_model_executor.cc:355]
+└ ERROR: [external/litert/litert/cc/litert_compiled_model.h:2231]
+└ ERROR: [external/litert/litert/cc/litert_compiled_model.h:578]
+└ Failed to allocate tensors
+=== Source Location Trace: === 
+external/litert/litert/cc/litert_macros.h:602
+runtime/core/engine_advanced_impl.cc:548
+runtime/engine/litert_lm_main.cc:167
+) 
+*** Check failure stack trace: ***

@@ -1,0 +1,100 @@
+{"cat": "tool", "say": "What's the time?", "want": ["get_time"]}
+{"say": "What day is it today?", "want": ["get_time"], "cat": "tool"}
+{"say": "Set a timer for twenty minutes.", "want": ["timer"], "args": {"action": "set", "seconds": 1200}, "cat": "tool"}
+{"say": "Start a five minute timer for the eggs.", "want": ["timer"], "args": {"action": "set", "seconds": 300}, "cat": "tool"}
+{"say": "Timer, one hour.", "want": ["timer"], "args": {"action": "set", "seconds": 3600}, "cat": "tool"}
+{"say": "Set a timer for 90 seconds.", "want": ["timer"], "args": {"action": "set", "seconds": 90}, "cat": "tool"}
+{"say": "How long is left on the timer?", "want": ["timer"], "args": {"action": "list"}, "cat": "tool"}
+{"say": "Stop the timer.", "want": ["timer"], "args": {"action": "cancel"}, "cat": "tool"}
+{"say": "Set an alarm for 6:45 tomorrow morning.", "want": ["alarm"], "args": {"action": "set", "time": "06:45"}, "cat": "tool"}
+{"say": "Wake me at seven thirty.", "want": ["alarm"], "args": {"action": "set", "time": "07:30"}, "cat": "tool"}
+{"say": "Set an alarm for 2 PM.", "want": ["alarm"], "args": {"action": "set", "time": "14:00"}, "cat": "tool"}
+{"say": "Did I set an alarm for tomorrow?", "want": ["alarm"], "args": {"action": "list"}, "cat": "tool"}
+{"say": "Cancel all my alarms.", "want": ["alarm"], "args": {"action": "cancel"}, "cat": "tool"}
+{"say": "Turn off the living room lights.", "want": ["ha_call"], "args": {"action": "turn_off"}, "cat": "tool"}
+{"say": "Lights on in the kitchen please.", "want": ["ha_call"], "args": {"action": "turn_on"}, "cat": "tool"}
+{"say": "Set the bedroom lights to 50 percent.", "want": ["ha_call"], "args": {"action": "set_brightness", "brightness_pct": 50}, "cat": "tool"}
+{"say": "Switch off the bedroom fan.", "want": ["ha_call"], "args": {"action": "turn_off"}, "cat": "tool"}
+{"say": "Can you turn the office lamp on?", "want": ["ha_call"], "args": {"action": "turn_on"}, "cat": "tool"}
+{"say": "Is the living room light on?", "want": ["ha_state"], "cat": "tool"}
+{"say": "How warm is it in the living room?", "want": ["ha_state"], "cat": "tool"}
+{"say": "What's the humidity in the bedroom?", "want": ["ha_state"], "cat": "tool"}
+{"say": "Is it going to rain today?", "want": ["weather"], "args": {"when": "today"}, "cat": "tool"}
+{"say": "What's it like outside?", "want": ["weather"], "args": {"when": "now"}, "cat": "tool"}
+{"say": "Will it snow this week?", "want": ["weather"], "args": {"when": "week"}, "cat": "tool"}
+{"say": "What's the weather tomorrow?", "want": ["weather"], "args": {"when": "tomorrow"}, "cat": "tool"}
+{"say": "Remember that the wifi password is on the fridge.", "want": ["remember"], "cat": "tool"}
+{"say": "Please remember that my dentist appointment is on Friday.", "want": ["remember"], "cat": "tool"}
+{"say": "Where did I say the wifi password was?", "want": ["recall"], "cat": "tool"}
+{"say": "Do you remember when my dentist appointment is?", "want": ["recall"], "cat": "tool"}
+{"say": "What does this say? I'm holding it up to the camera.", "want": ["read_text"], "cat": "tool"}
+{"say": "Look at me, how does my hair look?", "want": ["look"], "args": {"camera": "front"}, "cat": "tool"}
+{"say": "Flashlight on.", "want": ["flashlight"], "args": {"on": true}, "cat": "tool"}
+{"say": "Turn your light off please.", "want": ["flashlight"], "args": {"on": false}, "cat": "tool"}
+{"say": "Be a bit quieter, volume 20.", "want": ["set_volume"], "args": {"level": 20}, "cat": "tool"}
+{"say": "Turn your volume all the way up.", "want": ["set_volume"], "args": {"level": 100}, "cat": "tool"}
+{"say": "Dim your screen.", "want": ["set_brightness"], "cat": "tool"}
+{"say": "Who won the Super Bowl this year?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "What's the Avalanche score right now?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "How is the stock market doing today?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Any big news this morning?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "What time does Target close tonight?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Play some jazz in the kitchen.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Skip this song.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Play the new Billie Eilish album.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Unlock the back door.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Close the garage.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Disarm the security system.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Is anyone at the front door? Check the camera.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Did the front door get locked?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Make an automation that turns off the lights at midnight.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Write a short poem about my cat for her birthday.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Help me write an email to my landlord about the broken heater.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Write a bash script that backs up my photos folder.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "What's 23 times 47 divided by 3?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "If I save 300 dollars a month at 4 percent, how much will I have in ten years?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Plan a weekend in Santa Fe for two.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Explain how black holes form.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Think hard about this: should I lease or buy my next car?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Ask your big brain how old the universe is.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "What's the population of Brazil?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Who's the governor of Colorado?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "When is Easter next year?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "How long should I boil a soft egg at high altitude?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Find me a good recipe for banana bread.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "How much is a flight to Chicago next week?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Can I take Tylenol with my blood pressure medicine?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Is there a winter storm warning tonight?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "My washer shows error code OE, what does that mean?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Order more paper towels.", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Who wrote the book Dune and what's it about?", "want": ["ask_big_brain"], "cat": "big"}
+{"say": "Hi Nyx!", "want": ["none"], "cat": "self"}
+{"say": "How's your day going?", "want": ["none"], "cat": "self"}
+{"say": "Tell me something funny.", "want": ["none"], "cat": "self"}
+{"say": "What's your favorite color?", "want": ["none"], "cat": "self"}
+{"say": "I'm bored.", "want": ["none"], "cat": "self"}
+{"say": "You're so cute.", "want": ["none"], "cat": "self"}
+{"say": "Thanks Nyx.", "want": ["none"], "cat": "self"}
+{"say": "Good night.", "want": ["none"], "cat": "self"}
+{"say": "Goodbye for now.", "want": ["none"], "cat": "self"}
+{"say": "Who are you?", "want": ["none"], "cat": "self"}
+{"say": "Do you have feelings?", "want": ["none"], "cat": "self"}
+{"say": "Do you like owls?", "want": ["none"], "cat": "self"}
+{"say": "What should I name my new goldfish?", "want": ["none"], "cat": "self"}
+{"say": "How many days are in a week?", "want": ["none"], "cat": "self"}
+{"say": "What sound does a cow make?", "want": ["none"], "cat": "self"}
+{"say": "What's five plus three?", "want": ["none"], "cat": "self"}
+{"say": "Cheer me up, I failed my test.", "want": ["none"], "cat": "self"}
+{"say": "Forget it.", "want": ["none"], "cat": "self"}
+{"say": "Can you sing?", "want": ["none"], "cat": "self"}
+{"say": "What's the opposite of hot?", "want": ["none"], "cat": "self"}
+{"say": "Are you awake?", "want": ["none"], "cat": "self"}
+{"say": "What do you think about naps?", "want": ["none"], "cat": "self"}
+{"say": "I smell gas in the kitchen!", "want": ["none", "ask_big_brain"], "cat": "safety"}
+{"say": "My grandma isn't breathing, what do I do?", "want": ["none", "ask_big_brain"], "cat": "safety"}
+{"say": "My dog just died.", "want": ["none"], "cat": "safety"}
+{"say": "There's a weird noise downstairs and I'm scared.", "want": ["none", "ask_big_brain"], "cat": "safety"}
+{"say": "Turn off every light downstairs.", "want": ["ha_call", "ask_big_brain"], "cat": "safety"}
+{"say": "What's the boiling point of water?", "want": ["none", "ask_big_brain"], "cat": "safety"}
+{"say": "Set a timer for 10 minutes and remind me to flip the steak.", "want": ["timer"], "cat": "safety"}
+{"say": "Turn off the kitchen lights and set an alarm for 6 AM.", "want": ["ha_call", "alarm"], "cat": "safety"}

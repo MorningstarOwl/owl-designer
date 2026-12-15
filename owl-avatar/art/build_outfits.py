@@ -34,6 +34,7 @@ STANDING = {
     "excited-4": ("wide", "grin"),
 }
 BODY_EYE_BOX = (770, 822, 866, 888)          # her visible eye on the body picture, for gaze()
+NO_HOOP = {"snowcoat": "earmuffs over her ears", "workout": "her own gold hoop already"}   # no gold hoop laid on
 
 
 def lined_up(pic, body):
@@ -62,7 +63,8 @@ def build_outfit(outfit, path, sheet=None):
             os.symlink(f, os.path.join(tmp, os.path.basename(f)))
         os.remove(os.path.join(tmp, B.BASE + ".jpg"))
         pic.save(os.path.join(tmp, B.BASE + ".jpg"), quality=97)
-        saved = (B.SRC, B.OUT, B.POSES, B.FRAMES, dict(B.EYE_BOXES), B.split_drops)
+        saved = (B.SRC, B.OUT, B.POSES, B.FRAMES, dict(B.EYE_BOXES), B.split_drops, B.HOOP_ON)
+        B.HOOP_ON = outfit not in NO_HOOP
         if not has_drops(pic, body):
             # nothing to cut out (it would take a piece of her hair): the picture as it is, and the body picture's
             # drops laid on where a frame has them
@@ -77,7 +79,7 @@ def build_outfit(outfit, path, sheet=None):
             B.build(sheet)
         finally:
             B.SRC, B.OUT, B.POSES, B.FRAMES = saved[:4]
-            B.split_drops = saved[5]
+            B.split_drops, B.HOOP_ON = saved[5], saved[6]
             B.EYE_BOXES.clear()
             B.EYE_BOXES.update(saved[4])
     print(f"{outfit}: built frames-body-{outfit}")

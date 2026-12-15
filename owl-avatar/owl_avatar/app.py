@@ -23,13 +23,23 @@ import pygame
 from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
-from .scenes import PLACEHOLDERS
-from .timers import TimerCards, demo as demo_timers, frame_interval
+from . import soft
+from .scenes import BY_NAME, PLACEHOLDERS
 from .weather import HomeAssistant
+from .alarms import AlarmBook, AlarmScreen
+from .timers import TimerCards, demo as demo_timers, frame_interval
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
 TAP_GAP_S = 1.5
+TIMER_BOTTOM = 80                                 # the timer cards sit above the alarm button (alarms.py, bottom left)
+SETTINGS = os.path.join(ASSETS, "settings")     # the painted places behind her (art/build_full.py, as on the phone)
+SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom",
+                 "coffee": "kitchen", "snack": "kitchen", "celery": "kitchen",
+                 "reading": "living", "sketching": "living", "dozing": "living", "workout": "gym", "jumping": "gym"}
+INDOOR = {"room", "kitchen", "living", "gym"}     # in the evening and at night: their <name>-night, else the night room
+OUTFIT_SETTING = {"nightgown": "bedroom", "bikini": "beach", "snowcoat": "snow"}
+SETTING_FADE_S = 1.0
 
 
 def log(*a):
@@ -37,6 +47,7 @@ def log(*a):
 
 
 FADE_S = 0.16          # frame mode: the cross-fade between two expressions
+STEP_FADE_S = 0.05                     # between two pictures of a scene (the phone does the same)
 FX_NUDGE = {"fx-listen": (0, -170)}   # frame mode: the arcs go above her head (her hair fills the sides)
 
 
@@ -45,7 +56,9 @@ class Rig:
 
     layers   assets/<layer>.png + manifest.json: a face in parts (art/LAYERS.md), swapped and moved separately
     frames   assets/frames-<set>/: whole pictures cut from an expression sheet (art/slice_sheets.py), one per pose,
-             JPEGs that share one soft-edge mask, over the set's own background; cross-faded between expressions
+             JPEGs that share one soft-edge mask, over the set's own background; cross-faded between expressions.
+             A set with "cutout" (art/cutout_frames.py) is WebPs of her alone: she stands in a painted setting
+             (assets/settings/, the phone's places), picked by her scene, else her outfit, else her room
 
     The effect overlays (fx-*: zzz, thought dots, sound arcs...) come from the layer art in both."""
 
@@ -65,6 +78,17 @@ class Rig:
         self.prev, self.cur, self.fade_t0, self.fade_len = None, None, -1e9, FADE_S
         self.fx, self.stars, self.outfit, self.cut = FX(), None, "everyday", {}
         self.scene_frames = {}
+        self.heads = {}                          # frame -> her face's centre on its picture (the soft parts hang off it)
+        self.phys, self.twirling = soft.Physics(), False
+        self.cutouts = False                     # the set's pictures are her alone: a setting goes behind her
+        self._mix = None                         # the dissolve's second screen
+        self.places, self.place, self.place_prev, self.place_t0 = {}, None, None, -1e9
+        self.grounds = {}                        # place -> (what its ground is, its far edge's y), for the weather
+        if os.path.isfile(os.path.join(SETTINGS, "manifest.json")):
+            with open(os.path.join(SETTINGS, "manifest.json")) as f:
+                m = json.load(f)
+            self.places = {k: v["file"] for k, v in m.items()}
+            self.grounds = {k: (v.get("ground"), v.get("far")) for k, v in m.items()}
         if art != "layers":
             self._load_frames(os.path.join(ASSETS, f"frames-{art}"))
             sd = os.path.join(ASSETS, "frames-scenes")       # the scenes' pictures, whatever she wears
@@ -110,8 +134,10 @@ class Rig:
         with open(os.path.join(d, "manifest.json")) as f:
             m = json.load(f)
         opaque = m.get("opaque", False)       # full-screen pictures: no soft edge to apply
-        mask = None if opaque else pygame.image.load(os.path.join(d, m["alpha"])).convert_alpha()
+        cutout = m.get("cutout", False)       # her alone (a WebP with alpha), for a setting behind her
+        mask = None if opaque or cutout else pygame.image.load(os.path.join(d, m["alpha"])).convert_alpha()
         files = m.get("files", {})              # frame -> picture, when frames share pictures (loaded once)
+        heads = m.get("heads", {})
         loaded = {}
         if not extra:
             self.frames, self.fpos = dict(self.scene_frames), {k: (0, 0) for k in self.scene_frames}
@@ -121,7 +147,9 @@ class Rig:
             fn = files.get(fid, f"{fid}.{m.get('format', 'png')}")
             if fn not in loaded:
                 pic = pygame.image.load(os.path.join(d, fn))
-                if opaque:
+                if cutout:
+                    s = pic.convert_alpha()
+                elif opaque:
                     s = pic.convert()
                 else:
                     s = pygame.Surface(pic.get_size(), pygame.SRCALPHA)
@@ -132,11 +160,14 @@ class Rig:
                     bg = bg or s.get_at((4, 4))
                     self.cut[id(s)] = self._cutout(s, bg)
             self.frames[fid], self.fpos[fid] = loaded[fn], tuple(pos)
+            if fn in heads:
+                self.heads[fid] = tuple(heads[fn])
             if extra:
                 self.scene_frames[fid] = loaded[fn]
         if extra:
             log(f"art: {len(m['frames'])} scene frames from {d}")
             return
+        self.cutouts = cutout and bool(self.places)
         self.fx_nudge = {k: tuple(v) for k, v in m.get("fx_nudge", FX_NUDGE).items()}
         self.set_fx = {k: (pygame.image.load(os.path.join(d, v["file"])).convert_alpha(), tuple(v["pos"]))
                        for k, v in m.get("fx", {}).items()}       # effects the set draws itself, at fixed places
@@ -167,7 +198,54 @@ class Rig:
 
     def busy(self, pose):
         """Something on screen moves by itself (particles, the bubble, the twirl, a fade): keep redrawing."""
-        return self.fading or self.fx.live or bool(pose.effects) or pose.bubble is not None or pose.twirl is not None
+        return (self.fading or self.fx.live or bool(pose.effects)
+                or (self.cutouts and (time.monotonic() - self.place_t0 < SETTING_FADE_S
+                                      or self._place_for(pose) != self.place)) or pose.bubble is not None or pose.twirl is not None
+                or self.moving())
+
+    def moving(self):
+        """Her hair, chest or earring still moving (or she is, in a scene's move)."""
+        return self.phys.moving(time.monotonic())
+
+    def _place_for(self, pose):
+        name = SCENE_SETTING.get(pose.place) or OUTFIT_SETTING.get(self.outfit) or "room"
+        if name in INDOOR and pose.dark:                 # the evening and the night: the lamps on
+            name = name + "-night" if name + "-night" in self.places else "bedroom"
+        return name if name in self.places else next(iter(self.places))
+
+    def _place(self, name):
+        """A setting's picture (480x640), loaded when first wanted."""
+        v = self.places[name]
+        if isinstance(v, str):
+            v = self.places[name] = pygame.image.load(os.path.join(SETTINGS, v)).convert()
+        return v
+
+    def _draw_place(self, dst, pose, mono):
+        """The setting behind her, cross-fading from the last one over SETTING_FADE_S."""
+        want = self._place_for(pose)
+        if want != self.place:
+            self.place_prev, self.place, self.place_t0 = self.place, want, mono
+            self.fx.ground(*self.grounds.get(want, (None, None)))
+        k = (mono - self.place_t0) / SETTING_FADE_S
+        if self.place_prev is not None and k < 1:
+            dst.blit(self._place(self.place_prev), (0, 0))
+            cur = self._place(self.place)
+            cur.set_alpha(int(255 * k))
+            dst.blit(cur, (0, 0))
+            cur.set_alpha(None)
+        else:
+            dst.blit(self._place(self.place), (0, 0))
+
+    def _soft(self, fid):
+        """The frame's picture with her soft parts where the physics has them."""
+        pic = self.frames[fid]
+        base = fid.split(".")[0]
+        scene = fid in self.scene_frames or base in self.scene_frames
+        if scene and base not in soft.MOVES:
+            return pic
+        return soft.bend(pic, self.heads.get(fid, (238, 235)), self.phys, chest=base not in soft.NO_CHEST,
+                         earring=scene or self.outfit != "snowcoat", hair=base not in soft.NO_HAIR,
+                         pin=base in soft.PIN_ALWAYS)
 
     FALLBACK = {"bg-night": "bg", "eyes-wide": "eyes-open-c", "eyes-half": "eyes-closed", "eyes-happy": "eyes-closed",
                 "blush-strong": "blush-soft", "mouth-grin": "mouth-mid", "mouth-wide": "mouth-mid", "mouth-small": "mouth-mid",
@@ -232,33 +310,22 @@ class Rig:
         mono = time.monotonic()
         base = fid.split(".")[0]                     # blinks and mouths are the same picture: no fade for those
         if self.cur is not None and self.cur[0].split(".")[0] != base:
-            self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or FADE_S
-        self.cur = (fid, (pose.head[0], pose.body[1]))
-        dst.blit(self.frame_bg, (0, 0))
+            # between two scene pictures (a dance step) nearly a cut: her whole body moves, a cross-fade shows two
+            steps = base in self.scene_frames and self.cur[0].split(".")[0] in self.scene_frames
+            self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or (STEP_FADE_S if steps else FADE_S)
+        self.phys.frame(base, mono)
+        if pose.twirl is None and self.twirling:
+            self.phys.spun()
+        self.twirling = pose.twirl is not None
+        self.phys.update(mono, *pose.at)
+        mx, my = self.phys.offset(mono)
+        at = (round(pose.at[0] + mx), round(pose.at[1] + my))
+        self.cur = (fid, at)
         k = (mono - self.fade_t0) / self.fade_len
-        shown = []                                   # (picture, where, alpha): for the cutouts over the ribbon
-        if self.prev is not None and k < 1:
-            pid, poff = self.prev
-            x, y = self.fpos[pid]
-            dst.blit(self.frames[pid], (x + poff[0], y + poff[1]))
-            shown.append((self.frames[pid], (x + poff[0], y + poff[1]), 255))
-            pic = self.frames[fid].copy()
-            pic.set_alpha(int(255 * k))
-            alpha = int(255 * k)
+        if self.cutouts:
+            self._draw_cutout(dst, pose, fid, at, k, mono, ribbon, now)
         else:
-            pic, alpha = self.frames[fid], 255
-        x, y = self.fpos[fid]
-        dst.blit(pic, (x + pose.head[0], y + pose.body[1]))
-        shown.append((self.frames[fid], (x + pose.head[0], y + pose.body[1]), alpha))
-        if ribbon is not None:
-            dst.blit(ribbon, (0, 0))
-            for src, (px, py), al in shown:
-                c = self.cut.get(id(src))
-                if c is not None:
-                    if al < 255:
-                        c = c.copy()
-                        c.set_alpha(al)
-                    dst.blit(c, (px, py))
+            self._draw_opaque(dst, fid, at, k, ribbon)
         own_fx = pose.mood in OWN_FX or base.startswith(("wink", "excited"))
         if not own_fx:
             fx = pose.layers.get("fx")
@@ -274,6 +341,75 @@ class Rig:
             self._blit(dst, fx, fxo, pose.fx_alpha)
         self._extras(dst, pose, now)
         self._dim(dst, pose)
+
+    def _draw_cutout(self, dst, pose, fid, at, k, mono, ribbon, now):
+        """Her alone in her setting, over the ribbon (her raised hands go over it)."""
+        self._draw_place(dst, pose, mono)
+        self.fx.draw(dst, now, back=True)      # the weather landing behind her
+        if ribbon is not None:
+            dst.blit(ribbon, (0, 0))
+        x, y = self.fpos[fid]
+        here = (x + at[0], y + at[1])
+        if self.prev is not None and k < 1:
+            # a true dissolve: the setting with the last picture, and with this one, mixed (laying one picture over
+            # the other would show the setting through her halfway)
+            if self._mix is None or self._mix.get_size() != dst.get_size():
+                self._mix = pygame.Surface(dst.get_size()).convert()
+            self._mix.set_alpha(None)
+            self._mix.blit(dst, (0, 0))
+            pid, poff = self.prev
+            px, py = self.fpos[pid]
+            self._put(dst, self._soft(pid), (px + poff[0], py + poff[1]))
+            self._put(self._mix, self._soft(fid), here)
+            self._mix.set_alpha(int(255 * k))
+            dst.blit(self._mix, (0, 0))
+        else:
+            self._put(dst, self._soft(fid), here)
+
+    @staticmethod
+    def _put(dst, pic, pos):
+        """Her picture at pos, carried on to the screen's edges where a move has lifted it off them (a hop, a step
+        up or aside): its edge rows (columns) stretched over the gap, so her legs reach the bottom (no strip of the
+        setting under her, as if she floated) and an arm out to the side isn't cut short."""
+        dst.blit(pic, pos)
+        W, H = dst.get_size()
+        w, h = pic.get_size()
+        x, y = round(pos[0]), round(pos[1])
+        gap = H - (y + h)
+        if gap > 0:
+            dst.blit(pygame.transform.scale(pic.subsurface((0, h - 2, w, 2)), (w, gap)), (x, y + h))
+        if x > 0:
+            dst.blit(pygame.transform.scale(pic.subsurface((0, 0, 2, h)), (x, h)), (0, y))
+        if x + w < W:
+            dst.blit(pygame.transform.scale(pic.subsurface((w - 2, 0, 2, h)), (W - x - w, h)), (x + w, y))
+
+    def _draw_opaque(self, dst, fid, at, k, ribbon):
+        """Her pictures with their backdrop, then the ribbon, then her pixels in its strip back on top."""
+        dst.blit(self.frame_bg, (0, 0))
+        shown = []                                   # (picture, where, alpha): for the cutouts over the ribbon
+        if self.prev is not None and k < 1:
+            pid, poff = self.prev
+            x, y = self.fpos[pid]
+            dst.blit(self._soft(pid), (x + poff[0], y + poff[1]))
+            shown.append((self.frames[pid], (x + poff[0], y + poff[1]), 255))
+            pic = self._soft(fid)
+            pic = pic.copy() if pic is self.frames[fid] else pic
+            pic.set_alpha(int(255 * k))
+            alpha = int(255 * k)
+        else:
+            pic, alpha = self._soft(fid), 255
+        x, y = self.fpos[fid]
+        dst.blit(pic, (x + at[0], y + at[1]))
+        shown.append((self.frames[fid], (x + at[0], y + at[1]), alpha))
+        if ribbon is not None:
+            dst.blit(ribbon, (0, 0))
+            for src, (px, py), al in shown:
+                c = self.cut.get(id(src))
+                if c is not None:
+                    if al < 255:
+                        c = c.copy()
+                        c.set_alpha(al)
+                    dst.blit(c, (px, py))
 
     def _dim(self, dst, pose):
         if pose.dim > 0.01:
@@ -414,7 +550,7 @@ def shots(out, art="auto"):
                 t += 0.1
                 d.next_blink = 1e12                   # eyes open in the shots
                 p = d.pose(t, v, st is not None)
-        rig.cur = None                                # no cross-fade in a still
+        rig.cur = rig.place = None                    # no cross-fade in a still
         rig.fx.clear()
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, night))
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
@@ -438,7 +574,7 @@ def shots(out, art="auto"):
         if extra == "twirl":
             d.twirl(t, "everyday")
         rig.fx.clear()
-        rig.cur = None
+        rig.cur = rig.place = None
         tt, p = t, None
         while tt < t + secs:
             tt += 0.05
@@ -447,29 +583,55 @@ def shots(out, art="auto"):
                 d.tapped(tt)
             p = d.pose(tt, v, True)
             rig.fx.update(tt, p.effects, p.bursts)
-        rig.cur = None
+        rig.cur = rig.place = None
         rig.draw(surf, p, tt, ribbon.surface(tt, wx, mood, False))
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: scene {p.scene}, frame {p.frame}, effects {[e[0] for e in p.effects]}, "
             f"bubble {p.bubble and round(p.bubble[0], 2)}, twirl {p.twirl and round(p.twirl, 2)}")
-    # the timers' countdown (timers.py) over a calm frame: counting (one paused), and one ringing
-    d = make_director(rig, rng=random.Random(4))
+    # the voice timers (timers.py) over a calm frame, above the alarm button: counting (one paused), a finished one
+    # ringing the chime, and one the engine rings the alarm block for (the Stop card says Time's up)
+    class _Book:
+        def __init__(self, ringing):
+            self.ringing = ringing
+
+        def snapshot(self):
+            return [{"id": 1, "at": time.time() + 3600, "kind": "once"}], self.ringing, True
+    d = make_director(rig, placeholders=True, rng=random.Random(4))
     t = 1000.0
     v = dict(up, state="wake", last_error="")
     for _ in range(6):
         t += 0.1
         d.next_blink = 1e12
         p = d.pose(t, v, True)
-    cards = TimerCards(rig.size)
-    done = [{"id": "c", "name": "cookies", "total_s": 720, "ringing": True, "active": False}]
-    for name, ts in (("timers", demo_timers(t)), ("timer-done", done + demo_timers(t)[:1])):
-        rig.cur = None
+    done = {"id": "c", "name": "cookies", "total_s": 720, "ringing": True, "active": False}
+    for name, ts, ringing in (("timers", demo_timers(t), False), ("timer-done", [done] + demo_timers(t)[:1], False),
+                              ("timer-alarm", [done] + demo_timers(t)[:1], True)):
+        rig.cur = rig.place = None
         rig.fx.clear()
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
-        surf.blit(cards.surface(t, ts), (0, 0))
+        ui = AlarmScreen(_Book(ringing))
+        ui.timer = "cookies" if ringing else None
+        cs = TimerCards(surf.get_size(), bottom=TIMER_BOTTOM).surface(t, [x for x in ts if not (ringing and x.get("ringing"))])
+        if cs is not None:
+            surf.blit(cs, (0, 0))
+        ui.draw(surf, t)
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: {len(ts)} timers")
     pygame.quit()
+
+
+PLAY_FILE = os.path.expanduser("~/.cache/owl-avatar/play")
+
+
+def take_play_request():
+    """A scene name (or "twirl") written to PLAY_FILE, to play now: `echo dance > ~/.cache/owl-avatar/play`."""
+    try:
+        with open(PLAY_FILE) as f:
+            want = f.read().strip()
+        os.remove(PLAY_FILE)
+        return want
+    except OSError:
+        return None
 
 
 def main():
@@ -493,13 +655,17 @@ def main():
     night = night_hours(a.night)
     ha = home_assistant()
     ha.start()
+    book = AlarmBook(os.environ.get("OWL_AVATAR_TIMERS", "http://192.168.1.212:8654"),
+                     f"{host or '127.0.0.1'}:{port or 8362}", os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1"), log=log)
+    book.start()
+    alarm_ui = AlarmScreen(book, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
     ribbon = make_ribbon()
-    cards = TimerCards(screen.get_size())
+    cards = TimerCards(screen.get_size(), bottom=TIMER_BOTTOM)
     backlight = Backlight()
     clock = pygame.time.Clock()
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
-    last_cards, last_timers = None, ()
+    last_play_check, last_cards, last_timers = 0.0, None, ()
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
         f"display {pygame.display.get_driver()} {screen.get_size()}")
     running = True
@@ -517,6 +683,12 @@ def main():
             elif (ev.type == pygame.FINGERDOWN
                   or (ev.type == pygame.MOUSEBUTTONDOWN and not getattr(ev, "touch", False))
                   or (ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE)):
+                if ev.type != pygame.KEYDOWN:
+                    W, H = screen.get_size()
+                    pos = (ev.x * W, ev.y * H) if ev.type == pygame.FINGERDOWN else ev.pos
+                    if alarm_ui.tap(pos, now):                # the alarm button, screen or ringing card
+                        last_key = None
+                        continue
                 if now - last_tap < TAP_GAP_S:
                     continue
                 last_tap = now
@@ -528,24 +700,39 @@ def main():
                     director.oops(now)
                 log(f"tap: asked to silence the timer ({feed.ptt_key})" if TimerCards.ringing(v.get("timers"))
                     else f"tap: asked for a run ({feed.ptt_key})")
+        if now - last_play_check > 1.0:                     # a scene asked for from the shell (PLAY_FILE)
+            last_play_check = now
+            want = take_play_request()
+            if want == "twirl":
+                director.twirl(now)
+            elif want in BY_NAME:
+                director.start_scene(want, now)
+                log(f"play: {want} (asked for)")
+            elif want:
+                log(f"play: no scene {want!r}")
         v, connected = feed.snapshot()
         if getattr(feed, "refused_at", 0) > last_refusal:
             last_refusal = feed.refused_at
             director.oops(now)
         pose = director.pose(now, v, connected)
+        alarm_ui.tick(now)
+        # the voice timers (the engine's voice status): their countdown cards; a finished one the engine rings the alarm
+        # block for is shown by the alarm's Stop card ("Time's up!") instead of its own card
         timers = (v.get("timers") or []) if connected else []
-        ringing = TimerCards.ringing(timers)
-        level = (a.night_brightness if pose.asleep else
+        done = next((t for t in timers if t.get("ringing")), None)
+        alarm_ui.timer = (done.get("name") or "") if done is not None and alarm_ui.ringing() else None
+        cs = cards.surface(now, [t for t in timers if not t.get("ringing")] if alarm_ui.timer is not None else timers)
+        level = (a.day_brightness if alarm_ui.ringing() or done is not None else
+                 max(a.night_brightness, a.day_brightness * 0.5) if alarm_ui.open else
+                 a.night_brightness if pose.asleep else
                  max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
-        if ringing:
-            level = a.day_brightness                         # a finished timer lights the screen up
-        elif timers:
+        if timers:
             level = max(level, a.day_brightness * 0.3)       # the countdown stays readable at night
         backlight.set(level)
         tkey = tuple((t.get("id"), t.get("ringing"), t.get("active")) for t in timers)
         if tkey != last_timers:
             names = ", ".join(str(t.get("name") or t.get("id")) for t in timers)
-            log(f"timers: {names or 'none'}" + (" (ringing)" if ringing else ""))
+            log(f"timers: {names or 'none'}" + (" (ringing)" if done is not None else ""))
             last_timers = tkey
         if pose.mood != last_mood:
             log(f"mood {pose.mood} (assistant {v.get('state') if connected else 'unreachable'})")
@@ -555,19 +742,20 @@ def main():
             last_scene = pose.scene
         rig.use_outfit(pose.outfit)
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
-        cs = cards.surface(now, timers)
-        k = pose.key()
-        busy = rig.busy(pose)
+        k = (pose.key(), alarm_ui.key(now))
+        busy = rig.busy(pose) or alarm_ui.busy()
         if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
             rig.draw(screen, pose, now, rs)
             if cs is not None:
-                screen.blit(cs, (0, 0))                  # over everything, the night's dimming too
+                screen.blit(cs, (0, 0))                     # over her (and the night's dimming), under the alarm UI
+            alarm_ui.draw(screen, now, night=bool(night and night(now)))
             pygame.display.flip()
             last_key, last_ribbon, last_cards = k, rs, cs
-        fps = 30 if rig.fading or pose.twirl is not None else 20 if busy else pose.fps
-        step = frame_interval(timers)
+        fps = 30 if rig.fading or pose.twirl is not None or rig.moving() else 20 if busy else pose.fps
+        step = frame_interval([t for t in timers if alarm_ui.timer is None or not t.get("ringing")])
         clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()
+    book.stop()
     if not a.demo:
         feed.stop()
     backlight.set(a.day_brightness)

@@ -92,8 +92,47 @@ That picture is Gemini's edit of `down-worried.jpg` with only the clothes change
 conversation frame on it as it does on the everyday body. The cheer and hand-on-head frames use the standing pose
 instead: thinking turns her visible eye up to the side.
 
+**Settings (2026-12-10).** She stands in a painted place, the phone's (`art/gemini_settings.py`, the user picked each):
+her room, the same room at night (sleep), a rainy park (rain), that park in snow (snow), a beach (sunny), a kitchen
+(coffee, snack, celery), a living room (reading, sketching, dozing) and a workout corner with a mat (workout, jumping
+jacks; these three are drawn to her scale from a size guide, her silhouette where the phone draws her). Her scene
+picks the place, else her outfit (nightgown, bikini, snow coat), else her room (its night version from 18:00 to the
+morning and in the night hours: the pose's `dark`; the kitchen and living room have evening versions of their own,
+`kitchen-night` and `living-night`); a change cross-fades over a second. Rain and snow land on a setting's ground (its far
+edge, `far` in the manifest, in this screen's pixels): raindrops splash in a ripple, flakes settle and melt; her feet
+are below the screen, so all of that is behind her, and some rain still falls past the bottom in front of her.
+
+Her hair's swing (owl_avatar/soft.py) keeps off her arms and hands when a hand is up by her head (her skin found on
+each picture, gaps such as bracelets closed, the swing fading out over 20 px round them), so a raised arm no longer
+wobbles with her hair; the phone's Rig.Pins does the same.
+`art/build_full.py settings` writes `assets/settings/`: parliament's waist-up view of each place (`PARL_VIEW`, found by
+matching her face on both screens). For that every picture of her is a cutout: `build_body.py`, `build_outfits.py` and
+`build_scenes.py` write JPEGs on her flat backdrop and then `art/cutout_frames.py` turns each set into WebPs with alpha
+(the backdrop clear, including pockets of it trapped in her hair; her edge part clear with the backdrop's colour taken
+out) and marks its manifest `"cutout": true`. Cross-fades between pictures are a true dissolve (the setting with the
+last picture and with the next, mixed), and the hair warp (`soft.bend`) moves her transparency with her.
+
 To try it in a window: `python3 -m owl_avatar --windowed --placeholders`. Press `n` for the next scene now and `t` for
 the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a wake reaction.
+
+## Alarms
+
+Her alarms are this Nyx's own: the hermes-timers jobs on WiseOwl (`OWL_AVATAR_TIMERS`, default
+http://192.168.1.212:8654) that ring here, through the hub's Sound player block `alarm1`
+(`OWL_AVATAR_ALARM_BLOCK`). An alarm-clock button in the bottom-left corner shows the next one and opens the alarm
+screen: each alarm with an x to cancel it, "+ Add" with a time picker, Done. While `alarm1` plays, a Stop card
+covers the screen at full brightness, and a tap anywhere stops it. Not on the ribbon. `owl_avatar/alarms.py`.
+
+## Timers
+
+A voice timer set on the living room's assistant ("set a timer for 10 minutes": Home Assistant keeps it, not her
+Hermes brain) gets a card above the alarm button: a ring that empties as time runs out, the timer's name, and the time
+left, every second. Up to three show (then "+ N more"); a paused one says so; a cancelled one goes at once. At night
+the countdown keeps the backlight readable. When one runs out, the engine (owl-node with a timer alarm block, alarm1)
+says "Time's up!" and then plays the alarm music: the alarm's Stop card covers the screen saying "Time's up!" and the
+timer's name, and a tap anywhere stops it (as do the Voice PE button and "Hey Nyx"). An engine that rings its chime
+instead gets a flashing "Time's up!" card; a tap silences it. The timers come with the engine's voice status
+(`timers`); `owl_avatar/timers.py` draws them; `--shots` writes `timers.png`, `timer-done.png` and `timer-alarm.png`.
 
 ## Her art
 
@@ -142,6 +181,19 @@ glitch. New expressions cross-fade over 0.16 s.
 `OWL_AVATAR_ART` (in `~/.config/owl-avatar.env`) picks the art: `body` (the default), `anime`, `pixel`, or `layers`, the
 older face-in-parts art from `art/build.py`. `art/LAYERS.md` describes that art; its effects (zzz, thought dots,
 sound arcs, heart) still draw over the frames.
+
+**Her earring.** A medium gold hoop (`art/source/jewelry/hoop.png`, cut from the phone's full-body art and picked by
+the user on 2026-12-10). `build_body.py` paints out the small hoop drawn in the body pictures and hangs this one from
+her earlobe, behind the lobe. The snow coat's earmuffs and the workout picture's own gold hoop are left as they are.
+
+**Physics.** When she moves, so do her hair, her chest and her earring (`owl_avatar/soft.py`, a port of the phone's
+`Physics.java`). Her body's motion drives them: the director's sway and the bounces of her moods, and the scenes'
+own moves (`soft.MOVES`: side steps in the dance, toe taps, a dip per workout rep). Each jolt kicks two damped springs
+(her chest mostly up and down, her hair mostly sideways) and a pendulum (the hoop). The rig bends each picture with
+numpy in three soft regions hung off her face's centre (`"heads"` in each manifest, found by `art/soft.py` when the
+frames are built) and swings the earring about its top; her face never bends. It takes about 13 ms a frame on
+parliament while something moves, and nothing when she's still. Two pictures of a scene (a dance step) cross-fade
+in 0.05 s, nearly a cut.
 
 ## Night: dimming the backlight
 

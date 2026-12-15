@@ -1,5 +1,7 @@
 {
- "format": "jpg",
+ "cutout": true,
+ "files": {},
+ "format": "webp",
  "frames": {
   "celery-bite": [
    0,
@@ -69,6 +71,26 @@
    0,
    0
   ],
+  "jj-closed": [
+   0,
+   0
+  ],
+  "jj-open": [
+   0,
+   0
+  ],
+  "lolly-savor": [
+   0,
+   0
+  ],
+  "lolly-think": [
+   0,
+   0
+  ],
+  "lolly-wake": [
+   0,
+   0
+  ],
   "music-left": [
    0,
    0
@@ -90,6 +112,22 @@
    0
   ],
   "phone-wake": [
+   0,
+   0
+  ],
+  "pose-1": [
+   0,
+   0
+  ],
+  "pose-2": [
+   0,
+   0
+  ],
+  "pose-3": [
+   0,
+   0
+  ],
+  "pose-wake": [
    0,
    0
   ],
@@ -190,7 +228,232 @@
    0
   ]
  },
- "opaque": true,
+ "heads": {
+  "celery-bite.webp": [
+   240,
+   237
+  ],
+  "celery-hold.webp": [
+   240,
+   233
+  ],
+  "celery-wake.webp": [
+   240,
+   237
+  ],
+  "coffee-hold.webp": [
+   240,
+   237
+  ],
+  "coffee-sip.webp": [
+   236,
+   237
+  ],
+  "coffee-wake.webp": [
+   240,
+   233
+  ],
+  "dance-1.webp": [
+   236,
+   237
+  ],
+  "dance-2.webp": [
+   236,
+   237
+  ],
+  "dance-3.webp": [
+   240,
+   229
+  ],
+  "dance-4.webp": [
+   236,
+   237
+  ],
+  "dance-caught.webp": [
+   236,
+   237
+  ],
+  "doze-deep.webp": [
+   224,
+   229
+  ],
+  "doze-wake.webp": [
+   240,
+   237
+  ],
+  "doze.webp": [
+   240,
+   237
+  ],
+  "gum-blow.webp": [
+   240,
+   233
+  ],
+  "gum-chew.webp": [
+   240,
+   233
+  ],
+  "gum-wake.webp": [
+   236,
+   237
+  ],
+  "jj-closed.webp": [
+   240,
+   233
+  ],
+  "jj-open.webp": [
+   240,
+   233
+  ],
+  "lolly-savor.webp": [
+   236,
+   237
+  ],
+  "lolly-think.webp": [
+   236,
+   237
+  ],
+  "lolly-wake.webp": [
+   236,
+   237
+  ],
+  "music-left.webp": [
+   236,
+   237
+  ],
+  "music-right.webp": [
+   236,
+   237
+  ],
+  "music-wake.webp": [
+   240,
+   233
+  ],
+  "phone-giggle.webp": [
+   240,
+   233
+  ],
+  "phone-wake.webp": [
+   240,
+   233
+  ],
+  "phone.webp": [
+   240,
+   233
+  ],
+  "pose-1.webp": [
+   240,
+   237
+  ],
+  "pose-2.webp": [
+   236,
+   237
+  ],
+  "pose-3.webp": [
+   240,
+   233
+  ],
+  "pose-wake.webp": [
+   240,
+   233
+  ],
+  "rain-catch.webp": [
+   240,
+   233
+  ],
+  "rain-wake.webp": [
+   240,
+   233
+  ],
+  "rain.webp": [
+   240,
+   233
+  ],
+  "read-page.webp": [
+   240,
+   237
+  ],
+  "read-wake.webp": [
+   240,
+   233
+  ],
+  "read.webp": [
+   240,
+   237
+  ],
+  "sketch-judge.webp": [
+   240,
+   233
+  ],
+  "sketch-wake.webp": [
+   240,
+   233
+  ],
+  "sketch.webp": [
+   240,
+   233
+  ],
+  "sleep-deep.webp": [
+   240,
+   237
+  ],
+  "sleep-wake.webp": [
+   236,
+   237
+  ],
+  "sleep.webp": [
+   240,
+   233
+  ],
+  "snack-bite.webp": [
+   236,
+   237
+  ],
+  "snack-hold.webp": [
+   240,
+   233
+  ],
+  "snack-wake.webp": [
+   240,
+   233
+  ],
+  "snow-breath.webp": [
+   240,
+   237
+  ],
+  "snow-wake.webp": [
+   240,
+   233
+  ],
+  "snow.webp": [
+   240,
+   237
+  ],
+  "sun-fan.webp": [
+   240,
+   237
+  ],
+  "sun-sip.webp": [
+   240,
+   237
+  ],
+  "sun-wake.webp": [
+   238,
+   235
+  ],
+  "workout-down.webp": [
+   240,
+   233
+  ],
+  "workout-up.webp": [
+   240,
+   233
+  ],
+  "workout-wake.webp": [
+   240,
+   233
+  ]
+ },
  "set": "scenes",
  "size": [
   480,
