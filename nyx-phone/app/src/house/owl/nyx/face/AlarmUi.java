@@ -23,8 +23,9 @@ import java.util.Locale;
 /**
  * Her alarms on the screen (the phone's own list, brain/Timers): a button in the bottom-left corner showing the next
  * alarm's time, which opens the alarm screen (each alarm with ✕ to cancel it, "Add alarm" with a time picker, Done);
- * and while one rings, a big card with Stop over everything. Not on the ribbon. Drawn on FaceView's canvas, above
- * the night's dimming; FaceView gives it touches first.
+ * and while one rings, a big card with Stop over everything ("Time's up!" for a timer). Running timers get a card
+ * each above the button (0.8.28): a ring that empties, the label, the time left. Not on the ribbon. Drawn on
+ * FaceView's canvas, above the night's dimming; FaceView gives it touches first.
  */
 final class AlarmUi {
     private static final String TAG = "NyxAlarmUi";
@@ -61,7 +62,25 @@ final class AlarmUi {
         StringBuilder b = new StringBuilder(open ? "open" : "shut").append(r == null ? "" : "ringing" + r.id);
         for (Timers.Item i : all) b.append('|').append(i.id).append('@').append(i.at);
         if (open) b.append('|').append((long) (now / 60));
+        List<Timers.Item> ts = timers.list("timer");
+        for (Timers.Item i : ts) b.append("|t").append(i.id);
+        if (!ts.isEmpty()) b.append('|').append(left(ts.get(0), now));     // the countdown: a new second, a redraw
         return b.toString();
+    }
+
+    /** Timers are counting down (FaceView keeps the screen readable and ticks often enough to show every second). */
+    boolean counting() {
+        return !timers.list("timer").isEmpty();
+    }
+
+    /** Seconds left on a timer, as of now. */
+    private static long left(Timers.Item t, double now) {
+        return Math.max(0, (long) Math.ceil(t.at / 1000.0 - now - 0.05));
+    }
+
+    private static String fmtLeft(long secs) {
+        long h = secs / 3600, m = secs / 60 % 60, s = secs % 60;
+        return h > 0 ? String.format(Locale.US, "%d:%02d:%02d", h, m, s) : String.format(Locale.US, "%d:%02d", m, s);
     }
 
     boolean ringing() {
@@ -110,6 +129,7 @@ final class AlarmUi {
         Timers.Item rang = timers.ringingItem();
         List<Timers.Item> all = timers.list("alarm");
         drawButton(c, w, hgt, bottomInset, a, all.isEmpty() ? null : all.get(0));
+        drawTimers(c, now, w, a, timers.list("timer"));
         if (rang != null) {
             drawRinging(c, now, w, hgt, rang);
         } else if (open) {
@@ -165,9 +185,9 @@ final class AlarmUi {
         c.drawText("⏰", cx, top + ch * 0.25f, text);
         boolean alarm = it.kind.equals("alarm");
         text.setTextSize(w * 0.12f);
-        c.drawText(alarm ? clock(it.at) : "Timer", cx, top + ch * 0.47f, text);
+        c.drawText(alarm ? clock(it.at) : "Time's up!", cx, top + ch * 0.47f, text);
         text.setTextSize(w * 0.05f);
-        String sub = alarm ? (it.label.isEmpty() ? "Alarm" : it.label) : (it.label.isEmpty() ? "Time's up" : it.label);
+        String sub = alarm ? (it.label.isEmpty() ? "Alarm" : it.label) : (it.label.isEmpty() ? "Timer" : cap(it.label) + " timer");
         c.drawText(sub, cx, top + ch * 0.58f, text);
         float bw = cw * 0.7f, bh = w * 0.17f;
         stop.set(cx - bw / 2, top + ch * 0.68f, cx + bw / 2, top + ch * 0.68f + bh);
@@ -178,6 +198,76 @@ final class AlarmUi {
         Paint.FontMetrics fm = text.getFontMetrics();
         c.drawText("Stop", cx, stop.centerY() - (fm.ascent + fm.descent) / 2, text);
         text.setColor(0xFF3A3150);
+    }
+
+    private static String cap(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.US) + s.substring(1);
+    }
+
+    /** The running timers' cards, stacked up from just above the alarm button (soonest at the bottom), at most 3. */
+    private void drawTimers(Canvas c, double now, int w, int a, List<Timers.Item> ts) {
+        if (ts.isEmpty()) return;
+        float m = w * 0.04f, h = w * 0.15f, gap = w * 0.02f;
+        float y = button.top - gap;
+        int shown = Math.min(3, ts.size());
+        if (ts.size() > shown) {
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(w * 0.036f);
+            String more = "+ " + (ts.size() - shown) + " more";
+            float tw = text.measureText(more) + w * 0.06f, th = w * 0.06f;
+            RectF pill = new RectF(w / 2f - tw / 2, y - th, w / 2f + tw / 2, y);
+            fill.setColor(0xFF181E2C);
+            fill.setAlpha(a * 3 / 4);
+            c.drawRoundRect(pill, th / 2, th / 2, fill);
+            text.setColor(0xFFFFFAFC);
+            text.setAlpha(a);
+            Paint.FontMetrics fm = text.getFontMetrics();
+            c.drawText(more, pill.centerX(), pill.centerY() - (fm.ascent + fm.descent) / 2, text);
+            y = pill.top - gap;
+        }
+        for (int i = 0; i < shown; i++) {
+            Timers.Item t = ts.get(i);
+            RectF r = new RectF(m, y - h, w - m, y);
+            y = r.top - gap;
+            fill.setColor(0xFF181E2C);
+            fill.setAlpha(a * 4 / 5);
+            c.drawRoundRect(r, h * 0.3f, h * 0.3f, fill);
+            ring.setStrokeWidth(w * 0.004f);
+            ring.setColor(0xFFFFACCE);
+            ring.setAlpha(a * 9 / 10);
+            c.drawRoundRect(r, h * 0.3f, h * 0.3f, ring);
+            long secs = left(t, now);
+            float rad = h * 0.32f, cx = r.left + h * 0.2f + rad, cy = r.centerY();
+            ring.setStrokeWidth(w * 0.011f);
+            ring.setStrokeCap(Paint.Cap.ROUND);
+            ring.setColor(0xFF58596F);
+            ring.setAlpha(a);
+            c.drawCircle(cx, cy, rad, ring);
+            float frac = t.seconds > 0 ? Math.min(1f, secs / (float) t.seconds) : 1f;
+            if (frac > 0) {
+                ring.setColor(0xFFFFACCE);
+                ring.setAlpha(a);
+                c.drawArc(new RectF(cx - rad, cy - rad, cx + rad, cy + rad), -90, 360 * frac, false, ring);
+            }
+            ring.setStrokeCap(Paint.Cap.BUTT);
+            text.setColor(0xFFFFFAFC);
+            text.setAlpha(a);
+            text.setTextAlign(Paint.Align.RIGHT);
+            text.setTextSize(h * 0.5f);
+            Paint.FontMetrics fm = text.getFontMetrics();
+            float clockX = r.right - h * 0.25f;
+            String clock = fmtLeft(secs);
+            c.drawText(clock, clockX, cy - (fm.ascent + fm.descent) / 2, text);
+            float nameX = cx + rad + h * 0.2f, room = clockX - text.measureText(clock) - h * 0.15f - nameX;
+            text.setTextAlign(Paint.Align.LEFT);
+            text.setTextSize(h * 0.3f);
+            fm = text.getFontMetrics();
+            String name = t.label.isEmpty() ? "Timer" : cap(t.label);
+            int fit = text.breakText(name, true, Math.max(0, room), null);
+            c.drawText(name.substring(0, Math.max(0, fit)), nameX, cy - (fm.ascent + fm.descent) / 2, text);
+        }
+        text.setColor(0xFF3A3150);
+        text.setAlpha(255);
     }
 
     private void drawScreen(Canvas c, int w, int hgt, int bottomInset, List<Timers.Item> all) {

@@ -59,14 +59,11 @@
     "Cleared all {n} timers."
   ],
   "timer_done": [
-    "Time's up!",
-    "Ding! Your timer's done.",
-    "Hey, time's up!"
+    "Time's up!"
   ],
   "timer_done_label": [
-    "Your {label} timer is done!",
-    "Time's up on the {label}!",
-    "Hey, the {label}! Time's up."
+    "Time's up! Your {label} timer is done.",
+    "Time's up! The {label} is done."
   ],
   "alarm_set": [
     "Alarm set for {when}.",

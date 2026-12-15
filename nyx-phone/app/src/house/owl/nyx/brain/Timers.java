@@ -34,14 +34,17 @@ import java.util.concurrent.TimeUnit;
  * Her timers and alarms (Phase 4 B2). They work offline: Android's AlarmManager wakes the app at the time
  * (USE_EXACT_ALARM), and the list is kept in files/timers.json so a restart re-arms them. When one goes off she
  * says so in her voice (and buzzes), again every RING_EVERY_S until it's stopped ("stop", any new turn, a tap, the
- * alarm button's Stop) or RING_TIMES have passed. An alarm also plays files/alarm.mp3 (pushed with `tools/nyx push`;
- * not in git) on a loop at the alarm volume, after her line, until it's stopped; without the file it's voice and buzz.
+ * alarm button's Stop) or RING_TIMES have passed. With files/alarm.mp3 (pushed with `tools/nyx push`; not in git) an
+ * alarm, and since 0.8.28 a timer too, says its line once ("Time's up!" for a timer) and then plays that file on a loop
+ * at the alarm volume until it's stopped (a timer for TIMER_MUSIC_S at most); without the file it's voice and buzz.
  */
 public final class Timers {
     static final String TAG = "NyxTimers";
     static final int TIMER_RING_EVERY_S = 12, TIMER_RING_TIMES = 5, ALARM_RING_EVERY_S = 30, ALARM_RING_TIMES = 20;
     static final String ALARM_SOUND = "alarm.mp3";
     static final float ALARM_VOLUME = 0.8f;          // of the alarm stream's range, set when it rings
+    static final int TIMER_MUSIC_S = 300;            // a timer's alarm music stops by itself after this
+    static final int SOUND_BACKSTOP_S = 20;          // the music starts by then even if her line never finished
     /** One that should have gone off while she was down rings late if it's no later than this. */
     static final long LATE_OK_MS = 10 * 60_000;
 
@@ -93,6 +96,12 @@ public final class Timers {
     /** Announces a line in her voice (the conductor sets it). */
     public interface Voice {
         void announce(String text);
+
+        /** Says it, then runs `after` once the line has played (or was skipped). */
+        default void announceThen(String text, Runnable after) {
+            announce(text);
+            after.run();
+        }
     }
 
     private volatile Voice voice;
@@ -211,10 +220,10 @@ public final class Timers {
             text = it.label.isEmpty() ? lines.pick("timer_done") : lines.pick("timer_done_label", "label", it.label);
         }
         int every = it.kind.equals("alarm") ? ALARM_RING_EVERY_S : TIMER_RING_EVERY_S;
-        int times = it.kind.equals("alarm") ? ALARM_RING_TIMES : TIMER_RING_TIMES;
+        final boolean music = new File(ctx.getFilesDir(), ALARM_SOUND).isFile();
+        int times = it.kind.equals("alarm") ? ALARM_RING_TIMES : music ? TIMER_MUSIC_S / every : TIMER_RING_TIMES;
         int[] n = {0};
         final String said = text;
-        final boolean music = it.kind.equals("alarm") && new File(ctx.getFilesDir(), ALARM_SOUND).isFile();
         ringing = ringer.scheduleWithFixedDelay(() -> {
             if (n[0]++ >= times) {
                 hush();
@@ -222,9 +231,14 @@ public final class Timers {
             }
             buzz();
             Voice v = voice;
-            if (v != null && (!music || n[0] == 1)) v.announce(said);     // with the sound: her line once
+            if (music && n[0] == 1) {                       // with the sound: her line once, then the music
+                if (v != null) v.announceThen(said, this::startSound);
+                else startSound();
+            } else if (!music && v != null) {
+                v.announce(said);
+            }
         }, 0, every, TimeUnit.SECONDS);
-        if (music) ringer.schedule(this::startSound, 5, TimeUnit.SECONDS);
+        if (music) ringer.schedule(this::startSound, SOUND_BACKSTOP_S, TimeUnit.SECONDS);
         changed();
     }
 

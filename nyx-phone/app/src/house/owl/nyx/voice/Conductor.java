@@ -87,7 +87,17 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         FaceView.talkTap = instance::tap;
         Tts.get(c).load();
         house.owl.nyx.brain.Timers timers = house.owl.nyx.brain.Timers.get(c);
-        timers.setVoice(instance::announce);
+        timers.setVoice(new house.owl.nyx.brain.Timers.Voice() {
+            @Override
+            public void announce(String text) {
+                instance.announce(text);
+            }
+
+            @Override
+            public void announceThen(String text, Runnable after) {
+                instance.announceThen(text, after);
+            }
+        });
         timers.rearm();
         WakeWord w = WakeWord.start(c);
         if (w != null) w.addListener(instance);
@@ -372,6 +382,17 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     /** A timer or alarm going off: she says it when she's free (no filler, no listening after). */
     public void announce(String text) {
         worker.execute(() -> sayPlainIfIdle(text));
+    }
+
+    /** As announce, then `after` once her line has played (at once if she was busy and skipped it): the alarm music. */
+    public void announceThen(String text, Runnable after) {
+        worker.execute(() -> {
+            try {
+                sayPlainIfIdle(text);
+            } finally {
+                after.run();
+            }
+        });
     }
 
     /**

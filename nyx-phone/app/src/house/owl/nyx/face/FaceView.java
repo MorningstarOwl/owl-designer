@@ -234,6 +234,8 @@ public final class FaceView extends View {
             float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
             if (alarms.ringing()) b = -1f;                                     // a ringing alarm: full brightness
             else if (alarms.open) b = Math.max(b < 0 ? 1f : b, 0.25f);
+            else if (alarms.counting() && b >= 0) b = Math.max(b, 0.2f);       // a timer's countdown stays readable
+            if (alarms.counting()) fps = Math.max(fps, 4);                     // every second of it
             if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
                 lastBrightness = b;
                 brightness.accept(b);
