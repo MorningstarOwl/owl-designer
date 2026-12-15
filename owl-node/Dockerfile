@@ -74,20 +74,33 @@ RUN apt-get update \
 # engine of HA's openWakeWord add-on: a py3-none wheel per arch that bundles the TFLite C library and the standard
 # models (okay_nabu, hey_jarvis, hey_mycroft, alexa, hey_rhasspy), so it works on the image's Python 3.14 as is.
 # Fetched from PyPI and checked by sha256 (the image has no pip); numpy is python3-numpy above.
+# Custom microWakeWord models (a <name>.json manifest + .tflite, the format the Voice PE's firmware takes, e.g. the
+# house's "Hey Nyx") run on pymicro-wakeword 2.5.0 (Apache-2.0, github.com/rhasspy/pymicro-wakeword), the engine of
+# linux-voice-assistant: the same kind of py3-none wheel with its own TFLite C library, plus its feature frontend
+# pymicro-features 2.0.2 (Apache-2.0, an abi3 wheel, so Python 3.14 takes it).
 ARG TARGETARCH
 RUN python3 - <<'EOF'
 import hashlib, io, os, platform, urllib.request, zipfile
 arch = os.environ.get("TARGETARCH") or {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 base = "https://files.pythonhosted.org/packages/"
-url, sha = {
-    "amd64": (base + "f0/d7/228edc51d9b35b9d46cf685509e79144262ffd8756a49243a27da3302059/pyopen_wakeword-1.1.0-py3-none-manylinux_2_35_x86_64.whl",
-              "754347a59de2b3d378a0cbc404a8b41164036e74fa1c185f88056974e4bfb6b4"),
-    "arm64": (base + "8c/74/746a3b3f81e2c1c69fc736c9e630f983797e413f7f58c1eac59d66d6687d/pyopen_wakeword-1.1.0-py3-none-manylinux_2_35_aarch64.whl",
-              "32a865123ebcc270ce6408b675456c3aecd8a6f0ddfe6311680616c9c01f990a"),
+wheels = {
+    "amd64": [(base + "f0/d7/228edc51d9b35b9d46cf685509e79144262ffd8756a49243a27da3302059/pyopen_wakeword-1.1.0-py3-none-manylinux_2_35_x86_64.whl",
+               "754347a59de2b3d378a0cbc404a8b41164036e74fa1c185f88056974e4bfb6b4"),
+              (base + "59/db/651fffa65447022403cb44968a2e2a717c31a33ebe17e77e1e96a6289623/pymicro_wakeword-2.5.0-py3-none-manylinux_2_35_x86_64.whl",
+               "3869f536402b1254e3be3549d3a462ecd6ed21ce2c3e77ec8eb501c3c700417c"),
+              (base + "aa/30/a31c5dc56015e55f897d0beb71447f1e10f0062067258856f3735ede133a/pymicro_features-2.0.2-cp39-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+               "65a76a7c7851ee0dd6083dda56b835ab9dc6eddeaf11b34461795758de846d0f")],
+    "arm64": [(base + "8c/74/746a3b3f81e2c1c69fc736c9e630f983797e413f7f58c1eac59d66d6687d/pyopen_wakeword-1.1.0-py3-none-manylinux_2_35_aarch64.whl",
+               "32a865123ebcc270ce6408b675456c3aecd8a6f0ddfe6311680616c9c01f990a"),
+              (base + "61/c2/764792cf610550c6e8dc06cc7ece77c0a3020054c029c907c2bbdda526f3/pymicro_wakeword-2.5.0-py3-none-manylinux_2_35_aarch64.whl",
+               "6c75b77c936efd19b8c35a094cb7e3fdbd4ebcd0f63635a0851ce591990829f2"),
+              (base + "cf/34/c52065f422c009d99c434fb68918142b815055942fcb57c9533810a22080/pymicro_features-2.0.2-cp39-abi3-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+               "acead36386b42934e620f57d7481177ba461dde247cccef6a846f5831805e6c7")],
 }[arch]
-data = urllib.request.urlopen(url, timeout=120).read()
-assert hashlib.sha256(data).hexdigest() == sha, "pyopen-wakeword wheel checksum mismatch"
-zipfile.ZipFile(io.BytesIO(data)).extractall("/opt/owl-node/py")
+for url, sha in wheels:
+    data = urllib.request.urlopen(url, timeout=120).read()
+    assert hashlib.sha256(data).hexdigest() == sha, f"wheel checksum mismatch: {url.rsplit('/', 1)[-1]}"
+    zipfile.ZipFile(io.BytesIO(data)).extractall("/opt/owl-node/py")
 EOF
 COPY --from=gstbuild /src/libgstowlpoolfix.so /src/libgstowlrtpstat.so /opt/owl-node/gst/
 COPY --from=gstbuild /src/owl_ducker.so /opt/owl-node/ladspa/
