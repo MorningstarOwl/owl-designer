@@ -7,7 +7,7 @@ screen (480×640, portrait, with touch), and she follows the assistant as it wor
   The engine sends a `voice` event at every change of state. She waits, listens, thinks, talks, and is happy or
   puzzled. `owl_avatar/director.py` maps each state to her face, and `art/LAYERS.md` lists the moods.
 - **Tap to talk.** A tap on the screen sets `voice.ptt`. In wake-word mode, the engine starts a command run, as if
-  it had heard "Hey Mycroft". This needs owl-node with that change: see its CHANGELOG. An older engine refuses the
+  it had heard "Hey Nyx". This needs owl-node with that change: see its CHANGELOG. An older engine refuses the
   tap, and Nyx shows her "oops" face.
 - **Night.** During the night hours (22:00–07:00 by default), once nothing has happened for 30 s, she falls asleep:
   the night sky, zzz, and the whole frame darkened to about a quarter. While she's working at night the frame is
@@ -37,6 +37,16 @@ which assistant to follow, and backlight levels. Run `--restart` after changing 
 
 Without the hardware: `python3 -m owl_avatar --windowed --demo` cycles through the moods in a window, and
 `python3 -m owl_avatar --shots DIR` writes a PNG of each mood (no display needed).
+
+## Timers
+
+A voice timer set on the living room's assistant ("set a timer for 10 minutes") gets a card at the bottom of the
+screen, over her body: a ring that empties as time runs out, the timer's name, and the time left, every second. Up to
+three show (then "+ N more"); a paused one says so. When one runs out the engine rings the alarm and its card turns into
+a big flashing "Time's up!" with the screen at full brightness; the wake word or a tap silences it and the card goes. A
+cancelled timer's card goes at once. At night the countdown keeps the backlight at a readable level. The timers come
+with the engine's voice status (`timers`, owl-node 0.14.1 with the timer change or later; an older engine sends none
+and nothing shows). `owl_avatar/timers.py` draws them; `--shots` writes `timers.png` and `timer-done.png`.
 
 ## Idle scenes, the ribbon and the weather
 
