@@ -11,7 +11,7 @@ Every picture is 1080x1920 (the phone's width; the picks are 1536x2752, scaled a
                                      same expressions build_body.py / build_outfits.py compose for parliament (run at
                                      full size, 1200x1600), their eyes, brows, mouth and sweat drops moved onto the
                                      full-body face (her head found by matching), feathered in, colour-matched.
-  full-scenes/                       the scene pictures, whole.
+  full-scenes/                       the scene pictures, whole (and the dance's in-betweens: art/inbetween.py).
 
 Her gold hoop swings, so the pose pictures are saved without it: inside the hoop's footprint the earring-free
 standing picture (picks/stand-bare.jpg, the pick with the hoop taken off by Gemini) is laid in, and the hoop itself
@@ -350,7 +350,8 @@ def build_scenes():
     os.makedirs(out)
     stand = full("stand")
     face = stand.crop((380, 160, 700, 440))                   # her face and the hair around it on the standing picture
-    names = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames})
+    import inbetween as IB                                    # the dance's in-betweens: made from these, put in after
+    names = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames if not IB.IB.search(f)})
     frames, shift, missing, heads, feet_of = {}, {}, [], {}, {}
     tops = {}
     for n in names:
@@ -381,6 +382,7 @@ def build_scenes():
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(man, f, indent=1, sort_keys=True)
     print(f"full-scenes: {len(frames)} pictures; effects shifted for {shift}; still to draw: {missing or 'none'}")
+    IB.install()
 
 
 EDGE_D = 110    # summed-RGB distance from the backdrop of her dark outline: an edge pixel this far is wholly her

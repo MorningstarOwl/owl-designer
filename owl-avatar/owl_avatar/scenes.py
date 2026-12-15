@@ -73,6 +73,40 @@ BESTIE = (
     ("bestie-17-3", 0.16), ("bestie-17b-3", 0.34),
 )
 
+# Between some of the dance's poses: RIFE's in-betweens (art/inbetween.py), where her move is small enough for it to
+# draw (her arms and legs smear on the big ones, which stay a quick cut). A pose here gets its in-betweens to the next
+# pose: <pose>-i1.. (INBETWEEN_FPS of them a second of its hold), its hold shared out evenly among them. Chosen by
+# their ghost score (under 0.03: how much of her RIFE draws half-clear) and by eye, 2026-12-14.
+INBETWEEN_FPS = 12
+INBETWEEN = frozenset({
+    "bestie-01-1", "bestie-01-2", "bestie-01-3", "bestie-01-4", "bestie-01-5", "bestie-01b-2", "bestie-01b-3",
+    "bestie-01b-4", "bestie-02-1", "bestie-02-2", "bestie-02-3", "bestie-02-4", "bestie-02-5", "bestie-03-1",
+    "bestie-03-2", "bestie-03-3", "bestie-03-4", "bestie-03-5", "bestie-03b-1", "bestie-03b-2", "bestie-03b-3",
+    "bestie-03b-4", "bestie-04-2", "bestie-04-4", "bestie-04-5", "bestie-04b-1", "bestie-05-1", "bestie-05-2",
+    "bestie-05-3", "bestie-05-4", "bestie-05-5", "bestie-05b-3", "bestie-06-1", "bestie-06-2", "bestie-06-3",
+    "bestie-06-4", "bestie-06-5", "bestie-07-1", "bestie-07-2", "bestie-07-3", "bestie-07-4", "bestie-07-5",
+    "bestie-07b-1", "bestie-07b-2", "bestie-07b-3", "bestie-08-4", "bestie-08-5", "bestie-08b-3", "bestie-08b-4",
+    "bestie-08b-5", "bestie-09-1", "bestie-09-2", "bestie-09-3", "bestie-09-4", "bestie-09-5", "bestie-10-1",
+    "bestie-10-2", "bestie-10-3", "bestie-10-4", "bestie-10-5", "bestie-10b-5", "bestie-11-1", "bestie-11-3",
+    "bestie-11-4", "bestie-12-2", "bestie-12-3", "bestie-12-4", "bestie-12-5", "bestie-13-3", "bestie-13-4",
+    "bestie-13-5", "bestie-13b-2", "bestie-13b-4", "bestie-14-2", "bestie-14-3", "bestie-14-4", "bestie-14-5",
+    "bestie-15-1", "bestie-15-3", "bestie-15-4", "bestie-15-5", "bestie-15b-1", "bestie-16-1", "bestie-16-2",
+    "bestie-16-3", "bestie-16-4", "bestie-16-5", "bestie-16b-3", "bestie-17-1", "bestie-17-2", "bestie-17-3"})
+
+
+def inbetweens(hold):
+    """How many in-betweens a pose held this long gets."""
+    return max(0, round(hold * INBETWEEN_FPS) - 1)
+
+
+def smoothed(steps, which=INBETWEEN):
+    """steps with the in-betweens of the poses in which put in (the last step's move is out of the action: none)."""
+    out = []
+    for i, (f, d) in enumerate(steps):
+        n = inbetweens(d) if f in which and i < len(steps) - 1 else 0
+        out += [(f, round(d / (n + 1), 4))] + [(f"{f}-i{k}", round(d / (n + 1), 4)) for k in range(1, n + 1)]
+    return tuple(out)
+
 
 @dataclass(frozen=True)
 class Scene:
@@ -168,7 +202,7 @@ SCENES = [
     # full body only (the phone): bopping to the music, now and then the whole dance
     Scene("bestie", parts=("afternoon", "evening"),
           loop=(("bestie-01-1", 0.45), ("bestie-01b-1", 0.45)), tilt=3, every=(20, 45),
-          action=BESTIE,
+          action=smoothed(BESTIE),
           wake=(("bestie-17-1", 0.6),),
           fx=(("notes", HEAD),), action_fx=(("notes-lots", HEAD),), wake_fx=(("sparkle-pop", HEAD),)),
     # full body only (the phone): softly dancing to the music in her pink headphones, eyes closed

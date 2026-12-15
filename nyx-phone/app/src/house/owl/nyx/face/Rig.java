@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Her art and how to compose it: owl-avatar's Rig in frame mode, head to toe for the tall screen. The pictures are
@@ -72,6 +73,9 @@ final class Rig {
     // pictures of a drawn dance (one per pose of a video's dancer, scenes.py's BESTIE): her hair and chest move,
     // pushed by her head's jump from one pose to the next (Physics.jolt) rather than by MOVES
     private static final String DRAWN = "bestie-";
+    // RIFE's in-betweens of the dance (<pose>-i<k>, scenes.py's INBETWEEN): drawn like its poses, but her hair is
+    // pushed only on arriving at a pose, by the whole move from the last one (as without them)
+    private static final Pattern INBETWEEN = Pattern.compile("-i\\d+$");
     /** Dumbbells held up in her hair: it doesn't swing (it's tied up anyway). */
     private static final Set<String> NO_HAIR = Set.of("workout-up", "workout-wake");
     /** Her arms out through her hair at her shoulders: kept off them though no hand is up by her head. */
@@ -157,6 +161,7 @@ final class Rig {
     private final Paint layerA = new Paint(), layerB = new Paint();
 
     private String[] prev, cur;                       // {frame, offx, offy}
+    private String lastPose;                          // the dance's last pose (not an in-between)
     private double fadeT0 = -1e9, fadeLen = FADE_S;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final Paint bgPaint = new Paint();
@@ -859,10 +864,13 @@ final class Rig {
             fadeLen = pose.fade != null ? pose.fade : steps ? STEP_FADE_S : FADE_S;
         }
         if (was0 != null && sceneNames.contains(base)) readAhead(base);
-        if (was0 != null && base.startsWith(DRAWN)) {   // a new pose of the dance: pushed by her head's jump
-            float[] h0 = sceneHeads.get(was0), h1 = sceneHeads.get(base);
+        boolean dancePose = base.startsWith(DRAWN) && !INBETWEEN.matcher(base).find();
+        if (was0 != null && dancePose) {   // a new pose of the dance: pushed by her head's jump
+            String from = was0.startsWith(DRAWN) && lastPose != null ? lastPose : was0;
+            float[] h0 = sceneHeads.get(from), h1 = sceneHeads.get(base);
             if (h0 != null && h1 != null) physics.jolt((h1[0] - h0[0]) * K, (h1[1] - h0[1]) * K);
         }
+        if (dancePose) lastPose = base;
         physics.frame(base, mono);
         if (pose.twirl == null && twirling) physics.spun();
         twirling = pose.twirl != null;

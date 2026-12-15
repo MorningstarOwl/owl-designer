@@ -19,7 +19,7 @@ or a prop above her head), art/source/scenes/fit.json corrects it, per frame:
   {"doze-deep": {"body": true}}                      her head tilts or sinks, so its match misleads: the body
                                                      picture's own fit (Gemini keeps its framing), then these
 """
-import glob, json, os, shutil, statistics, sys
+import glob, json, os, re, shutil, statistics, sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
@@ -35,7 +35,8 @@ OUT = os.path.join(ASSETS, "frames-scenes")
 REF = os.path.join(ASSETS, "frames-body")
 W, H = B.W, B.H
 K = W / (B.CROP[2] - B.CROP[0])                 # picture (1500x2000) -> screen
-NAMES = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames})
+# (not the dance's in-betweens: art/inbetween.py, phone only)
+NAMES = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames if not re.search(r"-i\d+$", f)})
 EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
 
