@@ -2,7 +2,7 @@
 """Nyx head to toe for the phone's tall screen: nyx-phone/app/art-full/ from the full-body picks
 (~/Desktop/Avatar-images/full/picks, made with art/gemini_full.py and picked by the user).
 
-  python3 art/build_full.py [--sheet DIR]
+  python3 art/build_full.py [--sheet DIR] [SET..] [--pictures PREFIX,..]   (--pictures: only those scene pictures again)
 
 Every picture is 1080x1920 (the phone's width; the picks are 1536x2752, scaled and 15 px cut from the top).
 
@@ -341,19 +341,28 @@ def sheet(d, man, path):
 
 
 # ------------------------------------------------------------------ scenes
-def build_scenes():
+def build_scenes(pictures=None):
+    """full-scenes from the picks; pictures (name prefixes): only those again, the rest as they are."""
     sys.path.insert(0, os.path.join(HERE, ".."))
     from owl_avatar.scenes import SCENES, SLEEP
     out = os.path.join(OUT, "full-scenes")
-    if os.path.isdir(out):
+    if pictures:
+        with open(os.path.join(out, "manifest.json")) as f:
+            old = json.load(f)
+    elif os.path.isdir(out):
         shutil.rmtree(out)
-    os.makedirs(out)
+    os.makedirs(out, exist_ok=True)
     stand = full("stand")
     face = stand.crop((380, 160, 700, 440))                   # her face and the hair around it on the standing picture
     import inbetween as IB                                    # the dance's in-betweens: made from these, put in after
     names = sorted({f for sc in SCENES + [SLEEP] for f in sc.frames if not IB.IB.search(f)})
     frames, shift, missing, heads, feet_of = {}, {}, [], {}, {}
     tops = {}
+    if pictures:                                             # the others' entries as they were
+        keep_ = [n for n in old["frames"] if not IB.IB.search(n) and not n.startswith(tuple(pictures))]
+        frames, shift, heads, feet_of, tops = ({n: old[k][n] for n in keep_ if n in old[k]}
+                                               for k in ("frames", "shift", "heads", "feet", "top"))
+        names = [n for n in names if n.startswith(tuple(pictures))]
     for n in names:
         if not glob.glob(os.path.join(PICKS, n + ".*")):
             missing.append(n)
@@ -366,7 +375,7 @@ def build_scenes():
         # backdrop trapped in her hair: looked for down to her chest (a dancing picture's jeans can be anywhere below,
         # and their seams are the backdrop's colour too)
         to = y + 520 if top and score < 40 else top + round(FH * 0.46)
-        cut = cutout(im, keep=n.startswith(SOLID) or None, pockets_to=to)
+        cut = cutout(im, keep=n.startswith(SOLID + KEEP) or None, pockets_to=to)
         cut.save(os.path.join(out, n + ".webp"), "WEBP", quality=90, alpha_quality=100, method=4)
         feet_of[n] = feet(cut)
         frames[n] = [0, 0]
@@ -412,6 +421,7 @@ def pockets(dist, back, to, near=30, least=25):
 
 
 SOLID = ("bestie-",)     # pictures cut from a sheet whose shading can match the backdrop: see solid()
+KEEP = ("phones-",)      # and others whose jeans' shading can (phones-4's kicked leg went see-through): solid() too
 TOP = 480                # and taller than the frame by this (their hands raised high): the phone draws them higher
 
 
@@ -549,14 +559,15 @@ def main():
     global BG
     a = sys.argv[1:]
     sheet_dir = a[a.index("--sheet") + 1] if "--sheet" in a else None
-    only = [x for x in a if not x.startswith("--") and x != sheet_dir]
+    pictures = a[a.index("--pictures") + 1].split(",") if "--pictures" in a else None
+    only = [x for x in a if not x.startswith("--") and x not in (sheet_dir, ",".join(pictures or []))]
     BG = B.bg_color(Image.open(os.path.join(B.SRC, B.BASE + ".jpg")).convert("RGB"))
     os.makedirs(OUT, exist_ok=True)
     for s in only or ["body"] + OUTFITS + ["scenes", "settings"]:
         if s == "settings":
             build_settings()
         elif s == "scenes":
-            build_scenes()
+            build_scenes(pictures)
         else:
             build_set(s, sheet_dir)
 

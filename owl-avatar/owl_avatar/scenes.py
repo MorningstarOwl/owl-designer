@@ -73,38 +73,89 @@ BESTIE = (
     ("bestie-17-3", 0.16), ("bestie-17b-3", 0.34),
 )
 
-# Between some of the dance's poses: RIFE's in-betweens (art/inbetween.py), where her move is small enough for it to
-# draw (her arms and legs smear on the big ones, which stay a quick cut). A pose here gets its in-betweens to the next
-# pose: <pose>-i1.. (INBETWEEN_FPS of them a second of its hold), its hold shared out evenly among them. Chosen by
-# their ghost score (under 0.03: how much of her RIFE draws half-clear) and by eye, 2026-12-14.
+# Between some of a scene's pictures: RIFE's in-betweens (art/inbetween.py), where her move is small enough for it to
+# draw (her arms and legs smear on the big ones, which stay a quick cut). A move (from, to) here gets INBETWEEN_FPS
+# in-betweens a second of its from's hold, named inbetween(from, to, k), the hold shared out evenly among them.
+# Chosen by their ghost score (under 0.03: how much of her RIFE draws half-clear) and by eye: the dance 2026-12-14.
 INBETWEEN_FPS = 12
 INBETWEEN = frozenset({
-    "bestie-01-1", "bestie-01-2", "bestie-01-3", "bestie-01-4", "bestie-01-5", "bestie-01b-2", "bestie-01b-3",
-    "bestie-01b-4", "bestie-02-1", "bestie-02-2", "bestie-02-3", "bestie-02-4", "bestie-02-5", "bestie-03-1",
-    "bestie-03-2", "bestie-03-3", "bestie-03-4", "bestie-03-5", "bestie-03b-1", "bestie-03b-2", "bestie-03b-3",
-    "bestie-03b-4", "bestie-04-2", "bestie-04-4", "bestie-04-5", "bestie-04b-1", "bestie-05-1", "bestie-05-2",
-    "bestie-05-3", "bestie-05-4", "bestie-05-5", "bestie-05b-3", "bestie-06-1", "bestie-06-2", "bestie-06-3",
-    "bestie-06-4", "bestie-06-5", "bestie-07-1", "bestie-07-2", "bestie-07-3", "bestie-07-4", "bestie-07-5",
-    "bestie-07b-1", "bestie-07b-2", "bestie-07b-3", "bestie-08-4", "bestie-08-5", "bestie-08b-3", "bestie-08b-4",
-    "bestie-08b-5", "bestie-09-1", "bestie-09-2", "bestie-09-3", "bestie-09-4", "bestie-09-5", "bestie-10-1",
-    "bestie-10-2", "bestie-10-3", "bestie-10-4", "bestie-10-5", "bestie-10b-5", "bestie-11-1", "bestie-11-3",
-    "bestie-11-4", "bestie-12-2", "bestie-12-3", "bestie-12-4", "bestie-12-5", "bestie-13-3", "bestie-13-4",
-    "bestie-13-5", "bestie-13b-2", "bestie-13b-4", "bestie-14-2", "bestie-14-3", "bestie-14-4", "bestie-14-5",
-    "bestie-15-1", "bestie-15-3", "bestie-15-4", "bestie-15-5", "bestie-15b-1", "bestie-16-1", "bestie-16-2",
-    "bestie-16-3", "bestie-16-4", "bestie-16-5", "bestie-16b-3", "bestie-17-1", "bestie-17-2", "bestie-17-3"})
+    ("bestie-01-1", "bestie-01b-1"), ("bestie-01-2", "bestie-01b-2"), ("bestie-01-3", "bestie-01b-3"),
+    ("bestie-01-4", "bestie-01b-4"), ("bestie-01-5", "bestie-01b-5"), ("bestie-01b-2", "bestie-01-3"),
+    ("bestie-01b-3", "bestie-01-4"), ("bestie-01b-4", "bestie-01-5"), ("bestie-02-1", "bestie-02b-1"),
+    ("bestie-02-2", "bestie-02b-2"), ("bestie-02-3", "bestie-02b-3"), ("bestie-02-4", "bestie-02b-4"),
+    ("bestie-02-5", "bestie-02b-5"), ("bestie-03-1", "bestie-03b-1"), ("bestie-03-2", "bestie-03b-2"),
+    ("bestie-03-3", "bestie-03b-3"), ("bestie-03-4", "bestie-03b-4"), ("bestie-03-5", "bestie-03b-5"),
+    ("bestie-03b-1", "bestie-03-2"), ("bestie-03b-2", "bestie-03-3"), ("bestie-03b-3", "bestie-03-4"),
+    ("bestie-03b-4", "bestie-03-5"), ("bestie-04-2", "bestie-04b-2"), ("bestie-04-4", "bestie-04b-4"),
+    ("bestie-04-5", "bestie-04b-5"), ("bestie-04b-1", "bestie-04-2"), ("bestie-05-1", "bestie-05b-1"),
+    ("bestie-05-2", "bestie-05b-2"), ("bestie-05-3", "bestie-05b-3"), ("bestie-05-4", "bestie-05b-4"),
+    ("bestie-05-5", "bestie-05b-5"), ("bestie-05b-3", "bestie-05-4"), ("bestie-06-1", "bestie-06b-1"),
+    ("bestie-06-2", "bestie-06b-2"), ("bestie-06-3", "bestie-06b-3"), ("bestie-06-4", "bestie-06b-4"),
+    ("bestie-06-5", "bestie-06b-5"), ("bestie-07-1", "bestie-07b-1"), ("bestie-07-2", "bestie-07b-2"),
+    ("bestie-07-3", "bestie-07b-3"), ("bestie-07-4", "bestie-07b-4"), ("bestie-07-5", "bestie-07b-5"),
+    ("bestie-07b-1", "bestie-07-2"), ("bestie-07b-2", "bestie-07-3"), ("bestie-07b-3", "bestie-07-4"),
+    ("bestie-08-4", "bestie-08b-4"), ("bestie-08-5", "bestie-08b-5"), ("bestie-08b-3", "bestie-08-4"),
+    ("bestie-08b-4", "bestie-08-5"), ("bestie-08b-5", "bestie-09-1"), ("bestie-09-1", "bestie-09b-1"),
+    ("bestie-09-2", "bestie-09b-2"), ("bestie-09-3", "bestie-09b-3"), ("bestie-09-4", "bestie-09b-4"),
+    ("bestie-09-5", "bestie-09b-5"), ("bestie-10-1", "bestie-10b-1"), ("bestie-10-2", "bestie-10b-2"),
+    ("bestie-10-3", "bestie-10b-3"), ("bestie-10-4", "bestie-10b-4"), ("bestie-10-5", "bestie-10b-5"),
+    ("bestie-10b-5", "bestie-11-1"), ("bestie-11-1", "bestie-11b-1"), ("bestie-11-3", "bestie-11b-3"),
+    ("bestie-11-4", "bestie-11b-4"), ("bestie-12-2", "bestie-12b-2"), ("bestie-12-3", "bestie-12b-3"),
+    ("bestie-12-4", "bestie-12b-4"), ("bestie-12-5", "bestie-12b-5"), ("bestie-13-3", "bestie-13b-3"),
+    ("bestie-13-4", "bestie-13b-4"), ("bestie-13-5", "bestie-13b-5"), ("bestie-13b-2", "bestie-13-3"),
+    ("bestie-13b-4", "bestie-13-5"), ("bestie-14-2", "bestie-14b-2"), ("bestie-14-3", "bestie-14b-3"),
+    ("bestie-14-4", "bestie-14b-4"), ("bestie-14-5", "bestie-14b-5"), ("bestie-15-1", "bestie-15b-1"),
+    ("bestie-15-3", "bestie-15b-3"), ("bestie-15-4", "bestie-15b-4"), ("bestie-15-5", "bestie-15b-5"),
+    ("bestie-15b-1", "bestie-15-2"), ("bestie-16-1", "bestie-16b-1"), ("bestie-16-2", "bestie-16b-2"),
+    ("bestie-16-3", "bestie-16b-3"), ("bestie-16-4", "bestie-16b-4"), ("bestie-16-5", "bestie-16b-5"),
+    ("bestie-16b-3", "bestie-16-4"), ("bestie-17-1", "bestie-17b-1"), ("bestie-17-2", "bestie-17b-2"),
+    ("bestie-17-3", "bestie-17b-3")})
+
+
+# her soft dance in her headphones (its loop)
+PHONES = (("phones-1", 0.8), ("phones-2", 0.8), ("phones-3", 0.7), ("phones-5", 0.8), ("phones-3", 0.7),
+          ("phones-4", 0.6))
+
+# the sequences in-betweens can be made for (art/inbetween.py): scene -> (its steps, whether they loop)
+SMOOTHABLE = {"bestie": (BESTIE, False), "headphones": (PHONES, True)}
+
+# Moves too big for all their in-betweens (her arms swing, a leg kicks: the middle ones smear): only the clean ones by
+# each end, picked by eye, k -> inbetween(from, to, k). An ease out of one picture and into the next, with a cut
+# between, each one an in-between's share of the hold (the from picture held the rest). The headphones loop,
+# 2026-12-14 (its ghost scores don't help: they're high even where she's clean).
+EASE = {("phones-1", "phones-2"): (1, 8, 9), ("phones-2", "phones-3"): (1, 9), ("phones-3", "phones-5"): (1, 2, 6, 7),
+        ("phones-5", "phones-3"): (1, 2, 8, 9), ("phones-3", "phones-4"): (7,), ("phones-4", "phones-1"): (1, 6)}
 
 
 def inbetweens(hold):
-    """How many in-betweens a pose held this long gets."""
+    """How many in-betweens a picture held this long gets."""
     return max(0, round(hold * INBETWEEN_FPS) - 1)
 
 
-def smoothed(steps, which=INBETWEEN):
-    """steps with the in-betweens of the poses in which put in (the last step's move is out of the action: none)."""
+def inbetween(a, b, k):
+    """The name of the k-th in-between from picture a to picture b: a, then b without its scene's prefix (phones-3,
+    phones-5 -> phones-3-5-i1): a picture can move to more than one other in a loop."""
+    return f"{a}-{b.split('-', 1)[1]}-i{k}"
+
+
+def moves(steps, loop=False):
+    """A sequence's moves: (from, to, how many in-betweens it would get); a loop's last one goes round to the first."""
+    n = len(steps)
+    return [(f, steps[(i + 1) % n][0], inbetweens(d)) for i, (f, d) in enumerate(steps) if loop or i < n - 1]
+
+
+def picked(a, b, n):
+    """The in-betweens (k) a move (a, b) with n of them uses: all (INBETWEEN), the ends (EASE) or none."""
+    return tuple(range(1, n + 1)) if (a, b) in INBETWEEN else tuple(k for k in EASE.get((a, b), ()) if k <= n)
+
+
+def smoothed(steps, loop=False):
+    """steps with the in-betweens of their moves put in (picked)."""
     out = []
-    for i, (f, d) in enumerate(steps):
-        n = inbetweens(d) if f in which and i < len(steps) - 1 else 0
-        out += [(f, round(d / (n + 1), 4))] + [(f"{f}-i{k}", round(d / (n + 1), 4)) for k in range(1, n + 1)]
+    for (f, d), (_, to, n) in zip(steps, moves(steps, loop) + [(None, None, 0)]):
+        ks = picked(f, to, n) if to else ()
+        u = round(d / (n + 1), 4)                    # one in-between's share of the hold
+        out += [(f, round(d - u * len(ks), 4))] + [(inbetween(f, to, k), u) for k in ks]
     return tuple(out)
 
 
@@ -207,8 +258,7 @@ SCENES = [
           fx=(("notes", HEAD),), action_fx=(("notes-lots", HEAD),), wake_fx=(("sparkle-pop", HEAD),)),
     # full body only (the phone): softly dancing to the music in her pink headphones, eyes closed
     Scene("headphones", parts=("morning", "afternoon", "evening"),
-          loop=(("phones-1", 0.8), ("phones-2", 0.8), ("phones-3", 0.7), ("phones-5", 0.8), ("phones-3", 0.7),
-                ("phones-4", 0.6)), tilt=3,
+          loop=smoothed(PHONES, loop=True), tilt=3,
           wake=(("phones-6", 0.6),),
           fx=(("notes", HEAD),), wake_fx=(("sweat", RIGHT_OF_HEAD),)),
     Scene("rain", parts=("morning", "midday", "afternoon", "evening"), weather="rain",
