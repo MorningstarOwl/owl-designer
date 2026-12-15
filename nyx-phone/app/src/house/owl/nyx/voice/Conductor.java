@@ -371,24 +371,57 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     /** A timer or alarm going off: she says it when she's free (no filler, no listening after). */
     public void announce(String text) {
-        worker.execute(() -> {
-            if (!state.equals("idle")) return;
-            Tts tts = Tts.get(ctx);
-            if (!tts.ready()) {
-                caption(text);
-                return;
-            }
-            tts.clearStop();
-            state = "speaking";
-            tts.speakPlain(text, new Tts.Listener() {
-                @Override
-                public void onStart(long ms) {
-                    face("responding");
-                    caption(text);
+        worker.execute(() -> sayPlainIfIdle(text));
+    }
+
+    /**
+     * An announcement from the house (POST /announce: the doorbell, a door, the laundry). Unlike a timer's, it is not
+     * dropped when she is busy: she says it as soon as she is free, waiting up to `waitMs`; after that it is shown as
+     * a caption only. Returns at once; the waiting happens on its own thread so the worker stays free for her turn.
+     */
+    public void announceWhenFree(String text, long waitMs) {
+        Thread t = new Thread(() -> {
+            long until = System.currentTimeMillis() + waitMs;
+            while (true) {
+                try {
+                    if (worker.submit(() -> sayPlainIfIdle(text)).get()) return;
+                } catch (Exception e) {
+                    return;
                 }
-            });
-            idleAgain();
+                if (System.currentTimeMillis() > until) {
+                    caption(text);
+                    return;
+                }
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }, "nyx-announce");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** On the worker: says `text` plainly if she is idle (false when she is in a turn). No voice loaded: a caption. */
+    private boolean sayPlainIfIdle(String text) {
+        if (!state.equals("idle")) return false;
+        Tts tts = Tts.get(ctx);
+        if (!tts.ready()) {
+            caption(text);
+            return true;
+        }
+        tts.clearStop();
+        state = "speaking";
+        tts.speakPlain(text, new Tts.Listener() {
+            @Override
+            public void onStart(long ms) {
+                face("responding");
+                caption(text);
+            }
         });
+        idleAgain();
+        return true;
     }
 
     /** Says `text` now (the `voice say` test), waiting until she's done. */

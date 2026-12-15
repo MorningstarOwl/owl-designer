@@ -28,6 +28,10 @@ import java.util.concurrent.TimeUnit;
  * Nyx's HTTP API on the LAN (port 8370).
  *
  *   GET  /health                    open: read-only facts for the owlhouse checks
+ *   POST /announce                  body = {"message": "..."} (at most 300 characters): she says it as soon as she is
+ *                                   free (waits up to 30 s, then a caption). Its own token, "Authorization: Bearer
+ *                                   <announce token>" (~/.config/nyx-phone/announce.token, compiled in), held by Home
+ *                                   Assistant: it can make her speak and nothing else, unlike the admin token.
  *
  * Everything under /admin needs "Authorization: Bearer <token>" (the token is baked in at build time from
  * ~/.config/nyx-phone/api.token on the build machine). It lets the house manage the phone without adb:
@@ -241,11 +245,35 @@ final class ApiServer extends Thread {
         return b.toByteArray();
     }
 
+    /** POST /announce: the house's one way to make her speak (Home Assistant's announcements). */
+    private Res announce(Req q) throws Exception {
+        if (!bearer(q, Secrets.ANNOUNCE_TOKEN)) return Res.json(401, "{\"error\":\"unauthorized\"}");
+        if (!q.method.equals("POST")) return Res.json(405, "{\"error\":\"POST a JSON body {\\\"message\\\": ...}\"}");
+        if (q.length <= 0 || q.length > 4096) return Res.json(400, "{\"error\":\"a JSON body of at most 4 KB\"}");
+        String msg;
+        try {
+            msg = new org.json.JSONObject(new String(readAll(q.body, 4096), StandardCharsets.UTF_8))
+                    .optString("message", "").replaceAll("\\s+", " ").trim();
+        } catch (org.json.JSONException e) {
+            return Res.json(400, "{\"error\":\"not JSON\"}");
+        }
+        if (msg.isEmpty() || msg.length() > 300) return Res.json(400, "{\"error\":\"message: 1 to 300 characters\"}");
+        house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
+        if (c == null) return Res.json(503, "{\"error\":\"her voice loop isn't running\"}");
+        c.announceWhenFree(msg, 30_000);
+        android.util.Log.i("nyx", "announce from " + q.headers.getOrDefault("user-agent", "?") + ": " + msg);
+        return Res.json(202, "{\"queued\":" + Json.str(msg) + "}");
+    }
+
     private boolean authorized(Req q) {
+        return bearer(q, Secrets.API_TOKEN);
+    }
+
+    private static boolean bearer(Req q, String token) {
         String h = q.headers.get("authorization");
         if (h == null || !h.startsWith("Bearer ")) return false;
         byte[] got = h.substring(7).trim().getBytes(StandardCharsets.UTF_8);
-        byte[] want = Secrets.API_TOKEN.getBytes(StandardCharsets.UTF_8);
+        byte[] want = token.getBytes(StandardCharsets.UTF_8);
         return want.length >= 16 && MessageDigest.isEqual(got, want);
     }
 
@@ -255,6 +283,7 @@ final class ApiServer extends Thread {
         if (q.path.equals("/health") || q.path.equals("/")) {
             return Res.json(200, Health.json(ctx, started));
         }
+        if (q.path.equals("/announce")) return announce(q);
         if (!q.path.startsWith("/admin/")) return Res.json(404, "{\"error\":\"not found\"}");
         if (!authorized(q)) return Res.json(401, "{\"error\":\"unauthorized\"}");
 
