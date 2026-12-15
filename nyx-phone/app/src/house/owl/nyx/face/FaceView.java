@@ -55,6 +55,7 @@ public final class FaceView extends View {
     private Director director;
     private Rig rig;
     private Ribbon ribbon;
+    private final NeonBorder neon = new NeonBorder();     // "I'm listening" (0.8.40)
     private Weather weather;
     private Director.Pose pose;
     private Avatar avatar;
@@ -224,7 +225,7 @@ public final class FaceView extends View {
             String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
                     + weather.mood() + "|" + (director.night != null && director.night.at(now)) + "|" + alarms.key(now);
             boolean capMoving = (caption != null || heard != null) && now < captionUntil + 0.6;
-            boolean busy = rig.busy(pose) || capMoving || menuMoving(now) || alarms.busy();
+            boolean busy = rig.busy(pose) || capMoving || menuMoving(now) || alarms.busy() || neon.active(now);
             String key = pose.key();
             if (!key.equals(lastKey) || busy || !rk.equals(ribbonKey)) {
                 lastKey = key;
@@ -235,7 +236,7 @@ public final class FaceView extends View {
                 caption = null;
                 heard = null;
             }
-            fps = rig.fading() || pose.twirl != null || rig.moving() ? 30 : busy ? 20 : pose.fps;
+            fps = rig.fading() || pose.twirl != null || rig.moving() || neon.active(now) ? 30 : busy ? 20 : pose.fps;
             float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
             if (alarms.ringing()) b = -1f;                                     // a ringing alarm: full brightness
             else if (alarms.open) b = Math.max(b < 0 ? 1f : b, 0.25f);
@@ -318,6 +319,14 @@ public final class FaceView extends View {
         WindowInsets wi = getRootWindowInsets();
         int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
         alarms.draw(c, now, w, hgt, bottom, pose.dim > 0.3f);
+        neon.draw(c, now, w, hgt, cornerRadius());
+    }
+
+    /** The display's rounded corners (px), for the neon border. */
+    private int cornerRadius() {
+        WindowInsets wi = getRootWindowInsets();
+        android.view.RoundedCorner rc = wi == null ? null : wi.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+        return rc == null ? 0 : rc.getRadius();
     }
 
     // ------------------------------------------------------------------ the emote button
@@ -667,6 +676,8 @@ public final class FaceView extends View {
                 ok = !arg.equals("offline");
                 state = ok ? arg : null;
                 error = "";
+                if ("listening".equals(state)) neon.start(now);
+                else neon.stop(now);
                 if (talking(now)) closeMusic("conversation");      // her face for the conversation
                 break;
             case "error":

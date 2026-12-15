@@ -298,7 +298,8 @@ public final class Hands {
 
     /** Done.ok = false with fact "house: not found" when HA can't resolve it (Mind gives it to the big brain). */
     Done haCall(Move m, String heard) {
-        House.Result r = house().conversation(heard);
+        Object pct = m.args.get("brightness_pct");
+        House.Result r = house().control(heard, m.str("action"), pct instanceof Number ? ((Number) pct).intValue() : null);
         if (r.unreachable) return new Done(lines.pick("house_unreachable")).fail("house: unreachable (" + r.code + ")");
         if (!r.ok) return new Done(lines.pick("house_unknown")).fail("house: not found (" + r.code + ": " + r.speech + ")");
         // several at once in one area: "the kitchen lights", not "4 of them"
