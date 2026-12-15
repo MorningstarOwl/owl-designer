@@ -105,6 +105,14 @@ last picture and with the next, mixed), and the hair warp (`soft.bend`) moves he
 To try it in a window: `python3 -m owl_avatar --windowed --placeholders`. Press `n` for the next scene now and `t` for
 the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a wake reaction.
 
+## Alarms
+
+Her alarms are this Nyx's own: the hermes-timers jobs on WiseOwl (`OWL_AVATAR_TIMERS`, default
+http://192.168.1.212:8654) that ring here, through the hub's Sound player block `alarm1`
+(`OWL_AVATAR_ALARM_BLOCK`). An alarm-clock button in the bottom-left corner shows the next one and opens the alarm
+screen: each alarm with an x to cancel it, "+ Add" with a time picker, Done. While `alarm1` plays, a Stop card
+covers the screen at full brightness, and a tap anywhere stops it. Not on the ribbon. `owl_avatar/alarms.py`.
+
 ## Her art
 
 **With her body (the default).** `art/build_body.py` builds `owl_avatar/assets/frames-body/` from the full-body

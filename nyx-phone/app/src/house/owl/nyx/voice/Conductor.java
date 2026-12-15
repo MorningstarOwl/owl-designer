@@ -87,7 +87,17 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         FaceView.talkTap = instance::tap;
         Tts.get(c).load();
         house.owl.nyx.brain.Timers timers = house.owl.nyx.brain.Timers.get(c);
-        timers.setVoice(instance::announce);
+        timers.setVoice(new house.owl.nyx.brain.Timers.Voice() {
+            @Override
+            public void announce(String text) {
+                instance.announce(text);
+            }
+
+            @Override
+            public void announceThen(String text, Runnable after) {
+                instance.announceThen(text, after);
+            }
+        });
         timers.rearm();
         WakeWord w = WakeWord.start(c);
         if (w != null) w.addListener(instance);
@@ -371,24 +381,68 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     /** A timer or alarm going off: she says it when she's free (no filler, no listening after). */
     public void announce(String text) {
+        worker.execute(() -> sayPlainIfIdle(text));
+    }
+
+    /** As announce, then `after` once her line has played (at once if she was busy and skipped it): the alarm music. */
+    public void announceThen(String text, Runnable after) {
         worker.execute(() -> {
-            if (!state.equals("idle")) return;
-            Tts tts = Tts.get(ctx);
-            if (!tts.ready()) {
-                caption(text);
-                return;
+            try {
+                sayPlainIfIdle(text);
+            } finally {
+                after.run();
             }
-            tts.clearStop();
-            state = "speaking";
-            tts.speakPlain(text, new Tts.Listener() {
-                @Override
-                public void onStart(long ms) {
-                    face("responding");
-                    caption(text);
-                }
-            });
-            idleAgain();
         });
+    }
+
+    /**
+     * An announcement from the house (POST /announce: the doorbell, a door, the laundry). Unlike a timer's, it is not
+     * dropped when she is busy: she says it as soon as she is free, waiting up to `waitMs`; after that it is shown as
+     * a caption only. Returns at once; the waiting happens on its own thread so the worker stays free for her turn.
+     */
+    public void announceWhenFree(String text, long waitMs) {
+        Thread t = new Thread(() -> {
+            long until = System.currentTimeMillis() + waitMs;
+            while (true) {
+                try {
+                    if (worker.submit(() -> sayPlainIfIdle(text)).get()) return;
+                } catch (Exception e) {
+                    return;
+                }
+                if (System.currentTimeMillis() > until) {
+                    caption(text);
+                    return;
+                }
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }, "nyx-announce");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** On the worker: says `text` plainly if she is idle (false when she is in a turn). No voice loaded: a caption. */
+    private boolean sayPlainIfIdle(String text) {
+        if (!state.equals("idle")) return false;
+        Tts tts = Tts.get(ctx);
+        if (!tts.ready()) {
+            caption(text);
+            return true;
+        }
+        tts.clearStop();
+        state = "speaking";
+        tts.speakPlain(text, new Tts.Listener() {
+            @Override
+            public void onStart(long ms) {
+                face("responding");
+                caption(text);
+            }
+        });
+        idleAgain();
+        return true;
     }
 
     /** Says `text` now (the `voice say` test), waiting until she's done. */

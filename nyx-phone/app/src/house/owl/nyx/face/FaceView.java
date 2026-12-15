@@ -103,6 +103,9 @@ public final class FaceView extends View {
     private final java.util.List<String> uiNames = new java.util.ArrayList<>();      // each item's scene ("": stop)
     private java.util.List<String[]> emotes;          // {scene, label}: the ones whose pictures are here
     private boolean menuOpen;
+    /** Her alarms: the corner button, the alarm screen, the ringing card (AlarmUi). */
+    private AlarmUi alarms;
+    private boolean alarmDown;
     private double menuAt = -1e9, menuTouched;
     private int uiDown = UI_NONE;                     // what a press began on: none, the button, an item, outside
     private static final int UI_NONE = -3, UI_BUTTON = -2, UI_OUTSIDE = -1;
@@ -124,6 +127,12 @@ public final class FaceView extends View {
             director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
                     weather::kind, sc -> rig.hasFrames(sc.frames()), rig::hasOutfit);
             ribbon = new Ribbon(cfg.optBoolean("clock24", false));
+            Runnable again = () -> h.post(() -> {
+                lastKey = null;
+                invalidate();
+            });
+            alarms = new AlarmUi(c, cfg.optBoolean("clock24", false), again);
+            house.owl.nyx.brain.Timers.get(c).setWatcher(again::run);
         } catch (Exception e) {
             failure = e.getClass().getSimpleName() + ": " + e.getMessage();
             Log.e(Rig.TAG, "face failed to load", e);
@@ -196,6 +205,7 @@ public final class FaceView extends View {
             String[] s = snapshot(now);
             pose = director.pose(now, s[0], s[0] != null && Boolean.parseBoolean(s[1]), s[2]);
             if (menuOpen && now - menuTouched > MENU_IDLE_S) openMenu(false, now);   // left open: it goes
+            alarms.tick(now);
             if (!pose.mood.equals(lastMood)) {
                 Log.i(Rig.TAG, "mood " + pose.mood + " (assistant " + (s[0] == null ? "unreachable" : s[0]) + ")");
                 lastMood = pose.mood;
@@ -207,9 +217,9 @@ public final class FaceView extends View {
             if (pose.twirl != null) rig.prepare(director.twirlTo);
             rig.useOutfit(pose.outfit);
             String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
-                    + weather.mood() + "|" + (director.night != null && director.night.at(now));
+                    + weather.mood() + "|" + (director.night != null && director.night.at(now)) + "|" + alarms.key(now);
             boolean capMoving = (caption != null || heard != null) && now < captionUntil + 0.6;
-            boolean busy = rig.busy(pose) || capMoving || menuMoving(now);
+            boolean busy = rig.busy(pose) || capMoving || menuMoving(now) || alarms.busy();
             String key = pose.key();
             if (!key.equals(lastKey) || busy || !rk.equals(ribbonKey)) {
                 lastKey = key;
@@ -222,6 +232,10 @@ public final class FaceView extends View {
             }
             fps = rig.fading() || pose.twirl != null || rig.moving() ? 30 : busy ? 20 : pose.fps;
             float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
+            if (alarms.ringing()) b = -1f;                                     // a ringing alarm: full brightness
+            else if (alarms.open) b = Math.max(b < 0 ? 1f : b, 0.25f);
+            else if (alarms.counting() && b >= 0) b = Math.max(b, 0.2f);       // a timer's countdown stays readable
+            if (alarms.counting()) fps = Math.max(fps, 4);                     // every second of it
             if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
                 lastBrightness = b;
                 brightness.accept(b);
@@ -295,6 +309,9 @@ public final class FaceView extends View {
         drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + rig.headTop() * s);
         rig.dim(c, pose.dim, screen);
         drawEmotes(c, now, w, hgt);
+        WindowInsets wi = getRootWindowInsets();
+        int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
+        alarms.draw(c, now, w, hgt, bottom, pose.dim > 0.3f);
     }
 
     // ------------------------------------------------------------------ the emote button
@@ -453,6 +470,11 @@ public final class FaceView extends View {
         if (director == null) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                alarmDown = alarms.down(e.getX(), e.getY());
+                if (alarmDown) {
+                    if (menuOpen) openMenu(false, now());
+                    return true;                            // the alarm button, screen or ringing card
+                }
                 uiDown = uiAt(e.getX(), e.getY());
                 if (uiDown != UI_NONE) return true;         // the emote button or its menu: not a tap on her
                 Log.i(Rig.TAG, String.format(Locale.US, "touch at %.0f,%.0f (pressure %.2f, size %.2f, tool %d)",
@@ -464,6 +486,11 @@ public final class FaceView extends View {
                 h.postDelayed(longPress, LONG_PRESS_MS);
                 return true;
             case MotionEvent.ACTION_UP:
+                if (alarmDown) {
+                    alarmDown = false;
+                    alarms.up(e.getX(), e.getY(), now());
+                    return true;
+                }
                 if (uiDown != UI_NONE) {
                     int what = uiDown;
                     uiDown = UI_NONE;
@@ -477,6 +504,7 @@ public final class FaceView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                alarmDown = false;
                 uiDown = UI_NONE;
                 h.removeCallbacks(longPress);
                 pressHandled = true;
@@ -556,7 +584,7 @@ public final class FaceView extends View {
 
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
-     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], night=on|off|auto, say=TEXT (hers, alone),
+     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], alarms=open|close, night=on|off|auto, say=TEXT (hers, alone),
      * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD
      * (the 3D lab, a test: HomeActivity). Returns a short JSON answer.
      */
@@ -627,6 +655,11 @@ public final class FaceView extends View {
                 break;
             case "capdone":
                 capDone();
+                break;
+            case "alarms":                          // alarms open|close: the alarm screen (a test)
+                alarms.show(arg.equals("open"), now);
+                lastKey = null;
+                invalidate();
                 break;
             case "emote": {                         // emote: the menu's list; emote NAME: play it; emote menu|close
                 if (arg.equals("menu") || arg.equals("close")) {

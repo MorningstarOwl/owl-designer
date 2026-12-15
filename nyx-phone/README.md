@@ -28,6 +28,10 @@ record of what's done.
   device-owner app can only be updated with the key it was installed with) and the admin API token `api.token`.
 - `nyx-phone/tools/nyx` with no arguments lists its commands: `health`, `info`, `install`, `push`, `ls`, `rm`, `exec`,
   `logcat`, `shot`, `dev unlock|lock|apply|reboot|release`. `NYX_HOST` picks another address.
+- Alarms: the ⏰ button (bottom left) shows the next one and opens her alarm screen (add, cancel; a ringing one shows a
+  big Stop). They are the phone's own (files/timers.json) and ring here, playing `files/alarm.mp3` on a loop at the
+  alarm volume: `tools/nyx push ~/.hermes/hermes-timers/media/alarm-africa.mp3 alarm.mp3` (not in git).
+- Her room: `files/brain.json` `{"room": "Master Bedroom"}`; "the lights" with no room named means hers.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.
   Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
   `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.

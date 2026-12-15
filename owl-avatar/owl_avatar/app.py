@@ -26,6 +26,7 @@ from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from . import soft
 from .scenes import BY_NAME, PLACEHOLDERS
 from .weather import HomeAssistant
+from .alarms import AlarmBook, AlarmScreen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
@@ -623,6 +624,10 @@ def main():
     night = night_hours(a.night)
     ha = home_assistant()
     ha.start()
+    book = AlarmBook(os.environ.get("OWL_AVATAR_TIMERS", "http://192.168.1.212:8654"),
+                     f"{host or '127.0.0.1'}:{port or 8362}", os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1"), log=log)
+    book.start()
+    alarm_ui = AlarmScreen(book, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
     ribbon = make_ribbon()
     backlight = Backlight()
@@ -646,6 +651,12 @@ def main():
             elif (ev.type == pygame.FINGERDOWN
                   or (ev.type == pygame.MOUSEBUTTONDOWN and not getattr(ev, "touch", False))
                   or (ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE)):
+                if ev.type != pygame.KEYDOWN:
+                    W, H = screen.get_size()
+                    pos = (ev.x * W, ev.y * H) if ev.type == pygame.FINGERDOWN else ev.pos
+                    if alarm_ui.tap(pos, now):                # the alarm button, screen or ringing card
+                        last_key = None
+                        continue
                 if now - last_tap < TAP_GAP_S:
                     continue
                 last_tap = now
@@ -671,7 +682,10 @@ def main():
             last_refusal = feed.refused_at
             director.oops(now)
         pose = director.pose(now, v, connected)
-        backlight.set(a.night_brightness if pose.asleep else
+        alarm_ui.tick(now)
+        backlight.set(a.day_brightness if alarm_ui.ringing() else
+                      max(a.night_brightness, a.day_brightness * 0.5) if alarm_ui.open else
+                      a.night_brightness if pose.asleep else
                       max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
         if pose.mood != last_mood:
             log(f"mood {pose.mood} (assistant {v.get('state') if connected else 'unreachable'})")
@@ -681,14 +695,16 @@ def main():
             last_scene = pose.scene
         rig.use_outfit(pose.outfit)
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
-        k = pose.key()
-        busy = rig.busy(pose)
+        k = (pose.key(), alarm_ui.key(now))
+        busy = rig.busy(pose) or alarm_ui.busy()
         if k != last_key or busy or rs is not last_ribbon:
             rig.draw(screen, pose, now, rs)
+            alarm_ui.draw(screen, now, night=bool(night and night(now)))
             pygame.display.flip()
             last_key, last_ribbon = k, rs
         clock.tick(30 if rig.fading or pose.twirl is not None or rig.moving() else 20 if busy else pose.fps)
     ha.stop()
+    book.stop()
     if not a.demo:
         feed.stop()
     backlight.set(a.day_brightness)
