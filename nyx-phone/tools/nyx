@@ -14,7 +14,8 @@
 #   nyx face CMD [ARG]              test the face: state wake|idle|listening|processing|responding|offline,
 #                                   error [WHY], demo on|off, tap, oops, twirl [OUTFIT], next, scene NAME,
 #                                   emote [NAME|menu|close|stop] (the emote button: no NAME lists them), alarms open|close,
-#                                   night on|off|auto, say TEXT, heard TEXT, says TEXT, capdone
+#                                   night on|off|auto, say TEXT, heard TEXT, says TEXT, capdone,
+#                                   music open|close|status|"js CODE"|result (Music Assistant over her face)
 #   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears
 #                                   speech); ears 'source X' | 'mode normal|communication' | restart;
 #                                   wake ['cutoff X' | 'barge X' | 'rewind MS' | trace | 'trace get'] (Hey Nyx); listen (as if woken);
