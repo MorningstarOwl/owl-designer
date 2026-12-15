@@ -4,6 +4,23 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Timers ring.** Home Assistant keeps a voice timer ("set a timer for 5 minutes") and tells the satellite when it
+  starts, changes, is cancelled and finishes, but plays nothing itself when it runs out: the satellite has to. owl-node
+  ignored those events, so a timer ran out in silence (living room, 2026-12-08). A finished timer now rings an alarm
+  through the assistant's reply speakers (ducking the music, like a reply) for up to 5 minutes
+  (`OWL_VOICE_TIMER_RING_S`); the wake word, a tap or push-to-talk silences it. The satellite's status carries the
+  running timers (`timers`: name, time left, paused, ringing), and the living room avatar shows their countdown.
+- **Pick the timer's sound.** Each voice assistant has a *Timer sound* select (`voice.timer_sound`, also in Home
+  Assistant): a music-box lullaby (the default), a kalimba wake-up, starlight bells, a sparkle harp, or plain beeps,
+  all synthesized on the hub (`dsp/chimes.py`). Choosing one plays it once; the choice survives restarts.
+  `OWL_VOICE_TIMER_SOUND` sets the default.
+- **Custom microWakeWord models and a second wake word.** The on-device wake word engine now also runs microWakeWord
+  models: a `<name>.json` manifest (`"type": "micro"`) next to its `.tflite` in `/var/lib/owl-node/wake-models`, the
+  format the Voice PE's firmware takes, scored as the Voice PE and linux-voice-assistant score it (pymicro-wakeword
+  2.5.0 and pymicro-features 2.0.2, fetched by checksum like pyopen-wakeword). `voice.wake_model_2` (and
+  `voice.<block>.wake_model_2`, a select in HA; default `no_wake_word`) listens for a second word at the same time, so a new
+  word can be tried in a room next to the old one before it replaces it. The status says which word was heard.
+  The house's "Hey Nyx" is trained with `wake-words/training/` (see `wake-words/README.md`).
 - **The living room listens again after a hub reboot.** The original voice satellite starts before the deployer
   restores the design, and Home Assistant runs it within a second, so resuming the saved wake word switch found no
   microphone, failed and was never retried: the assistant stayed idle with its mic off until someone turned

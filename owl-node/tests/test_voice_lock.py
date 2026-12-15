@@ -15,11 +15,13 @@ class FakeVoice:
     _persist = V.Voice._persist
     _log = V.Voice._log
     block_id = None                    # the hub's original satellite (0.14: rooms tag their log lines)
+    timer_sound = "music-box-lullaby"
 
     def __init__(self, state_file, ha_ip=None, allow=()):
         self.lock, self._halt = threading.RLock(), threading.Event()
         self._links, self._link, self._link_lost_at, self._last_probe_at = set(), None, 0, 0
         self.state_file, self.wake_wanted, self.wake_model, self.wake = state_file, False, "hey_jarvis", False
+        self.wake_model_2 = "no_wake_word"
         self.ha_ip, self.ha_allow = ha_ip, set(allow)
         self.ha_connected, self.ha_peer = False, None
         self.bus = type("Bus", (), {"publish": lambda self, e: None})()

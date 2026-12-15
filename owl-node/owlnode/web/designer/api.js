@@ -31,7 +31,7 @@ export function useLive(enabled) {
         else if (m.type === "control") { const p = pend.current[m.key]; if (p && Date.now() - p < 500 && m.source === "ws") return; setSt((s) => ({ ...s, values: { ...s.values, [m.key]: m.value } })); }
         else if (m.type === "meters") setSt((s) => ({ ...s, meters: m.values || {}, detail: m.detail || {} }));
         else if (m.type === "preset") setSt((s) => ({ ...s, lastPreset: m.name }));
-        else if (m.type === "voice") { const p = m.prefix || "voice"; setSt((s) => ({ ...s, values: { ...s.values, [`${p}.state`]: m.state, [`${p}.mic_live`]: m.mic_live, [`${p}.last_text`]: m.last_text, [`${p}.last_reply`]: m.last_reply, [`${p}.ha`]: m.ha, [`${p}.ptt_hold`]: m.hold, [`${p}.wake_word`]: m.wake } })); }
+        else if (m.type === "voice") { const p = m.prefix || "voice"; setSt((s) => ({ ...s, values: { ...s.values, [`${p}.state`]: m.state, [`${p}.mic_live`]: m.mic_live, [`${p}.last_text`]: m.last_text, [`${p}.last_reply`]: m.last_reply, [`${p}.ha`]: m.ha, [`${p}.ptt_hold`]: m.hold, [`${p}.wake_word`]: m.wake, [`${p}.timer_sound`]: m.timer_sound } })); }
         else if (m.type === "design") { try { ws.send(JSON.stringify({ type: "list" })); } catch (e) {} }
       };
     };

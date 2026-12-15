@@ -332,9 +332,13 @@ class Bridge(threading.Thread):
                           json.dumps({"text": v, "length": len(v), "truncated": len(v) > HA_STATE_MAX}), retain=True)
         self._pub(f"{self.base}/control/{p}.mic_live/state", "ON" if st.get("mic_live") else "OFF", retain=True)
         self._pub(f"{self.base}/control/{p}.ptt_hold/state", "ON" if st.get("hold") else "OFF", retain=True)
+        if st.get("timer_sound"):
+            self._pub(f"{self.base}/control/{p}.timer_sound/state", str(st["timer_sound"]), retain=True)
         self._pub(f"{self.base}/control/{p}.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
         if st.get("wake_model"):
             self._pub(f"{self.base}/control/{p}.wake_model/state", str(st["wake_model"]), retain=True)
+        if st.get("wake_model_2"):
+            self._pub(f"{self.base}/control/{p}.wake_model_2/state", str(st["wake_model_2"]), retain=True)
 
     def publish_meters(self, values):
         # changed by >= 0.5 dB, or not sent for 45 s: the sensors carry expire_after 120 s, so a silent meter must keep

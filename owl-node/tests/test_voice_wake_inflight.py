@@ -8,7 +8,7 @@ from owlnode.dsp import voice as V  # noqa: E402
 
 
 class FakeDetector:
-    id = "hey_mycroft"
+    id = ("hey_mycroft",)
 
     def __init__(self):
         self.fed, self.resets = 0, 0
@@ -23,11 +23,12 @@ class FakeDetector:
 
 class FakeVoice:
     _local_step = V.Voice._local_step
+    wake_ids = V.Voice.wake_ids
 
     def __init__(self, state):
         self.lock = threading.RLock()
         self._phase, self._play, self.state = "wake", None, state
-        self._detector, self.wake_model = FakeDetector(), "hey_mycroft"
+        self._detector, self.wake_model, self.wake_model_2 = FakeDetector(), "hey_mycroft", "no_wake_word"
         self.detected = 0
 
     def _local_detected(self, det):
