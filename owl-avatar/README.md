@@ -113,6 +113,17 @@ http://192.168.1.212:8654) that ring here, through the hub's Sound player block 
 screen: each alarm with an x to cancel it, "+ Add" with a time picker, Done. While `alarm1` plays, a Stop card
 covers the screen at full brightness, and a tap anywhere stops it. Not on the ribbon. `owl_avatar/alarms.py`.
 
+## Timers
+
+A voice timer set on the living room's assistant ("set a timer for 10 minutes": Home Assistant keeps it, not her
+Hermes brain) gets a card above the alarm button: a ring that empties as time runs out, the timer's name, and the time
+left, every second. Up to three show (then "+ N more"); a paused one says so; a cancelled one goes at once. At night
+the countdown keeps the backlight readable. When one runs out, the engine (owl-node with a timer alarm block, alarm1)
+says "Time's up!" and then plays the alarm music: the alarm's Stop card covers the screen saying "Time's up!" and the
+timer's name, and a tap anywhere stops it (as do the Voice PE button and "Hey Nyx"). An engine that rings its chime
+instead gets a flashing "Time's up!" card; a tap silences it. The timers come with the engine's voice status
+(`timers`); `owl_avatar/timers.py` draws them; `--shots` writes `timers.png`, `timer-done.png` and `timer-alarm.png`.
+
 ## Her art
 
 **With her body (the default).** `art/build_body.py` builds `owl_avatar/assets/frames-body/` from the full-body

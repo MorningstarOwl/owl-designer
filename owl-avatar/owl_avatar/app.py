@@ -27,10 +27,12 @@ from . import soft
 from .scenes import BY_NAME, PLACEHOLDERS
 from .weather import HomeAssistant
 from .alarms import AlarmBook, AlarmScreen
+from .timers import TimerCards, demo as demo_timers, frame_interval
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
 TAP_GAP_S = 1.5
+TIMER_BOTTOM = 80                                 # the timer cards sit above the alarm button (alarms.py, bottom left)
 SETTINGS = os.path.join(ASSETS, "settings")     # the painted places behind her (art/build_full.py, as on the phone)
 SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom",
                  "coffee": "kitchen", "snack": "kitchen", "celery": "kitchen",
@@ -586,6 +588,35 @@ def shots(out, art="auto"):
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: scene {p.scene}, frame {p.frame}, effects {[e[0] for e in p.effects]}, "
             f"bubble {p.bubble and round(p.bubble[0], 2)}, twirl {p.twirl and round(p.twirl, 2)}")
+    # the voice timers (timers.py) over a calm frame, above the alarm button: counting (one paused), a finished one
+    # ringing the chime, and one the engine rings the alarm block for (the Stop card says Time's up)
+    class _Book:
+        def __init__(self, ringing):
+            self.ringing = ringing
+
+        def snapshot(self):
+            return [{"id": 1, "at": time.time() + 3600, "kind": "once"}], self.ringing, True
+    d = make_director(rig, placeholders=True, rng=random.Random(4))
+    t = 1000.0
+    v = dict(up, state="wake", last_error="")
+    for _ in range(6):
+        t += 0.1
+        d.next_blink = 1e12
+        p = d.pose(t, v, True)
+    done = {"id": "c", "name": "cookies", "total_s": 720, "ringing": True, "active": False}
+    for name, ts, ringing in (("timers", demo_timers(t), False), ("timer-done", [done] + demo_timers(t)[:1], False),
+                              ("timer-alarm", [done] + demo_timers(t)[:1], True)):
+        rig.cur = rig.place = None
+        rig.fx.clear()
+        rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
+        ui = AlarmScreen(_Book(ringing))
+        ui.timer = "cookies" if ringing else None
+        cs = TimerCards(surf.get_size(), bottom=TIMER_BOTTOM).surface(t, [x for x in ts if not (ringing and x.get("ringing"))])
+        if cs is not None:
+            surf.blit(cs, (0, 0))
+        ui.draw(surf, t)
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+        log(f"{name}: {len(ts)} timers")
     pygame.quit()
 
 
@@ -630,10 +661,11 @@ def main():
     alarm_ui = AlarmScreen(book, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
     ribbon = make_ribbon()
+    cards = TimerCards(screen.get_size(), bottom=TIMER_BOTTOM)
     backlight = Backlight()
     clock = pygame.time.Clock()
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
-    last_play_check = 0.0
+    last_play_check, last_cards, last_timers = 0.0, None, ()
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
         f"display {pygame.display.get_driver()} {screen.get_size()}")
     running = True
@@ -666,7 +698,8 @@ def main():
                 director.tapped(now)
                 if not (connected and v.get("ha") == "connected" and feed.send_ptt()):
                     director.oops(now)
-                log(f"tap: asked for a run ({feed.ptt_key})")
+                log(f"tap: asked to silence the timer ({feed.ptt_key})" if TimerCards.ringing(v.get("timers"))
+                    else f"tap: asked for a run ({feed.ptt_key})")
         if now - last_play_check > 1.0:                     # a scene asked for from the shell (PLAY_FILE)
             last_play_check = now
             want = take_play_request()
@@ -683,10 +716,24 @@ def main():
             director.oops(now)
         pose = director.pose(now, v, connected)
         alarm_ui.tick(now)
-        backlight.set(a.day_brightness if alarm_ui.ringing() else
-                      max(a.night_brightness, a.day_brightness * 0.5) if alarm_ui.open else
-                      a.night_brightness if pose.asleep else
-                      max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
+        # the voice timers (the engine's voice status): their countdown cards; a finished one the engine rings the alarm
+        # block for is shown by the alarm's Stop card ("Time's up!") instead of its own card
+        timers = (v.get("timers") or []) if connected else []
+        done = next((t for t in timers if t.get("ringing")), None)
+        alarm_ui.timer = (done.get("name") or "") if done is not None and alarm_ui.ringing() else None
+        cs = cards.surface(now, [t for t in timers if not t.get("ringing")] if alarm_ui.timer is not None else timers)
+        level = (a.day_brightness if alarm_ui.ringing() or done is not None else
+                 max(a.night_brightness, a.day_brightness * 0.5) if alarm_ui.open else
+                 a.night_brightness if pose.asleep else
+                 max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
+        if timers:
+            level = max(level, a.day_brightness * 0.3)       # the countdown stays readable at night
+        backlight.set(level)
+        tkey = tuple((t.get("id"), t.get("ringing"), t.get("active")) for t in timers)
+        if tkey != last_timers:
+            names = ", ".join(str(t.get("name") or t.get("id")) for t in timers)
+            log(f"timers: {names or 'none'}" + (" (ringing)" if done is not None else ""))
+            last_timers = tkey
         if pose.mood != last_mood:
             log(f"mood {pose.mood} (assistant {v.get('state') if connected else 'unreachable'})")
             last_mood = pose.mood
@@ -697,12 +744,16 @@ def main():
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
         k = (pose.key(), alarm_ui.key(now))
         busy = rig.busy(pose) or alarm_ui.busy()
-        if k != last_key or busy or rs is not last_ribbon:
+        if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
             rig.draw(screen, pose, now, rs)
+            if cs is not None:
+                screen.blit(cs, (0, 0))                     # over her (and the night's dimming), under the alarm UI
             alarm_ui.draw(screen, now, night=bool(night and night(now)))
             pygame.display.flip()
-            last_key, last_ribbon = k, rs
-        clock.tick(30 if rig.fading or pose.twirl is not None or rig.moving() else 20 if busy else pose.fps)
+            last_key, last_ribbon, last_cards = k, rs, cs
+        fps = 30 if rig.fading or pose.twirl is not None or rig.moving() else 20 if busy else pose.fps
+        step = frame_interval([t for t in timers if alarm_ui.timer is None or not t.get("ringing")])
+        clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()
     book.stop()
     if not a.demo:

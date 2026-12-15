@@ -6,7 +6,8 @@ hub's Sound player block), a corner button, the alarm screen, and a big Stop car
 
 The button (bottom left) shows the next alarm's time and opens the alarm screen: each alarm with an x to cancel it,
 "+ Add" opens a time picker (hour, minutes, AM/PM; Set or Back). While the alarm block plays, a Stop card covers the
-screen: a tap anywhere stops it (as do the Voice PE's button and "Hey Nyx, stop").
+screen: a tap anywhere stops it (as do the Voice PE's button and "Hey Nyx, stop"). When a voice timer ran out and the
+engine plays the alarm block for it (owl-node's timer_alarm), the card says "Time's up!" and the timer's name instead.
 """
 import datetime, json, math, threading, time, urllib.request
 
@@ -159,6 +160,7 @@ class AlarmScreen:
         self.open, self.picking, self.opened_at = False, False, 0.0
         self.hour, self.minute = 7, 0
         self.hits = []                                        # (rect, action) for the last frame drawn
+        self.timer = None                 # the finished voice timer the alarm block rings for ("" = unnamed), or None
 
     def _fmt(self, at):
         t = time.localtime(at)
@@ -177,7 +179,7 @@ class AlarmScreen:
 
     def key(self, now):
         alarms, ringing, ok = self.book.snapshot()
-        return (self.open, self.picking, self.hour, self.minute, ringing, ok,
+        return (self.open, self.picking, self.hour, self.minute, ringing, ok, self.timer,
                 tuple((a["id"], a["at"]) for a in alarms), int(now // 60) if self.open else 0)
 
     def busy(self):
@@ -228,8 +230,14 @@ class AlarmScreen:
         pulse = 0.5 + 0.5 * math.sin(now * math.pi * 2 * 1.2)
         pygame.draw.rect(surf, PINK, card, 3 + int(4 * pulse), border_radius=28)
         _clock_icon(surf, card.centerx, card.top + 85, 38, PINK, 5)
-        _text(surf, time.strftime("%H:%M") if self.clock24 else self._fmt(now), 56, INK, center=(card.centerx, card.top + 185))
-        _text(surf, "Alarm", 24, SOFT, center=(card.centerx, card.top + 232), bold=False)
+        if self.timer is not None:                          # a voice timer ran out: the engine plays the alarm for it
+            _text(surf, "Time's up!", 52, INK, center=(card.centerx, card.top + 185))
+            name = self.timer.strip()
+            _text(surf, (name[:1].upper() + name[1:])[:24] if name else "Timer", 24, SOFT,
+                  center=(card.centerx, card.top + 232), bold=False)
+        else:
+            _text(surf, time.strftime("%H:%M") if self.clock24 else self._fmt(now), 56, INK, center=(card.centerx, card.top + 185))
+            _text(surf, "Alarm", 24, SOFT, center=(card.centerx, card.top + 232), bold=False)
         stop = pygame.Rect(0, 0, card.width - 90, 70)
         stop.midtop = (card.centerx, card.top + 265)
         pygame.draw.rect(surf, PINK, stop, border_radius=35)
