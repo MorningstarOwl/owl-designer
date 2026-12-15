@@ -19,6 +19,8 @@ from .rtpstat import Monitor
 IS04 = "v1.3"
 IS05 = "v1.1"
 HEARTBEAT = 5
+RECONCILE = 60          # s between checks that the registry still holds every resource of ours, not just the node
+PAIR_RETRY_MAX = 900    # s: a paired registry that keeps failing is retried at most this rarely (30 s doubling)
 MIN_LATENCY_MS, MAX_LATENCY_MS = 1.0, 500.0   # receiver playout latency the designer may set
 # JPEG XS profiles a receiver accepts: what SVT JPEG XS decodes in 4:2:0 / 4:2:2 / 4:4:4 (no Bayer, no alpha)
 JXS_PROFILES = ["Main420.12", "High420.12", "Main422.10", "Main444.12", "High444.12"]
@@ -398,6 +400,46 @@ class Agent:
         with self.lock:
             self.dirty.clear()
 
+    def reconcile(self, base):
+        """Re-POST any of our resources the registry no longer has; returns how many.
+
+        A heartbeat only proves the registry knows the node: it can lose a node's devices, senders and receivers and
+        keep the node. 2026-12-14: the hub (a Pi, no RTC) booted with the clock it saved before it hung, Loud-Owl and
+        the hub registered within seconds, then NTP stepped the clock 16 minutes forward and the registry expired every
+        child registered before the step; the heartbeats kept both nodes, so neither agent noticed and two wires of the
+        deployed design stayed pending until the agents were restarted. Missing ones go back in registration order
+        (a device before its sources, flows, senders and receivers)."""
+        missing = []
+        for typ, data in self.resources()[1:]:
+            code, _ = self._http("GET", f"{base}/x-nmos/registration/{IS04}/resource/{typ}s/{data['id']}")
+            if code == 404:
+                missing.append((typ, data))
+            elif code != 200:
+                raise RuntimeError(f"check {typ} {data['id']}: HTTP {code}")
+        if missing:
+            kinds = ", ".join(sorted({t for t, _ in missing}))
+            log(f"registry {base} lost {len(missing)} of our resources ({kinds}) but kept the node: re-registering them")
+            for typ, data in missing:
+                self._post(base, typ, data)
+        return len(missing)
+
+    def pair_retry_due(self, pr, now=None):
+        """Whether to try the paired registry again: 30 s after the first failure, doubling up to PAIR_RETRY_MAX, so a
+        pairing with a hub that is gone (parliament was still paired with the retired media machine) costs a request
+        every 15 minutes instead of every 30 s."""
+        wait = min(30 * 2 ** max(self.pair_fails - 1, 0), PAIR_RETRY_MAX)
+        return (now or time.time()) - self.bad.get(pr, 0) > wait
+
+    def pair_failed(self, pr, e, now=None):
+        """Note a failed paired registry; log the first failure, then at most hourly."""
+        now = now or time.time()
+        self.bad[pr] = now
+        self.pair_fails += 1
+        if self.pair_fails == 1 or now - self.pair_logged >= 3600:
+            self.pair_logged = now
+            more = f" (failed {self.pair_fails} times; retrying every {min(30 * 2 ** (self.pair_fails - 1), PAIR_RETRY_MAX)} s at most)" if self.pair_fails > 1 else ""
+            log(f"paired registry {pr} not reachable ({e}); staying with {self.registry}{more}")
+
     def paired_registry(self):
         """The registry of the hub this node was paired with in a designer (config.HUB_FILE), or None."""
         from .config import HUB_FILE, read_json
@@ -461,17 +503,18 @@ class Agent:
 
     def registrar(self):
         self.bad = {}
-        last_hb = 0
+        self.pair_fails, self.pair_logged = 0, 0
+        last_hb = last_check = 0
         while True:
             if not self.registered:
                 if self._connect():
-                    last_hb = time.time()
+                    last_hb = last_check = time.time()
                 else:
                     self.wake.wait(2)
                     self.wake.clear()
                     continue
             pr = self.paired_registry()
-            if pr and self.registry and pr != self.registry and time.time() - self.bad.get(pr, 0) > 30:
+            if pr and self.registry and pr != self.registry and self.pair_retry_due(pr):
                 # paired with another hub: register there first, leave the old registry only once that worked (a
                 # paired registry that does not answer must not cost us the registration we have)
                 try:
@@ -483,10 +526,10 @@ class Agent:
                     old = self.registry
                     self.unregister()
                     self._set_registered(pr, f"paired with a hub: moved from {old} to")
-                    last_hb = time.time()
+                    self.pair_fails = 0
+                    last_hb = last_check = time.time()
                 except Exception as e:
-                    self.bad[pr] = time.time()
-                    log(f"paired registry {pr} not reachable ({e}); staying with {self.registry}")
+                    self.pair_failed(pr, e)
             try:
                 c = self._clock()                   # clock changes (PTP lock / GM) bump the node
                 if c != self.clock:
@@ -512,10 +555,13 @@ class Agent:
                     elif code != 200:
                         raise RuntimeError(f"heartbeat HTTP {code or 'no answer'}")
                     last_hb = time.time()
+                if time.time() - last_check >= RECONCILE:
+                    self.reconcile(self.registry)
+                    last_check = time.time()
             except Exception as e:
                 log(f"registry {self.registry} lost ({e}); failing over")
                 if self._connect(failed=self.registry):
-                    last_hb = time.time()
+                    last_hb, last_check = time.time(), 0     # a heartbeat failover proves only the node: check the rest now
             self.wake.wait(0.5)
             self.wake.clear()
 
