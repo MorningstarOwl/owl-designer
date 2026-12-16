@@ -180,7 +180,7 @@ class Controls:
             vc = {}
             sats = self.satellites()
             if sats:                           # D3: push-to-talk voice; 0.14: one set per room's satellite
-                from .voice import available_wake_models
+                from .voice import NO_WAKE_MODEL, available_wake_models
                 models = available_wake_models()
             for v in sats:
                 room = v.block_id is not None
@@ -188,17 +188,23 @@ class Controls:
                         ("ptt", "Push to talk", "trigger", True, "Opens the AEC's clean mic to Assist until the utterance ends"),
                         ("ptt_hold", "Talk (hold)", "bool", True, "Mic open while on; off closes it"),
                         ("wake_word", "Wake word", "bool", True, "Listens for the wake word on this device (its wake_model); only the command after it goes to HA; persists across restarts; MIC LIVE while on"),
-                        ("wake_model", "Wake word model", "select", True, "The word the device listens for: openWakeWord's built-in models plus custom <name>.tflite in /var/lib/owl-node/wake-models"),
+                        ("wake_model", "Wake word model", "select", True, "The word the device listens for: openWakeWord's built-in models plus custom models in /var/lib/owl-node/wake-models (openWakeWord <name>.tflite, or a microWakeWord <name>.json manifest + .tflite)"),
+                        ("wake_model_2", "Wake word model 2", "select", True, "A second word heard at the same time as the first (none = off), e.g. to try a new word next to the old one"),
                         ("state", "Voice state", "text", False, "idle, listening, processing, responding"),
                         ("mic_live", "Mic live", "bool", False, "True only inside a PTT window"),
                         ("last_text", "Heard", "text", False, ""), ("last_reply", "Reply", "text", False, ""),
-                        ("ha", "Assist link", "text", False, "Home Assistant's Wyoming connection")):
+                        ("ha", "Assist link", "text", False, "Home Assistant's Wyoming connection"),
+                        ("timer_sound", "Timer sound", "select", True, "What a finished voice timer rings with (choosing one plays it once)")):
                     key = f"{v.prefix}.{field}"
                     vc[key] = {"key": key, "name": key, "label": f"{v.label or v.block_id}: {label}" if room else label,
                                "type": typ, "kind": "voice", "live": live, "block": v.block_id if room else "voice",
                                "block_label": v.label or v.block_id if room else "Voice", "field": field,
                                "satellite": v.block_id, "help": help_, "readonly": not live}
+                    if field == "timer_sound":
+                        from .chimes import NAMES
+                        vc[key]["options"] = list(NAMES)
                 vc[f"{v.prefix}.wake_model"]["options"] = models
+                vc[f"{v.prefix}.wake_model_2"]["options"] = [NO_WAKE_MODEL] + models
             aliases = dict((self.dep.state.get("aliases") or {}))
             self._cache = {"by_key": by_key, "by_name": by_name, "meters": meters, "presets": pc, "voice": vc, "aliases": aliases}
             return self._cache
@@ -326,6 +332,8 @@ class Controls:
             if v is None:
                 raise DeployError(f"{c['name']}: that voice assistant is not running")
             try:
+                if c["field"] == "timer_sound":
+                    return dict(v.set_timer_sound(value, source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt":
                     return dict(v.ptt(source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt_hold":
@@ -334,6 +342,8 @@ class Controls:
                     return dict(v.set_wake(B.truthy(value), source=source), key=c["key"], name=c["name"])
                 if c["field"] == "wake_model":
                     return dict(v.set_wake_model(value, source=source), key=c["key"], name=c["name"])
+                if c["field"] == "wake_model_2":
+                    return dict(v.set_wake_model_2(value, source=source), key=c["key"], name=c["name"])
             except RuntimeError as e:
                 raise DeployError(str(e))
             raise DeployError(f"{c['name']} is read-only")

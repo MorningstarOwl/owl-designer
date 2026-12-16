@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Nyx 3D lab</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #333f4f url(assets/room.webp) center / cover no-repeat; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 8px; bottom: 8px; font: 12px/1.35 monospace; color: #fff; background: #0008;
+         padding: 4px 6px; border-radius: 4px; white-space: pre; pointer-events: none; display: none; }
+  #ui { position: fixed; right: 6px; top: 6px; display: none; flex-direction: column; gap: 4px; }
+  #ui button { font: 13px sans-serif; padding: 4px 8px; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud"></div>
+<div id="ui"></div>
+<script type="module" src="lab.js"></script>
+</body>
+</html>

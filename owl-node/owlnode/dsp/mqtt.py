@@ -53,12 +53,17 @@ def oid(key):
     return re.sub(r"[^a-zA-Z0-9_-]+", "_", key)
 
 
+def ha_label(cfg):
+    """The hub's label as Home Assistant shows it (install.sh --ha-label; else the node's label)."""
+    return getattr(cfg, "ha_label", None) or cfg.label
+
+
 class Bridge(threading.Thread):
     def __init__(self, controls, cfg, controller_port=8361):
         super().__init__(daemon=True)
         self.ctl, self.cfg = controls, cfg
         self.conf = load_config()
-        self.hub = cfg.name
+        self.hub = getattr(cfg, "ha_name", None) or cfg.name       # Home Assistant's name for this hub (install.sh --ha-name)
         self.base = f"owl-dsp/{self.hub}"
         self.node_id = f"owl_dsp_{oid(self.hub)}"
         self.client = None
@@ -178,7 +183,7 @@ class Bridge(threading.Thread):
         self.last_publish = time.time()
 
     def device(self):
-        d = {"identifiers": [f"owl-dsp-{self.hub}"], "name": f"Owl DSP {self.cfg.label}", "manufacturer": "owl-node",
+        d = {"identifiers": [f"owl-dsp-{self.hub}"], "name": f"Owl DSP {ha_label(self.cfg)}", "manufacturer": "owl-node",
              "model": "owl-node dsp", "sw_version": VERSION}
         if self.ip:
             d["configuration_url"] = f"http://{self.ip}:{self.port}/"
@@ -327,9 +332,13 @@ class Bridge(threading.Thread):
                           json.dumps({"text": v, "length": len(v), "truncated": len(v) > HA_STATE_MAX}), retain=True)
         self._pub(f"{self.base}/control/{p}.mic_live/state", "ON" if st.get("mic_live") else "OFF", retain=True)
         self._pub(f"{self.base}/control/{p}.ptt_hold/state", "ON" if st.get("hold") else "OFF", retain=True)
+        if st.get("timer_sound"):
+            self._pub(f"{self.base}/control/{p}.timer_sound/state", str(st["timer_sound"]), retain=True)
         self._pub(f"{self.base}/control/{p}.wake_word/state", "ON" if st.get("wake") else "OFF", retain=True)
         if st.get("wake_model"):
             self._pub(f"{self.base}/control/{p}.wake_model/state", str(st["wake_model"]), retain=True)
+        if st.get("wake_model_2"):
+            self._pub(f"{self.base}/control/{p}.wake_model_2/state", str(st["wake_model_2"]), retain=True)
 
     def publish_meters(self, values):
         # changed by >= 0.5 dB, or not sent for 45 s: the sensors carry expire_after 120 s, so a silent meter must keep

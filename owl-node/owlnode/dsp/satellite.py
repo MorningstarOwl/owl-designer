@@ -37,7 +37,9 @@ SHARE = os.path.join(config.STATE_DIR, "dsp-share.json")
 PW_DIR = os.path.join(config.RUN_DIR, "dsp")
 NODE_WAIT = 8
 KEEP_PROPS = ("node.name", "media.class", "node.description", "node.nick", "application.name", "device.api",
-              "priority.driver", "node.passive", "owl.dsp.block", "owl.dsp.meter", "audio.channels", "object.serial", "alsa.card")
+              "priority.driver", "node.passive", "owl.dsp.block", "owl.dsp.meter", "audio.channels", "object.serial", "alsa.card",
+              # what identifies a device when WirePlumber renames its node (inventory.ident)
+              "device.profile.name", "api.alsa.card.name", "alsa.card_name", "device.serial", "device.bus-path")
 
 
 def log(*a):
@@ -114,7 +116,7 @@ def http_error(e):
         return f"HTTP {e.code}"
 
 
-NOT_PAIRED = "not paired with this hub: add it in Nodes with its pairing code"
+NOT_PAIRED = "not paired with this hub: add it with + Add a device... and its pairing code"
 
 
 class SatClient(threading.Thread):
@@ -204,6 +206,15 @@ class SatClient(threading.Thread):
 
     def share_digest(self):
         return ((self.status or {}).get("share") or {}).get("digest")
+
+    def note_share_digest(self, digest):
+        """The digest a live set on the node answered with: the node's share as of now, newer than the last poll."""
+        if not digest:
+            return
+        with self.lock:
+            st = dict(self.status or {})
+            st["share"] = dict(st.get("share") or {}, digest=digest)
+            self.status = st
 
     def public(self):
         st = self.status or {}

@@ -1,0 +1,12 @@
+## LFM2.5-1.2B-Thinking-Q4_0.gguf
+[-ngl 0 -dev no] 0.09.049.453 I common_perf_print: prompt eval time =    7515.86 ms /  1555 tokens (    4.83 ms per token,   206.90 tokens per second)
+[-ngl 0 -dev no] 0.09.049.455 I common_perf_print:        eval time =     721.00 ms /    31 runs   (   23.26 ms per token,    43.00 tokens per second)
+[-ngl 99 -dev H] 0.00.175.822 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+[-ngl 99 -dev H] 0.02.635.194 I common_perf_print: prompt eval time =     554.97 ms /  1555 tokens (    0.36 ms per token,  2801.96 tokens per second)
+[-ngl 99 -dev H] 0.02.635.195 I common_perf_print:        eval time =     761.39 ms /    31 runs   (   24.56 ms per token,    40.72 tokens per second)
+## NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf
+[-ngl 0 -dev no] 2.00.889.570 I common_perf_print: prompt eval time =  116218.19 ms /  1527 tokens (   76.11 ms per token,    13.14 tokens per second)
+[-ngl 0 -dev no] 2.00.889.575 I common_perf_print:        eval time =     849.21 ms /     6 runs   (  141.53 ms per token,     7.07 tokens per second)
+[-ngl 99 -dev H] 0.00.566.713 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+[-ngl 99 -dev H] 0.12.384.001 I common_perf_print: prompt eval time =    4995.64 ms /  1527 tokens (    3.27 ms per token,   305.67 tokens per second)
+[-ngl 99 -dev H] 0.12.384.003 I common_perf_print:        eval time =     421.10 ms /     6 runs   (   70.18 ms per token,    14.25 tokens per second)

@@ -295,9 +295,9 @@ each item).
 6. ~10 hand-rolled `BaseHTTPRequestHandler` routers and a custom WebSocket; a 118 KB single-file `designer.html`. A
    small framework (aiohttp/Starlette) would centralise validation, auth and WebSockets; a UI build step would let the
    designer be split up.
-   *Partly done:* the designer page is now `designer.html` (structure), `designer.css` and `designer.js`, still with
-   no build step. *Deferred on purpose:* moving the servers to aiohttp/Starlette rewrites every endpoint and the
+   *Partly done:* the designer page is now `designer.html` (structure), `designer.css`, and its code as native ES
+   modules (`designer.js` and `designer/*.js`, loaded by the browser as they are), still with no build step. *Deferred on purpose:* moving the servers to aiohttp/Starlette rewrites every endpoint and the
    threading model at once, adds dependencies to an image that has none beyond Debian packages, and buys little until
    the security work (section 1: a token, Origin checks) needs a middleware layer; do them together then. Likewise a UI
-   build step (bundler, components in modules) is worth it when the designer is next reworked, not as a move on its
-   own: the page works, is tested headless, and has no toolchain to maintain.
+   build step (a bundler, JSX) is worth it only when something needs it, not as a move on its own: the page works, is
+   tested headless, and has no toolchain to maintain.

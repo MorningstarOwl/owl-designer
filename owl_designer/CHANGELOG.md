@@ -1,10 +1,41 @@
 # Changelog
 
-## 0.14.2
-- Needs the hub (owl-node) 0.14.2; update the Wi-Fi nodes too for the receiving side.
+## Unreleased
 - **Needs attention** now also says when an AES67 stream is stuck in PipeWire (`stalled`: it says "running" but sends
   nothing, like the bedroom's voice replies on 2026-12-05) and when a unicast stream to a Wi-Fi node gets nothing
   (`silent`). A stuck stream is restarted on its own after 30 s. The engine's changelog has the details.
+  Update the hub and the Wi-Fi nodes for the receiving side.
+- **A new guide.** [docs/guide](https://github.com/MorningstarOwl/owl-designer/blob/main/docs/guide/README.md) walks
+  through the whole designer in 14 pages, from the concepts and installing to a first design, Run mode, Panels, the
+  Network tab, Home Assistant, recipes, every block, running the house and troubleshooting. New screenshots of the
+  machine cards, the Devices tree, Check and the Network tab; the add-on's documentation and the README follow them.
+- The canvas tells the truth (the engine's changelog has the details):
+  - Two wires with one id no longer slow the page down and draw on top of each other: the designer renames the second
+    when it opens a design, and the engine refuses a repeat in a deploy.
+  - Wires no longer leave an output westward through their own block or come into an input from the east.
+  - A block placed on top of another is moved free when the designer opens the design.
+  - A device that is not there now (an app stream that only exists while it plays) keeps its ports and its name,
+    and its wires are drawn dashed: "idle: appears when it plays" for an app, "missing" for hardware.
+  - **Check** (in the toolbar, and in Deploy…) lists ids used twice, unwired blocks, panel items without a control,
+    left-over layout, blocks on top of each other and devices gone for 30 days, each with a Fix button.
+  - A strip under the toolbar names any machine that is not answering, not paired, without PTP lock or on another
+    version than the hub.
+- The house by machine (the engine's changelog has the details):
+  - The canvas is a column of cards, one per machine. A block sits in the card of the machine it runs on; dragging
+    it into another card moves it there (Deploy… shows the change). Hub-only blocks and devices stay in their card.
+    A card folds to its inputs and outputs, and an input fed by two or more wires is marked Σ.
+  - The left panel is a Devices tree: each machine with its status, inputs and outputs. AES67 senders, receivers
+    and NMOS node blocks stay off the canvas unless View ▾ "Show network transport" is on.
+  - Devices keep their identity when PipeWire renames them (`.2`, `.38`), and a missing device that looks like a
+    new one offers to move its wires there. Nodes send what identifies a device from this version on.
+  - One-row toolbar: ＋ Block, View ▾, Design ▾ and events under 🔔.
+  - The page's code is in ES modules under `web/designer/`; still no build step.
+- History no longer drops the newest deploy when two land in one millisecond (a failed deploy and its rollback).
+- The **Routing** tab is now **Network**. Patches the running design makes are labelled with their wires and locked
+  ("managed by the design"): a click says what changing it would cut and offers to open the wire in the designer,
+  which then shows it selected on the canvas.
+  Receivers the design does not use can still be patched by hand. A machine without PTP lock is a red banner at the
+  top; packet loss is per minute; the registry is no longer listed as a machine.
 
 ## 0.14.1
 - Needs the hub (owl-node) 0.14.1; nodes can stay on 0.14.0.

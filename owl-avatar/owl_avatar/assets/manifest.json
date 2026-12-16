@@ -1,0 +1,184 @@
+{
+ "layers": {
+  "bg": [
+   0,
+   0
+  ],
+  "bg-night": [
+   0,
+   0
+  ],
+  "blush-soft": [
+   173,
+   293
+  ],
+  "blush-strong": [
+   173,
+   293
+  ],
+  "body": [
+   23,
+   341
+  ],
+  "brows-neutral": [
+   177,
+   229
+  ],
+  "brows-soft": [
+   179,
+   233
+  ],
+  "brows-think": [
+   177,
+   218
+  ],
+  "brows-up": [
+   177,
+   220
+  ],
+  "brows-worried": [
+   177,
+   221
+  ],
+  "eyes-closed": [
+   162,
+   251
+  ],
+  "eyes-half": [
+   155,
+   249
+  ],
+  "eyes-happy": [
+   166,
+   263
+  ],
+  "eyes-open-c": [
+   155,
+   240
+  ],
+  "eyes-open-d": [
+   155,
+   240
+  ],
+  "eyes-open-l": [
+   155,
+   240
+  ],
+  "eyes-open-r": [
+   155,
+   240
+  ],
+  "eyes-open-u": [
+   155,
+   240
+  ],
+  "eyes-open-ul": [
+   155,
+   240
+  ],
+  "eyes-open-ur": [
+   155,
+   240
+  ],
+  "eyes-wide": [
+   155,
+   240
+  ],
+  "fx-heart": [
+   85,
+   164
+  ],
+  "fx-listen": [
+   76,
+   231
+  ],
+  "fx-question": [
+   361,
+   123
+  ],
+  "fx-sweat": [
+   142,
+   193
+  ],
+  "fx-think-1": [
+   338,
+   168
+  ],
+  "fx-think-2": [
+   338,
+   135
+  ],
+  "fx-think-3": [
+   338,
+   92
+  ],
+  "fx-zzz": [
+   331,
+   60
+  ],
+  "hair-back": [
+   73,
+   87
+  ],
+  "hair-front": [
+   126,
+   89
+  ],
+  "head": [
+   162,
+   139
+  ],
+  "mouth-cat": [
+   225,
+   336
+  ],
+  "mouth-grin": [
+   226,
+   334
+  ],
+  "mouth-mid": [
+   230,
+   335
+  ],
+  "mouth-o": [
+   233,
+   335
+  ],
+  "mouth-sleep": [
+   233,
+   340
+  ],
+  "mouth-small": [
+   232,
+   336
+  ],
+  "mouth-smile": [
+   226,
+   337
+  ],
+  "mouth-wavy": [
+   227,
+   339
+  ],
+  "mouth-wide": [
+   228,
+   334
+  ]
+ },
+ "order": [
+  "bg",
+  "hair-back",
+  "body",
+  "head",
+  "blush",
+  "mouth",
+  "eyes",
+  "brows",
+  "hair-front",
+  "fx"
+ ],
+ "size": [
+  480,
+  640
+ ]
+}

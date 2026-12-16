@@ -12,7 +12,8 @@ One container image turns a Linux host into a
 Dante-style audio endpoint and an NVX-style video encoder or decoder. Its AES67 senders and receivers are ordinary
 PipeWire devices on the host; its video senders encode with VA-API and serve SRT, its video receivers decode in
 hardware (the Pi 5 too). Everything registers with an AMWA NMOS IS-04 registry, and any receiver can be patched to
-any sender through IS-05 from a Routing page in the browser, which also previews every video sender over WebRTC.
+any sender through IS-05 from the Network page in the browser (`/routing`, also a tab of the designer), which also
+previews every video sender over WebRTC.
 N4 adds an experimental **video tier 2**: JPEG XS (SVT, CPU) in RTP (RFC 9134) over plain UDP, unicast by default,
 advertised as BCP-006-01 `video/jxsv` flows. Measurements and pitfalls: [lab-notes.md](lab-notes.md).
 
@@ -22,7 +23,7 @@ advertised as BCP-006-01 `video/jxsv` flows. Measurements and pitfalls: [lab-not
  owl-ptp4l.service  (host, PTP grandmaster, L2) ◄─PTP─► owl-ptp4l.service (host, follower, L2)
  owl-node-ptpstat   (host, pmc -> ptp.json)              owl-node-ptpstat
  registry    nmos-cpp, bridged, :8010/:8011  ◄─IS-04─── agent  :8360  IS-04 node + IS-05 + /x-owl/v1/status
- controller  designer + Routing page :8361 ───IS-05────► agent  -> state.json -> audio
+ controller  designer + Network page :8361 ───IS-05────► agent  -> state.json -> audio
  dsp         :8362 inventory, compiler, deployer (D1): pw-dump + registry -> blocks; wires -> pw-link + IS-05
              named controls, WebSocket, presets, panels, MQTT -> Home Assistant (D2)
  agent + audio (the hub is a node too)       ◄─AES67──► audio  pipewire clients in the host's graph
@@ -177,9 +178,9 @@ output. Keep the TV on PCM output.
 | `video-dec` (N3) | One `vpipe` per *patched* video receiver: SRT **caller** → `v4l2slh265dec` (Pi 5), `vah265dec`/`vah264dec` (x86) or libav → `kmssink` on an attached display (`display=kms`), and/or the headless verifier (`display=none`): frame rate, stamped-frame gaps, capture-to-decode latency, PSNR and luma checksums. |
 | `video-enc` + `jxs` (N4) | A JPEG XS sender is `svtjpegxsenc` → `rtpjxsvpay` (RFC 9134, codestream mode) → `udpsink`. With `source_of: <sender>` it is one more branch of that sender's process (one source, two flows, shared preview; a capture stick can only be opened once); without, it gets a process of its own that runs only while patched. Unicast (`urn:x-nmos:transport:rtp.ucast`) by default: the controller points the sender at the receiver over IS-05, and a valve keeps the encoder idle while it is parked. Patches reach the running process through a `.dyn.json` file, so they never restart the H.265 stream next to it. A UDP echo socket per sender records capture → decoded-on-the-receiver latency on the sender's own PTP clock. |
 | `video-dec` + `jxs` (N4) | `codecs: [jxs]` makes a receiver an RTP one (`urn:x-nmos:transport:rtp`, unicast or multicast, BCP-006-01 constraint sets): `udpsrc` → `owlrtpstat` (packets, sequence gaps, arrival gaps) → `rtpjxsvdepay` → `svtjpegxsdec` → verifier/`kmssink`; it echoes each stamped frame back to the sender. |
-| `controller` (hub) | The designer (`http://hub:8361/`, D1) and the Routing page (`/routing`): senders × receivers grid from the registry's Query API, click to patch (IS-05 PATCH with the sender's SDP, `activate_immediate`), live PTP and packet status from every owl-node. Works with any NMOS node. Proxies `/api/dsp/*` to the dsp role. |
+| `controller` (hub) | The designer (`http://hub:8361/`, D1) and the Network page (`/routing`): senders × receivers grid from the registry's Query API, click to patch (IS-05 PATCH with the sender's SDP, `activate_immediate`), live PTP and packet status from every owl-node. Works with any NMOS node. Proxies `/api/dsp/*` to the dsp role. |
 | `dsp` (hub, D1/D2) | The designer's engine: inventory (pw-dump + the registry), block types from `dsp/blocks/*.yaml`, the compiler (wires -> PipeWire links + IS-05 patches + stream moves), the deployer (diff, verify, rollback, reconcile every 2 s), passive meter taps, named controls with a WebSocket, presets with fades, panels, the MQTT/HA bridge. Block processes are `pipewire -c` clients of the host's daemon, like the audio role's. |
-| `mediamtx` (hub, separate image) | `bluenviron/mediamtx` v1.21.3, pinned: SRT publish in (:8890), WebRTC/WHEP out (:8889 HTTP, :8189/udp ICE); everything else off. The Routing page's ▶ button plays a sender's preview inline (WHEP signalling relayed by the controller, so only :8361 is needed for HTTP). |
+| `mediamtx` (hub, separate image) | `bluenviron/mediamtx` v1.21.3, pinned: SRT publish in (:8890), WebRTC/WHEP out (:8889 HTTP, :8189/udp ICE); everything else off. The Network page's ▶ button plays a sender's preview inline (WHEP signalling relayed by the controller, so only :8361 is needed for HTTP). |
 | registry (hub, separate image) | `rhastie/nmos-cpp` (Sony's nmos-cpp registry; nmos-js is served at `:8010/admin` as a fallback controller). Bridged, so its mDNS responder stays off the LAN; nodes get its URL from `node.yaml`. |
 
 PipeWire is pinned at 1.6.2 inside the image on every node (pinode's Debian 12 host runs 1.2.7; the 1.6 clients were
@@ -192,7 +193,7 @@ capabilities and no rtkit: real-time comes from `ulimits` (rtprio 95, nice 40, r
 | File | What |
 |---|---|
 | `Dockerfile`, `entrypoint.sh` | the image; `owl-node agent|audio|video-enc|video-dec|controller|version|shell` |
-| `owlnode/` | `agent.py` (IS-04/IS-05 HTTP, registration, mDNS), `connection.py` (IS-05 state machine, RTP and SRT parameters), `sdp.py` (AES67 and video SDP), `rtpstat.py`, `audio.py` (PipeWire supervisor + config generator), `video.py` (video supervisor), `vpipe.py` (one GStreamer stream: encoder, decoder, stamp, verifier), `controller.py` + `web/routing.html` + `web/designer.html` (+ `web/vendor/`: React 18, React Flow 11) |
+| `owlnode/` | `agent.py` (IS-04/IS-05 HTTP, registration, mDNS), `connection.py` (IS-05 state machine, RTP and SRT parameters), `sdp.py` (AES67 and video SDP), `rtpstat.py`, `audio.py` (PipeWire supervisor + config generator), `video.py` (video supervisor), `vpipe.py` (one GStreamer stream: encoder, decoder, stamp, verifier), `controller.py` + `web/routing.html` + `web/designer.html` (its code: `web/designer.js` and the modules in `web/designer/`; + `web/vendor/`: React 18, React Flow 11) |
 | `owlnode/dsp/` | (D1) `blocks.py` (block types, the template language, the D2 `plugin:` shorthand), `pw.py` (pw-dump/pw-link/pw-cli/pw-metadata), `inventory.py`, `compiler.py`, `deploy.py`, `meters.py`, `server.py` (the `dsp` role's API on :8362); (D2) `controls.py` (named controls, presets, fades, the event bus), `ws.py` (WebSocket), `mqtt.py` (HA discovery bridge) |
 | `dsp/blocks/*.yaml` | the block palette: `aec`, `gain`, `mixer`, `router`, `tone`, `meter` (D1); `compressor`, `limiter`, `eq`, `delay`, `ducker`, `appsink`, `dj-eq` (D2, each with a `test:` section); `xvf3800` (a device block), `rtsp`, `assist` (the voice assistant), `sound` (0.11: the Sound player) |
 | `ladspa/owl_ducker.c` | (D2) the house's LADSPA ducker (stereo program, stereo sidechain; depth/threshold/attack/hold/release, linear dB ramps), built into the image at `/opt/owl-node/ladspa/` |
@@ -216,7 +217,7 @@ capabilities and no rtkit: real-time comes from `ulimits` (rtprio 95, nice 40, r
 ```
 
 ```bash
-# on the hub (media box), from a copy of satellite/: registry + Routing page + a node with one sender and two receivers
+# on the hub (media box), from a copy of satellite/: registry + Network page + a node with one sender and two receivers
 ./install.sh --name livingroom --label "Living Room" --area "Living Room" --roles agent,audio,hub \
   --media-if eno1 --phc-if eno1 --tx "Living Room" --rx "Living Room RX 1" --rx "Living Room RX 2" --replace-n1
 ```

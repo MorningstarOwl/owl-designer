@@ -1,0 +1,441 @@
+package house.owl.nyx;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.admin.DevicePolicyManager;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.view.PixelCopy;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.MotionEvent;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+
+import house.owl.nyx.face.FaceView;
+
+import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The home screen and the kiosk. While Nyx is the device owner she runs in lock-task mode: no notification
+ * shade, no recents, no other apps. The power menu still works.
+ *
+ * Way out for a person at the phone: tap the top-left corner 7 times within 4 seconds. That leaves kiosk
+ * mode and opens Settings; pressing Home comes back and locks again. From adb: see DevReceiver.
+ */
+public class HomeActivity extends Activity {
+    static final String EXTRA_DEV = "dev";
+
+    private static volatile WeakReference<HomeActivity> shown = new WeakReference<>(null);
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final java.util.function.Function<String, String> labHook = this::lab, musicHook = this::music;
+    private FaceView face;
+    private android.widget.FrameLayout root;
+    private long noRelockUntil;
+    private int cornerTaps;
+    private long cornerStart;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getAttributes().layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        getWindow().setDecorFitsSystemWindows(false);
+        setShowWhenLocked(true);
+        setTurnScreenOn(true);
+        face = new FaceView(this);
+        face.onBrightness(this::setBrightness);
+        root = new android.widget.FrameLayout(this);
+        root.addView(face);
+        setContentView(root);
+        FaceView.labHook = labHook;
+        FaceView.musicHook = musicHook;
+        NyxService.start(this);
+        Owner.apply(this);
+        handleDev(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleDev(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideBars();
+        if (SystemClock.uptimeMillis() > noRelockUntil) lock();
+        shown = new WeakReference<>(this);
+        if (labView == null && musicView == null) face.resume();
+        if (labView != null) labView.onResume();
+        if (musicView != null) musicView.onResume();
+        NyxService.start(this, NyxService.ACTION_EARS);
+    }
+
+    @Override
+    protected void onPause() {
+        if (shown.get() == this) shown = new WeakReference<>(null);
+        face.pause();
+        if (labView != null) labView.onPause();
+        if (musicView != null) musicView.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeLab();
+        closeMusic();
+        // only ours: after an update the new window can open before the old one goes
+        if (FaceView.labHook == labHook) FaceView.labHook = null;
+        if (FaceView.musicHook == musicHook) FaceView.musicHook = null;
+        face.release();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideBars();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            long now = SystemClock.uptimeMillis();
+            musicTouched = now;
+            float corner = getResources().getDisplayMetrics().widthPixels * 0.18f;
+            if (e.getX() < corner && e.getY() < corner) {
+                if (now - cornerStart > 4000) {
+                    cornerStart = now;
+                    cornerTaps = 0;
+                }
+                if (++cornerTaps >= 7) {
+                    cornerTaps = 0;
+                    handleDev(new Intent().putExtra(EXTRA_DEV, "unlock"));
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    /** A PNG of Nyx's window as it is now, or null if she isn't on screen. Call off the main thread. */
+    static byte[] capturePng(long timeoutMs) throws InterruptedException {
+        HomeActivity a = shown.get();
+        if (a == null || a.getWindow() == null) return null;
+        android.view.View d = a.getWindow().getDecorView();
+        if (d.getWidth() == 0) return null;
+        Bitmap bmp = Bitmap.createBitmap(d.getWidth(), d.getHeight(), Bitmap.Config.ARGB_8888);
+        CountDownLatch done = new CountDownLatch(1);
+        int[] result = {PixelCopy.ERROR_UNKNOWN};
+        a.h.post(() -> {
+            try {
+                PixelCopy.request(a.getWindow(), bmp, r -> {
+                    result[0] = r;
+                    done.countDown();
+                }, a.h);
+            } catch (RuntimeException e) {
+                done.countDown();
+            }
+        });
+        if (!done.await(timeoutMs, TimeUnit.MILLISECONDS) || result[0] != PixelCopy.SUCCESS) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+        bmp.recycle();
+        return out.toByteArray();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // The home screen has nowhere to go back to; Music Assistant goes back through its pages, then closes.
+        if (musicView == null) return;
+        if (musicView.canGoBack()) musicView.goBack();
+        else closeMusic();
+    }
+
+    private void handleDev(Intent i) {
+        String cmd = i == null ? null : i.getStringExtra(EXTRA_DEV);
+        if (cmd == null) return;
+        i.removeExtra(EXTRA_DEV);
+        if ("unlock".equals(cmd)) {
+            Log.i(Owner.TAG, "leaving kiosk mode for Settings");
+            noRelockUntil = SystemClock.uptimeMillis() + 5000;
+            try {
+                stopLockTask();
+            } catch (RuntimeException ignored) {
+            }
+            startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else if ("lock".equals(cmd)) {
+            noRelockUntil = 0;
+            lock();
+        }
+    }
+
+    private void lock() {
+        DevicePolicyManager dpm = getSystemService(DevicePolicyManager.class);
+        ActivityManager am = getSystemService(ActivityManager.class);
+        if (dpm.isLockTaskPermitted(getPackageName())
+                && am.getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_NONE) {
+            try {
+                startLockTask();
+            } catch (RuntimeException e) {
+                Log.w(Owner.TAG, "could not enter lock task", e);
+            }
+        }
+    }
+
+    private void hideBars() {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.hide(WindowInsets.Type.systemBars());
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    // ------------------------------------------------------------------ the 3D lab (a test, 2026-12-12)
+    /*
+     * A sample 3D character (three.js + three-vrm in a web view, nyx-phone/lab3d/, in the APK only when built with
+     * LAB3D=1) over her face, to see how a rigged 3D Nyx would look and cost on this screen: `nyx face lab on [QUERY]`,
+     * `lab off`, `lab stats`, or a command for the page (demo, idle, dance, dance-long, soft, walk, twirl,
+     * headphones, hud). The face is paused while it shows; taps go to the page (the escape corner still works).
+     */
+    private static final String LAB_HOST = "appassets.androidplatform.net";
+    private android.webkit.WebView labView;
+    private volatile String labStats = "{}";
+
+    /** Runs on the main thread (FaceView.command). */
+    private String lab(String arg) {
+        String a = arg.trim();
+        if (a.equals("on") || a.startsWith("on ")) {
+            if (labView != null) closeLab();
+            closeMusic();
+            try {
+                getAssets().open("lab3d/index.html").close();
+            } catch (java.io.IOException e) {
+                return "{\"error\":\"this build has no lab (build with LAB3D=1)\"}";
+            }
+            openLab(a.substring(2).trim());
+            return "{\"ok\":true,\"lab\":\"on\"}";
+        }
+        if (a.equals("off")) {
+            closeLab();
+            return "{\"ok\":true,\"lab\":\"off\"}";
+        }
+        if (labView == null) return "{\"error\":\"the lab is off (lab on)\"}";
+        if (!a.isEmpty() && !a.equals("stats")) {
+            labView.evaluateJavascript("window.lab && window.lab(" + org.json.JSONObject.quote(a) + ")", null);
+        }
+        return "{\"ok\":true,\"stats\":" + labStats + "}";
+    }
+
+    @android.annotation.SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    private void openLab(String query) {
+        android.webkit.WebView w = new android.webkit.WebView(this);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.setBackgroundColor(0xFF333F4F);
+        w.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView v,
+                                                                             android.webkit.WebResourceRequest r) {
+                android.net.Uri u = r.getUrl();
+                if (!LAB_HOST.equals(u.getHost())) return null;
+                String path = u.getPath() == null ? "/" : u.getPath();
+                try {
+                    java.io.InputStream in = getAssets().open(path.substring(1));
+                    return new android.webkit.WebResourceResponse(mime(path), "utf-8", in);
+                } catch (java.io.IOException e) {
+                    Log.w("NyxLab", "no asset " + path);
+                    return new android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                            java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
+                }
+            }
+        });
+        w.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                Log.i("NyxLab", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+        w.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void stats(String s) {
+                labStats = s;
+            }
+        }, "NyxLab");
+        labStats = "{}";
+        root.addView(w, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        labView = w;
+        face.pause();
+        w.loadUrl("https://" + LAB_HOST + "/lab3d/index.html" + (query.isEmpty() ? "" : "?" + query.replace(' ', '&')));
+        Log.i("NyxLab", "lab on " + query);
+    }
+
+    private void closeLab() {
+        if (labView == null) return;
+        root.removeView(labView);
+        labView.destroy();
+        labView = null;
+        Log.i("NyxLab", "lab off");
+        if (shown.get() == this && musicView == null) face.resume();
+    }
+
+    // ------------------------------------------------------------------ Music Assistant (0.8.37)
+    /*
+     * The music button on her face opens Music Assistant's own web UI (the HA add-on, direct port) full screen over
+     * her face, under a bar with "‹ Nyx" that brings her back (so does Back from MA's first page). It signs in once
+     * (an MA account or "Sign in with Home Assistant", by a person at the phone); the page keeps the sign-in in its
+     * localStorage. Only the house's own server (and HA's sign-in page) opens in it. Her face is paused meanwhile; a conversation, a ringing
+     * alarm or MUSIC_IDLE_MS without a touch closes it. From the PC: `nyx face music open|close|status|js CODE|result`.
+     */
+    private static final String MUSIC_URL = "http://192.168.1.172:8095/";
+    /** What opens in it: MA on the house server, and HA's own sign-in page (its external URL) for "Sign in with HA". */
+    private static final java.util.Set<String> MUSIC_HOSTS = java.util.Set.of("192.168.1.172", "haos.schumannmedia.net");
+    private static final long MUSIC_IDLE_MS = 5 * 60_000;
+    private android.widget.LinearLayout musicBox;
+    private android.webkit.WebView musicView;
+    private long musicTouched;
+    private volatile String musicJs = "null";
+    private final Runnable musicIdle = this::musicIdle;
+
+    /** Runs on the main thread (FaceView). */
+    private String music(String arg) {
+        String a = arg.trim();
+        if (a.equals("open")) {
+            if (musicView == null) openMusic();
+            return "{\"ok\":true,\"music\":\"open\"}";
+        }
+        if (a.equals("close")) {
+            closeMusic();
+            return "{\"ok\":true,\"music\":\"closed\"}";
+        }
+        if (a.equals("status")) {
+            return "{\"ok\":true,\"open\":" + (musicView != null) + ",\"url\":"
+                    + house.owl.nyx.Json.str(musicView == null ? "" : String.valueOf(musicView.getUrl())) + "}";
+        }
+        if (a.startsWith("js ")) {                          // a test: runs in the page; `result` gives its answer
+            if (musicView == null) return "{\"error\":\"music is closed\"}";
+            musicJs = "null";
+            musicView.evaluateJavascript(a.substring(3), r -> musicJs = r);
+            return "{\"ok\":true}";
+        }
+        if (a.equals("result")) return "{\"ok\":true,\"result\":" + musicJs + "}";
+        return "{\"error\":\"music open|close|status|js CODE|result\"}";
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private void openMusic() {
+        closeLab();
+        float dp = getResources().getDisplayMetrics().density;
+        android.view.WindowInsets wi = root.getRootWindowInsets();
+        android.view.DisplayCutout dc = wi == null ? null : wi.getDisplayCutout();
+        int top = dc == null ? 0 : dc.getSafeInsetTop();
+
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF181818);                 // Music Assistant's own dark background
+
+        android.widget.FrameLayout bar = new android.widget.FrameLayout(this);
+        bar.setPadding((int) (14 * dp), top + (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
+        android.widget.TextView back = new android.widget.TextView(this);
+        back.setText("\u2039  Nyx");                        // ‹  Nyx
+        back.setTextColor(0xFF3A3150);
+        back.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+        back.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        back.setGravity(android.view.Gravity.CENTER);
+        back.setPadding((int) (18 * dp), 0, (int) (22 * dp), 0);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setColor(0xFFFFF4FA);
+        pill.setCornerRadius(22 * dp);
+        pill.setStroke((int) (2 * dp), 0xFFE07AB0);
+        back.setBackground(pill);
+        back.setContentDescription("Back to Nyx");
+        back.setOnClickListener(v -> closeMusic());
+        bar.addView(back, new android.widget.FrameLayout.LayoutParams(-2, (int) (44 * dp),
+                android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
+        box.addView(bar, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        android.webkit.WebView w = new android.webkit.WebView(this);
+        android.webkit.WebSettings ws = w.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);                      // MA keeps its sign-in in localStorage
+        ws.setDatabaseEnabled(true);
+        w.setBackgroundColor(0xFF181818);
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+        w.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
+                if (MUSIC_HOSTS.contains(r.getUrl().getHost())) return false;
+                Log.i("NyxMusic", "not opening " + r.getUrl());               // the kiosk is not a browser
+                return true;
+            }
+        });
+        w.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    Log.w("NyxMusic", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                }
+                return true;
+            }
+        });
+        box.addView(w, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+
+        root.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        musicBox = box;
+        musicView = w;
+        musicTouched = SystemClock.uptimeMillis();
+        face.pause();
+        w.loadUrl(MUSIC_URL);
+        h.postDelayed(musicIdle, 30_000);
+        Log.i("NyxMusic", "music open");
+    }
+
+    private void closeMusic() {
+        if (musicView == null) return;
+        h.removeCallbacks(musicIdle);
+        android.webkit.CookieManager.getInstance().flush();
+        root.removeView(musicBox);
+        musicView.destroy();
+        musicView = null;
+        musicBox = null;
+        hideBars();
+        Log.i("NyxMusic", "music closed");
+        if (shown.get() == this && labView == null) face.resume();
+    }
+
+    /** Left open and untouched: her face comes back (and her night dimming with it). */
+    private void musicIdle() {
+        if (musicView == null) return;
+        if (SystemClock.uptimeMillis() - musicTouched > MUSIC_IDLE_MS) {
+            Log.i("NyxMusic", "untouched for " + MUSIC_IDLE_MS / 60_000 + " min");
+            closeMusic();
+        } else {
+            h.postDelayed(musicIdle, 30_000);
+        }
+    }
+
+    private static String mime(String path) {
+        if (path.endsWith(".html")) return "text/html";
+        if (path.endsWith(".js")) return "text/javascript";
+        if (path.endsWith(".webp")) return "image/webp";
+        if (path.endsWith(".bvh")) return "text/plain";
+        return "application/octet-stream";
+    }
+
+    /** The face's brightness for the panel: 0..1, or -1 for the system's own (auto) brightness. */
+    private void setBrightness(float b) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = b < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : b;
+        getWindow().setAttributes(lp);
+    }
+}

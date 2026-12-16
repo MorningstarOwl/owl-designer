@@ -1,0 +1,12 @@
+{"say": "Hey, cancel the ten minute timer.", "want": ["timer"], "args": {"action": "cancel", "length": 600}, "cat": "tool"}
+{"say": "Cancel the pasta timer.", "want": ["timer"], "args": {"action": "cancel", "label": "pasta"}, "cat": "tool"}
+{"say": "Pause the timer.", "want": ["timer"], "args": {"action": "pause"}, "cat": "tool"}
+{"say": "Yeah, I got to pop the timer though. Pause timer.", "want": ["timer"], "args": {"action": "pause"}, "cat": "tool"}
+{"say": "Resume the timer.", "want": ["timer"], "args": {"action": "resume"}, "cat": "tool"}
+{"say": "Start the timer again.", "want": ["timer"], "args": {"action": "resume"}, "cat": "tool"}
+{"say": "Add five minutes to the timer.", "want": ["timer"], "args": {"action": "add", "seconds": 300}, "cat": "tool"}
+{"say": "Give the pasta timer two more minutes.", "want": ["timer"], "args": {"action": "add", "seconds": 120, "label": "pasta"}, "cat": "tool"}
+{"say": "Take a minute off the timer.", "want": ["timer"], "args": {"action": "add", "seconds": -60}, "cat": "tool"}
+{"say": "Set another timer for 3 minutes.", "want": ["timer"], "args": {"action": "set", "seconds": 180}, "cat": "tool"}
+{"say": "Stop the timer.", "want": ["timer"], "args": {"action": "cancel"}, "cat": "tool"}
+{"say": "Set a timer for twenty minutes.", "want": ["timer"], "args": {"action": "set", "seconds": 1200}, "cat": "tool"}

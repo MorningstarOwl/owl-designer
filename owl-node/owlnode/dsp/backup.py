@@ -94,9 +94,10 @@ def rename_hub(obj, old, new):
     return walk(obj)
 
 
-def restore(bundle, hub_name):
-    """Write a bundle's files on this hub (the old hub's name moved to hub_name). -> summary. The caller re-pairs the
-    nodes and re-applies the design."""
+def restore(bundle, hub_name, keep_names=False):
+    """Write a bundle's files on this hub (the old hub's name moved to hub_name, unless keep_names: the old hub stays on
+    as a node under its own name, so its devices and the blocks placed on it keep their names). -> summary. The caller
+    re-pairs the nodes and re-applies the design."""
     if not isinstance(bundle, dict) or bundle.get("format") != FORMAT or not isinstance(bundle.get("data"), dict):
         raise ValueError(f"not an owl-node hub backup (format {FORMAT})")
     old, data = bundle.get("hub"), bundle["data"]
@@ -105,7 +106,7 @@ def restore(bundle, hub_name):
         v = data.get(k)
         if v is None:
             continue
-        if k in ("design", "prev", "draft"):
+        if k in ("design", "prev", "draft") and not keep_names:
             v = rename_hub(v, old, hub_name)
         if k == "mqtt":
             cur = read_json(path, None) or {}
@@ -124,7 +125,7 @@ def restore(bundle, hub_name):
         auth.set_house_key(data["house_key"])          # the nodes hold this key: they keep accepting this hub
         written.append("house_key")
     return {"from_hub": old, "made_at": bundle.get("made_at"), "owl_node": bundle.get("owl_node"), "restored": written,
-            "renamed": bool(old and old != hub_name)}
+            "renamed": bool(old and old != hub_name and not keep_names)}
 
 
 def store(bundle):

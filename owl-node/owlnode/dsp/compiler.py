@@ -60,6 +60,7 @@ class Desired:
         self.wire_hosts = {}         # wire id -> [satellite hosts whose share carries links of it]
         self.devices = {}            # device blocks (engine device): block id -> {host, match, node|None, label, setup}
         self.wire_rx, self.wire_patch = {}, {}   # wire id -> hub receiver it rides on / receiver it patches
+        self.wire_ends = {}          # wire id -> its two ends by label (wire_ends()), for the Network page
         self.pending = {}            # wire id -> why it is not compiled yet (a device that is absent; non-strict only)
         self.moves = []              # [{node, target, wire}]: app streams re-targeted into a block (wire "move": true)
         self.tx_alloc = {}           # "<host>|<source key>" -> {sender, offset, channels} (stable across deploys; pick_slot)
@@ -86,6 +87,56 @@ def parse_ep(ref):
         return None, None
     b, p = ref.rsplit("|", 1)
     return b, p
+
+
+def duplicate_wire_ids(design):
+    """Errors for wire ids that more than one wire of the design uses: ["duplicate wire id wbv4 (a|out -> b|in and ...)"].
+    The canvas never repeats one; a design edited by hand or through the API can, and then the status of one wire, its
+    route on the canvas and deleting it all hit both."""
+    seen, out = {}, []
+    for w in (design or {}).get("wires") or []:
+        wid = w.get("id") if isinstance(w, dict) else None
+        if not wid:
+            continue
+        if wid in seen:
+            out.append(f"duplicate wire id {wid} ({seen[wid]} and {w.get('from')} -> {w.get('to')})")
+        else:
+            seen[wid] = f"{w.get('from')} -> {w.get('to')}"
+    return out
+
+
+def unique_wire_ids(design):
+    """-> (design, renames): a design that repeats a wire id, with each later repeat renamed ('<id>_2', '<id>_3', ...,
+    never an id already in use), and [(old id, new id, "from -> to")]. The design itself is not changed; without
+    repeats it is returned as it is. For a design that is already deployed: it still loads and runs (the engine
+    refuses a repeat in a plan, a deploy or a draft)."""
+    wires = (design or {}).get("wires") or []
+    ids = [w.get("id") for w in wires if isinstance(w, dict)]
+    if len(set(i for i in ids if i)) == len([i for i in ids if i]):
+        return design, []
+    taken, seen, renames, out = set(i for i in ids if i), set(), [], []
+    for w in wires:
+        wid = w.get("id") if isinstance(w, dict) else None
+        if wid and wid in seen:
+            n = 2
+            while f"{wid}_{n}" in taken:
+                n += 1
+            new = f"{wid}_{n}"
+            taken.add(new)
+            renames.append((wid, new, f"{w.get('from')} -> {w.get('to')}"))
+            w = dict(w, id=new)
+        elif wid:
+            seen.add(wid)
+        out.append(w)
+    d = dict(design, wires=out)
+    sig = (design.get("canvas") or {}).get("signals")
+    if isinstance(sig, dict):          # a wire drawn as a signal name: both wires were drawn that way, and stay so
+        sig = dict(sig)
+        for old, new, _ in renames:
+            if old in sig:
+                sig[new] = sig[old]
+        d["canvas"] = dict(design["canvas"], signals=sig)
+    return d, renames
 
 
 class Slot:
@@ -242,6 +293,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                     sh["links"].append(dict(l, wire=f"{bid}:internal"))
             sh["block_nodes"][bid] = bt.node_names(ctx)
         d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), bool(nm[pid].get("monitor"))) for pid in nm if nm[pid]["dir"] == "out"]
+    # wires are known by their id (status, the canvas, deleting one): two wires with one id are refused like two blocks
+    d.errors += duplicate_wire_ids(design)
 
     def endpoint(ref, role):
         """-> dict(kind=pw|nmos_tx|nmos_rx|meter, host, ...), or None with an error recorded."""
@@ -376,9 +429,16 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
     for w in design.get("wires") or []:
         b_, _ = parse_ep(w.get("to"))
         if b_ and b_.startswith("pw:") and b_.count(":") >= 2:
-            explicit_tx.add(b_.split(":", 2)[2])
+            dev = inv.block(b_) if hasattr(inv, "block") else None
+            explicit_tx.add((dev or {}).get("node") or b_.split(":", 2)[2])
     tx_by_src = {}               # host -> {source key: Slot}
     tx_chan = {}                 # host -> {sender id: [source key or None per channel]}
+    tx_dst = {}                  # sender id -> the far-end hosts it carries to in this design
+    # nodes on Wi-Fi (their agent reports link: wifi): a sender aimed at one goes unicast only while that node is its
+    # only listener (deploy._wifi_targets), so a stream for it gets a sender of its own when there is one
+    nm = getattr(inv, "nmos", None)
+    nm_status = (nm.get("status") or {}) if isinstance(nm, dict) else {}
+    wifi_hosts = {st.get("name") for st in nm_status.values() if isinstance(st, dict) and st.get("link") == "wifi"}
 
     def sender_pool(host):
         """The host's AES67 senders (with their PipeWire node as pw_node and channel count), in a stable order."""
@@ -427,6 +487,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
         mine, chans = tx_by_src.setdefault(host, {}), tx_chan.setdefault(host, {})
         if key in mine:
             sl = mine[key]
+            tx_dst.setdefault(sl.tx["id"], set()).add(dst_host)
             if whole and sl.offset:
                 d.warnings.append(f"wire {wid}: {key} is on channels {sl.span()} of AES67 sender {sl.tx.get('label')}; "
                                   f"{dst_host or 'the receiver'} gets the whole stream and may play channels 1-2 instead")
@@ -455,7 +516,11 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 own = bool(mine_before and mine_before.get("sender") == t["id"] and (mine_before.get("offset") or 0) == off)
                 taken = bool(held.get(t["id"], set()) & set(range(off, off + width)))
                 used = any(x is not None for x in occ)
-                cands.append(((not own, taken, not has, not used, order, off), t, off, width))
+                # a Wi-Fi node and another machine on one sender keep it multicast, which Wi-Fi mostly loses: avoid
+                # that before anything else (even keeping the last deploy's slot), but share rather than fail
+                others = tx_dst.get(t["id"], set()) - {dst_host}
+                mixes_wifi = bool(others) and (dst_host in wifi_hosts or bool(others & wifi_hosts))
+                cands.append(((mixes_wifi, not own, taken, not has, not used, order, off), t, off, width))
         if cands:
             _, tx, off, width = min(cands, key=lambda c: c[0])
             if width < w:
@@ -481,6 +546,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                                   f"{', '.join(sorted({k for k, o in mine.items() if o == sl}))}: {why}; whoever receives "
                                   f"them hears the sum")
         mine[key] = sl
+        tx_dst.setdefault(sl.tx["id"], set()).add(dst_host)
         d.tx_alloc[f"{host}|{key}"] = {"sender": sl.tx["id"], "offset": sl.offset, "channels": sl.width}
         return sl
 
@@ -783,4 +849,89 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.warnings.append(f"the voice assistant ({v['label']}) has no 'reply' wire: its answers play on the default speaker without ducking")
     if d.errors:
         raise CompileError(d.errors)
+    d.wire_ends = wire_ends(design, inv, types, hub)
     return d
+
+
+def _device_label(bid, inv, names):
+    """A device block's name as the designer's canvas shows it (designer.js): the design's own name for it, else the
+    system's without " Pro" / " Analog Stereo", with (input) / (output) when two on one machine would read the same."""
+    own = (names.get(bid) or {}).get("label")
+    if own:
+        return own
+    blk = inv.block(bid) if hasattr(inv, "block") else None
+    if not blk:                                     # gone from the inventory (unplugged, satellite down)
+        return "AES67 stream" if bid.startswith("sap:") else bid.split(":")[-1]
+
+    def base(b):
+        s = b.get("label") or ""
+        for suffix in (" Pro", " Analog Stereo"):
+            s = s[:-len(suffix)] if s.endswith(suffix) else s
+        return s
+    label = base(blk) or blk.get("label") or bid
+    if blk.get("source") == "pipewire":
+        twins = [b for b in getattr(inv, "blocks", None) or [] if b.get("source") == "pipewire"
+                 and b.get("host") == blk.get("host") and base(b) == label]
+        if len(twins) > 1:
+            label += {"source": " (input)", "sink": " (output)"}.get(blk.get("class"), "")
+    return label
+
+
+def wire_ends(design, inv, types, hub=None):
+    """wire id -> {id, from: end, to: end, text: "<from> → <to>", detail: the same with ports}, end = {block, port, label,
+    port_label, host}: a wire's two ends in the names the canvas shows, for pages that say what a patch is for (the
+    Network page). detail names a port only where its block has several on that side ("Bedroom AEC · mic (voice to
+    keep)"). A wire whose block or device is gone keeps its ids as names. Pure; never raises on a malformed wire."""
+    hub = hub or getattr(getattr(inv, "cfg", None), "name", None)
+    names = design.get("devices") or {}
+    procs = {b.get("id"): b for b in design.get("blocks") or [] if isinstance(b, dict) and b.get("id")}
+
+    def end(ref, role):
+        bid, pid = parse_ep(ref)
+        if bid is None:
+            return {"block": None, "port": None, "label": str(ref), "port_label": None, "host": None}
+        side = "outputs" if role == "from" else "inputs"
+        if bid in procs:
+            b = procs[bid]
+            bt = types.get(b.get("type"))
+            ports = []
+            if bt:
+                try:
+                    ports = bt.ports(bt.coerce(b.get("params")))[side]
+                except Exception:
+                    ports = []
+            pl = next((p["label"] for p in ports if p["id"] == pid), pid)
+            return {"block": bid, "port": pid, "label": b.get("label") or (bt.label if bt else bid), "port_label": pl,
+                    "ports": len(ports), "host": b.get("host") or hub}
+        blk, port = inv.port(bid, pid) if hasattr(inv, "port") else (None, None)
+        host = (blk or {}).get("host")
+        if not host and bid.startswith(("pw:", "nmos:")):
+            host = bid.split(":")[1]                # pw:<host>:<node>, nmos:<host>
+        return {"block": bid, "port": pid, "label": _device_label(bid, inv, names), "port_label": (port or {}).get("label") or pid,
+                "ports": len((blk or {}).get(side) or []), "host": host}
+
+    def named(e):
+        """The end's label, with its port only where the block has several on that side (an AEC's mic and reference)."""
+        return e["label"] + (f" · {e['port_label']}" if e.pop("ports", 0) > 1 and e["port_label"] else "")
+
+    out = {}
+    for w in design.get("wires") or []:
+        if not isinstance(w, dict):
+            continue
+        wid = w.get("id") or f"{w.get('from')}->{w.get('to')}"
+        a, b = end(w.get("from"), "from"), end(w.get("to"), "to")
+        out[wid] = {"id": wid, "from": a, "to": b, "text": f"{a['label']} → {b['label']}", "detail": f"{named(a)} → {named(b)}"}
+    return out
+
+
+def receiver_wires(desired):
+    """receiver id -> [wire ids]: the receivers a compiled design patches (IS-05, to an NMOS sender or with our own SDP)
+    and the wires each one carries, in the design's order. Several wires share one receiver when their sources ride one
+    sender (channel slots): unpatching it breaks all of them."""
+    out = {}
+    for wid, rid in (getattr(desired, "wire_patch", None) or {}).items():
+        out.setdefault(rid, []).append(wid)
+    for rid, rp in (getattr(desired, "raw_patches", None) or {}).items():
+        if rp.get("wire") and rp["wire"] not in out.get(rid, []):
+            out.setdefault(rid, []).append(rp["wire"])
+    return out

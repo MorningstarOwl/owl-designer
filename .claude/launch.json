@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nyx-voice-lab",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "nyx-phone/tools/voice-lab.py",
+        "8371"
+      ],
+      "port": 8371
+    },
+    {
+      "name": "nyx-lab3d",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8377",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/home/grace/.cache/nyx-lab3d/site"
+      ],
+      "port": 8377
+    }
+  ]
+}

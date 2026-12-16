@@ -1,0 +1,79 @@
+package house.owl.nyx;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.IBinder;
+import android.util.Log;
+
+/** Keeps Nyx's process alive (a foreground service), runs the LAN API (ApiServer) and starts her brain. */
+public class NyxService extends Service {
+    private static final String CHANNEL = "nyx";
+    static final String ACTION_EARS = "house.owl.nyx.EARS";
+    private Notification note;
+    private ApiServer api;
+
+    static void start(Context c) {
+        start(c, null);
+    }
+
+    /**
+     * Starts the service; with ACTION_EARS (from the visible home screen) it also takes the microphone type and
+     * turns her ears on. Android only lets a microphone service start while the app is in front, never from boot,
+     * so the home screen asks for it each time it shows.
+     */
+    static void start(Context c, String action) {
+        try {
+            c.startForegroundService(new Intent(c, NyxService.class).setAction(action));
+        } catch (RuntimeException e) {
+            Log.e(Owner.TAG, "could not start the service", e);
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Nyx", NotificationManager.IMPORTANCE_MIN));
+        note = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.icon)
+                .setContentTitle("Nyx is awake")
+                .setOngoing(true)
+                .build();
+        startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        api = new ApiServer(this, 8370);
+        api.start();
+        house.owl.nyx.voice.Brain.start(this);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_EARS.equals(intent.getAction())) {
+            try {
+                startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                house.owl.nyx.voice.Ears.get(this).start();
+                house.owl.nyx.voice.Stt.get(this).load();
+                house.owl.nyx.voice.Conductor.start(this);
+            } catch (RuntimeException e) {
+                Log.e(Owner.TAG, "could not turn the ears on", e);
+            }
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        if (api != null) api.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}

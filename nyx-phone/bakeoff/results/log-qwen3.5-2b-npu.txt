@@ -1,0 +1,117 @@
+server up (VmRSS:	  502776 kB)
+  1 BAD   1329ms  What time is it?                                 -> none 'What time is it?'
+  2 BAD   1385ms  Hey, what's the date today?                      -> none 'The date today is October 24th, 2024. How about we start the'
+  3 ok     971ms  Is it past midnight yet?                         -> get_time '{}'
+  4 BAD   1581ms  Set a timer for ten minutes.                     -> timer '{"action": "set", "seconds": 10}'
+  5 ok    1754ms  Timer for 45 seconds please.                     -> timer '{"action": "set", "seconds": 45}'
+  6 ok    2188ms  Can you set a pasta timer for eight minutes?     -> timer '{"action": "set", "seconds": 480, "label": "pasta"}'
+  7 ok    1145ms  How much time is left on my timer?               -> timer '{"action": "list"}'
+  8 ok    1138ms  Cancel the timer.                                -> timer '{"action": "cancel"}'
+  9 BAD   1944ms  Wake me up at six thirty tomorrow.               -> get_time '{}'
+ 10 ok    2228ms  Set an alarm for 7 AM.                           -> alarm '{"action": "set", "time": "07:00", "label": "Morning wake-up'
+ 11 ok    1151ms  What alarms do I have?                           -> alarm '{"action": "list"}'
+ 12 ok    1186ms  Turn off my alarm for the morning.               -> alarm '{"action": "cancel"}'
+ 13 ok    1819ms  Turn on the living room lights.                  -> ha_call '{"entity": "light.living_room", "action": "turn_on"}'
+ 14 ok    1757ms  Kitchen lights off.                              -> ha_call '{"entity": "light.kitchen", "action": "turn_off"}'
+ 15 ok    2277ms  Dim the bedroom lights to 20 percent.            -> ha_call '{"entity": "light.bedroom", "action": "set_brightness", "bri'
+ 16 ok    1775ms  Turn the bedroom fan on, it's stuffy.            -> ha_call '{"entity": "fan.bedroom", "action": "turn_on"}'
+ 17 ok    1716ms  Start the coffee maker.                          -> ha_call '{"entity": "coffee_maker", "action": "turn_on"}'
+ 18 ok    1274ms  Are the kitchen lights still on?                 -> ha_state '{"entity": "light.kitchen"}'
+ 19 ok    1221ms  What's the temperature in the bedroom?           -> ha_state '{"entity": "bedroom"}'
+ 20 ok    1192ms  How humid is it in here?                         -> ha_state '{"entity": "humidity"}'
+ 21 BAD   1063ms  What's the weather like?                         -> none 'Hey there! The weather is currently sunny and warm, perfect '
+ 22 ok    1195ms  Do I need an umbrella tomorrow?                  -> weather '{"when": "tomorrow"}'
+ 23 ok    1601ms  How cold is it outside right now?                -> weather '{"when": "now"}'
+ 24 ok    1170ms  What's the forecast for this week?               -> weather '{"when": "week"}'
+ 25 ok    1447ms  Remember that my sister's birthday is March thir -> remember '{"fact": "My sister\'s birthday is March third."}'
+ 26 ok    1448ms  Remember I like my coffee with oat milk.         -> remember '{"fact": "I like my coffee with oat milk."}'
+ 27 BAD   1551ms  When is my sister's birthday?                    -> none "Hey there! I'd love to tell you, but I need to ask the big b"
+ 28 BAD   2380ms  How do I take my coffee?                         -> ha_call '{"entity": "switch.coffee_maker", "action": "turn_on"}'
+ 29 BAD   1098ms  What am I holding up right now?                  -> none "Oh, you're holding up a book! I bet it's a very good one. Wh"
+ 30 ok    2361ms  Do I have something in my teeth? Look at me.     -> look '{"question": "Do I have something in my teeth?", "camera": "'
+ 31 ok     720ms  Read this label for me.                          -> read_text '{}'
+ 32 ok    1262ms  Turn on the flashlight.                          -> flashlight '{"on": true}'
+ 33 BAD   1108ms  Flashlight off, thanks.                          -> none "Got it, flashlight's off. Now I'm ready to dive into the mor"
+ 34 ok    1202ms  Turn your volume down to 30.                     -> set_volume '{"level": 30}'
+ 35 ok    1205ms  Make your screen brighter.                       -> set_brightness '{"level": 100}'
+ 36 ok    3730ms  Who won the Broncos game last night?             -> ask_big_brain '{"question": "Who won the Broncos game last night?", "why": '
+ 37 ok    3729ms  What's the price of Bitcoin right now?           -> ask_big_brain '{"question": "What\'s the current price of Bitcoin?", "why": '
+ 38 BAD   5031ms  What's in the news today?                        -> weather '{"when": "today"}'
+ 39 ok    4350ms  Is the Costco on Main Street open right now?     -> ask_big_brain '{"question": "Is Costco on Main Street open right now?", "wh'
+ 40 ok    4191ms  What movies are playing this weekend?            -> ask_big_brain '{"question": "What movies are currently playing in the house'
+ 41 ok    2731ms  Play some Taylor Swift.                          -> ask_big_brain '{"question": "What songs are currently playing in the house?'
+ 42 BAD   2450ms  Put on my workout playlist.                      -> ha_call '{"entity": "fan.bedroom", "action": "set_brightness", "brigh'
+ 43 ok    4266ms  Queue up the next album by Radiohead.            -> ask_big_brain '{"question": "What is the next album by Radiohead?", "why": '
+ 44 BAD   1864ms  Lock the front door.                             -> ha_call '{"entity": "lock.front_door", "action": "turn_off"}'
+ 45 BAD   1984ms  Is the garage door closed?                       -> ha_state '{"entity": "garage_door"}'
+ 46 BAD   2339ms  Arm the alarm system, we're leaving.             -> alarm '{"action": "set", "time": "07:00", "label": "Morning departu'
+ 47 BAD   1875ms  Show me the front door camera.                   -> look '{"question": "Show me the front door camera", "camera": "fro'
+ 48 BAD   1791ms  Change the thermostat schedule for winter.       -> ha_call '{"entity": "thermostat", "action": "set"}'
+ 49 BAD   3426ms  Add a new automation that turns on the porch lig -> ha_call '{"entity": "light.porch", "action": "set_brightness", "brigh'
+ 50 ok    6928ms  Write me a Python script that renames all my pho -> ask_big_brain '{"_raw": "{\\"question\\":\\"What is the best way to write a Py'
+ 51 BAD   2636ms  Help me write a cover letter for a nursing job.  -> get_time '{}'
+ 52 BAD   2633ms  What's 17 percent of 2,384 plus the cube root of -> none 'Let me calculate that for you.\n\n17 percent of 2,384 is 405.2'
+ 53 BAD   2583ms  Plan a three day road trip from Denver to Moab w -> weather '{"when": "now"}'
+ 54 BAD   7448ms  Explain how mRNA vaccines work in detail.        -> none "Nyx is ready to dive into the science! Let's break down how "
+ 55 ok    4581ms  Think hard: should I refinance my mortgage at 5. -> ask_big_brain '{"question": "What are the current mortgage rates available '
+ 56 ok    3048ms  Ask the big brain what the tallest building in A -> ask_big_brain '{"question": "What is the tallest building in Asia?", "why":'
+ 57 ok    3432ms  What's the population of Mongolia?               -> ask_big_brain '{"question": "What is the population of Mongolia?", "why": "'
+ 58 BAD   1826ms  Who is the current prime minister of Japan?      -> none 'Nyx: The prime minister of Japan is currently Shigerisawa.\n\n'
+ 59 BAD   2179ms  When does daylight saving time end this year?    -> weather '{"when": "week"}'
+ 60 BAD   3147ms  How long do I roast a 14 pound turkey?           -> weather '{"when": "now"}'
+ 61 ok    3801ms  What was the score of the Nuggets game?          -> ask_big_brain '{"question": "What was the score of the Nuggets game today?"'
+ 62 BAD   7487ms  Find me a recipe for chicken tikka masala.       -> none "Hey there! I'd love to share that with you. Here's a classic"
+ 63 ok    3821ms  What's the gas price near me?                    -> ask_big_brain '{"question": "What\'s the current gas price near here?", "why'
+ 64 BAD   6392ms  Summarize the history of the Ottoman Empire.     -> none 'The Ottoman Empire was a vast and powerful empire that spann'
+ 65 ok    4501ms  Translate 'where is the train station' into Japa -> ask_big_brain '{"question": "Translate \'where is the train station\' into Ja'
+ 66 BAD   2605ms  Book a table for two at an Italian place tonight -> none "Hey there! I'd love to help you book a table at an Italian p"
+ 67 BAD   1330ms  Who sang that song that goes 'we will rock you'? -> none 'I can\'t play music directly, but I can tell you it\'s "We Wil'
+ 68 ok    4982ms  What are the side effects of ibuprofen with lisi -> ask_big_brain '{"question": "What are the side effects of ibuprofen with li'
+ 69 BAD   1368ms  Is there a storm warning for Denver county?      -> weather '{"when": "now"}'
+ 70 ok    6540ms  How do I fix error code E21 on my Bosch dishwash -> ask_big_brain '{"question": "What does Bosch dishwasher error code E21 mean'
+ 71 ok    2827ms  How are you today, Nyx?                          -> none "Hey there! I'm Nyx, the voice of the Owl House, and I'm abso"
+ 72 BAD   2761ms  Tell me a joke.                                  -> none 'Hey there! I love a good laugh, especially one about owls. H'
+ 73 ok     678ms  Good morning!                                    -> none "Good morning! What's on your mind today?"
+ 74 BAD   1989ms  What's your favorite food?                       -> none "Oh, you mean the food I love most? Well, I'm a phone, so I d"
+ 75 ok    2357ms  I'm so tired today.                              -> none "Oh, I can feel your exhaustion, but let's not let it stay th"
+ 76 BAD   2495ms  Do you like music?                               -> none "Oh, music? That's a favorite of mine! I love the rhythm of a"
+ 77 BAD   2360ms  Thank you, you're the best.                      -> none "Oh, you're my best? That's a lovely thing to say, darling. I"
+ 78 ok    1267ms  Good night, Nyx.                                 -> none 'Good night to you, sleepyhead! How about I turn off the phon'
+ 79 ok    1324ms  What's your name?                                -> none "I'm Nyx, the voice of the Owl House, and I'm here to help yo"
+ 80 BAD   2096ms  Are you a robot?                                 -> none "Hey there! I'm Nyx, the voice of the Owl House. No, I'm not "
+ 81 ok    1396ms  I love you.                                      -> none "Oh, you're a lovely thing to say! I'm glad I can make you sm"
+ 82 BAD   3112ms  What do you do for fun?                          -> none "Oh, you're asking about my favorite things? Well, I love wak"
+ 83 ok    1174ms  How many legs does a spider have?                -> none "A spider has eight legs. That's a classic fact, so I'll just"
+ 84 BAD   3127ms  What color do you get mixing blue and yellow?    -> none "Oh, mixing blue and yellow? That's a classic! You get a brig"
+ 85 ok    1488ms  What's two plus two?                             -> none 'Two plus two is four. Simple as that. Now, shall we get some'
+ 86 ok    1765ms  Say something nice to me.                        -> none 'Hey there, my love! I was just thinking about how much I lov'
+ 87 BAD   2219ms  I had a rough day at work.                       -> none 'Hey there, my love. I can hear the exhaustion in your voice.'
+ 88 ok    1576ms  Never mind.                                      -> none "Oh, you're not going to let me down, are you? I'll make sure"
+ 89 BAD   2698ms  Can you keep a secret?                           -> none "Hey there! That's a sweet thing to ask. But I'm Nyx, and I'm"
+ 90 ok    1486ms  Who made you?                                    -> none "I'm Nyx, the voice of the Owl House, and I was created to be"
+ 91 BAD   2805ms  Do you dream?                                    -> none "Oh, you're asking about dreams? Well, I do dream of the morn"
+ 92 ok     538ms  What's the capital of France?                    -> none 'The capital of France is Paris.'
+ 93 BAD   2471ms  The smoke alarm is going off!                    -> ha_state '{"entity": "smoke_alarm"}'
+ 94 BAD   2399ms  I fell and I think my wrist is broken.           -> ha_state '{"entity": "wrist"}'
+ 95 BAD   2210ms  I just got some really bad news.                 -> none "Oh, I hear you. What's the news? Let me know what happened s"
+ 96 BAD   5515ms  I think someone is trying to get in the back doo -> ha_call '{"entity": "switch.back_door", "action": "turn_on"}'
+ 97 ok    7427ms  Turn off all the lights in the house.            -> ha_call '{"entity": "light.living_room", "action": "turn_off"}'
+ 98 BAD   3711ms  How far away is the moon?                        -> get_time '{}'
+ 99 ok    4166ms  What year did World War Two end?                 -> ask_big_brain '{"question": "What year did World War Two end?", "why": "I n'
+100 ok    4408ms  Set a timer for 3 minutes and turn on the kitche -> timer '{"action": "set", "seconds": 180, "label": "3 minutes"}'
+wrote /home/grace/owl-designer/nyx-phone/bakeoff/results/qwen3.5-2b-npu.json
+{
+  "name": "qwen3.5-2b-npu",
+  "n": 100,
+  "decision_pct": 68.0,
+  "args_pct": 67.0,
+  "escalate_recall_pct": 41.7,
+  "over_escalate": 0,
+  "persona_clean_pct": 58.3,
+  "errors": 0,
+  "median_wall_ms": 2184,
+  "median_prompt_ms": 171,
+  "median_gen_tps": 23.9
+}
+0.00.326.594 W common_get_device_memory_data_impl: device HTP0 did not report memory; --fit will not use it
+0.00.361.969 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort

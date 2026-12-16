@@ -57,6 +57,19 @@ class Bundle(unittest.TestCase):
         # the new hub was one of the old hub's nodes: it is not its own node now
         self.assertEqual([n["host"] for n in config.read_json(os.path.join(fresh, "dsp-nodes.json"))["nodes"]], ["kitchen"])
 
+    def test_restore_keeps_the_names_when_the_old_hub_stays(self):
+        # moving the hub to a new machine while the old one stays on as a node: its blocks and devices stay its own
+        bundle = BK.make("oldhub")
+        fresh = tempfile.mkdtemp(prefix="owl-bk3-")
+        config.STATE_DIR = fresh
+        r = BK.restore(bundle, "newhub", keep_names=True)
+        self.assertFalse(r["renamed"])
+        d = config.read_json(os.path.join(fresh, "dsp-design.json"))
+        self.assertEqual(d["blocks"][0]["host"], "oldhub")
+        self.assertEqual(d["wires"][0]["from"], "pw:oldhub:alsa_input.mic|out")
+        self.assertEqual(list(d["devices"]), ["pw:oldhub:alsa_input.mic"])
+        self.assertEqual([n["host"] for n in config.read_json(os.path.join(fresh, "dsp-nodes.json"))["nodes"]], ["kitchen"])
+
     def test_restore_refuses_other_json(self):
         with self.assertRaises(ValueError):
             BK.restore({"design": {}}, "x")
