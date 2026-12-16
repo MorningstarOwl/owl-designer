@@ -162,13 +162,31 @@ public final class Rules {
             + "what (?:timers|alarms)|which|did i set|list|when (?:is|does) my)\\b");
     private static final Pattern CANCEL = p("\\b(?:cancel|stop|delete|remove|clear|kill|turn off|switch off|end|never mind the|get rid of|dismiss)\\b");
 
+    private static final Pattern PAUSE = p("\\b(?:pause|hold)\\b");
+    private static final Pattern RESUME = p("\\b(?:resume|unpause|un-pause|continue|keep (?:it )?going|start (?:it |the timer )?(?:back up|again|up again))\\b");
+    private static final Pattern MORE = p("\\b(?:add|another|more|extend|longer)\\b");
+    private static final Pattern LESS = p("\\b(?:take\\b.*\\b(?:off|away)|subtract|less|shorter|knock\\b.*\\boff)\\b");
+
     static Move timer(String t) {
         if (!has(TIMER, t)) return null;
-        Integer secs = duration(t);
-        if (has(CANCEL, t) && secs == null) return new Move("timer").arg("action", "cancel");
+        Integer secs = duration(t.replaceAll("\\b(?:more|extra)\\s+", ""));    // "two more minutes"
+        String label = label(t);
+        Move m;
+        if (secs != null && has(LESS, t)) m = new Move("timer").arg("action", "add").arg("seconds", -secs);
+        else if (secs != null && has(MORE, t) && !has(p("\\b(?:set|start|new)\\b"), t))
+            m = new Move("timer").arg("action", "add").arg("seconds", secs);
+        else if (has(PAUSE, t)) m = new Move("timer").arg("action", "pause");
+        else if (has(RESUME, t)) m = new Move("timer").arg("action", "resume");
+        // "cancel the ten minute timer": the length picks which one (it doesn't set one)
+        else if (has(CANCEL, t)) m = new Move("timer").arg("action", "cancel");
+        else m = null;
+        if (m != null) {
+            if (label != null) m.arg("label", label);
+            if (secs != null && !m.str("action").equals("add")) m.arg("length", secs);
+            return m;
+        }
         if (secs != null) {
-            Move m = new Move("timer").arg("action", "set").arg("seconds", secs);
-            String label = label(t);
+            m = new Move("timer").arg("action", "set").arg("seconds", secs);
             if (label != null) m.arg("label", label);
             return m;
         }

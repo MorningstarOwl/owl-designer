@@ -119,9 +119,20 @@ the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a 
 
 Her alarms are this Nyx's own: the hermes-timers jobs on WiseOwl (`OWL_AVATAR_TIMERS`, default
 http://192.168.1.212:8654) that ring here, through the hub's Sound player block `alarm1`
-(`OWL_AVATAR_ALARM_BLOCK`). An alarm-clock button in the bottom-left corner shows the next one and opens the alarm
-screen: each alarm with an x to cancel it, "+ Add" with a time picker, Done. While `alarm1` plays, a Stop card
-covers the screen at full brightness, and a tap anywhere stops it. Not on the ribbon. `owl_avatar/alarms.py`.
+(`OWL_AVATAR_ALARM_BLOCK`). A button in the bottom-left corner shows the next alarm (or the running stopwatch) and
+opens the clock screen, with tabs across the top:
+
+- **Alarms**: each alarm with an x to cancel it, "+ Add" with a time picker, Done. (`owl_avatar/alarms.py`)
+- **Timers**: the voice timers, each with Pause/Resume, +1 min and Cancel; "+ New" (presets 1-30 min, or hours,
+  minutes and seconds) starts one on this satellite; "Cancel all" when there are several. (`owl_avatar/timer_panel.py`)
+- **Stopwatch**: tenths, Start/Stop, Lap/Reset, the laps newest first. It keeps running when the screen closes (the
+  corner button shows it) and doesn't let the screen idle shut while it runs; an avatar restart resets it.
+  (`owl_avatar/stopwatch.py`)
+
+Beside the card, or Done, closes the screen; so do 45 s without a tap. While `alarm1` plays, a Stop card covers the
+screen at full brightness, and a tap anywhere stops it. Not on the ribbon. `owl_avatar/clock_screen.py` holds the
+button, the tab bar and the Stop card; `--shots` writes `clock-alarms.png`, `clock-timers.png`,
+`clock-timer-new.png` and `clock-stopwatch.png`.
 
 ## Timers
 
@@ -133,6 +144,14 @@ says "Time's up!" and then plays the alarm music: the alarm's Stop card covers t
 timer's name, and a tap anywhere stops it (as do the Voice PE button and "Hey Nyx"). An engine that rings its chime
 instead gets a flashing "Time's up!" card; a tap silences it. The timers come with the engine's voice status
 (`timers`); `owl_avatar/timers.py` draws them; `--shots` writes `timers.png`, `timer-done.png` and `timer-alarm.png`.
+
+A tap on a counting card ("tap for options") opens the clock screen on its Timers tab. The tab changes the timers
+the way a spoken command would, through Home Assistant's intent API with the timer's satellite as device_id
+(`OWL_AVATAR_HA_URL`/`OWL_AVATAR_HA_TOKEN`, as the weather; a new one goes to `OWL_AVATAR_TIMER_DEVICE`, default the
+living room's Owl DSP satellite). HA's intents have no timer id, so two unnamed timers started with the same length
+can't be told apart; the tab says so. Her Hermes brain sees and changes the same timers (wiseowl-local plugin 2.3.0:
+timer_list,
+timer_cancel, timer_adjust, and timer_set with action_type countdown).
 
 ## Her art
 

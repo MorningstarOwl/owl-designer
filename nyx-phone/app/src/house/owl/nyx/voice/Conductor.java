@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit;
  * One turn at a time: idle → (wake) → listening → hearing → idle. It grows a milestone at a time (plan.md, "Phase
  * 3 plan"): so far a wake ("Hey Nyx") turns her to listen, with a short buzz, until the VAD hears the end of what
  * was said (or 6 s pass without speech); Moonshine makes it into words, shown as a caption; then she's idle again.
+ * Since 0.8.40 the face's neon pink border tells you she's listening, at once and silently; the spoken acks below are
+ * off unless `voice acks on`.
  * After a wake with nothing more said (the VAD hears no speech ACK_WAIT_MS on), she says one of her acks ("Hi?",
  * "Sup?") so you know she's listening. Her ears stay open meanwhile (there's no echo canceller until M6), so
  * whatever she hears that began before her ack ended loses its leading ack word: her own "Sup?" alone becomes
@@ -61,7 +63,8 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
      * the first word of a command said straight after it; too far back and the end of "Nyx" leaks in instead.
      */
     private volatile int rewindMs = 300;
-    private volatile boolean parrot, acks = true;
+    // acks are off since 0.8.40: her spoken "Huh?" came late and talked over you; the face's neon border says it instead
+    private volatile boolean parrot, acks = false;
     /** Her ack this turn ("" for none), for the turn log. */
     private volatile String turnAck = "";
     private volatile long wakeFrame = -1, ackUntilMs;

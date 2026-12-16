@@ -106,6 +106,8 @@ final class Rig {
     private final Map<String, int[]> sceneShift = new HashMap<>();
     private final Map<String, float[]> sceneHeads = new HashMap<>(), sceneFeet = new HashMap<>();
     private final Map<String, Integer> sceneTop = new HashMap<>();
+    // a RIFE in-between (art/inbetween.py) -> the picture it moves from: like it for her soft parts and her move
+    private final Map<String, String> sceneFrom = new HashMap<>();
     private String sceneFormat = "jpg";
     final Physics physics = new Physics();
     private boolean twirling;
@@ -356,6 +358,13 @@ final class Rig {
                     sceneTop.put(k, tp.getInt(k));
                 }
             }
+            JSONObject ib = m.optJSONObject("inbetween");
+            if (ib != null) {
+                for (Iterator<String> it = ib.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    sceneFrom.put(k, ib.getJSONArray(k).getString(0));
+                }
+            }
             JSONObject sh = m.optJSONObject("shift");
             if (sh != null) {
                 for (Iterator<String> it = sh.keys(); it.hasNext(); ) {
@@ -386,10 +395,11 @@ final class Rig {
                 p.hx = h[0];
                 p.hy = h[1];
             }
-            p.soft = Physics.MOVES.containsKey(fid) || fid.startsWith(DRAWN);
-            p.chest = !NO_CHEST.contains(fid);
-            p.hair = !NO_HAIR.contains(fid);
-            p.pinAlways = PIN_ALWAYS.contains(fid);
+            String like = sceneFrom.getOrDefault(fid, fid);
+            p.soft = Physics.MOVES.containsKey(like) || fid.startsWith(DRAWN);
+            p.chest = !NO_CHEST.contains(like);
+            p.hair = !NO_HAIR.contains(like);
+            p.pinAlways = PIN_ALWAYS.contains(like);
             sceneCache.put(fid, p);
         } catch (IOException e) {
             Log.w(TAG, "scene picture " + fid, e);
@@ -871,7 +881,7 @@ final class Rig {
             if (h0 != null && h1 != null) physics.jolt((h1[0] - h0[0]) * K, (h1[1] - h0[1]) * K);
         }
         if (dancePose) lastPose = base;
-        physics.frame(base, mono);
+        if (!sceneFrom.containsKey(base)) physics.frame(base, mono);   // an in-between: her move stays its from's
         if (pose.twirl == null && twirling) physics.spun();
         twirling = pose.twirl != null;
         physics.update(mono, pose.at[0], pose.at[1]);

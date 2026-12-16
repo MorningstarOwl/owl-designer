@@ -55,6 +55,7 @@ public final class FaceView extends View {
     private Director director;
     private Rig rig;
     private Ribbon ribbon;
+    private final NeonBorder neon = new NeonBorder();     // "I'm listening" (0.8.40)
     private Weather weather;
     private Director.Pose pose;
     private Avatar avatar;
@@ -84,6 +85,8 @@ public final class FaceView extends View {
     public static volatile java.util.function.BooleanSupplier talkTap;
     /** The 3D lab (a test: a sample 3D character in a web view over the face); HomeActivity sets it. */
     public static volatile java.util.function.Function<String, String> labHook;
+    /** Music Assistant over her face (0.8.37): open|close|status|js CODE|result. HomeActivity sets it. */
+    public static volatile java.util.function.Function<String, String> musicHook;
     private String ribbonKey;
     private Consumer<Float> brightness;
     private Float lastBrightness;
@@ -99,6 +102,8 @@ public final class FaceView extends View {
     private final Paint uiFill = new Paint(Paint.ANTI_ALIAS_FLAG), uiRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint uiText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF uiBtn = new RectF();
+    /** The music button, left of the emote button: opens Music Assistant (HomeActivity). */
+    private final RectF uiMusic = new RectF();
     private final java.util.List<RectF> uiItems = new java.util.ArrayList<>();
     private final java.util.List<String> uiNames = new java.util.ArrayList<>();      // each item's scene ("": stop)
     private java.util.List<String[]> emotes;          // {scene, label}: the ones whose pictures are here
@@ -108,7 +113,7 @@ public final class FaceView extends View {
     private boolean alarmDown;
     private double menuAt = -1e9, menuTouched;
     private int uiDown = UI_NONE;                     // what a press began on: none, the button, an item, outside
-    private static final int UI_NONE = -3, UI_BUTTON = -2, UI_OUTSIDE = -1;
+    private static final int UI_NONE = -3, UI_BUTTON = -2, UI_OUTSIDE = -1, UI_MUSIC = -4;
     private static final double MENU_FADE_S = 0.2, MENU_IDLE_S = 10;
 
     public FaceView(Context c) {
@@ -130,6 +135,7 @@ public final class FaceView extends View {
             Runnable again = () -> h.post(() -> {
                 lastKey = null;
                 invalidate();
+                if (alarms != null && alarms.ringing()) closeMusic("alarm");      // the ringing card must show
             });
             alarms = new AlarmUi(c, cfg.optBoolean("clock24", false), again);
             house.owl.nyx.brain.Timers.get(c).setWatcher(again::run);
@@ -219,7 +225,7 @@ public final class FaceView extends View {
             String rk = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature() + "|"
                     + weather.mood() + "|" + (director.night != null && director.night.at(now)) + "|" + alarms.key(now);
             boolean capMoving = (caption != null || heard != null) && now < captionUntil + 0.6;
-            boolean busy = rig.busy(pose) || capMoving || menuMoving(now) || alarms.busy();
+            boolean busy = rig.busy(pose) || capMoving || menuMoving(now) || alarms.busy() || neon.active(now);
             String key = pose.key();
             if (!key.equals(lastKey) || busy || !rk.equals(ribbonKey)) {
                 lastKey = key;
@@ -230,7 +236,7 @@ public final class FaceView extends View {
                 caption = null;
                 heard = null;
             }
-            fps = rig.fading() || pose.twirl != null || rig.moving() ? 30 : busy ? 20 : pose.fps;
+            fps = rig.fading() || pose.twirl != null || rig.moving() || neon.active(now) ? 30 : busy ? 20 : pose.fps;
             float b = pose.asleep ? 0.01f : pose.dim > 0.01f ? Math.max(0.02f, 0.5f * (1 - 0.7f * pose.dim)) : -1f;
             if (alarms.ringing()) b = -1f;                                     // a ringing alarm: full brightness
             else if (alarms.open) b = Math.max(b < 0 ? 1f : b, 0.25f);
@@ -308,10 +314,19 @@ public final class FaceView extends View {
 
         drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + rig.headTop() * s);
         rig.dim(c, pose.dim, screen);
+        drawMusic(c, now, w, hgt);
         drawEmotes(c, now, w, hgt);
         WindowInsets wi = getRootWindowInsets();
         int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
         alarms.draw(c, now, w, hgt, bottom, pose.dim > 0.3f);
+        neon.draw(c, now, w, hgt, cornerRadius());
+    }
+
+    /** The display's rounded corners (px), for the neon border. */
+    private int cornerRadius() {
+        WindowInsets wi = getRootWindowInsets();
+        android.view.RoundedCorner rc = wi == null ? null : wi.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+        return rc == null ? 0 : rc.getRadius();
     }
 
     // ------------------------------------------------------------------ the emote button
@@ -330,8 +345,50 @@ public final class FaceView extends View {
     /** The button shows unless she's asleep, in a conversation, or there's nothing to choose. */
     private boolean emoteButton(double now) {
         if (pose == null || pose.asleep || emotes().isEmpty()) return false;
+        return !talking(now);
+    }
+
+    private boolean talking(double now) {
         String st = snapshot(now)[0];
-        return st == null || !(st.equals("listening") || st.equals("processing") || st.equals("responding"));
+        return st != null && (st.equals("listening") || st.equals("processing") || st.equals("responding"));
+    }
+
+    // ------------------------------------------------------------------ the music button (0.8.37)
+    /** Shows as the emote button does: not while she's asleep or in a conversation. */
+    private void drawMusic(Canvas c, double now, int w, int hgt) {
+        if (musicHook == null || pose == null || pose.asleep || talking(now)) {
+            uiMusic.setEmpty();
+            return;
+        }
+        WindowInsets wi = getRootWindowInsets();
+        int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
+        float r = w * 0.068f, cx = w - w * 0.105f - r * 2 - w * 0.05f, cy = hgt - bottom - w * 0.105f;
+        uiMusic.set(cx - r * 1.3f, cy - r * 1.3f, cx + r * 1.3f, cy + r * 1.3f);
+        int night = pose.dim > 0.3f ? 150 : 255;
+        uiFill.setColor(0xFFFFF4FA);
+        uiFill.setAlpha(night * 4 / 5);
+        uiFill.setShadowLayer(w * 0.012f, 0, w * 0.004f, 0x55000000);
+        c.drawCircle(cx, cy, r, uiFill);
+        uiRing.setStyle(Paint.Style.STROKE);
+        uiRing.setStrokeWidth(w * 0.005f);
+        uiRing.setColor(0xFFE8B4D0);
+        uiRing.setAlpha(night);
+        c.drawCircle(cx, cy, r, uiRing);
+        uiText.setTextAlign(Paint.Align.CENTER);
+        uiText.setTextSize(r * 0.95f);
+        uiText.setColor(0xFF3A3150);
+        uiText.setAlpha(night);
+        Paint.FontMetrics fm = uiText.getFontMetrics();
+        c.drawText("\uD83C\uDFB5", cx, cy - (fm.ascent + fm.descent) / 2, uiText);       // 🎵
+    }
+
+    /** Her face comes back over Music Assistant (a conversation, a ringing alarm). */
+    private static void closeMusic(String why) {
+        java.util.function.Function<String, String> m = musicHook;
+        if (m != null && m.apply("status").contains("\"open\":true")) {
+            Log.i(Rig.TAG, "music closed: " + why);
+            m.apply("close");
+        }
     }
 
     private void openMenu(boolean open, double now) {
@@ -407,6 +464,7 @@ public final class FaceView extends View {
     /** What a touch at (x, y) is on: the button, a menu item (its index), outside the open menu, or none of it. */
     private int uiAt(float x, float y) {
         if (!uiBtn.isEmpty() && uiBtn.contains(x, y)) return UI_BUTTON;
+        if (!uiMusic.isEmpty() && uiMusic.contains(x, y)) return UI_MUSIC;
         for (int i = 0; i < uiItems.size(); i++) if (uiItems.get(i).contains(x, y)) return i;
         return menuOpen ? UI_OUTSIDE : UI_NONE;
     }
@@ -415,6 +473,10 @@ public final class FaceView extends View {
         double now = now();
         if (what == UI_BUTTON) {
             openMenu(!menuOpen, now);
+        } else if (what == UI_MUSIC) {
+            if (menuOpen) openMenu(false, now);
+            java.util.function.Function<String, String> m = musicHook;
+            Log.i(Rig.TAG, "music button: " + (m == null ? "no music here" : m.apply("open")));
         } else if (what >= 0 && what < uiNames.size()) {
             String name = uiNames.get(what);
             if (name.isEmpty()) {
@@ -585,7 +647,8 @@ public final class FaceView extends View {
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
      * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], alarms=open|close, night=on|off|auto, say=TEXT (hers, alone),
-     * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD
+     * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD,
+     * music=open|close|status|js CODE|result (Music Assistant: HomeActivity)
      * (the 3D lab, a test: HomeActivity). Returns a short JSON answer.
      */
     public static String command(String cmd, String arg) throws InterruptedException {
@@ -613,6 +676,9 @@ public final class FaceView extends View {
                 ok = !arg.equals("offline");
                 state = ok ? arg : null;
                 error = "";
+                if ("listening".equals(state)) neon.start(now);
+                else neon.stop(now);
+                if (talking(now)) closeMusic("conversation");      // her face for the conversation
                 break;
             case "error":
                 error = (arg.isEmpty() ? "test" : arg) + ": " + (long) now;     // a new value: her oops face
@@ -656,11 +722,20 @@ public final class FaceView extends View {
             case "capdone":
                 capDone();
                 break;
-            case "alarms":                          // alarms open|close: the alarm screen (a test)
-                alarms.show(arg.equals("open"), now);
+            case "alarms":                          // alarms open|close|alarms|timers|stopwatch: the clock screen (a test)
+                if (arg.equals("open") || arg.equals("close")) alarms.show(arg.equals("open"), now);
+                else alarms.show(arg, now);
                 lastKey = null;
                 invalidate();
                 break;
+            case "alarmtap": {                      // alarmtap X Y: a press and release on the clock screen there (a test)
+                String[] xy = arg.trim().split("\\s+");
+                float x = Float.parseFloat(xy[0]), y = Float.parseFloat(xy[1]);
+                if (alarms.down(x, y)) alarms.up(x, y, now);
+                lastKey = null;
+                invalidate();
+                break;
+            }
             case "emote": {                         // emote: the menu's list; emote NAME: play it; emote menu|close
                 if (arg.equals("menu") || arg.equals("close")) {
                     openMenu(arg.equals("menu"), now);
@@ -689,8 +764,12 @@ public final class FaceView extends View {
                 java.util.function.Function<String, String> l = labHook;
                 return l == null ? "{\"error\":\"no lab\"}" : l.apply(arg);
             }
+            case "music": {                         // music open|close|status|js CODE|result (Music Assistant)
+                java.util.function.Function<String, String> m = musicHook;
+                return m == null ? "{\"error\":\"no music\"}" : m.apply(arg.isEmpty() ? "status" : arg);
+            }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, say, heard, says, capdone, lab or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, say, heard, says, capdone, lab, music or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;

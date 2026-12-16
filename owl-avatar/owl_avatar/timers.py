@@ -4,7 +4,8 @@ The engine's voice status carries `timers` (owl-node voice.py): id, name, total_
 seconds; the engine runs on this same machine, so the clocks agree), active (False = paused) and ringing (it ran out
 and the alarm sounds). Each timer gets a card: a ring that empties as time runs out, its name, and the time left.
 A finished one becomes a big flashing "Time's up!" card until the alarm is silenced (the wake word or a tap) and the
-engine drops it. When the engine plays the hub's alarm music for it (owl-node's timer_alarm), alarms.py's Stop card
+engine drops it. A tap on a counting card (or on "+ 2 more") opens the timer panel (timer_panel.py: pause, +1 min,
+cancel). When the engine plays the hub's alarm music for it (owl-node's timer_alarm), alarms.py's Stop card
 takes over and says "Time's up!" (app.py leaves the ringing timer out of these cards then). Drawn in code with pygame, like fx.py; the surface is redrawn only when what it shows changes
 (once a second while counting, a few times a second while ringing).
 """
@@ -83,6 +84,16 @@ class TimerCards:
     def __init__(self, size=(480, 640), bottom=MARGIN):
         self.size, self.bottom = size, bottom             # bottom: room kept free below the cards (the alarm button)
         self.key, self.surf = None, None
+        self.rects = []                                   # (rect, timer id or None, ringing) for the cards shown
+
+    def hit(self, pos):
+        """The card at pos, as (timer id or None for "+ N more", ringing), or None."""
+        if self.surf is None:
+            return None
+        for rect, tid, ringing in self.rects:
+            if rect.collidepoint(pos):
+                return tid, ringing
+        return None
 
     @staticmethod
     def ringing(timers):
@@ -90,7 +101,7 @@ class TimerCards:
 
     def surface(self, now, timers):
         if not timers:
-            self.key, self.surf = None, None
+            self.key, self.surf, self.rects = None, None, []
             return None
         ts = order(timers, now)
         flash = int(now * 2.5) % 2 if self.ringing(ts) else 0
@@ -101,6 +112,7 @@ class TimerCards:
             return self.surf
         W, H = self.size
         s = pygame.Surface((W, H), pygame.SRCALPHA)
+        rects = []
         y = H - self.bottom
         more = len(ts) - len(shown)
         if more:
@@ -111,6 +123,7 @@ class TimerCards:
             pad.midtop = (W // 2, y - 2)
             pygame.draw.rect(s, (*INK, 190), pad, border_radius=12)
             s.blit(txt, (pad.x + 10, pad.y + 2))
+            rects.append((pad.inflate(40, 16), None, False))
             y -= GAP
         for t in reversed(shown):                     # the first one ends up on top
             h = DONE_H if t.get("ringing") else CARD_H
@@ -120,8 +133,9 @@ class TimerCards:
                 self._done_card(s, rect, t, flash)
             else:
                 self._card(s, rect, t, now)
+            rects.append((rect, t.get("id"), bool(t.get("ringing"))))
             y -= GAP
-        self.key, self.surf = key, s
+        self.key, self.surf, self.rects = key, s, rects
         return s
 
     def _card(self, s, rect, t, now):
@@ -142,10 +156,12 @@ class TimerCards:
         room = rect.right - 16 - clock.get_width() - 10 - x
         if name.get_width() > room:
             name = name.subsurface((0, 0, max(1, room), name.get_height()))
-        s.blit(name, (x, rect.centery - name.get_height() // 2 - (9 if not active else 0)))
-        if not active:
-            p = _font(15).render("paused", True, PINK)
-            s.blit(p, (x, rect.centery + 4))
+        s.blit(name, (x, rect.centery - name.get_height() // 2 - 9))
+        p = _font(15).render("paused · tap for options" if not active else "tap for options", True,
+                             PINK if not active else DIM)
+        if p.get_width() > room:
+            p = p.subsurface((0, 0, max(1, room), p.get_height()))
+        s.blit(p, (x, rect.centery + 4))
         s.blit(clock, (rect.right - 16 - clock.get_width(), rect.centery - clock.get_height() // 2))
 
     def _done_card(self, s, rect, t, flash):

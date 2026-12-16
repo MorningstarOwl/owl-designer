@@ -26,8 +26,10 @@ from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from . import soft
 from .scenes import BY_NAME, PLACEHOLDERS
 from .weather import HomeAssistant
-from .alarms import AlarmBook, AlarmScreen
+from .alarms import AlarmBook
+from .clock_screen import ClockScreen
 from .timers import TimerCards, demo as demo_timers, frame_interval
+from .timer_panel import LIVING_ROOM_SATELLITE, TimerControl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
@@ -609,7 +611,7 @@ def shots(out, art="auto"):
         rig.cur = rig.place = None
         rig.fx.clear()
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
-        ui = AlarmScreen(_Book(ringing))
+        ui = ClockScreen(_Book(ringing), TimerControl("", ""))
         ui.timer = "cookies" if ringing else None
         cs = TimerCards(surf.get_size(), bottom=TIMER_BOTTOM).surface(t, [x for x in ts if not (ringing and x.get("ringing"))])
         if cs is not None:
@@ -617,6 +619,24 @@ def shots(out, art="auto"):
         ui.draw(surf, t)
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: {len(ts)} timers")
+    # the clock screen's tabs (clock_screen.py): alarms, timers (and the new-timer picker), the stopwatch
+    ui = ClockScreen(_Book(False), TimerControl("http://ha.invalid", "x", log=lambda *_: None),
+                     get_timers=lambda: demo_timers(t))
+    w = ui.watch
+    w.start(t - 95.3)
+    for back in (61.0, 28.4):
+        w.laps.append(95.3 - back)
+    for name, tab, sub in (("clock-alarms", "alarms", None), ("clock-timers", "timers", None),
+                           ("clock-timer-new", "timers", "new"), ("clock-stopwatch", "stopwatch", None)):
+        rig.cur = rig.place = None
+        rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
+        ui.show(tab, t)
+        ui.tabs[tab].reset()
+        if sub:
+            ui.tabs[tab].tap(sub, t)
+        ui.draw(surf, t)
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+        log(f"{name}: drawn")
     pygame.quit()
 
 
@@ -658,7 +678,9 @@ def main():
     book = AlarmBook(os.environ.get("OWL_AVATAR_TIMERS", "http://192.168.1.212:8654"),
                      f"{host or '127.0.0.1'}:{port or 8362}", os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1"), log=log)
     book.start()
-    alarm_ui = AlarmScreen(book, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
+    control = TimerControl(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
+                           os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
+    alarm_ui = ClockScreen(book, control, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
     ribbon = make_ribbon()
     cards = TimerCards(screen.get_size(), bottom=TIMER_BOTTOM)
@@ -686,8 +708,14 @@ def main():
                 if ev.type != pygame.KEYDOWN:
                     W, H = screen.get_size()
                     pos = (ev.x * W, ev.y * H) if ev.type == pygame.FINGERDOWN else ev.pos
-                    if alarm_ui.tap(pos, now):                # the alarm button, screen or ringing card
+                    if alarm_ui.tap(pos, now):                # the clock button, its screen or the ringing card
                         last_key = None
+                        continue
+                    hit = cards.hit(pos)
+                    if hit is not None and not hit[1]:       # a counting card: the clock screen's Timers tab
+                        alarm_ui.show("timers", now)
+                        last_key = None
+                        log("tap: timers tab")
                         continue
                 if now - last_tap < TAP_GAP_S:
                     continue
@@ -722,6 +750,7 @@ def main():
         done = next((t for t in timers if t.get("ringing")), None)
         alarm_ui.timer = (done.get("name") or "") if done is not None and alarm_ui.ringing() else None
         cs = cards.surface(now, [t for t in timers if not t.get("ringing")] if alarm_ui.timer is not None else timers)
+        alarm_ui.timers = timers
         level = (a.day_brightness if alarm_ui.ringing() or done is not None else
                  max(a.night_brightness, a.day_brightness * 0.5) if alarm_ui.open else
                  a.night_brightness if pose.asleep else
@@ -743,7 +772,7 @@ def main():
         rig.use_outfit(pose.outfit)
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
         k = (pose.key(), alarm_ui.key(now))
-        busy = rig.busy(pose) or alarm_ui.busy()
+        busy = rig.busy(pose) or alarm_ui.busy(now)
         if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
             rig.draw(screen, pose, now, rs)
             if cs is not None:

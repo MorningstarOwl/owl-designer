@@ -116,6 +116,48 @@ scenes` runs `install` too, since it rebuilds that folder). scenes.py: `INBETWEE
 - **Not done:** the 74 big moves are still a cut. They'd need drawn in-betweens (Gemini, from a stick figure halfway
   between two poses) or a generative tool (below). The bop loop before the dance has none either.
 
+## The headphones loop (2026-12-14, app 0.8.30): ease frames
+
+The tool now works on any scene in `scenes.SMOOTHABLE`: the dance, and the headphones loop with its wrap from
+phones-4 back to phones-1. A move is named after both of its pictures, `phones-3-5-i1`, because phones-3 moves to
+both phones-5 and phones-4. The dance's 167 in-betweens were renamed to match (same pictures). `candidates
+headphones` made its 6 moves, 47 in-betweens, in 72 s.
+
+**None of the 6 moves came out clean whole.** Every one is a big move by the dance's measure:
+- 1→2: a hand from her hip to her headphones.
+- 2→3 and 5→3: both hands swing down, or up into the air.
+- 3→5: both hands up to her headphones, with her hair flipping to the other side.
+- 3→4 and 4→1: a leg kicks up and comes back down.
+
+The middle in-betweens dissolve her hands and blur her kicking leg into a dark smear. The ghost scores don't help
+here: they run 0.02 to 0.09 even on in-betweens that look clean by eye. (Every dance move taken scored under 0.03.)
+
+**Taken: ease frames.** For each move, only the clean in-betweens by its two ends, picked by eye (`scenes.EASE`). So
+she eases out of one picture, cuts, and eases into the next. Each ease frame is held for one in-between's share of
+the hold (about 1/12 s), and the picture itself for the rest. The loop still lasts 4.4 s, now 22 steps.
+
+| move | frames (k of n) |
+|---|---|
+| 1→2 | 1, 8, 9 of 9 |
+| 2→3 | 1, 9 of 9 |
+| 3→5 | 1, 2, 6, 7 of 7 |
+| 5→3 | 1, 2, 8, 9 of 9 |
+| 3→4 | 7 of 7 (her hand fades on 1) |
+| 4→1 | 1, 6 of 6 |
+
+**On the phone:**
+- The manifest's `inbetween` maps each in-between to its two pictures. The Rig treats an in-between like the picture
+  it moves from: soft hair and chest, and that picture's lists.
+- An in-between doesn't start a new move or hop in `Physics.frame`. Her sway target stays the from picture's until
+  the next real picture.
+- On the S23+ over 14 s: all 16 ease frames shown in order, hair swinging through them. Drawing a frame took a median
+  of 1 ms and at most 41 ms. No errors or skipped-frame warnings.
+
+**Found on the way:** phones-4's cutout had her kicked leg half see-through. The jeans' shading is close enough to the
+backdrop that the edge flood ate into it. That's 54 k half-clear pixels, against about 13 k for any other picture.
+`build_full.py` now cuts the phones pictures with the same silhouette guard as the dance (`KEEP`), which brings it to
+14 k with the leg solid. `build_full.py scenes --pictures phones-` remakes only those pictures.
+
 ## Bigger option, not on the list
 
 Generative in-betweening (ToonCrafter, or Wan 2.2's first-and-last-frame video in ComfyUI) is built for big moves and

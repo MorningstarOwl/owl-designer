@@ -28,8 +28,12 @@ record of what's done.
   device-owner app can only be updated with the key it was installed with) and the admin API token `api.token`.
 - `nyx-phone/tools/nyx` with no arguments lists its commands: `health`, `info`, `install`, `push`, `ls`, `rm`, `exec`,
   `logcat`, `shot`, `dev unlock|lock|apply|reboot|release`. `NYX_HOST` picks another address.
-- Alarms: the ⏰ button (bottom left) shows the next one and opens her alarm screen (add, cancel; a ringing one shows a
-  big Stop). They are the phone's own (files/timers.json) and ring here, playing `files/alarm.mp3` on a loop at the
+- Alarms, timers, stopwatch (0.8.41): the ⏰ button (bottom left) shows the next alarm, or the running stopwatch, and
+  opens her clock screen with tabs across the top: Alarms (add, cancel), Timers (Pause/Resume, +1 min, Cancel,
+  Cancel all, "+ New" with presets or hours/min/sec) and Stopwatch (Start/Stop, Lap/Reset; in memory, runs on when
+  closed). A tap on a timer's countdown card opens Timers; a ringing one shows a big Stop. By voice she also pauses,
+  resumes, adds or takes off time, and cancels a timer by its name or length ("cancel the ten minute timer").
+  Tests: `tools/nyx face alarms timers`, `tools/nyx face alarmtap "X Y"`. They are the phone's own (files/timers.json) and ring here, playing `files/alarm.mp3` on a loop at the
   alarm volume: `tools/nyx push ~/.hermes/hermes-timers/media/alarm-africa.mp3 alarm.mp3` (not in git).
 - Her room: `files/brain.json` `{"room": "Master Bedroom"}`; "the lights" with no room named means hers.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.

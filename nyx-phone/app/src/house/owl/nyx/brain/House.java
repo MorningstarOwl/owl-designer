@@ -155,6 +155,124 @@ public final class House {
         return r;
     }
 
+    // ------------------------------------------------------------------ a room's own lights and fans
+
+    /**
+     * A lights or fans command, resolved in one room before HA's sentence matcher sees it: the room `text` names, or
+     * hers when it names none. HA's matcher only knows full names ("Master Bedroom Main Lights"), so "turn off the
+     * main lights" from the bedroom fell to its fuzzy match and turned off the kitchen's, and "turn the lights up to
+     * 100%" read as a cover position and set the bedroom speaker's volume. Here a device is named the way you would
+     * name it in its room ("main lights", "Grace's lamp"), and brightness goes to the room's lights; anything else is
+     * HA's (conversation()).
+     */
+    public Result control(String text, String action, Integer pct) {
+        Result r = null;
+        try {
+            if (configured()) r = direct(rooms(text), action, pct);
+        } catch (Exception e) {
+            Log.w(TAG, "her room's devices failed, so HA's words: " + e);
+        }
+        return r != null ? r : conversation(text);
+    }
+
+    private static final Pattern LAMP = Pattern.compile("\\blamps?\\b");
+    private static final Pattern LIGHT = Pattern.compile("\\b(?:lights?|lamps?|bulbs?)\\b");
+
+    private Result direct(String t, String action, Integer pct) throws Exception {
+        if (action == null || !action.matches("turn_on|turn_off|toggle|set_brightness")) return null;
+        // the room: the only one named, else hers (unless it's the whole house)
+        List<String[]> named = new ArrayList<>();
+        String bare = t.replace("'s", "s").replace("'", "");
+        for (String[] a : areas()) {
+            String n = a[1].toLowerCase(Locale.US);
+            if (t.contains(n) || bare.contains(n.replace("'s", "s").replace("'", ""))) named.add(a);
+        }
+        String[] area = null;
+        if (named.size() == 1) area = named.get(0);
+        else if (named.isEmpty() && !room.isEmpty() && !WHOLE_HOUSE.matcher(t).find())
+            for (String[] a : areas()) if (a[1].equalsIgnoreCase(room)) area = a;
+        if (area == null) return null;
+
+        // a device named as you'd name it in its room: "main lights" for "Master Bedroom Main Lights"
+        // longest name wins; on a tie, the one said exactly ("cabinet lights": "Cabinet Lights", not "Cabinet Light")
+        String said = " " + words(t, area[1], true) + " ", exact = " " + words(t, area[1], false) + " ";
+        List<String[]> devices = devices(area[0]), hit = new ArrayList<>();
+        String[] best = null;
+        int bestScore = 0;
+        for (String[] d : devices) {
+            String n = words(d[1], area[1], true);
+            if (n.isEmpty() || !said.contains(" " + n + " ")) continue;
+            int score = n.length() * 2 + (exact.contains(" " + words(d[1], area[1], false) + " ") ? 1 : 0);
+            if (score > bestScore) {
+                best = d;
+                bestScore = score;
+            }
+        }
+        boolean brightness = "set_brightness".equals(action) && pct != null;
+        if (best != null) {
+            if (brightness && !best[0].startsWith("light.")) return null;
+            hit.add(best);
+        } else if (brightness && LIGHT.matcher(t).find()) {
+            // "turn the lights up to 100%", "dim the lamps": the room's lights (lamps only, when that's the word)
+            boolean lamps = LAMP.matcher(t).find() && !t.matches(".*\\blights?\\b.*");
+            for (String[] d : devices)
+                if (d[0].startsWith("light.") && (!lamps || d[1].toLowerCase(Locale.US).contains("lamp"))) hit.add(d);
+        }
+        if (hit.isEmpty()) return null;
+
+        Result r = new Result();
+        JSONArray ids = new JSONArray();
+        for (String[] d : hit) {
+            ids.put(d[0]);
+            r.names.add(d[1]);
+        }
+        String domain = hit.get(0)[0].substring(0, hit.get(0)[0].indexOf('.'));
+        JSONObject body = new JSONObject().put("entity_id", hit.size() == 1 ? hit.get(0)[0] : ids);
+        String service = action;
+        if (brightness) {
+            service = "turn_on";
+            body.put("brightness_pct", Math.max(1, Math.min(100, pct)));
+        }
+        call("POST", "/api/services/" + domain + "/" + service, body.toString());
+        if (hit.size() > 1) r.areas.add(area[1]);
+        r.ok = true;
+        r.type = "action_done";
+        r.code = "direct";
+        r.speech = domain + "." + service + " in " + area[1];
+        Log.i(TAG, "in the " + area[1] + ": " + domain + "." + service + " " + ids + " for \"" + t + "\"");
+        return r;
+    }
+
+    /** "Master Bedroom Main Lights" in the master bedroom → "main light": the room's name off, singular, no 's. */
+    static String words(String s, String area, boolean singular) {
+        String t = (" " + s.toLowerCase(Locale.US).replaceAll("[^a-z0-9' ]", " ") + " ").replace("'s ", "s ").replace("'", "");
+        String a = area.toLowerCase(Locale.US).replace("'s", "s").replace("'", "");
+        t = t.replace(" " + a + " ", " ");
+        if (a.startsWith("master ")) t = t.replace(" " + a.substring(7) + " ", " ");
+        if (singular) t = t.replaceAll(" (light|lamp|fan|bulb)s ", " $1 ");
+        return t.replaceAll("\\s+", " ").trim();
+    }
+
+    private final Map<String, List<String[]>> devices = new java.util.HashMap<>();
+    private final Map<String, Long> devicesAt = new java.util.HashMap<>();
+
+    /** An area's working lights and fans: {entity_id, name}, cached for a minute. */
+    synchronized List<String[]> devices(String areaId) throws Exception {
+        Long at = devicesAt.get(areaId);
+        if (at != null && System.currentTimeMillis() - at < 60_000) return devices.get(areaId);
+        String s = call("POST", "/api/template", new JSONObject().put("template",
+                "{% for e in area_entities('" + areaId + "') if e.split('.')[0] in ['light', 'fan']"
+                        + " and states(e) not in ['unavailable', 'unknown'] %}{{ e }}|{{ state_attr(e, 'friendly_name') }}\n{% endfor %}").toString());
+        List<String[]> out = new ArrayList<>();
+        for (String line : s.split("\n")) {
+            String[] p = line.split("\\|", 2);
+            if (p.length == 2 && !p[1].isBlank()) out.add(new String[]{p[0].trim(), p[1].trim()});
+        }
+        devices.put(areaId, out);
+        devicesAt.put(areaId, System.currentTimeMillis());
+        return out;
+    }
+
     private Result conversation1(String text) {
         Result r = new Result();
         if (!configured()) {

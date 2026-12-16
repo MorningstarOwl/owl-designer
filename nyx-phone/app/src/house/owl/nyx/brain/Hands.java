@@ -136,33 +136,93 @@ public final class Hands {
             return d;
         }
         List<Timers.Item> all = t.list("timer");
+        long now = System.currentTimeMillis();
+        Integer length = m.args.get("length") == null ? null : num(m.args.get("length"));
         if ("cancel".equals(action)) {
             if (t.hush() && all.isEmpty()) return new Done(lines.pick("timer_cancel"));
             if (all.isEmpty()) return new Done(lines.pick("timer_none"));
-            List<Timers.Item> which = new ArrayList<>();
-            if (label != null) for (Timers.Item i : all) if (i.label.equalsIgnoreCase(label)) which.add(i);
-            if (which.isEmpty()) which = all;
+            List<Timers.Item> which = (label == null && length == null) ? all : choose(all, label, length);
+            if (which.isEmpty()) return which(all, now);
             for (Timers.Item i : which) t.remove(i.id);
             if (which.size() > 1) return new Done(lines.pick("timer_cancel_many", "n", String.valueOf(which.size())));
             Timers.Item i = which.get(0);
             return new Done(i.label.isEmpty() ? lines.pick("timer_cancel") : lines.pick("timer_cancel_label", "label", i.label));
         }
+        if ("pause".equals(action) || "resume".equals(action) || "add".equals(action)) {
+            if (all.isEmpty()) return new Done(lines.pick("timer_none"));
+            boolean pause = "pause".equals(action), resume = "resume".equals(action);
+            List<Timers.Item> pool = new ArrayList<>();
+            for (Timers.Item i : all) if (!(pause && i.paused) && !(resume && !i.paused)) pool.add(i);
+            if (pool.isEmpty()) return new Done(lines.pick(pause ? "timer_none_running" : "timer_none_paused"));
+            List<Timers.Item> which = (label == null && length == null) ? pool : choose(pool, label, length);
+            if (which.size() != 1) return which(pool, now);
+            Timers.Item i = which.get(0);
+            String lab = i.label.isEmpty() ? "" : "_label";
+            if (pause) {
+                t.pause(i.id);
+                return new Done(lines.pick("timer_pause" + lab, "left", Say.left(i.leftMs(now)), "label", i.label));
+            }
+            if (resume) {
+                t.resume(i.id);
+                return new Done(lines.pick("timer_resume" + lab, "left", Say.left(i.leftMs(System.currentTimeMillis())),
+                        "label", i.label));
+            }
+            Integer secs = num(m.args.get("seconds"));
+            if (secs == null || secs == 0) return new Done(lines.pick("not_yet")).fail("add needs seconds");
+            t.addTime(i.id, secs);
+            Done d = new Done(lines.pick(secs > 0 ? "timer_add" : "timer_take", "len", Say.length(Math.abs(secs)),
+                    "left", Say.left(i.leftMs(System.currentTimeMillis()))));
+            d.fact = "timer " + i.id + (secs > 0 ? " +" : " ") + secs + " s";
+            return d;
+        }
         // list
         if (all.isEmpty()) return new Done(lines.pick("timer_none"));
-        long now = System.currentTimeMillis();
         if (all.size() == 1) {
             Timers.Item i = all.get(0);
-            String left = Say.left(i.at - now);
+            String left = Say.left(i.leftMs(now)) + (i.paused ? ", paused" : "");
             return new Done(i.label.isEmpty() ? lines.pick("timer_left", "left", left)
                     : lines.pick("timer_left_label", "left", left, "label", i.label));
         }
+        return new Done(lines.pick("timer_many", "n", String.valueOf(all.size()), "list", roll(all, now)));
+    }
+
+    /** The timers that fit a label and/or a length (as it was set: "the ten minute timer"). */
+    private static List<Timers.Item> choose(List<Timers.Item> all, String label, Integer length) {
+        List<Timers.Item> out = new ArrayList<>();
+        for (Timers.Item i : all) {
+            if (label != null && !i.label.equalsIgnoreCase(label)) continue;
+            if (length != null && i.seconds != length) continue;
+            out.add(i);
+        }
+        if (out.isEmpty() && all.size() == 1) out.add(all.get(0));   // the only one: what else could they mean
+        return out;
+    }
+
+    private Done which(List<Timers.Item> all, long now) {
+        Done d = new Done(lines.pick("timer_which", "n", String.valueOf(all.size()), "list", roll(all, now)));
+        d.fact = "asked which timer: " + all.size() + " fit";
+        return d;
+    }
+
+    private static String roll(List<Timers.Item> all, long now) {
         StringBuilder b = new StringBuilder();
         for (int k = 0; k < all.size(); k++) {
             Timers.Item i = all.get(k);
             if (k > 0) b.append(k == all.size() - 1 ? ", and " : ", ");
-            b.append(i.label.isEmpty() ? "one" : i.label).append(" with ").append(Say.left(i.at - now)).append(" left");
+            b.append(i.label.isEmpty() ? "a " + Say.length(i.seconds) + " one" : i.label).append(" with ")
+                    .append(Say.left(i.leftMs(now))).append(" left").append(i.paused ? ", paused" : "");
         }
-        return new Done(lines.pick("timer_many", "n", String.valueOf(all.size()), "list", b.toString()));
+        return b.toString();
+    }
+
+    private static Integer num(Object o) {
+        if (o == null) return null;
+        if (o instanceof Number) return ((Number) o).intValue();
+        try {
+            return (int) Math.round(Double.parseDouble(String.valueOf(o)));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     Done alarm(Move m) {
@@ -298,7 +358,8 @@ public final class Hands {
 
     /** Done.ok = false with fact "house: not found" when HA can't resolve it (Mind gives it to the big brain). */
     Done haCall(Move m, String heard) {
-        House.Result r = house().conversation(heard);
+        Object pct = m.args.get("brightness_pct");
+        House.Result r = house().control(heard, m.str("action"), pct instanceof Number ? ((Number) pct).intValue() : null);
         if (r.unreachable) return new Done(lines.pick("house_unreachable")).fail("house: unreachable (" + r.code + ")");
         if (!r.ok) return new Done(lines.pick("house_unknown")).fail("house: not found (" + r.code + ": " + r.speech + ")");
         // several at once in one area: "the kitchen lights", not "4 of them"
