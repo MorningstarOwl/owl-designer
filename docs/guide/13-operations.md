@@ -33,7 +33,9 @@ design that does not apply.
 (its `pw-top` ERR count keeps rising) is a `stalled` issue. A unicast stream to a Wi-Fi node, which no packet counter
 can watch, is `silent` when the receiving node's PipeWire says nothing arrives (about 40 s in). After 30 s stalled,
 the node restarts that one stream's process (at most every 10 minutes, logged as "self-heal");
-`OWL_STALL_HEAL=0` in the node's `.env` turns that off and keeps only the report.
+`OWL_STALL_HEAL=0` in the node's `.env` turns that off and keeps only the report. This is verified with PipeWire 1.6
+(the owl-node image's, on a host running 1.6); with an older PipeWire on the host it is not checked yet, and on 1.0 a
+stuck stream is not seen.
 
 In the designer, the status strip, the [Network tab](09-network.md) and the 🔔 events show the same from the inside.
 

@@ -182,7 +182,27 @@ RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or os.environ.get("PIPEWIRE_RUNTIME_
 HAVE = all(shutil.which(b) for b in ("pipewire", "pw-top")) and os.path.exists(os.path.join(RUNTIME, "pipewire-0"))
 
 
+def pipewire_version():
+    """(major, minor, patch) of the PipeWire here, or None."""
+    import re, subprocess
+    try:
+        out = subprocess.run(["pipewire", "--version"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"libpipewire (\d+)\.(\d+)\.(\d+)", out)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+# Verified on PipeWire 1.6.2 (the owl-node image's, and WiseOwl's daemon). On 1.0.5 (Ubuntu 24.04, the CI runner) a
+# SIGSTOPped sender's ERR count stays 0 and an rx with nothing arriving logs no IGMP recovery error, so neither is seen;
+# 1.2 and 1.4 (pinode's and parliament's host daemons) are not verified yet.
+LIVE_MIN = (1, 6, 0)
+PW = pipewire_version() if HAVE else None
+
+
 @unittest.skipUnless(HAVE, "no PipeWire daemon (XDG_RUNTIME_DIR/pipewire-0) or no pw-top")
+@unittest.skipUnless(PW is None or PW >= LIVE_MIN,
+                     f"stall and no-packet detection is verified on PipeWire >= 1.6 (this is {PW})")
 class Live(unittest.TestCase):
     """The audio role's own configs in a real daemon: one sender frozen (SIGSTOP: it stays "running" and its node never
     finishes a cycle, like 2026-12-05's), seen by pw-top and healed alone."""
