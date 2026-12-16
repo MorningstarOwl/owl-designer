@@ -4,6 +4,23 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A stream stuck in the PipeWire graph is a health issue (`stalled`).** On 2026-12-05 the hub's unicast sender to
+  Sleepy-Owl stopped sending while PipeWire still called it "running" with no error: bedroom voice replies went quiet
+  and every check stayed green, because a unicast stream has no packet counter (a second socket on its port would take
+  PipeWire's packets). The audio role now reads `pw-top` every 5 s: a sender or receiver whose ERR count (cycles the
+  graph found it unfinished) rose at three samples in a row, by 20/s or more each time, is `stalled` in
+  `/api/dsp/health`, the Home Assistant "Needs attention" sensor and `/metrics` (`owl_health_issues{kind="stalled"}`,
+  `owl_tx_stalled`, `owl_tx_graph_errors_total`). An xrun burst or a slow trickle is not.
+- **A unicast receiver that gets nothing is `silent`.** The receiving node reads its own PipeWire: the rtp-source's
+  "error while finishing IGMP recovery for 0.0.0.0" (logged every 35 s while nothing arrives, about 40 s in) and its
+  `rtp.receiving` property (false after 2-4 min). Also `owl_rx_pipewire_no_packets`, the designer's wire state (a wire to
+  another node's receiver goes "quiet", with why: sender stalled, receiver stalled, no packets) and the Routing page.
+- **Self-heal:** a stream stalled for 30 s has its process alone restarted (what a re-patch does; the other streams
+  and the PTP driver keep running), at most every 10 minutes, logged as "self-heal" and counted in
+  `owl_tx_stall_heals_total`. Not while the PTP driver itself is stalled. `OWL_STALL_HEAL=0` in `.env` keeps the report
+  and turns the restart off (install.sh keeps the setting on a re-run).
+- The hub reports its own senders' stalls with this alone; a Wi-Fi node needs this version too to report a
+  unicast stream that gets nothing.
 - **Timers can end like an alarm clock.** With a Sound player block set as the satellite's timer alarm, a finished
   timer says a line ("Time's up!", from a Wyoming TTS, rendered ahead of time and kept on disk) through the reply
   speakers and then plays that block's alarm music, until its button, the screen's Stop card, Panels, Home Assistant,

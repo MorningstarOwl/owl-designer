@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Needs attention** now also says when an AES67 stream is stuck in PipeWire (`stalled`: it says "running" but sends
+  nothing, like the bedroom's voice replies on 2026-12-05) and when a unicast stream to a Wi-Fi node gets nothing
+  (`silent`). A stuck stream is restarted on its own after 30 s. The engine's changelog has the details.
+  Update the hub and the Wi-Fi nodes for the receiving side.
 - **A new guide.** [docs/guide](https://github.com/MorningstarOwl/owl-designer/blob/main/docs/guide/README.md) walks
   through the whole designer in 14 pages, from the concepts and installing to a first design, Run mode, Panels, the
   Network tab, Home Assistant, recipes, every block, running the house and troubleshooting. New screenshots of the

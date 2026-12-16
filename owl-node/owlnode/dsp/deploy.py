@@ -799,6 +799,25 @@ class Deployer:
         self.state["unicast"] = aimed
         return repatch, changes
 
+    def _wire_quiet(self, rid, sid):
+        """Why a patched AES67 wire carries nothing, from the nodes at both ends, else None: the sender stalled in its
+        PipeWire graph (it said "running" and sent nothing: the hub's unicast sender to Sleepy-Owl, 2026-12-05), or the
+        receiver's node sees no packets (its wire monitor; for a unicast stream, which that cannot watch, its PipeWire)."""
+        _, sst = self._node_status(self.inv.senders.get(sid)) if sid else (None, {})
+        tx = (sst.get("senders") or {}).get(sid) or {}
+        if ((tx.get("process") or {}).get("graph") or {}).get("stalled"):
+            return f"sender {tx.get('key') or sid[:8]} is stalled in its PipeWire graph: it sends nothing"
+        _, rst = self._node_status(self.inv.receivers.get(rid))
+        rx = (rst.get("receivers") or {}).get(rid) or {}
+        if not rx.get("master_enable"):
+            return None
+        pr = rx.get("process") or {}
+        if (pr.get("graph") or {}).get("stalled"):
+            return f"receiver {rx.get('key') or rid[:8]} is stalled in its PipeWire graph: it plays nothing"
+        if (rx.get("wire") or {}).get("pkts_per_s") == 0 or pr.get("no_packets"):
+            return "patched, no packets arriving" + (" (its PipeWire receives nothing)" if pr.get("no_packets") else "")
+        return None
+
     def _stale_patch(self, rid, sid):
         """A receiver patched to the right sender but holding an old transport file: the sender moved (its node got a
         new address, or it was aimed unicast / back) since, so its group or source no longer matches."""
@@ -1394,6 +1413,13 @@ class Deployer:
                         if wires[wid]["state"] == "ok" and not (wr.get("pkts_per_s") or 0) > 0:
                             wires[wid]["state"] = "quiet"
                             wires[wid]["detail"].append("patched, no packets arriving")
+                for wid, rid in self.desired.wire_patch.items():
+                    w = wires.setdefault(wid, {"state": "ok", "detail": []})
+                    if w["state"] == "ok":
+                        why = self._wire_quiet(rid, self.desired.patches.get(rid))
+                        if why:
+                            w["state"] = "quiet"
+                            w["detail"].append(why)
             else:
                 pat = {}
             if self.desired:

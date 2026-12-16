@@ -20,13 +20,22 @@ The hub watches itself and every node. The same list of issues is in three place
 - **Home Assistant**: the hub's device has a **Needs attention** problem sensor; its attributes list what is wrong.
   Build a notification automation on it.
 - **Prometheus / Grafana**: `http://<hub>:8362/metrics`: PTP lock and offset per node, packets and losses per
-  receiver, block restarts, meter levels, the health issues by kind.
+  receiver, block restarts, meter levels, the health issues by kind; per sender `owl_tx_stalled`,
+  `owl_tx_graph_errors_total` and `owl_tx_stall_heals_total`, per receiver `owl_rx_pipewire_no_packets`.
 - **The API**: `GET http://<hub>:8362/api/dsp/health` returns the issues as JSON.
 
 What counts as an issue: a node whose PTP is not locked; packet loss on a receiver in the last minute; a patched
 receiver that gets no packets; a block that restarted in the last 10 minutes; a node that does not answer; a sound
 card a wire waits for that is missing on a machine that is up; a Meter block with *Expect signal* that is silent; a
 design that does not apply.
+
+**Stalled streams.** An AES67 sender or receiver that PipeWire still calls "running" but that no longer processes
+(its `pw-top` ERR count keeps rising) is a `stalled` issue. A unicast stream to a Wi-Fi node, which no packet counter
+can watch, is `silent` when the receiving node's PipeWire says nothing arrives (about 40 s in). After 30 s stalled,
+the node restarts that one stream's process (at most every 10 minutes, logged as "self-heal");
+`OWL_STALL_HEAL=0` in the node's `.env` turns that off and keeps only the report. This is verified with PipeWire 1.6
+(the owl-node image's, on a host running 1.6); with an older PipeWire on the host it is not checked yet, and on 1.0 a
+stuck stream is not seen.
 
 In the designer, the status strip, the [Network tab](09-network.md) and the 🔔 events show the same from the inside.
 
