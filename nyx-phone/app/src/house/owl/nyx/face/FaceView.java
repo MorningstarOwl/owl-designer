@@ -722,11 +722,20 @@ public final class FaceView extends View {
             case "capdone":
                 capDone();
                 break;
-            case "alarms":                          // alarms open|close: the alarm screen (a test)
-                alarms.show(arg.equals("open"), now);
+            case "alarms":                          // alarms open|close|alarms|timers|stopwatch: the clock screen (a test)
+                if (arg.equals("open") || arg.equals("close")) alarms.show(arg.equals("open"), now);
+                else alarms.show(arg, now);
                 lastKey = null;
                 invalidate();
                 break;
+            case "alarmtap": {                      // alarmtap X Y: a press and release on the clock screen there (a test)
+                String[] xy = arg.trim().split("\\s+");
+                float x = Float.parseFloat(xy[0]), y = Float.parseFloat(xy[1]);
+                if (alarms.down(x, y)) alarms.up(x, y, now);
+                lastKey = null;
+                invalidate();
+                break;
+            }
             case "emote": {                         // emote: the menu's list; emote NAME: play it; emote menu|close
                 if (arg.equals("menu") || arg.equals("close")) {
                     openMenu(arg.equals("menu"), now);

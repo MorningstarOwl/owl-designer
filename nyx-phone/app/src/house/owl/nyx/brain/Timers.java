@@ -37,6 +37,8 @@ import java.util.concurrent.TimeUnit;
  * alarm button's Stop) or RING_TIMES have passed. With files/alarm.mp3 (pushed with `tools/nyx push`; not in git) an
  * alarm, and since 0.8.28 a timer too, says its line once ("Time's up!" for a timer) and then plays that file on a loop
  * at the alarm volume until it's stopped (a timer for TIMER_MUSIC_S at most); without the file it's voice and buzz.
+ * Since 0.8.41 a timer can be paused (it keeps what was left, and isn't armed), resumed, and given more time
+ * (pause/resume/addTime: her words, the Timers tab's buttons).
  */
 public final class Timers {
     static final String TAG = "NyxTimers";
@@ -53,10 +55,18 @@ public final class Timers {
         public String kind;          // "timer" or "alarm"
         public String label = "";
         public long at;              // epoch ms
-        public int seconds;          // a timer's length
+        public int seconds;          // a timer's length, as it was set
+        public boolean paused;       // a paused timer: `left` holds what's left, `at` means nothing
+        public long left;            // ms left on a paused timer
+
+        /** Ms left as of now (a paused one stands still). */
+        public long leftMs(long now) {
+            return paused ? left : Math.max(0, at - now);
+        }
 
         JSONObject json() throws Exception {
-            return new JSONObject().put("id", id).put("kind", kind).put("label", label).put("at", at).put("seconds", seconds);
+            return new JSONObject().put("id", id).put("kind", kind).put("label", label).put("at", at).put("seconds", seconds)
+                    .put("paused", paused).put("left", left);
         }
 
         static Item of(JSONObject j) {
@@ -66,6 +76,8 @@ public final class Timers {
             i.label = j.optString("label", "");
             i.at = j.optLong("at");
             i.seconds = j.optInt("seconds");
+            i.paused = j.optBoolean("paused");
+            i.left = j.optLong("left");
             return i;
         }
     }
@@ -140,9 +152,59 @@ public final class Timers {
     public synchronized List<Item> list(String kind) {
         List<Item> out = new ArrayList<>();
         long now = System.currentTimeMillis();
-        for (Item i : items) if (i.kind.equals(kind) && i.at > now - 1000) out.add(i);
-        out.sort((a, b) -> Long.compare(a.at, b.at));
+        for (Item i : items) if (i.kind.equals(kind) && (i.paused || i.at > now - 1000)) out.add(i);
+        out.sort((a, b) -> Long.compare(a.leftMs(now), b.leftMs(now)));
         return out;
+    }
+
+    private Item find(int id) {
+        for (Item i : items) if (i.id == id) return i;
+        return null;
+    }
+
+    /** Pauses a running timer. False if there's no such timer or it's already paused. */
+    public synchronized boolean pause(int id) {
+        Item i = find(id);
+        if (i == null || !i.kind.equals("timer") || i.paused) return false;
+        i.left = Math.max(1000, i.at - System.currentTimeMillis());
+        i.paused = true;
+        disarm(i);
+        save();
+        Log.i(TAG, "timer " + id + " paused, " + i.left + " ms left");
+        changed();
+        return true;
+    }
+
+    /** Starts a paused timer again. */
+    public synchronized boolean resume(int id) {
+        Item i = find(id);
+        if (i == null || !i.paused) return false;
+        i.at = System.currentTimeMillis() + i.left;
+        i.paused = false;
+        i.left = 0;
+        arm(i);
+        save();
+        Log.i(TAG, "timer " + id + " resumed");
+        changed();
+        return true;
+    }
+
+    /** More time (or less, when secs < 0; never below 5 s) on a timer, running or paused. */
+    public synchronized boolean addTime(int id, int secs) {
+        Item i = find(id);
+        if (i == null || !i.kind.equals("timer")) return false;
+        long now = System.currentTimeMillis();
+        long left = Math.max(5000, i.leftMs(now) + secs * 1000L);
+        if (i.paused) {
+            i.left = left;
+        } else {
+            i.at = now + left;
+            arm(i);                                     // the same PendingIntent: it replaces the old time
+        }
+        save();
+        Log.i(TAG, "timer " + id + (secs >= 0 ? " +" : " ") + secs + " s");
+        changed();
+        return true;
     }
 
     public synchronized boolean remove(int id) {
@@ -186,6 +248,7 @@ public final class Timers {
         long now = System.currentTimeMillis();
         List<Item> late = new ArrayList<>();
         for (Item i : new ArrayList<>(items)) {
+            if (i.paused) continue;                      // stands still until resumed
             if (i.at > now) arm(i);
             else if (now - i.at < LATE_OK_MS) late.add(i);
             else items.remove(i);
@@ -200,6 +263,8 @@ public final class Timers {
         synchronized (this) {
             for (Item i : items) if (i.id == id) it = i;
             if (it == null) return;              // already rung, or cancelled
+            // paused, or given more time since this was armed (the in-process backstop can't be taken back)
+            if (it.paused || it.at > System.currentTimeMillis() + 500) return;
             items.remove(it);
             save();
         }

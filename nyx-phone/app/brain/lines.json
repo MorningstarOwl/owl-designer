@@ -58,6 +58,37 @@
     "Okay, all {n} timers are cancelled.",
     "Cleared all {n} timers."
   ],
+  "timer_which": [
+    "Which one? You have {n} timers: {list}."
+  ],
+  "timer_pause": [
+    "Paused, with {left} to go.",
+    "Okay, it's on hold. {left} left."
+  ],
+  "timer_pause_label": [
+    "Your {label} timer is paused, {left} left.",
+    "Holding the {label} at {left}."
+  ],
+  "timer_resume": [
+    "And we're off again, {left} to go.",
+    "Running again: {left} left."
+  ],
+  "timer_resume_label": [
+    "Your {label} timer is running again, {left} left."
+  ],
+  "timer_add": [
+    "Okay, {len} more. {left} left now.",
+    "Added {len}; that's {left} to go."
+  ],
+  "timer_take": [
+    "Okay, {len} less. {left} left now."
+  ],
+  "timer_none_running": [
+    "There's no timer running to pause."
+  ],
+  "timer_none_paused": [
+    "Nothing's paused right now."
+  ],
   "timer_done": [
     "Time's up!"
   ],
