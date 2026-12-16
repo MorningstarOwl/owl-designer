@@ -1,0 +1,15 @@
+[Unit]
+Description=Nyx Voice PE bridge (ring, dial, button)
+After=pipewire.service pipewire-pulse.service
+Wants=pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/nyx-voice-pe/host/nyx-pe-bridge.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+# Nyx speaks through parliament's Whisplay speaker (the Voice PE's own is too quiet); the dial turns that one
+Environment=NYX_PE_SINK=alsa_output.platform-sound
+
+[Install]
+WantedBy=default.target

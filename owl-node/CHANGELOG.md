@@ -21,6 +21,12 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   and turns the restart off (install.sh keeps the setting on a re-run).
 - The hub reports its own senders' stalls with this alone; a Wi-Fi node needs this version too to report a
   unicast stream that gets nothing.
+- **Timers can end like an alarm clock.** With a Sound player block set as the satellite's timer alarm, a finished
+  timer says a line ("Time's up!", from a Wyoming TTS, rendered ahead of time and kept on disk) through the reply
+  speakers and then plays that block's alarm music, until its button, the screen's Stop card, Panels, Home Assistant,
+  the wake word or a tap stops it. `POST /api/dsp/voice/timer-alarm {alarm, sound, say, tts, tts_voice}` sets it
+  (persisted); `OWL_VOICE_TIMER_ALARM` and friends are the defaults. Without one, the chime rings as before; if the
+  block won't play, the chime rings instead.
 - **Timers ring.** Home Assistant keeps a voice timer ("set a timer for 5 minutes") and tells the satellite when it
   starts, changes, is cancelled and finishes, but plays nothing itself when it runs out: the satellite has to. owl-node
   ignored those events, so a timer ran out in silence (living room, 2026-12-08). A finished timer now rings an alarm

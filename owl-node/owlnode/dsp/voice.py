@@ -65,6 +65,14 @@ silences it (that PTT starts no run). The sound is voice.timer_sound (a select i
 switch): chimes.py's built-ins, music-box-lullaby by default (OWL_VOICE_TIMER_SOUND); choosing one plays it once as a
 preview. OWL_VOICE_TIMER_VOLUME (0.70) sets the level. Timers live in memory: one
 finished after a restart still rings (HA still sends timer-finished), but its countdown is not shown before that.
+The alarm-clock way (2026-12-14, the living room: "say Time's up, then the alarm music"): with a timer_alarm block set
+(a Sound player block, e.g. alarm1, the one the household's alarms ring on), a finished timer says timer_say ("Time's
+up!", from the Wyoming TTS at `tts` host:port in `tts_voice`, rendered ahead of time and kept on disk for when the TTS
+is down) into the reply sink, then plays that block (timer_alarm_sound first, if set; the block's loop keeps it going)
+until anything stops the block (the Voice PE button, the screen's Stop card, Panels, HA) or the wake word / a tap does,
+or OWL_VOICE_TIMER_RING_S. If the block will not play, the chime rings instead. POST /api/dsp/voice/timer-alarm {alarm,
+sound, say, tts, tts_voice, block?} sets them (persisted with the wake switch); OWL_VOICE_TIMER_ALARM, _ALARM_SOUND,
+_SAY, OWL_VOICE_TTS and _TTS_VOICE are the defaults (no alarm block: the chime, as before).
 
 Reply playback never holds up the link. HA sends the reply audio faster than it plays, and the thread that reads HA's
 events used to write it into pw-play itself: once the pipe held ~1.5 s, every write waited for the speaker, and then
@@ -74,7 +82,7 @@ with its own thread and queue: the reader only queues audio, so pings are answer
 link lets what has arrived play out (only an explicit wake-off or stop silences it), and the run timeout leaves a
 reply alone while its audio is arriving or playing.
 """
-import collections, json, os, queue, re, socket, struct, subprocess, threading, time
+import collections, hashlib, json, os, queue, re, socket, struct, subprocess, threading, time, wave
 
 from .. import config
 from ..config import atomic_write, read_json
@@ -133,6 +141,14 @@ THINK_HZ = float(os.environ.get("OWL_VOICE_THINK_HZ") or 523.0)
 TIMER_RING_S = float(os.environ.get("OWL_VOICE_TIMER_RING_S") or 300.0)       # rings at most this long
 TIMER_VOLUME = float(os.environ.get("OWL_VOICE_TIMER_VOLUME") or 0.70)
 TIMER_SOUND = os.environ.get("OWL_VOICE_TIMER_SOUND") or chimes.DEFAULT                # chimes.NAMES
+# ... or it says a line and then plays the hub's alarm music (a Sound player block), like an alarm clock. These are the
+# defaults; POST /api/dsp/voice/timer-alarm changes them and the satellite keeps them with its wake switch.
+TIMER_ALARM = os.environ.get("OWL_VOICE_TIMER_ALARM") or ""                 # a Sound player block, e.g. alarm1; "" = chime
+TIMER_ALARM_SOUND = os.environ.get("OWL_VOICE_TIMER_ALARM_SOUND") or ""     # a library sound for it ("" = its own)
+TIMER_SAY = os.environ.get("OWL_VOICE_TIMER_SAY") or "Time's up!"
+TTS = os.environ.get("OWL_VOICE_TTS") or ""                                 # host:port of a Wyoming TTS ("" = say nothing)
+TTS_VOICE = os.environ.get("OWL_VOICE_TTS_VOICE") or ""
+ENGINE_URL = f"http://127.0.0.1:{os.environ.get('OWL_DSP_PORT') or 8362}"  # this engine (the Sound player's controls)
 WAKE_ENGINE = (os.environ.get("OWL_VOICE_WAKE_ENGINE") or "local").lower()   # local (on this box) | ha (HA's wake stage)
 WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      # openWakeWord's default, as HA's add-on
 WAKE_REFRACTORY_S = 2.0
@@ -257,6 +273,170 @@ class _Alarm:
                     pass
         finally:
             if self._done:
+                try:
+                    self._done(self)
+                except Exception as e:
+                    log(f"alarm done: {type(e).__name__}: {e}")
+
+
+def tts(addr, text, voice="", timeout=30.0):
+    """Speech from a Wyoming TTS at host:port: (pcm, rate, width, channels)."""
+    host, _, port = str(addr).rpartition(":")
+    data = {"text": text}
+    if voice:
+        data["voice"] = {"name": voice}
+    with socket.create_connection((host or "127.0.0.1", int(port)), timeout=timeout) as s:
+        f = s.makefile("rwb")
+        write_event(f, "synthesize", data)
+        fmt, pcm = {}, bytearray()
+        while True:
+            ev = read_event(f)
+            if ev is None:
+                raise OSError("the TTS closed the connection before audio-stop")
+            typ, d, payload = ev
+            if typ in ("audio-start", "audio-chunk"):
+                for k in ("rate", "width", "channels"):
+                    fmt.setdefault(k, d.get(k))
+                pcm += payload
+            elif typ == "audio-stop":
+                break
+            elif typ == "error":
+                raise OSError(f"the TTS said: {d.get('text') or d}")
+    if not pcm:
+        raise OSError("the TTS sent no audio")
+    return bytes(pcm), int(fmt.get("rate") or 22050), int(fmt.get("width") or 2), int(fmt.get("channels") or 1)
+
+
+def engine_call(path, body=None, timeout=5.0):
+    """This engine's own HTTP API (a GET, or a POST of body as JSON) -> the JSON answer."""
+    import urllib.request
+    req = urllib.request.Request(ENGINE_URL + path, method="GET" if body is None else "POST",
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw) if raw else {}
+
+
+class _MusicAlarm:
+    """A finished timer the alarm-clock way: say `speech` (a pw-play command and its PCM, or None) into the reply
+    sink, then play the hub's Sound player block `block` (its loop keeps it going) until anything stops that block
+    (the Voice PE button, the screen's Stop card, Panels, Home Assistant, alarm1.stop), stop() (the wake word, a tap)
+    or `limit` seconds. If the block will not play, it rings `fallback()` (the chime alarm) instead. Same face as
+    _Alarm: ringing(), stop(why), started, why, and done(self) when it is over."""
+
+    POLL_S = 1.0
+
+    def __init__(self, block, sound, speech, limit, done=None, spawn=None, call=None, fallback=None):
+        self.block, self.sound, self.speech, self.limit = block, sound, speech, float(limit)
+        self.started, self.why, self.error, self.played = time.time(), None, None, False
+        self.p = None
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._done, self._spawn = done, spawn or subprocess.Popen
+        self._call, self._fallback = call or engine_call, fallback
+        self.thread = threading.Thread(target=self._run, daemon=True, name="voice-music-alarm")
+        self.thread.start()
+
+    def ringing(self):
+        return not self._stop.is_set() and self.thread.is_alive()
+
+    def stop(self, why):
+        with self._lock:
+            if self._stop.is_set():
+                return False
+            self.why = why
+            self._stop.set()
+            p, played = self.p, self.played
+        if p is not None:
+            try:
+                p.kill()
+            except Exception:
+                pass
+        if played:
+            self._ctl("stop")
+        return True
+
+    def _ctl(self, action, value=None):
+        body = {"key": f"{self.block}.{action}", "source": "voice timer"}
+        if value is not None:
+            body["value"] = value
+        try:
+            self._call("/api/dsp/controls/set", body)
+            return None
+        except Exception as e:
+            return f"{self.block}.{action}: {type(e).__name__}: {e}"
+
+    def _playing(self):
+        return self.block in (self._call("/api/dsp/sounds").get("playing") or {})
+
+    def _say(self):
+        speech = self.speech() if callable(self.speech) else self.speech    # may render it (the TTS) now
+        if not speech:
+            return
+        cmd, pcm, secs = speech
+        p = self._spawn(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        start_new_session=True)
+        with self._lock:
+            self.p = p
+        if self._stop.is_set():
+            p.kill()
+            return
+        try:
+            p.communicate(pcm, timeout=secs + 5)
+        except Exception:
+            p.kill()
+        with self._lock:
+            self.p = None
+
+    def _run(self):
+        try:
+            if self.speech:
+                self._say()
+            if self._stop.is_set():
+                return
+            if self.sound:
+                err = self._ctl("sound", self.sound)
+                if err:
+                    log(f"timer alarm: {err} (playing the block's own sound)")
+            with self._lock:
+                if self._stop.is_set():
+                    return
+                err = self._ctl("play")
+                self.played = err is None
+            if err:
+                raise OSError(err)
+            misses = 0                    # the engine took the play: from now on, not playing = something stopped it
+            while not self._stop.wait(self.POLL_S):
+                if time.time() - self.started >= self.limit:
+                    with self._lock:
+                        self.why = self.why or f"rang for {self.limit:.0f} s"
+                        self._stop.set()
+                    self._ctl("stop")
+                    break
+                try:
+                    misses = 0 if self._playing() else misses + 1
+                except Exception:
+                    continue                                  # the engine is busy: look again
+                if misses >= 2:                               # twice in a row, not a hiccup
+                    with self._lock:
+                        if not self._stop.is_set():
+                            self.why = f"{self.block} stopped (its button, the screen, Panels or Home Assistant)"
+                            self._stop.set()
+                    break
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+            if self.played:
+                self._ctl("stop")
+            if self._fallback is not None and not self._stop.is_set():
+                log(f"timer alarm: {self.block} would not play ({self.error}); ringing the chime instead")
+                self._fallback()
+                self._fallback = None
+                return                                        # the chime alarm takes over (no done: it is the alarm now)
+            self.why = self.why or self.error
+            self._stop.set()
+        finally:
+            if self._stop.is_set() and self._done:
                 try:
                     self._done(self)
                 except Exception as e:
@@ -697,6 +877,13 @@ class Voice(threading.Thread):
         self.ha_ip = saved.get("ha_ip") or None
         self.timer_sound = saved.get("timer_sound") if saved.get("timer_sound") in chimes.SOUNDS else (
             TIMER_SOUND if TIMER_SOUND in chimes.SOUNDS else chimes.DEFAULT)
+        # the alarm-clock way (see the module docstring): a saved "" is an explicit off, so get() with the default
+        self.timer_alarm = str(saved.get("timer_alarm", TIMER_ALARM) or "")
+        self.timer_alarm_sound = str(saved.get("timer_alarm_sound", TIMER_ALARM_SOUND) or "")
+        self.timer_say = str(saved.get("timer_say", TIMER_SAY) or "")
+        self.tts = str(saved.get("tts", TTS) or "")
+        self.tts_voice = str(saved.get("tts_voice", TTS_VOICE) or "")
+        self._say_cache = {}
         self.ha_allow = {a.strip() for a in (os.environ.get("OWL_VOICE_ALLOW") or "").split(",") if a.strip()}
         self.wake_engine = WAKE_ENGINE if WAKE_ENGINE in ("local", "ha") else "local"
         self._detector, self._phase, self._cmd_until = None, None, 0.0   # local engine: phase wake | command
@@ -775,6 +962,7 @@ class Voice(threading.Thread):
                     "ha_enabled": self.ha_enabled, "ha_peer": self.ha_peer, "port": self.port, "runs": self.runs,
                     "ha_ip": self.ha_ip, "ha_allow": sorted(self.ha_allow),
                     "timers": self._timer_list(), "timer_sound": self.timer_sound,
+                    "timer_alarm": self._timer_alarm_status(),
                     "satellite": self.block_id, "prefix": self.prefix, "name": self.name, "mdns": self.mdns,
                     "mic_node": self.mic_node(), "reply_node": self.reply_node(), "hold": self.hold,
                     "wired_by": ("override" if self.mic_override else "block" if self._block() is not None else "guess"),
@@ -899,7 +1087,9 @@ class Voice(threading.Thread):
     def _persist(self):
         atomic_write(self.state_file, {"wake": self.wake_wanted, "wake_model": self.wake_model,
                                        "wake_model_2": self.wake_model_2, "changed": time.time(), "ha_ip": self.ha_ip,
-                                       "timer_sound": self.timer_sound})
+                                       "timer_sound": self.timer_sound, "timer_alarm": self.timer_alarm,
+                                       "timer_alarm_sound": self.timer_alarm_sound, "timer_say": self.timer_say,
+                                       "tts": self.tts, "tts_voice": self.tts_voice})
 
     def _remember(self, on):
         """The switch survives restarts and reboots: a listening satellite comes back listening."""
@@ -1283,6 +1473,7 @@ class Voice(threading.Thread):
         threading.Thread(target=self._thinker, daemon=True, name="voice-think").start()
         # the timer sound renders in pure Python (about 1.5 s on a Pi 5): do it now, not when a timer finishes
         threading.Thread(target=chimes.pcm, args=(self.timer_sound,), daemon=True, name="voice-chimes").start()
+        threading.Thread(target=self._say_pcm, daemon=True, name="voice-timer-say").start()   # the TTS, ahead of time
         while not self._halt.is_set():
             try:
                 conn, addr = self.srv.accept()
@@ -1542,6 +1733,8 @@ class Voice(threading.Thread):
         what = (t or {}).get("name") or "timer"
         if typ == "timer-started":
             self._log(f"{what} started: {secs} s")
+            if self.timer_alarm and not self._timer_alarm_status()["say_ready"]:
+                threading.Thread(target=self._say_pcm, daemon=True, name="voice-timer-say").start()
         elif typ == "timer-updated":
             self._log(f"{what} updated: {secs} s left" + ("" if t.get("active") else " (paused)"))
         elif typ == "timer-cancelled":
@@ -1554,10 +1747,21 @@ class Voice(threading.Thread):
             self._silence_alarm(f"timer {typ[6:]}", drop=False)
         self._set()
 
-    def _ring(self):
-        """Start the alarm into the reply sink (a reply's way out: it ducks the music) unless it is ringing already."""
+    def _ring(self, chime=False):
+        """A finished timer: with a timer_alarm block, say timer_say and then play that block (_MusicAlarm); else, or
+        if the block will not play (chime=True), ring the timer sound into the reply sink (a reply's way out: it ducks
+        the music). Nothing new while one rings already (chime=True replaces the music alarm that gave up)."""
         with self.lock:
-            if self._alarm is not None and self._alarm.ringing():
+            if not chime and self._alarm is not None and self._alarm.ringing():
+                return
+            if self.timer_alarm and not chime:
+                block, sound = self.timer_alarm, self.timer_alarm_sound
+                self._alarm = _MusicAlarm(block, sound, self._speech, TIMER_RING_S, done=self._alarm_done,
+                                          spawn=getattr(self, "_spawn", None),
+                                          call=getattr(self, "_engine_call", None),
+                                          fallback=lambda: self._ring(chime=True))
+                self._log(f"timer alarm: saying {self.timer_say!r}, then playing {block}"
+                          + (f" ({sound})" if sound else "") + f" (at most {TIMER_RING_S:.0f} s)")
                 return
             target = self.reply_node()
             cmd = ["pw-play", "--raw", "--rate", str(CUE_RATE), "--channels", "1", "--format", "s16",
@@ -1571,6 +1775,85 @@ class Voice(threading.Thread):
             self._alarm = _Alarm(cmd, TIMER_RING_S, lambda: chimes.pcm(sound), done=self._alarm_done,
                                  spawn=getattr(self, "_spawn", None))
         self._log(f"timer alarm ringing ({sound}) into {target or 'the default sink'} (at most {TIMER_RING_S:.0f} s)")
+
+    def _say_pcm(self, render=True):
+        """The timer's spoken line as (pcm, rate, width, channels): from memory, from the TTS (kept on disk too), or
+        the copy on disk when the TTS is down. None without a line, a TTS, or any copy."""
+        text, addr, voice = self.timer_say, self.tts, self.tts_voice
+        if not (text and addr):
+            return None
+        key = (text, addr, voice)
+        got = self._say_cache.get(key)
+        if got:
+            return got
+        path = os.path.join(config.STATE_DIR, "dsp-voice-say-" + hashlib.sha1(repr(key).encode()).hexdigest()[:12] + ".wav")
+        if render:
+            try:
+                t0 = time.time()
+                got = tts(addr, text, voice)
+                self._log(f"timer line {text!r} rendered by the TTS at {addr} in {time.time() - t0:.1f} s "
+                          f"({len(got[0]) / (got[1] * got[2] * got[3]):.1f} s of speech)")
+                try:
+                    tmp = path + ".tmp"
+                    with wave.open(tmp, "wb") as w:
+                        w.setnchannels(got[3])
+                        w.setsampwidth(got[2])
+                        w.setframerate(got[1])
+                        w.writeframes(got[0])
+                    os.replace(tmp, path)
+                except OSError:
+                    pass
+            except Exception as e:
+                self._log(f"timer line: the TTS at {addr} failed ({type(e).__name__}: {e})")
+        if not got:
+            try:
+                with wave.open(path, "rb") as w:
+                    got = (w.readframes(w.getnframes()), w.getframerate(), w.getsampwidth(), w.getnchannels())
+            except (OSError, EOFError, wave.Error):
+                return None
+        self._say_cache[key] = got
+        return got
+
+    def _speech(self):
+        """The spoken line as (pw-play command into the reply sink, pcm, seconds), or None (then the music alone)."""
+        got = self._say_pcm()
+        if not got:
+            return None
+        pcm, rate, width, ch = got
+        cmd = ["pw-play", "--raw", "--rate", str(rate), "--channels", str(ch),
+               "--format", {1: "s8", 2: "s16", 4: "s32"}.get(width, "s16"), "--volume", "1.0",
+               "-P", '{ node.name = "owl-voice-timer-say" node.description = "owl voice timer line" '
+                     'media.role = Notification }']
+        target = self.reply_node()
+        if target:
+            cmd += ["--target", target]
+        cmd.append("-")
+        return cmd, pcm, len(pcm) / float(rate * width * ch)
+
+    def _timer_alarm_status(self):
+        return {"alarm": self.timer_alarm, "sound": self.timer_alarm_sound, "say": self.timer_say, "tts": self.tts,
+                "tts_voice": self.tts_voice,
+                "say_ready": bool(self._say_cache.get((self.timer_say, self.tts, self.tts_voice)))}
+
+    def set_timer_alarm(self, source="api", **kw):
+        """Change how a finished timer rings (POST /api/dsp/voice/timer-alarm): alarm (a Sound player block, "" = the
+        chime), sound (a library sound for it, "" = its own), say (the line), tts (host:port), tts_voice. Persisted;
+        the line is rendered again in the background."""
+        names = {"alarm": "timer_alarm", "sound": "timer_alarm_sound", "say": "timer_say", "tts": "tts",
+                 "tts_voice": "tts_voice"}
+        bad = sorted(set(kw) - set(names))
+        if bad:
+            raise ValueError(f"unknown setting(s) {', '.join(bad)}; use {', '.join(names)}")
+        if kw.get("tts") and not re.fullmatch(r"[A-Za-z0-9._-]+:\d{1,5}", str(kw["tts"])):
+            raise ValueError(f"tts must be host:port, not {kw['tts']!r}")
+        with self.lock:
+            for k, v in kw.items():
+                setattr(self, names[k], str(v or "").strip())
+        self._remember(self.wake_wanted)
+        self._set()
+        self._log(f"timer alarm -> {self._timer_alarm_status()} ({source})")
+        threading.Thread(target=self._say_pcm, daemon=True, name="voice-timer-say").start()
+        return dict({"ok": True}, **self._timer_alarm_status())
 
     def set_timer_sound(self, name, source="api"):
         """Choose the timer alarm's sound (voice.timer_sound): one of chimes.NAMES. Persisted; plays it once as a
