@@ -9,6 +9,10 @@ screen (480×640, portrait, with touch), and she follows the assistant as it wor
 - **Tap to talk.** A tap on the screen sets `voice.ptt`. In wake-word mode, the engine starts a command run, as if
   it had heard "Hey Nyx". This needs owl-node with that change: see its CHANGELOG. An older engine refuses the
   tap, and Nyx shows her "oops" face.
+- **The neon border.** The moment she hears "Hey Nyx" (or a tap starts a run), the screen's edge flashes neon pink
+  with a burst of sparkles all the way round, then keeps a soft breathing glow and two running glints while she
+  listens, and fades when she stops: the phone's listening border (nyx-phone 0.8.40), in `owl_avatar/neon.py`. It
+  follows the engine's `listening` state directly, so it doesn't wait for her wake reaction.
 - **Night.** During the night hours (22:00–07:00 by default), once nothing has happened for 30 s, she falls asleep:
   the night sky, zzz, and the whole frame darkened to about a quarter. While she's working at night the frame is
   dimmed about halfway. If the panel has a backlight the app can write to, it dims that too (see below).
