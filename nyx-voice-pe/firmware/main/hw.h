@@ -32,7 +32,8 @@ void usb_detach(void);                            // drop off the bus (before a 
 esp_err_t leds_start(void);
 void leds_mode(const char *mode);                 // off idle listen think speak error boot
 void leds_volume(int pct);                        // show a volume arc for a moment
-void leds_rgb(uint8_t r, uint8_t g, uint8_t b);   // base colour for listen/think/speak
+void leds_rgb(uint8_t r, uint8_t g, uint8_t b);   // base colour for listen/speak/error/boot
+void leds_accent(uint8_t r, uint8_t g, uint8_t b); // colour for think and the volume arc (defaults to the base)
 void leds_brightness(int pct);
 void leds_set_muted(bool muted);
 
