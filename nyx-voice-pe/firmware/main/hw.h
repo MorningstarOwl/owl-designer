@@ -34,6 +34,8 @@ void leds_mode(const char *mode);                 // off idle listen think speak
 void leds_volume(int pct);                        // show a volume arc for a moment
 void leds_rgb(uint8_t r, uint8_t g, uint8_t b);   // base colour for listen/speak/error/boot
 void leds_accent(uint8_t r, uint8_t g, uint8_t b); // colour for think and the volume arc (defaults to the base)
+void leds_dump(void);                             // report the 12 pixels currently being driven, as "# px ..."
+void ctrl_send_line(const char *line);            // one line out of the control port (used by the LED task)
 void leds_brightness(int pct);
 void leds_set_muted(bool muted);
 

@@ -12,6 +12,7 @@
 //   vol <0-100>                             show a volume arc for 1.5 s
 //   rgb <r> <g> <b>   bri <0-100>           ring colour / brightness
 //   accent <r> <g> <b>                      colour for think and the volume arc (default: the ring colour)
+//   dump                                    answer with the 12 pixels being driven: "# px bri=.. mode=.. rrggbb x12"
 //   micgain <ch> <x>                        mic channel gain (ch 0 AGC, ch 1 NS; default 1 and 4)
 //   stages <c0> <c1>                        XMOS pipeline stage per channel (0 none .. 4 AGC)
 //   state                                   re-send mute/jack/btn
@@ -54,6 +55,11 @@ static void sendf(const char *fmt, ...)
     buf[n++] = '\n';
     buf[n] = 0;
     usb_cdc_write(buf);
+}
+
+void ctrl_send_line(const char *line)
+{
+    sendf("%s", line);
 }
 
 void ctrl_log(const char *fmt, ...)
@@ -110,6 +116,8 @@ void ctrl_handle_line(char *line)
     } else if (!strcmp(cmd, "accent") && a3) {
         leds_accent(atoi(a1), atoi(a2), atoi(a3));
         sendf("# accent %d %d %d", atoi(a1), atoi(a2), atoi(a3));  // readback, so the host can prove it landed
+    } else if (!strcmp(cmd, "dump")) {
+        leds_dump();
     } else if (!strcmp(cmd, "bri") && a1) {
         leds_brightness(atoi(a1));
     } else if (!strcmp(cmd, "micgain") && a2) {
