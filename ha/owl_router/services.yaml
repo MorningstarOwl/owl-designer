@@ -1,0 +1,26 @@
+resolve:
+  name: Resolve a sentence in a room
+  description: >-
+    What would this sentence do in this room? Runs the room rules (owl-designer nyx/room.py) and answers with the kind
+    (devices / area / house / denied / none), the area, the verb and the entities it would touch. It acts on nothing.
+  fields:
+    text:
+      name: Text
+      description: What was said, e.g. "turn off the main lights".
+      required: true
+      example: "turn off the lights"
+      selector:
+        text:
+    area:
+      name: Area
+      description: The room to resolve from (an area name, as the satellite's block sets it).
+      required: true
+      example: "Master Bedroom"
+      selector:
+        text:
+    whole:
+      name: May say "all the lights"
+      description: Treat this room as one where a whole-house command is allowed.
+      default: false
+      selector:
+        boolean:

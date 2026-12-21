@@ -1,0 +1,11 @@
+{
+  "domain": "owl_router",
+  "name": "Owl Router",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["conversation"],
+  "documentation": "https://github.com/MorningstarOwl/owl-designer/tree/main/ha/owl_router",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "0.2.0"
+}
