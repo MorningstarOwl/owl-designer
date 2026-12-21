@@ -67,6 +67,10 @@ from .mqtt import Bridge
 from .satellite import ShareDeployer, graph_objects
 from .voice import VoiceSet
 from .ws import Session
+from .clients import Clients
+from .phone import Phone, PhoneError
+from .rooms import rooms_of
+from .ha import Areas, HaError
 from .nodes import NodeBook, NodeError
 from . import probe as P
 from . import sap as SAP
@@ -255,6 +259,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     ctl = None
     mqtt = None
     sap = None
+    clients = None                # clients.Clients: the programs that belong to a block but run elsewhere (the face)
+    areas = None                  # ha.Areas: Home Assistant's rooms, for the designer's Room picker
     injector = INJ.Injector(log=lambda *a: log(*a))
     sounds = None                 # sounds.Library (hub)
     player = None                 # sounds.Player (hub)
@@ -309,7 +315,19 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 st["backup"] = {"pushed": BACKUP_PUSHED}
                 st["ws_clients"] = Handler.ws_clients
                 st["controls_version"] = self.ctl.version
+                st["clients"] = self.clients.status() if self.clients else []
                 return self._send(200, st)
+            if p == "/api/dsp/clients":
+                return self._send(200, {"clients": self.clients.status() if self.clients else []})
+            if p.startswith("/api/dsp/phone/"):
+                return self._phone_health(unquote(p[len("/api/dsp/phone/"):]))
+            if p == "/api/dsp/rooms":
+                lst = self.ctl.listing()
+                voices = lst.get("voices") or ([lst["voice"]] if lst.get("voice") else [])
+                hub = getattr(self.dep.cfg, "ha_name", None) or self.dep.cfg.name
+                return self._send(200, {"hub": hub, "rooms": rooms_of(voices)})
+            if p == "/api/dsp/ha/areas":
+                return self._ha_areas(unquote(self.path).endswith("?fresh=1") or "fresh=1" in self.path)
             if p == "/api/dsp/controls":
                 return self._send(200, self.ctl.listing())
             if p.startswith("/api/dsp/controls/"):
@@ -455,6 +473,93 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         self.ctl.refresh(force=True)                     # a Sound player's select lists the library
         self.ctl.bus.publish({"type": "design", "name": (self.dep.design or {}).get("name"), "kind": "sounds",
                               "version": self.ctl.version})
+
+    def _ha_areas(self, fresh=False):
+        """GET /api/dsp/ha/areas: the rooms Home Assistant holds, so a Nyx's area is picked, not typed."""
+        a = self.areas
+        if a is None:
+            return self._send(503, {"error": "no Home Assistant lookup in this role"})
+        try:
+            areas, cached = a.get(fresh=fresh)
+        except HaError as e:
+            return self._send(409, {"ok": False, "configured": a.configured(), "error": str(e)})
+        return self._send(200, {"ok": True, "configured": True, "cached": cached, "areas": areas})
+
+    def _phone(self, bid):
+        """The phone block `bid` of the deployed design: (its params, None) or (None, (code, body))."""
+        design = self.dep.design or {}
+        blk = next((x for x in design.get("blocks") or [] if x.get("id") == bid), None)
+        if not blk:
+            return None, (404, {"error": f"no block {bid!r} in the deployed design"})
+        bt = self.types.get(blk.get("type"))
+        if not bt or bt.engine != "phone":
+            return None, (400, {"error": f"block {bid!r} is a {blk.get('type')}, not a phone"})
+        return bt.coerce(blk.get("params") or {}), None      # a design carries what was set; defaults come from the type
+
+    def _phone_health(self, bid):
+        """GET /api/dsp/phone/<block>: is the phone there? (its /health is open, so no token is needed to ask)."""
+        params, err = self._phone(bid)
+        if err:
+            return self._send(*err)
+        ph = Phone(params.get("address"), params.get("announce_token_file"), log=log)
+        h = ph.health()
+        return self._send(200, {"block": bid, "address": ph.address, "there": h is not None, "health": h})
+
+    def _announce(self, b):
+        """POST /api/dsp/announce {block, text}: make her say it, through the phone block's own address and token."""
+        bid = str(b.get("block") or "").strip()
+        text = str(b.get("text") or b.get("message") or "")
+        if not bid:
+            return self._send(400, {"error": "block: the phone block to announce through"})
+        params, err = self._phone(bid)
+        if err:
+            return self._send(*err)
+        ph = Phone(params.get("address"), params.get("announce_token_file"), log=log)
+        try:
+            out = ph.announce(text)
+        except PhoneError as e:
+            return self._send(409, {"ok": False, "block": bid, "error": str(e)})
+        self.ctl.bus.publish({"type": "announce", "block": bid, "text": " ".join(text.split())[:300]})
+        return self._send(200, {"ok": True, "block": bid, "phone": out})
+
+    def _client(self, b):
+        """A client saying it is here: register it, and answer with what the deployed design says it should be.
+
+        This is the whole of N3: the face does not read an env file for which assistant it belongs to — it asks, and the
+        design answers. A client whose block is gone is told so (404) rather than silently showing the wrong room."""
+        bid = str(b.get("block") or "").strip()
+        if not bid:
+            return self._send(400, {"error": "block: the id of the block this client belongs to"})
+        design = self.dep.design or {}
+        blk = next((x for x in design.get("blocks") or [] if x.get("id") == bid), None)
+        if not blk:
+            return self._send(404, {"error": f"no block {bid!r} in the deployed design", "deployed": bool(design)})
+        bt = self.types.get(blk.get("type"))
+        if not bt or bt.engine != "client":
+            return self._send(400, {"error": f"block {bid!r} is a {blk.get('type')}, not a client block"})
+        params = bt.coerce(blk.get("params") or {})
+        ref = str(params.get("nyx") or "").strip() or None
+        self.clients.beat(bid, host=b.get("host"), app=b.get("app"))    # a real client block, asking: it is here
+        # The hub's original satellite is bound to its block by port, not by id (Voice.block_id is None for it), so match
+        # the way VoiceSet.by_block does: by id, or — for the original one — by the block its port belongs to.
+        try:
+            v = next((x for x in (self.ctl.satellites() or [])
+                       if x.block_id == ref or (x.block_id is None and (x._block() or {}).get("block") == ref)), None)
+            nyx = v.status() if v is not None else None
+        except Exception as e:  # noqa: BLE001 - a screen asking must never get a blank 500
+            log(f"client {bid}: {type(e).__name__}: {e}")
+            return self._send(500, {"error": f"looking up {ref!r}: {type(e).__name__}: {e}"})
+        if ref and nyx is None:
+            return self._send(409, {"error": f"block {bid!r} follows {ref!r}, which is not running (deployed?)",
+                                    "deployed": bool(design)})
+        return self._send(200, {
+            "ok": True, "block": bid, "label": blk.get("label"), "type": blk.get("type"), "deployed": bool(design),
+            "nyx": ref,
+            "satellite": (nyx or {}).get("satellite"),      # the VoiceFeed filter: None means the primary assistant
+            "area": (nyx or {}).get("area"),
+            "voice_port": (nyx or {}).get("port"),
+            "params": params,
+        })
 
     def _sound_upload(self):
         try:
@@ -624,6 +729,10 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             return self._sound_upload()
         try:
             b = self._body()
+            if p == "/api/dsp/announce":
+                return self._announce(b or {})
+            if p == "/api/dsp/client":
+                return self._client(b or {})
             if p == "/api/dsp/nodes":
                 try:
                     me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", self.dep.cfg.name}
@@ -733,6 +842,8 @@ def main():
         inv.sap = sap.dir
     taps = Taps()
     dep = Deployer(cfg, inv, types, taps, ctl)
+    clients = Clients(log=log)                          # the face and any other program that belongs to a block
+    areas = Areas(log=log)                              # Home Assistant's rooms, for the Room picker (cached a minute)
     controls = Controls(dep, types, inv, cfg)
     controls.health = HL.Health(dep, inv)
     library = SND.Library()
@@ -751,6 +862,8 @@ def main():
         voice.sync(notify=False)                        # the restored design's rooms, before the first listing
         controls.refresh(force=True)
     Handler.dep, Handler.inv, Handler.types, Handler.ctl, Handler.mqtt = dep, inv, types, controls, mqtt
+    Handler.clients = clients
+    Handler.areas = areas
     Handler.book, Handler.registry = inv.book, reg
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True

@@ -4,6 +4,59 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A Nyx's room has other names, and a reach (`aliases`, `scope`).** `aliases` are the words that also mean her room
+  ("bedroom, our room"); a request that names one is about this room, from anywhere in the house. `scope: house` lets
+  "all the lights" spoken here reach the whole house instead of being refused. Both travel with the room: the voice
+  satellite publishes them in its status, `GET /api/dsp/rooms` answers them, and the hub publishes them **retained** on
+  `owl-dsp/<hub>/rooms` so `owl_router` inside Home Assistant learns the design without being told the hub's address.
+  The compiler warns when aliases point at no room, when a reach is asked for without a room, and when one word means
+  two rooms. The router merges the design's list with whatever was configured by hand (`room.context()`), so an old
+  install keeps working.
+- **The designer shows the room on the Nyx card, and Check flags a room Home Assistant does not have.** The card carries
+  the room as a badge (and "may reach the house" when it does); Check compares every voice block's `area` with Home
+  Assistant's rooms — asked, not guessed: with no answer it says nothing rather than something untrue.
+- **A Nyx's room is picked from Home Assistant's list, not typed (`GET /api/dsp/ha/areas`, `options_from: ha_areas`).**
+  The Room field of a Nyx block is now a picker of the areas Home Assistant actually holds — the one field whose typo
+  silently breaks location (she would stand in a room nobody is in). Home Assistant has no REST endpoint for its area
+  registry (`/api/areas` is a 404; registries are WebSocket-only), so the hub reads it through `/api/template`, which is
+  REST, with a tab-separated template; the answer is cached a minute, `?fresh=1` is the designer's ⟳. The token is
+  `OWL_HA_TOKEN` and never appears in an error. With no token, or no Home Assistant, the field falls back to free text
+  and says why: a screen with no list is still a screen.
+- **The designer can make her speak on the phone, and shows whether the screen is there.** A phone block's inspector gets
+  "The phone now": whether the handset answers (its open `/health`: build, battery, uptime), and a one-line box with
+  **Say it** that announces through the block — the phone's refusal is shown in the phone's own words (`503 her voice loop
+  isn't running`), because that is the phone's state, not the hub's error. A face block's inspector gets "The screen now":
+  which program is beating and how long ago, or that it is not asking.
+- **The phone can be told to speak (`POST /api/dsp/announce {block, text}`).** The Nyx phone block carries the phone's
+  own address and the file holding its **announce token** — the phone's least-privileged token, which can make her speak
+  and nothing else. The engine collapses the whitespace, refuses more than the phone's 300 characters where the sentence
+  was written, reads the token once, never logs it and never puts it in an error, and passes the phone's own refusal
+  back verbatim (a 401 means the file is not the token this APK was built with). `GET /api/dsp/phone/<block>` asks the
+  phone's open `/health`, so the designer can show whether it is there without a token. Verified to the phone's door: a
+  real announcement reached the handset and came back `503 her voice loop isn't running` — the phone declining, in its
+  own words, which is what its own announce-without-the-conductor change answers.
+- **The face is a node (`face`, engine `client`).** A program that belongs to a block but runs on a desktop: no ports,
+  no process on the hub. The block carries the parameters the screen should run with — the Nyx it follows, the alarm
+  block that rings, the entity that carries her mood — and `POST /api/dsp/client {block}` answers with them plus that
+  assistant's room and port, from the deployed design. The call is also the heartbeat (`GET /api/dsp/clients`, stale
+  after 90 s), so the designer can show the screen as present. The compiler refuses a face that follows something which
+  is not a Nyx, and warns when it follows nothing. owl-avatar asks at start when `OWL_AVATAR_BLOCK` is set, and keeps its
+  env file when it cannot (a screen that cannot ask is still a screen).
+- **The phone is a node (`nyx-phone`).** The phone is on Wi-Fi and asleep until its own wake word fires, so it cannot
+  speak PipeWire; the hub terminates its audio instead. `owlnode/dsp/phone_audio.py` listens on the block's port and,
+  for the length of one turn, carries the phone's microphone into `owl-<id>-mic` and everything wired into
+  `owl-<id>-spk` back to the phone (`NYX1 <key> <rate> <channels>`, mono upmixed to 48 kHz stereo, a bounded reply
+  queue that drops the oldest audio, and the sink drained whenever no phone is connected). The tunnels carry
+  `PR_SET_PDEATHSIG` and SIGTERM is handled, so a stopped block leaves no orphan nodes. Verified against the live
+  graph: 1.2 s of 440 Hz from a fake client arrived at the node at exactly the amplitude sent; 1 s of 660 Hz played
+  into the sink reached the client as 193 KB.
+- **Nyx is a block (`nyx`).** The house's assistant as a block of her own: a Voice assistant with a **room**. Same
+  ports (`listen`, `reply`), same satellite machinery, same `voice.*` controls as `assist`, plus `area` — the Home
+  Assistant area she stands in, which is what makes "turn off the lights" mean this room (the satellite's HA device
+  gets the area, `owl_router` reads it off the satellite that heard the request, and `nyx/room.py` resolves the
+  sentence inside it). Deploying a Nyx with no area warns ("a Nyx needs an area"), and so does a second Nyx in the
+  same room. Converting an `assist` block to it is a type change in place: identical id, label, port and `area` keep
+  the HA device, its pipeline assignment and every wire.
 - **A stream stuck in the PipeWire graph is a health issue (`stalled`).** On 2026-12-05 the hub's unicast sender to
   Sleepy-Owl stopped sending while PipeWire still called it "running" with no error: bedroom voice replies went quiet
   and every check stayed green, because a unicast stream has no packet counter (a second socket on its port would take

@@ -1,0 +1,83 @@
+"""Home Assistant's rooms, for the designer: a Nyx's area should be chosen from the house's list, not typed.
+
+The engine talks to Home Assistant in one direction only — HA connects to the Wyoming port — so nothing here is needed
+for voice. This is for the designer: `GET /api/dsp/ha/areas` answers with the areas Home Assistant holds, so the Room
+field of a Nyx is a list of the rooms that exist instead of a spelling test. A typo in that field is the one mistake that
+silently breaks location: she is a room nobody is in.
+
+The token comes from `OWL_HA_TOKEN` (a long-lived token with read access). Absent, the endpoint says so in one line and
+the designer falls back to free text — a screen with no list is still a screen.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+
+CACHE_S = 60.0
+TIMEOUT_S = 5.0
+
+# Home Assistant's area registry has no REST endpoint (`/api/areas` is a 404 — registries are WebSocket-only), but a
+# template can read it, and /api/template is REST. Tab-separated because an area name cannot contain a tab.
+AREA_TEMPLATE = "{% for a in areas() %}{{ a }}\t{{ area_name(a) }}\n{% endfor %}"
+
+
+class HaError(Exception):
+    """A message safe to show: it never carries the token."""
+
+
+class Areas:
+    """Home Assistant's area list, remembered for a minute (an area changes when someone renames a room, not per click)."""
+
+    def __init__(self, url=None, token=None, log=print):
+        self.url = (url or os.environ.get("OWL_HA_URL") or "").rstrip("/")
+        self.token = token if token is not None else (os.environ.get("OWL_HA_TOKEN") or "")
+        self.log = log
+        self._lock = threading.Lock()
+        self._at = 0.0
+        self._areas = None
+
+    def configured(self):
+        return bool(self.url and self.token)
+
+    def _fetch(self):
+        if not self.url:
+            raise HaError("no Home Assistant address (OWL_HA_URL)")
+        if not self.token:
+            raise HaError("no Home Assistant token (OWL_HA_TOKEN): the room list needs one")
+        body = json.dumps({"template": AREA_TEMPLATE}).encode()
+        req = urllib.request.Request(self.url + "/api/template", data=body, method="POST",
+                                     headers={"Authorization": "Bearer " + self.token,
+                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+                text = (r.read() or b"").decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise HaError("Home Assistant refused the token (401/403): is OWL_HA_TOKEN still valid?")
+            raise HaError(f"Home Assistant said {e.code} for /api/template")
+        except (urllib.error.URLError, OSError) as e:
+            raise HaError(f"Home Assistant is not reachable at {self.url}: {getattr(e, 'reason', e)}")
+        out = []
+        for line in text.splitlines():
+            area_id, _, name = line.partition("\t")
+            area_id, name = area_id.strip(), name.strip()
+            if area_id and name:
+                out.append({"area_id": area_id, "name": name, "floor_id": None})
+        if not out and text.strip():
+            raise HaError("Home Assistant's area template answered something unreadable")
+        out.sort(key=lambda x: str(x["name"]).lower())
+        return out
+
+    def get(self, fresh=False):
+        """The areas, sorted by name. Raises HaError when they cannot be had (and keeps no stale lie)."""
+        with self._lock:
+            if not fresh and self._areas is not None and time.time() - self._at < CACHE_S:
+                return self._areas, True
+            areas = self._fetch()          # a failure leaves the previous list in place, but is reported
+            self._areas = areas
+            self._at = time.time()
+            return areas, False

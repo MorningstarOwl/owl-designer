@@ -90,9 +90,13 @@ function ProcNode({ data, selected }) {
   }
   const summary = Object.entries(t.params || {}).filter(([k, s]) => s.live || s.type === "bool").slice(0, 3).map(([k, s]) => {
     const v = (b.params || {})[k] ?? s.default; return `${s.label || k}: ${typeof v === "boolean" ? (v ? "on" : "off") : v}`; }).join(" · ");
+  const room = (b.params || {}).area || "";        // a Nyx's room: what "here" and "the lights" mean (L1)
   return h("div", { className: `node proc ${t.engine === "voice" ? "voice" : ""} ${selected ? "selected" : ""}` },
-    h("div", { className: "hd" }, h("b", null, b.label || t.label), badge, h("span", { className: "host" }, t.type + (b.host ? " @ " + b.host : ""))),
-    h("div", { className: "sub" }, t.engine === "rtsp" ? rtspSummary(b.params || {}) : t.engine === "stream" ? streamSummary(b) : t.engine === "voice" ? (vb ? `hears ${vb.mic_node || "nothing"} · replies into ${vb.reply_node || "the default speaker"}` : "Home Assistant voice satellite") : (summary || t.description)),
+    h("div", { className: "hd" }, h("b", null, b.label || t.label), badge,
+      room ? h("span", { className: "badge b-ok", title: "the room this assistant is in: \"here\" and \"the lights\" mean this" }, room) : null,
+      h("span", { className: "host" }, t.type + (b.host ? " @ " + b.host : ""))),
+    h("div", { className: "sub" }, t.engine === "rtsp" ? rtspSummary(b.params || {}) : t.engine === "stream" ? streamSummary(b) : t.engine === "voice" ? (vb ? `hears ${vb.mic_node || "nothing"} · replies into ${vb.reply_node || "the default speaker"}` : "Home Assistant voice satellite") : (summary || t.description),
+      t.type === "nyx" && room && (b.params || {}).scope === "house" ? " · may reach the house" : null),
     h("div", { className: "ports" }, rows));
 }
 function BoxNode({ data, selected }) {

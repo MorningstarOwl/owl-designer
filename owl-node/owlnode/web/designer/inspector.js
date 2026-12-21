@@ -97,6 +97,121 @@ function VoiceInfo({ b, voice: primary, voices }) {
     h("p", { className: "help" }, "The wake word and the pipeline are chosen in Home Assistant (Settings → Voice assistants). Push to talk and the wake-word switch are on the Panels page and in HA. Another room's assistant: a second Voice assistant block with its own Wyoming port (add it in HA by the hub's address and that port)."));
 }
 
+function PhoneInfo({ b, deployed, say }) {
+  const [there, setThere] = useState(null);        // null = not asked yet, else the /health answer (or false)
+  const [when, setWhen] = useState(null);
+  const [text, setText] = useState("");
+  const [last, setLast] = useState(null);          // what the phone answered to the last announcement
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    try {
+      const r = await api("GET", `api/dsp/phone/${encodeURIComponent(b.id)}`);
+      setThere(r.health || false);
+      setWhen(Date.now());
+    } catch (e) {
+      setThere(false);
+      setWhen(Date.now());
+      setLast({ err: e.message });
+    }
+  };
+  useEffect(() => { check(); }, [b.id]);
+  const send = async () => {
+    const msg = text.trim();
+    if (!msg) return;
+    setBusy(true);
+    try {
+      const r = await api("POST", "api/dsp/announce", { block: b.id, text: msg });
+      setLast({ ok: `The phone took it${r.phone && r.phone.queued ? ` (“${r.phone.queued}”)` : ""}.` });
+      setText("");
+    } catch (e) {
+      setLast({ err: e.message });                // the phone's own words: 503 "her voice loop isn't running"
+    } finally {
+      setBusy(false);
+    }
+  };
+  const addr = (b.params || {}).address || "";
+  return h("div", { className: "kv", style: { marginTop: 10 } },
+    h("h3", null, "The phone now"),
+    !addr ? h("p", { className: "chip warn", style: { whiteSpace: "normal" } },
+      "No address: set the phone's address above (host:port of its API, 8370 by default) and this block can make her speak on it.")
+      : h("div", null, h("b", null, "At: "), addr, " · ",
+        there === null ? "asking…" : there ? h("span", { className: "badge b-ok" }, "here") : h("span", { className: "badge b-bad" }, "not answering"),
+        when ? h("span", { className: "help", style: { marginLeft: 8 } }, `checked ${ago(when)}`) : null,
+        h("button", { className: "btn", style: { marginLeft: 8, padding: "1px 8px", fontSize: 12 }, onClick: check }, "Check again")),
+    there && h("div", null, h("b", null, "Build: "), there.version || "?",
+      there.battery && there.battery.level != null ? ` · battery ${there.battery.level}%${there.battery.status === "charging" ? ", charging" : ""}` : "",
+      there.uptime_s != null ? ` · up ${Math.floor(there.uptime_s / 3600)} h` : ""),
+    h("label", { style: { marginTop: 8 } }, "Say something on the phone"),
+    h("div", { className: "row", style: { display: "flex", gap: 6 } },
+      h("input", { type: "text", value: text, maxLength: 300, placeholder: "up to 300 characters",
+                   onChange: (e) => setText(e.target.value), onKeyDown: (e) => { if (e.key === "Enter") send(); } }),
+      h("button", { className: "btn primary", disabled: !deployed || busy || !text.trim(), title: deployed ? "" : "Deploy first", onClick: send },
+        busy ? "…" : "▶ Say it")),
+    last ? h("p", { className: last.err ? "chip bad" : "chip ok", style: { whiteSpace: "normal" } }, last.err || last.ok) : null,
+    h("p", { className: "help" }, "The block sends the sentence with the phone's announce token (the least-privileged one: it can make her speak and nothing else). If the phone says “her voice loop isn't running”, the app's voice loop is asleep — that is the phone answering, not the hub."));
+}
+
+function FaceInfo({ b, deployed }) {
+  const [mine, setMine] = useState(undefined);     // undefined = not asked, null = not beating
+  useEffect(() => {
+    let stop = false;
+    const look = async () => {
+      try {
+        const r = await api("GET", "api/dsp/clients");
+        const c = (r.clients || []).find((x) => x.block === b.id);
+        if (!stop) setMine(c || null);
+      } catch (e) {
+        if (!stop) setMine(null);
+      }
+    };
+    look();
+    const t = setInterval(look, 15000);
+    return () => { stop = true; clearInterval(t); };
+  }, [b.id]);
+  return h("div", { className: "kv", style: { marginTop: 10 } },
+    h("h3", null, "The screen now"),
+    mine === undefined ? h("p", { className: "help" }, "asking…")
+      : mine ? h("div", null, h("b", null, "Here: "), `${mine.app || "a client"} on ${mine.host || "?"}`, " · ",
+        mine.stale ? h("span", { className: "badge b-warn" }, `quiet ${mine.age_s} s`) : h("span", { className: "badge b-ok" }, `beating ${mine.age_s} s ago`))
+        : h("p", { className: "help" }, "Not asking (the screen is off, or it has no OWL_AVATAR_BLOCK yet). It takes its parameters from this block when it does."),
+    !b.params || !b.params.nyx ? h("p", { className: "chip warn", style: { whiteSpace: "normal" } }, "No Nyx named: this screen follows the primary assistant by default.") : null,
+    h("p", { className: "help" }, "The face asks this block what it should be: which Nyx it belongs to, which alarm block rings, which entity carries her mood. Change it here, then restart the face (or it picks the change up within half a minute for the next start)."));
+}
+
+function AreaSelect({ value, onChange, label }) {
+  const [areas, setAreas] = useState(null);        // null = asking, [] = Home Assistant has none to give
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = async (fresh) => {
+    setBusy(true);
+    try {
+      const r = await api("GET", "api/dsp/ha/areas" + (fresh ? "?fresh=1" : ""));
+      setAreas(r.areas || []);
+      setErr("");
+    } catch (e) {
+      setAreas([]);
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { load(false); }, []);
+  const list = areas || [];
+  const known = list.some((a) => a.name === value);
+  return h("div", null,
+    h("label", null, label, " ", h("button", { className: "btn", style: { padding: "0 6px", fontSize: 11, marginLeft: 4 },
+      disabled: busy, title: "Ask Home Assistant again (the list is a minute old at most)", onClick: () => load(true) }, busy ? "…" : "⟳")),
+    list.length ? h("select", { value: value || "", onChange: (e) => onChange(e.target.value) },
+      h("option", { value: "" }, "— no room —"),
+      list.map((a) => h("option", { key: a.area_id || a.name, value: a.name }, a.name)),
+      value && !known ? h("option", { value }, `${value} (not in Home Assistant)`) : null)
+      // free text when there is no list: a room that HA has not got yet must not be unpickable
+      : h("input", { type: "text", value: value || "", placeholder: areas === null ? "asking Home Assistant…" : "(type a room)",
+                     onChange: (e) => onChange(e.target.value) }),
+    err ? h("div", { className: "help" }, `Home Assistant's rooms are not available: ${err}`) : null,
+    list.length ? h("div", { className: "help" }, `${list.length} rooms from Home Assistant. This is the room "here" and "the lights" mean.`) : null);
+}
+
 export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say, sums }) {
   const trigger = (action) => api("POST", "api/dsp/controls/set", { key: `${b.id}.${action}` }).catch((e) => say && say(e.message, true));
   return h("div", { className: "insp" },
@@ -114,7 +229,8 @@ export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hu
       const v = (b.params || {})[k] ?? s.default;
       const set = (nv) => (s.live && deployed && run ? liveSet(b.id, k, nv) : setParam(b.id, k, nv));
       let ctl;
-      if (s.type === "text") ctl = [h("label", { key: "l" }, s.label || k), h(TextParam, { key: "t", value: v || "", secret: !!s.secret, onChange: set })];
+      if (s.options_from === "ha_areas") ctl = h(AreaSelect, { key: "a", value: v || "", onChange: set, label: s.label || k });
+      else if (s.type === "text") ctl = [h("label", { key: "l" }, s.label || k), h(TextParam, { key: "t", value: v || "", secret: !!s.secret, onChange: set })];
       else if (s.type === "sound") ctl = [h("label", { key: "l" }, s.label || k, s.live ? " " : null, s.live ? h("span", { className: "badge b-ok" }, "live") : null),
         h("select", { key: "s", value: v || "", onChange: (e) => set(e.target.value) }, h("option", { value: "" }, (sounds || []).length ? "— choose a sound —" : "— the library is empty —"),
           (sounds || []).map((x) => h("option", { key: x.name, value: x.name }, x.name)), v && !(sounds || []).some((x) => x.name === v) ? h("option", { value: v }, `${v} (not in the library)`) : null)];
@@ -131,6 +247,8 @@ export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hu
         title: deployed ? `${b.id}.${tr.id}` : "Deploy first" }, tr.id === "play" ? `▶ ${tr.label}` : tr.id === "stop" ? `■ ${tr.label}` : tr.label))) : null,
     (t.triggers || []).length ? h("p", { className: "help" }, `Also Panels buttons, Home Assistant buttons and the API: ${t.triggers.map((tr) => `${b.id}.${tr.id}`).join(", ")}.`) : null,
     t.engine === "voice" && h(VoiceInfo, { b, voice, voices }),
+    t.engine === "phone" && h(PhoneInfo, { b, deployed, say }),
+    t.engine === "client" && h(FaceInfo, { b, deployed }),
     t.engine === "rtsp" && h(RtspPreview, { b, deployed }),
     // ids, stable control keys and PipeWire node names: what the API, Home Assistant and debugging need, not the room
     h("details", { className: "adv" }, h("summary", null, "Advanced"),

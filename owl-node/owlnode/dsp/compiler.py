@@ -71,6 +71,7 @@ class Desired:
         self.raw_patches = {}        # receiver id -> {block, path, label, latency_ms, wire}: IS-05 patch with our own SDP
         self.rx_latency = {}         # owl AES67 receiver id -> playout latency (ms) the design sets (else the node's own)
         self.streams = {}            # Stream out blocks (engine stream): block id -> {path, port, label} (HTTP on the hub)
+        self.clients = {}            # Client blocks (engine client, e.g. the face): block id -> {block, label, host, nyx, params}
 
     def share(self, host, design_name):
         return self.shares.setdefault(host, new_share(host, design_name))
@@ -224,14 +225,59 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 d.errors.append(f"block {bid} ({ctx.label}): Wyoming port {vport} is already {other['label']}'s; give each "
                                 f"voice assistant its own port")
                 continue
+            aliases = [a.strip() for a in str(ctx.params.get("aliases") or "").split(",") if a.strip()]
+            scope = str(ctx.params.get("scope") or "room").strip() or "room"
             d.voices[bid] = {"block": bid, "label": ctx.label, "port": vport, "area": (ctx.params.get("area") or "").strip() or None,
+                             "aliases": aliases, "scope": scope,
                              "mic": None, "reply": None,
                              "mic_wire": None, "reply_wire": None}
+            if bt.type == "nyx":
+                # A Nyx is the house's assistant with a room: without one, "the lights" has nowhere to resolve into and
+                # owl_router can only hand the agent the sentence as it was said. Deploy still runs (the assistant
+                # works, she just has no room), so this is a warning, not an error.
+                mine = (ctx.params.get("area") or "").strip()
+                if not mine:
+                    d.warnings.append(f"block {bid} ({ctx.label}): a Nyx needs an area — with none, \"the lights\" has "
+                                      f"no room to mean (set Room in the block's settings)")
+                    if aliases:
+                        d.warnings.append(f"block {bid} ({ctx.label}): aliases ({', '.join(aliases)}) point at a room, "
+                                          f"but no Room is set — nothing for them to mean")
+                    if scope == "house":
+                        d.warnings.append(f"block {bid} ({ctx.label}): \"all the lights reaches the house\" needs a "
+                                          f"Room: without one she is not in a place that may reach")
+                else:
+                    twin = next((v for v in d.voices.values() if v["area"] and v["area"].lower() == mine.lower()
+                                 and v["block"] != bid), None)
+                    if twin:
+                        d.warnings.append(f"block {bid} ({ctx.label}): {twin['label']} is already the Nyx in "
+                                          f"{twin['area']} — two assistants listening in one room")
+                # one word, two rooms: whichever satellite owl_router happens to see first would win
+                for other in list(d.voices.values()):
+                    shared = set(aliases) & set(other.get("aliases") or [])
+                    if other["block"] != bid and shared:
+                        d.warnings.append(f"block {bid} ({ctx.label}): {', '.join(sorted(shared))} already means "
+                                          f"{other.get('area') or other.get('label') or other['block']}")
             if vport == VOICE_PRIMARY_PORT:
                 d.voice = d.voices[bid]
         blocks[bid] = {"type": bt, "ctx": ctx, "nodes": nm, "ports": bt.ports(ctx.params), "host": host}
         d.block_host[bid] = host
         if bt.engine == "voice":
+            continue
+        if bt.engine == "client":
+            # A client is a program that belongs to a block but runs elsewhere (the face on parliament's screen): no
+            # nodes, no process on the hub. It asks /api/dsp/client what it should be, and the deployed design answers —
+            # `nyx` names the assistant it belongs to, and everything else is the block's own parameters.
+            d.clients[bid] = {"block": bid, "label": ctx.label, "host": host,
+                              "nyx": (ctx.params.get("nyx") or "").strip() or None,
+                              "params": dict(ctx.params)}
+            continue
+        if bt.engine == "phone":
+            if host != hub:
+                d.errors.append(f"block {bid}: a Nyx phone runs on the hub only (its output can be wired to any room)")
+                continue
+            d.procs[bid] = bt.render_conf(ctx)          # phone_audio.py: the socket and the two pipe-tunnel nodes
+            d.block_nodes[bid] = bt.node_names(ctx)
+            d.block_outputs[bid] = []
             continue
         if bt.engine == "device":
             m = inv.match_node(host, bt.match) if hasattr(inv, "match_node") else None
@@ -294,6 +340,14 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             sh["block_nodes"][bid] = bt.node_names(ctx)
         d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), bool(nm[pid].get("monitor"))) for pid in nm if nm[pid]["dir"] == "out"]
     # wires are known by their id (status, the canvas, deleting one): two wires with one id are refused like two blocks
+    for c in d.clients.values():
+        if not c["nyx"]:
+            d.warnings.append(f"block {c['block']} ({c['label']}): a face with no Nyx follows nothing — name the "
+                              f"assistant it belongs to (its Nyx in this design)")
+        elif c["nyx"] not in blocks:
+            d.errors.append(f"block {c['block']} ({c['label']}): it follows {c['nyx']}, which is not a block of this design")
+        elif c["nyx"] not in d.voices:
+            d.errors.append(f"block {c['block']} ({c['label']}): it follows {c['nyx']}, which is not a Nyx (a voice block)")
     d.errors += duplicate_wire_ids(design)
 
     def endpoint(ref, role):

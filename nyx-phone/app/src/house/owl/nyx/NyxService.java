@@ -48,6 +48,11 @@ public class NyxService extends Service {
         api = new ApiServer(this, 8370);
         api.start();
         house.owl.nyx.voice.Brain.start(this);
+        // Her voice starts with the service, not with the app being in front: an HA announcement must be spoken
+        // after a reboot, and speaking needs audio out only (no mic type here, so no microphone foreground
+        // type). Tts.load() is a no-op when it is already loading or ready; ACTION_EARS adds the ears and the
+        // wake word later, when the home screen shows.
+        house.owl.nyx.voice.Tts.get(this).load();
     }
 
     @Override

@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit
 from .. import VERSION, config
 from ..config import atomic_write, read_json
 from .deploy import DeployError
+from .rooms import rooms_payload
 
 CONF = os.path.join(config.STATE_DIR, "mqtt.json")
 PUBLISHED = os.path.join(config.STATE_DIR, "dsp-mqtt.json")
@@ -310,6 +311,7 @@ class Bridge(threading.Thread):
             self._pub(f"{self.base}/preset/state", lst["last_preset"], retain=True)
         for st in lst.get("voices") or ([lst["voice"]] if lst.get("voice") else []):   # 0.14: one per room's satellite
             self.publish_voice(st)
+        self.publish_rooms(lst)
         self._last_meter, self._last_sys, self._last_stream = {}, {}, {}
         self.publish_meters(lst["meter_values"])
         self.publish_system(lst["system"], force=True)
@@ -321,6 +323,11 @@ class Bridge(threading.Thread):
         if isinstance(v, float):
             return f"{v:.6g}"
         return "" if v is None else str(v)
+
+    def publish_rooms(self, lst):
+        """The rooms and their spoken names, retained: owl_router subscribes and uses them for location."""
+        voices = lst.get("voices") or ([lst["voice"]] if lst.get("voice") else [])
+        self._pub(f"{self.base}/rooms", rooms_payload(self.hub, voices), retain=True, qos=1)
 
     def publish_voice(self, st):
         p = st.get("prefix") or "voice"           # voice (the original satellite) or voice.<block> (another room's)

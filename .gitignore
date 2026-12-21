@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .ruff_cache/
+
+# the phone app builds here; 417 MB of APK intermediates must never be committed
+nyx-phone/app/build/

@@ -22,7 +22,9 @@ import pygame
 
 from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
+from .link import DesignLink, apply
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
+from .neon import NeonBorder
 from . import soft
 from .scenes import BY_NAME, PLACEHOLDERS
 from .weather import HomeAssistant
@@ -457,6 +459,9 @@ def args():
     ap = argparse.ArgumentParser(prog="owl_avatar")
     ap.add_argument("--engine", default=os.environ.get("OWL_AVATAR_ENGINE", "127.0.0.1:8362"))
     ap.add_argument("--satellite", default=os.environ.get("OWL_AVATAR_SATELLITE", ""))
+    ap.add_argument("--block", default=os.environ.get("OWL_AVATAR_BLOCK", ""),
+                    help="the id of this screen's block in the design (the hub then says which Nyx it follows, "
+                         "which alarm block rings and which entity carries her mood)")
     ap.add_argument("--night", default=os.environ.get("OWL_AVATAR_NIGHT", "22:00-07:00"))
     ap.add_argument("--day-brightness", type=float, default=float(os.environ.get("OWL_AVATAR_DAY_BRIGHTNESS", "1.0")))
     ap.add_argument("--night-brightness", type=float, default=float(os.environ.get("OWL_AVATAR_NIGHT_BRIGHTNESS", "0.04")))
@@ -507,11 +512,12 @@ def make_director(rig, night=None, weather=None, placeholders=False, rng=None):
                     scene_ok=lambda sc: placeholders or rig.has_frames(sc.frames))
 
 
-def home_assistant():
+def home_assistant(mood_entity=None):
     hot = os.environ.get("OWL_AVATAR_HOT", "")
     return HomeAssistant(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
                          weather=os.environ.get("OWL_AVATAR_WEATHER", ""), hot=float(hot) if hot else None,
-                         mood_entity=os.environ.get("OWL_AVATAR_MOOD_ENTITY", ""), log=log)
+                         mood_entity=(os.environ.get("OWL_AVATAR_MOOD_ENTITY", "") if mood_entity is None else mood_entity),
+                         log=log)
 
 
 def make_ribbon():
@@ -537,6 +543,7 @@ def shots(out, art="auto"):
              ("happy", ["responding", "wake"], False, False, 0.6), ("cheer", ["responding", "wake"], False, False, 1.0), ("oops", ["processing", "error"], False, False, 0.6),
              ("offline", [None], False, False, 0.6), ("night-awake", ["listening"], True, False, 4),
              ("asleep", ["wake"], True, False, 40)]
+    held = {}
     for name, states, night, tap, hold in cases:
         d = Director(night=(lambda now: True) if night else None, rng=random.Random(3 if name == "cheer" else 4))   # the same stills every run (3: an excited ending)
         t = 1000.0
@@ -555,8 +562,14 @@ def shots(out, art="auto"):
         rig.cur = rig.place = None                    # no cross-fade in a still
         rig.fx.clear()
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, night))
+        if states[-1] == "listening":                 # her neon border (neon.py), settled into its glow
+            neon = NeonBorder(random.Random(4))
+            neon.draw(surf, t - hold)                 # (lays it out, so the burst knows the edge's length)
+            neon.start(t - hold)
+            neon.draw(surf, t, p.dim)
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: mood {p.mood}, dim {p.dim:.2f}, frame {p.frame}, fx {p.layers.get('fx')}")
+        held[name] = (p, t)
     # the idle scenes (with stand-ins where no picture is drawn yet): name, scene, seconds in, extra
     scenes = [("scene-coffee", "coffee", 4, None), ("scene-coffee-sip", "coffee", 1.0, "action"),
               ("scene-music", "music", 6, None), ("scene-dance", "dance", 6, None),
@@ -565,6 +578,22 @@ def shots(out, art="auto"):
               ("scene-snack-bite", "snack", 0.6, "action"), ("twirl", "coffee", 0.6, "twirl"),
               ("wake-coffee", "coffee", 3, "wake")]
     moods = [None, "cozy", None, "playful", None, "sleepy", None, None, "happy", None, None, None]
+    # the neon border's flash, the moment she hears "Hey Nyx"
+    p, t = held["calm"]
+    for name, secs in (("neon-flash", 0.12), ("neon-glow", 1.5)):
+        rig.cur = rig.place = None
+        rig.fx.clear()
+        rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
+        neon = NeonBorder(random.Random(4))
+        neon.draw(surf, t)
+        neon.start(t)
+        tt = t
+        while tt < t + secs:                          # step it, so the steady sparkles spawn as they would live
+            tt += 1 / 30
+            neon.draw(surf.copy(), tt)
+        neon.draw(surf, tt)
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+        log(f"{name}: {len(neon.sparks)} sparkles")
     for (name, scene, secs, extra), mood in zip(scenes, moods):
         d = make_director(rig, placeholders=True, rng=random.Random(5))
         t = 1000.0
@@ -667,16 +696,32 @@ def main():
     pygame.mouse.set_visible(False)
     rig = Rig(a.art)
     host, _, port = a.engine.rpartition(":")
+    # The design owns the face. If this screen has a block, ask the hub who she is for — and keep asking: the same call
+    # is the heartbeat, so the designer shows the screen as present. No answer, no block: the env file, as before.
+    link = None
+    satellite = a.satellite
+    alarm_block = os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1")
+    mood_entity = os.environ.get("OWL_AVATAR_MOOD_ENTITY", "")
+    if a.block and not a.demo:
+        link = DesignLink(f"{host or '127.0.0.1'}:{port or 8362}", a.block, log=log)
+        view = link.wait()
+        if view:
+            satellite, alarm_block, mood_entity = apply(view, satellite, alarm_block, mood_entity)
+            log(f"design: {a.block} is Nyx {view.get('nyx')} in {view.get('area') or 'no room'} "
+                f"(voice port {view.get('voice_port')}), alarm block {alarm_block!r}")
+        else:
+            log(f"design: no answer for {a.block} ({link.error}); using the env file")
+        link.start()
     if a.demo:
         feed = DemoFeed(time.time())
     else:
-        feed = VoiceFeed(host or "127.0.0.1", int(port or 8362), satellite=a.satellite or None, log=log)
+        feed = VoiceFeed(host or "127.0.0.1", int(port or 8362), satellite=satellite or None, log=log)
         feed.start()
     night = night_hours(a.night)
-    ha = home_assistant()
+    ha = home_assistant(mood_entity)
     ha.start()
     book = AlarmBook(os.environ.get("OWL_AVATAR_TIMERS", "http://192.168.1.212:8654"),
-                     f"{host or '127.0.0.1'}:{port or 8362}", os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1"), log=log)
+                     f"{host or '127.0.0.1'}:{port or 8362}", alarm_block, log=log)
     book.start()
     control = TimerControl(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
                            os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
@@ -685,6 +730,7 @@ def main():
     ribbon = make_ribbon()
     cards = TimerCards(screen.get_size(), bottom=TIMER_BOTTOM)
     backlight = Backlight()
+    neon = NeonBorder()                               # the sparkling pink edge while she listens (as on the phone)
     clock = pygame.time.Clock()
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
     last_play_check, last_cards, last_timers = 0.0, None, ()
@@ -743,6 +789,7 @@ def main():
             last_refusal = feed.refused_at
             director.oops(now)
         pose = director.pose(now, v, connected)
+        neon.follow(connected and v.get("state") == "listening", now)   # the engine's state: at once, before her face
         alarm_ui.tick(now)
         # the voice timers (the engine's voice status): their countdown cards; a finished one the engine rings the alarm
         # block for is shown by the alarm's Stop card ("Time's up!") instead of its own card
@@ -772,15 +819,16 @@ def main():
         rig.use_outfit(pose.outfit)
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
         k = (pose.key(), alarm_ui.key(now))
-        busy = rig.busy(pose) or alarm_ui.busy(now)
+        busy = rig.busy(pose) or alarm_ui.busy(now) or neon.active(now)
         if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
             rig.draw(screen, pose, now, rs)
             if cs is not None:
                 screen.blit(cs, (0, 0))                     # over her (and the night's dimming), under the alarm UI
             alarm_ui.draw(screen, now, night=bool(night and night(now)))
+            neon.draw(screen, now, pose.dim)                # last, over everything
             pygame.display.flip()
             last_key, last_ribbon, last_cards = k, rs, cs
-        fps = 30 if rig.fading or pose.twirl is not None or rig.moving() else 20 if busy else pose.fps
+        fps = 30 if rig.fading or pose.twirl is not None or rig.moving() or neon.active(now) else 20 if busy else pose.fps
         step = frame_interval([t for t in timers if alarm_ui.timer is None or not t.get("ringing")])
         clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()

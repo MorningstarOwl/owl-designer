@@ -413,6 +413,15 @@ class BlockType:
                     "--desc", f"{ctx.label}: in", "--block", ctx.id, "--path", stream_path(p.get("path"), ctx.id),
                     "--port", str(int(p.get("port") or 8370)), "--buffer-ms", str(int(p.get("buffer_ms") or 80))]
             return CMD_PREFIX + json.dumps(argv)
+        if self.engine == "phone":
+            p = ctx.params
+            argv = [sys.executable, "-u", "-m", "owlnode.dsp.phone_audio",
+                    "--node-mic", f"owl-{ctx.id}-mic", "--node-spk", f"owl-{ctx.id}-spk",
+                    "--desc", ctx.label, "--block", ctx.id,
+                    "--port", str(int(p.get("port") or 10710)),
+                    "--key-file", str(p.get("key_file") or "/etc/owl-node/phone.key"),
+                    "--latency", str(int(p.get("latency_ms") or 80))]
+            return CMD_PREFIX + json.dumps(argv)
         if self.engine != "pipewire":
             return ""
         s = COMMON + render(self.conf, ctx) + "\n]\n"

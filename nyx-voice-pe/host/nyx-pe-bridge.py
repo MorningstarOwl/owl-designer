@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bridge between the Nyx Voice PE's control port and parliament's Nyx. Standard library only.
 
-  ring   follows the living room satellite's state from the hub engine (listening, thinking, speaking)
+  ring   follows the living room satellite's state from the hub engine (listening, thinking, speaking),
+         thinking and the volume arc in their own colour (hot pink) rather than the listening violet
   dial   steps the Voice PE speaker's PipeWire volume and shows it on the ring
   button tap = talk to Nyx (the same push-to-talk as tapping the avatar)
   night  dims the ring in the avatar's night window
@@ -24,6 +25,9 @@ SINK = os.environ.get("NYX_PE_SINK", "Nyx_Voice_PE")
 NIGHT = os.environ.get("NYX_PE_NIGHT") or os.environ.get("OWL_AVATAR_NIGHT") or "22:00-07:00"
 BRIGHT_DAY = int(os.environ.get("NYX_PE_BRIGHT_DAY", "60"))
 BRIGHT_NIGHT = int(os.environ.get("NYX_PE_BRIGHT_NIGHT", "8"))
+# Thinking and the volume arc get their own ring colour (hot pink) so those two states never look like listening.
+# Empty string keeps the firmware default, i.e. the ring colour everywhere.
+ACCENT = os.environ.get("NYX_PE_ACCENT", "255 20 147")
 
 LED_FOR_STATE = {"listening": "listen", "processing": "think", "responding": "speak"}
 
@@ -168,13 +172,14 @@ def serve(port, feed):
     sink = None
     last_led = None
     last_bri = None
+    last_accent = None
     while True:
         for line in port.lines(0.1):
             if line.startswith("#"):
                 log("pe", line[1:].strip())
             elif line.startswith("hello"):
                 log("pe", line)
-                last_led = last_bri = None          # a fresh boot: re-send everything
+                last_led = last_bri = last_accent = None   # a fresh boot: re-send everything
             elif line.startswith("dial "):
                 sink = sink or pw_sink()
                 if sink:
@@ -193,6 +198,9 @@ def serve(port, feed):
             elif line.startswith(("mute ", "jack ", "btn ", "stats", "pong")):
                 log("pe", line)
         st, connected = feed.snapshot() if feed else ({}, False)
+        if ACCENT and ACCENT != last_accent:
+            port.send(f"accent {ACCENT}")
+            last_accent = ACCENT
         led = LED_FOR_STATE.get(st.get("state"), "idle") if connected else "idle"
         if led != last_led:
             port.send(f"led {led}")

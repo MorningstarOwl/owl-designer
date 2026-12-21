@@ -65,6 +65,18 @@ Whisplay: the Voice PE's own speaker tops out too quietly (her reply already pea
 volume range reaches +12 dB, past which it only clips). With no audio through the Voice PE the ring breathes
 while she speaks. Owl's `aec1` (reference `vrep|out`) does the echo cancelling; the XMOS AEC has nothing to cancel.
 
+Ring colours: listening, speaking, errors and boot use the base colour (`rgb <r> <g> <b>`, default Nyx violet
+140/60/255 — the one that reads as blue-violet after the firmware's gamma). **Thinking and the volume arc use a
+separate accent colour**, set by the new `accent <r> <g> <b>` serial command and by `NYX_PE_ACCENT` on the bridge
+(default `255 20 147`, hot pink; set it empty to keep one colour everywhere). That is why the ring goes pink
+while she is thinking and while you turn the dial, and stays violet while she listens or speaks.
+
+Brightness: `bri <0-100>` is applied as a duty cycle *after* the 2.2 gamma, not before it. Multiply-before-gamma
+double-dims and rounds dim values to zero — at the 8% night brightness every channel came out 0, which also cut
+the LED power rail, so the ring looked dead whenever it mattered. If the ring ever looks dark, `dump` answers with
+the 12 pixels actually being driven (`# px bri=8 mode=2 03000b ...`), which tells you whether it is the firmware,
+the brightness or the strip. Idle is deliberately all-zero and unpowered.
+
 `host/51-nyx-voice-pe.conf` (WirePlumber, `~/.config/wireplumber/wireplumber.conf.d/`) gives the Voice PE bigger
 ALSA periods. **Restarting WirePlumber on parliament stalls on the AES67 nodes and leaves every ALSA node without
 ports** (the living room voice goes deaf): restart `owl-node-audio-1` right after (`sudo docker restart

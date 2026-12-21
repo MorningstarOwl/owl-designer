@@ -1,0 +1,40 @@
+# Nyx: the house's assistant in this room, as a block.
+#
+# She is a Voice assistant (a Wyoming satellite Home Assistant's Assist connects to) plus her identity: the room she
+# stands in, and — as they land — the face that follows her and the phone that is the same Nyx elsewhere. No PipeWire
+# process of its own: the two wires ARE her configuration, exactly like `assist`:
+#   listen  what she hears: wire the AEC's "clean mic" here (or any source, e.g. a mic for a quick test).
+#   reply   where her spoken answers, her wake cue and her timer alarm play: the ducker's "sidechain" so the music
+#           dips, or straight to a speaker.
+#
+# `area` is the whole point of this block. It is the Home Assistant area she stands in, and it is what makes "turn off
+# the lights" mean this room: the satellite's HA device gets that area, `owl_router` reads it off the satellite that
+# heard the request, resolves the sentence inside that area (`nyx/room.py`), and otherwise hands the agent one line —
+# `[room: <area>] …`. A Nyx with no area is a Nyx nobody can locate: the Deploy dialog warns.
+#
+# Hub only, one per room (0.14): each block is its own Wyoming satellite on its own port and its own HA device. The one
+# on 10700 (OWL_VOICE_PORT) is the hub's original satellite: its controls are voice.*, its wake switch is the one it
+# always had. Another block gets voice.<block id>.* and an HA device of its own.
+#
+# Converting an `assist` block to this one is a type change in place: same id, label, port and `area` keep the HA
+# device (and its pipeline assignment) and every wire, because the port ids are identical.
+type: nyx
+label: Nyx
+group: Voice
+description: The house's assistant in this room. Wire what she hears into "listen" (the AEC's clean mic) and where she speaks into "reply" (the ducker's sidechain). Her area is the room "the lights" means.
+engine: voice
+inputs:
+  - {id: listen, label: "listen (clean mic)", channels: 1}
+outputs:
+  - {id: reply, label: "reply (spoken answers)", channels: 1}
+params:
+  port: {label: Wyoming port, type: int, default: 10700, min: 1024, max: 65535,
+         help: "The TCP port Home Assistant's Wyoming integration connects to. 10700 is the hub's original assistant; give each other room's Nyx her own (10701, 10702, ...) and add her in HA by the hub's address and this port, or from Discovered."}
+  area: {label: Room, type: text, default: "", options_from: ha_areas,
+         help: "The Home Assistant area she stands in (e.g. Master Bedroom). This is the room 'here', 'the lights' and a request that names no room mean. Empty = she has no room, and a Deploy warning says so."}
+  aliases: {label: Other names for this room, type: text, default: "",
+            help: "Comma-separated words that also mean this room: 'bedroom, our room'. 'Here' and 'in here' are automatic. A request that names one of them is a request about this room, from anywhere in the house."}
+  scope: {label: How far she may reach, type: select, options: [room, house], default: room,
+          help: "room = 'all the lights' said here means this room's, and a house-wide request is refused; house = 'all the lights' said here reaches every light in the house."}
+restart_on: []
+nodes: {}

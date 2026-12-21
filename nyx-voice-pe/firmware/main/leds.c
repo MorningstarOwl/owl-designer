@@ -2,6 +2,7 @@
 // mode. Logical LED 0 is at 12 o'clock and the ring runs clockwise (physical 7..11 then 0..6, as the stock
 // firmware's "partition" light).
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "board.h"
@@ -24,8 +25,12 @@ static volatile int64_t s_mode_since;
 static volatile int s_vol_pct = -1;
 static volatile int64_t s_vol_until;
 static volatile uint8_t s_r = 140, s_g = 60, s_b = 255;  // Nyx violet
+// Thinking and the volume arc use their own colour so the two states a person is most likely to be staring at can be
+// told apart from listening/speaking at a glance. Defaults to the base colour, so an old host is unaffected.
+static volatile uint8_t s_ar = 140, s_ag = 60, s_ab = 255;
 static volatile float s_bri = 0.6f;
 static volatile bool s_muted;
+static volatile bool s_dump;   // one-shot: report the frame we are driving
 
 static int phys(int logical) { return (logical + 7) % LED_COUNT; }
 
@@ -34,6 +39,18 @@ void leds_rgb(uint8_t r, uint8_t g, uint8_t b)
     s_r = r;
     s_g = g;
     s_b = b;
+}
+
+void leds_accent(uint8_t r, uint8_t g, uint8_t b)
+{
+    s_ar = r;
+    s_ag = g;
+    s_ab = b;
+}
+
+void leds_dump(void)
+{
+    s_dump = true;
 }
 
 void leds_brightness(int pct)
@@ -80,6 +97,7 @@ static void put(float px[LED_COUNT][3], int i, float r, float g, float b)
 static void render(float px[LED_COUNT][3], float t)
 {
     float R = s_r / 255.0f, G = s_g / 255.0f, B = s_b / 255.0f;
+    float AR = s_ar / 255.0f, AG = s_ag / 255.0f, AB = s_ab / 255.0f;
     float age = (esp_timer_get_time() - s_mode_since) / 1e6f;
     memset(px, 0, sizeof(float) * LED_COUNT * 3);
     switch (s_mode) {
@@ -108,7 +126,7 @@ static void render(float px[LED_COUNT][3], float t)
             float d2 = fmodf(head + LED_COUNT / 2 - i + LED_COUNT, LED_COUNT);
             float d = d1 < d2 ? d1 : d2;
             float a = d < 3 ? (1 - d / 3) : 0.05f;
-            put(px, i, R * a, G * a, B * a);
+            put(px, i, AR * a, AG * a, AB * a);
         }
         break;
     }
@@ -131,7 +149,7 @@ static void render(float px[LED_COUNT][3], float t)
         float lit = s_vol_pct / 100.0f * LED_COUNT;
         for (int i = 0; i < LED_COUNT; i++) {
             float a = fminf(1.0f, fmaxf(0.0f, lit - i));
-            put(px, i, R * a + 0.04f, G * a + 0.04f, B * a + 0.04f);
+            put(px, i, AR * a + 0.04f, AG * a + 0.04f, AB * a + 0.04f);
         }
         if (s_vol_pct == 0) put(px, 0, 1, 0, 0);
     }
@@ -149,15 +167,27 @@ static void led_task(void *arg)
         float t = esp_timer_get_time() / 1e6f;
         render(px, t);
         bool any = false;
+        uint8_t frame[LED_COUNT][3];
+        // Gamma 2.2 for the eye, then brightness as duty cycle. Dimming *after* the gamma is what keeps a dim ring
+        // visible: multiplying before it rounded every channel at night brightness down to 0, which also cut the LED
+        // power rail and left the ring looking dead. 0.55 gives bri 60 the same 84/255 duty the old pipeline drew,
+        // so daytime looks unchanged while night (bri 8) now glows ~11/255 instead of nothing.
+        float duty = s_bri * 0.55f;
         for (int i = 0; i < LED_COUNT; i++) {
-            // gamma 2.2, overall brightness
-            uint8_t c[3];
             for (int k = 0; k < 3; k++) {
-                float v = powf(fminf(1.0f, fmaxf(0.0f, px[i][k] * s_bri)), 2.2f) * 255.0f;
-                c[k] = (uint8_t)(v + 0.5f);
-                any |= c[k] != 0;
+                float v = powf(fminf(1.0f, fmaxf(0.0f, px[i][k])), 2.2f) * 255.0f * duty;
+                frame[i][k] = (uint8_t)(v + 0.5f);
+                any |= frame[i][k] != 0;
             }
-            led_strip_set_pixel(s_strip, phys(i), c[0], c[1], c[2]);
+            led_strip_set_pixel(s_strip, phys(i), frame[i][0], frame[i][1], frame[i][2]);
+        }
+        if (s_dump) {  // prove what the strip is actually being driven with, without needing eyes on the ring
+            s_dump = false;
+            char line[128];
+            int n = snprintf(line, sizeof line, "# px bri=%d mode=%d", (int)(s_bri * 100), (int)s_mode);
+            for (int i = 0; i < LED_COUNT && n < (int)sizeof line - 8; i++)
+                n += snprintf(line + n, sizeof line - n, " %02x%02x%02x", frame[i][0], frame[i][1], frame[i][2]);
+            ctrl_send_line(line);
         }
         if (any && !powered) {
             gpio_set_level(PIN_LED_POWER, 1);

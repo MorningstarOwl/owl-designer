@@ -4,7 +4,7 @@ life in between (breathing, blinks, glances, a talking mouth). Pure logic, no py
   assistant state          face
   wake (waiting)           calm: blinks, glances around, now and then a cat smile
   idle (wake word off)     drowsy: eyes half closed
-  listening                eyes wide, brows up, little sound arcs, leans in
+  listening                eyes wide, brows up, little sound arcs, leans in (and app.py's neon border, neon.py)
   processing               looks up to the side, thought dots
   responding               talking: the mouth moves, small nods
   a run that ended well    happy (^ ^, grin, a heart) for a moment
