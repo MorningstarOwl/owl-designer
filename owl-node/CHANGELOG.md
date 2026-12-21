@@ -4,6 +4,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The face is a node (`face`, engine `client`).** A program that belongs to a block but runs on a desktop: no ports,
+  no process on the hub. The block carries the parameters the screen should run with — the Nyx it follows, the alarm
+  block that rings, the entity that carries her mood — and `POST /api/dsp/client {block}` answers with them plus that
+  assistant's room and port, from the deployed design. The call is also the heartbeat (`GET /api/dsp/clients`, stale
+  after 90 s), so the designer can show the screen as present. The compiler refuses a face that follows something which
+  is not a Nyx, and warns when it follows nothing. owl-avatar asks at start when `OWL_AVATAR_BLOCK` is set, and keeps its
+  env file when it cannot (a screen that cannot ask is still a screen).
 - **The phone is a node (`nyx-phone`).** The phone is on Wi-Fi and asleep until its own wake word fires, so it cannot
   speak PipeWire; the hub terminates its audio instead. `owlnode/dsp/phone_audio.py` listens on the block's port and,
   for the length of one turn, carries the phone's microphone into `owl-<id>-mic` and everything wired into

@@ -89,6 +89,9 @@ OWL_AVATAR_NIGHT=22:00-07:00
 # the engine and which voice assistant (empty = the primary, the living room's)
 OWL_AVATAR_ENGINE=127.0.0.1:8362
 OWL_AVATAR_SATELLITE=
+# the id of this screen's block in the design: with it, the hub decides which Nyx the face belongs to (and which alarm
+# block rings, and which entity carries her mood) instead of the two settings above
+OWL_AVATAR_BLOCK=
 # backlight levels (0..1), used only when the panel has a backlight we may write
 OWL_AVATAR_DAY_BRIGHTNESS=1.0
 OWL_AVATAR_NIGHT_BRIGHTNESS=0.04

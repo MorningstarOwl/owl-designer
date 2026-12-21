@@ -22,6 +22,7 @@ import pygame
 
 from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
+from .link import DesignLink, apply
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from .neon import NeonBorder
 from . import soft
@@ -458,6 +459,9 @@ def args():
     ap = argparse.ArgumentParser(prog="owl_avatar")
     ap.add_argument("--engine", default=os.environ.get("OWL_AVATAR_ENGINE", "127.0.0.1:8362"))
     ap.add_argument("--satellite", default=os.environ.get("OWL_AVATAR_SATELLITE", ""))
+    ap.add_argument("--block", default=os.environ.get("OWL_AVATAR_BLOCK", ""),
+                    help="the id of this screen's block in the design (the hub then says which Nyx it follows, "
+                         "which alarm block rings and which entity carries her mood)")
     ap.add_argument("--night", default=os.environ.get("OWL_AVATAR_NIGHT", "22:00-07:00"))
     ap.add_argument("--day-brightness", type=float, default=float(os.environ.get("OWL_AVATAR_DAY_BRIGHTNESS", "1.0")))
     ap.add_argument("--night-brightness", type=float, default=float(os.environ.get("OWL_AVATAR_NIGHT_BRIGHTNESS", "0.04")))
@@ -508,11 +512,12 @@ def make_director(rig, night=None, weather=None, placeholders=False, rng=None):
                     scene_ok=lambda sc: placeholders or rig.has_frames(sc.frames))
 
 
-def home_assistant():
+def home_assistant(mood_entity=None):
     hot = os.environ.get("OWL_AVATAR_HOT", "")
     return HomeAssistant(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
                          weather=os.environ.get("OWL_AVATAR_WEATHER", ""), hot=float(hot) if hot else None,
-                         mood_entity=os.environ.get("OWL_AVATAR_MOOD_ENTITY", ""), log=log)
+                         mood_entity=(os.environ.get("OWL_AVATAR_MOOD_ENTITY", "") if mood_entity is None else mood_entity),
+                         log=log)
 
 
 def make_ribbon():
@@ -691,16 +696,32 @@ def main():
     pygame.mouse.set_visible(False)
     rig = Rig(a.art)
     host, _, port = a.engine.rpartition(":")
+    # The design owns the face. If this screen has a block, ask the hub who she is for — and keep asking: the same call
+    # is the heartbeat, so the designer shows the screen as present. No answer, no block: the env file, as before.
+    link = None
+    satellite = a.satellite
+    alarm_block = os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1")
+    mood_entity = os.environ.get("OWL_AVATAR_MOOD_ENTITY", "")
+    if a.block and not a.demo:
+        link = DesignLink(f"{host or '127.0.0.1'}:{port or 8362}", a.block, log=log)
+        view = link.wait()
+        if view:
+            satellite, alarm_block, mood_entity = apply(view, satellite, alarm_block, mood_entity)
+            log(f"design: {a.block} is Nyx {view.get('nyx')} in {view.get('area') or 'no room'} "
+                f"(voice port {view.get('voice_port')}), alarm block {alarm_block!r}")
+        else:
+            log(f"design: no answer for {a.block} ({link.error}); using the env file")
+        link.start()
     if a.demo:
         feed = DemoFeed(time.time())
     else:
-        feed = VoiceFeed(host or "127.0.0.1", int(port or 8362), satellite=a.satellite or None, log=log)
+        feed = VoiceFeed(host or "127.0.0.1", int(port or 8362), satellite=satellite or None, log=log)
         feed.start()
     night = night_hours(a.night)
-    ha = home_assistant()
+    ha = home_assistant(mood_entity)
     ha.start()
     book = AlarmBook(os.environ.get("OWL_AVATAR_TIMERS", "http://192.168.1.212:8654"),
-                     f"{host or '127.0.0.1'}:{port or 8362}", os.environ.get("OWL_AVATAR_ALARM_BLOCK", "alarm1"), log=log)
+                     f"{host or '127.0.0.1'}:{port or 8362}", alarm_block, log=log)
     book.start()
     control = TimerControl(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
                            os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)

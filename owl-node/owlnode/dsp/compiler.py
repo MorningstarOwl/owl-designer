@@ -71,6 +71,7 @@ class Desired:
         self.raw_patches = {}        # receiver id -> {block, path, label, latency_ms, wire}: IS-05 patch with our own SDP
         self.rx_latency = {}         # owl AES67 receiver id -> playout latency (ms) the design sets (else the node's own)
         self.streams = {}            # Stream out blocks (engine stream): block id -> {path, port, label} (HTTP on the hub)
+        self.clients = {}            # Client blocks (engine client, e.g. the face): block id -> {block, label, host, nyx, params}
 
     def share(self, host, design_name):
         return self.shares.setdefault(host, new_share(host, design_name))
@@ -247,6 +248,14 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
         d.block_host[bid] = host
         if bt.engine == "voice":
             continue
+        if bt.engine == "client":
+            # A client is a program that belongs to a block but runs elsewhere (the face on parliament's screen): no
+            # nodes, no process on the hub. It asks /api/dsp/client what it should be, and the deployed design answers —
+            # `nyx` names the assistant it belongs to, and everything else is the block's own parameters.
+            d.clients[bid] = {"block": bid, "label": ctx.label, "host": host,
+                              "nyx": (ctx.params.get("nyx") or "").strip() or None,
+                              "params": dict(ctx.params)}
+            continue
         if bt.engine == "device":
             m = inv.match_node(host, bt.match) if hasattr(inv, "match_node") else None
             d.devices[bid] = {"host": host, "match": bt.match, "node": m["node"] if m else None, "label": ctx.label,
@@ -308,6 +317,14 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             sh["block_nodes"][bid] = bt.node_names(ctx)
         d.block_outputs[bid] = [(pid, nm[pid]["node"], nm[pid].get("ports"), bool(nm[pid].get("monitor"))) for pid in nm if nm[pid]["dir"] == "out"]
     # wires are known by their id (status, the canvas, deleting one): two wires with one id are refused like two blocks
+    for c in d.clients.values():
+        if not c["nyx"]:
+            d.warnings.append(f"block {c['block']} ({c['label']}): a face with no Nyx follows nothing — name the "
+                              f"assistant it belongs to (its Nyx in this design)")
+        elif c["nyx"] not in blocks:
+            d.errors.append(f"block {c['block']} ({c['label']}): it follows {c['nyx']}, which is not a block of this design")
+        elif c["nyx"] not in d.voices:
+            d.errors.append(f"block {c['block']} ({c['label']}): it follows {c['nyx']}, which is not a Nyx (a voice block)")
     d.errors += duplicate_wire_ids(design)
 
     def endpoint(ref, role):

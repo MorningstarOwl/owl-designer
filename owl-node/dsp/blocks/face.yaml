@@ -1,0 +1,27 @@
+# Nyx face: the screen that shows her, as a block of the design (engine client).
+#
+# The face is a program on a desktop (owl-avatar, on parliament's screen): it has no PipeWire nodes and no process on the
+# hub, so this block has no ports and no wires. What it has is the *parameters it should run with*, and the engine hands
+# them to it: the face POSTs /api/dsp/client with its block id at start and every 30 s, and gets back this block's
+# parameters plus the Nyx it follows — that block's satellite identity, room and port — so the design decides which
+# assistant the screen belongs to instead of an env file on the machine.
+#
+# `nyx` is the point: name the assistant this face is for (the id of a Nyx/voice block in this design). The face then
+# shows that room's listening state, her timers and her alarm, without anyone setting OWL_AVATAR_SATELLITE by hand.
+# Leaving it empty is allowed (a warning on Deploy): the face falls back to the primary satellite, as it did before.
+type: face
+label: Nyx face
+group: Interface
+description: The screen that shows her. It takes its parameters from this block — which Nyx it belongs to, which alarm block rings, which entity carries her mood — so the design owns the face, not an env file.
+engine: client
+inputs: []
+outputs: []
+params:
+  nyx: {label: Nyx it follows, type: text, default: "",
+        help: "The id of the Nyx (voice) block this face belongs to, e.g. assist1. The face follows that assistant's state, its room, its timers and its alarm."}
+  alarm_block: {label: Alarm block, type: text, default: "alarm1",
+                help: "The id of the block that makes the alarm sound the face rings with."}
+  mood_entity: {label: Mood entity, type: text, default: "",
+                help: "Optional: a Home Assistant entity whose state colours her mood (weather, presence...). Empty = her own."}
+restart_on: []
+nodes: {}

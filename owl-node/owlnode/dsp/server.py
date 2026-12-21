@@ -67,6 +67,7 @@ from .mqtt import Bridge
 from .satellite import ShareDeployer, graph_objects
 from .voice import VoiceSet
 from .ws import Session
+from .clients import Clients
 from .nodes import NodeBook, NodeError
 from . import probe as P
 from . import sap as SAP
@@ -255,6 +256,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     ctl = None
     mqtt = None
     sap = None
+    clients = None                # clients.Clients: the programs that belong to a block but run elsewhere (the face)
     injector = INJ.Injector(log=lambda *a: log(*a))
     sounds = None                 # sounds.Library (hub)
     player = None                 # sounds.Player (hub)
@@ -309,7 +311,10 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 st["backup"] = {"pushed": BACKUP_PUSHED}
                 st["ws_clients"] = Handler.ws_clients
                 st["controls_version"] = self.ctl.version
+                st["clients"] = self.clients.status() if self.clients else []
                 return self._send(200, st)
+            if p == "/api/dsp/clients":
+                return self._send(200, {"clients": self.clients.status() if self.clients else []})
             if p == "/api/dsp/controls":
                 return self._send(200, self.ctl.listing())
             if p.startswith("/api/dsp/controls/"):
@@ -455,6 +460,45 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         self.ctl.refresh(force=True)                     # a Sound player's select lists the library
         self.ctl.bus.publish({"type": "design", "name": (self.dep.design or {}).get("name"), "kind": "sounds",
                               "version": self.ctl.version})
+
+    def _client(self, b):
+        """A client saying it is here: register it, and answer with what the deployed design says it should be.
+
+        This is the whole of N3: the face does not read an env file for which assistant it belongs to — it asks, and the
+        design answers. A client whose block is gone is told so (404) rather than silently showing the wrong room."""
+        bid = str(b.get("block") or "").strip()
+        if not bid:
+            return self._send(400, {"error": "block: the id of the block this client belongs to"})
+        design = self.dep.design or {}
+        blk = next((x for x in design.get("blocks") or [] if x.get("id") == bid), None)
+        if not blk:
+            return self._send(404, {"error": f"no block {bid!r} in the deployed design", "deployed": bool(design)})
+        bt = self.types.get(blk.get("type"))
+        if not bt or bt.engine != "client":
+            return self._send(400, {"error": f"block {bid!r} is a {blk.get('type')}, not a client block"})
+        params = blk.get("params") or {}
+        ref = str(params.get("nyx") or "").strip() or None
+        self.clients.beat(bid, host=b.get("host"), app=b.get("app"))    # a real client block, asking: it is here
+        # The hub's original satellite is bound to its block by port, not by id (Voice.block_id is None for it), so match
+        # the way VoiceSet.by_block does: by id, or — for the original one — by the block its port belongs to.
+        try:
+            v = next((x for x in (self.ctl.satellites() or [])
+                       if x.block_id == ref or (x.block_id is None and (x._block() or {}).get("block") == ref)), None)
+            nyx = v.status() if v is not None else None
+        except Exception as e:  # noqa: BLE001 - a screen asking must never get a blank 500
+            log(f"client {bid}: {type(e).__name__}: {e}")
+            return self._send(500, {"error": f"looking up {ref!r}: {type(e).__name__}: {e}"})
+        if ref and nyx is None:
+            return self._send(409, {"error": f"block {bid!r} follows {ref!r}, which is not running (deployed?)",
+                                    "deployed": bool(design)})
+        return self._send(200, {
+            "ok": True, "block": bid, "label": blk.get("label"), "type": blk.get("type"), "deployed": bool(design),
+            "nyx": ref,
+            "satellite": (nyx or {}).get("satellite"),      # the VoiceFeed filter: None means the primary assistant
+            "area": (nyx or {}).get("area"),
+            "voice_port": (nyx or {}).get("port"),
+            "params": params,
+        })
 
     def _sound_upload(self):
         try:
@@ -624,6 +668,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             return self._sound_upload()
         try:
             b = self._body()
+            if p == "/api/dsp/client":
+                return self._client(b or {})
             if p == "/api/dsp/nodes":
                 try:
                     me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", self.dep.cfg.name}
@@ -733,6 +779,7 @@ def main():
         inv.sap = sap.dir
     taps = Taps()
     dep = Deployer(cfg, inv, types, taps, ctl)
+    clients = Clients(log=log)                          # the face and any other program that belongs to a block
     controls = Controls(dep, types, inv, cfg)
     controls.health = HL.Health(dep, inv)
     library = SND.Library()
@@ -751,6 +798,7 @@ def main():
         voice.sync(notify=False)                        # the restored design's rooms, before the first listing
         controls.refresh(force=True)
     Handler.dep, Handler.inv, Handler.types, Handler.ctl, Handler.mqtt = dep, inv, types, controls, mqtt
+    Handler.clients = clients
     Handler.book, Handler.registry = inv.book, reg
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True

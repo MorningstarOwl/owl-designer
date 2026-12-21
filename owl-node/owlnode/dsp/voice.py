@@ -964,6 +964,7 @@ class Voice(threading.Thread):
                     "timers": self._timer_list(), "timer_sound": self.timer_sound,
                     "timer_alarm": self._timer_alarm_status(),
                     "satellite": self.block_id, "prefix": self.prefix, "name": self.name, "mdns": self.mdns,
+                    "area": self.area,
                     "mic_node": self.mic_node(), "reply_node": self.reply_node(), "hold": self.hold,
                     "wired_by": ("override" if self.mic_override else "block" if self._block() is not None else "guess"),
                     "block": (self._block() or {}).get("block"),
