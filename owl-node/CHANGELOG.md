@@ -4,6 +4,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The designer can make her speak on the phone, and shows whether the screen is there.** A phone block's inspector gets
+  "The phone now": whether the handset answers (its open `/health`: build, battery, uptime), and a one-line box with
+  **Say it** that announces through the block — the phone's refusal is shown in the phone's own words (`503 her voice loop
+  isn't running`), because that is the phone's state, not the hub's error. A face block's inspector gets "The screen now":
+  which program is beating and how long ago, or that it is not asking.
 - **The phone can be told to speak (`POST /api/dsp/announce {block, text}`).** The Nyx phone block carries the phone's
   own address and the file holding its **announce token** — the phone's least-privileged token, which can make her speak
   and nothing else. The engine collapses the whitespace, refuses more than the phone's 300 characters where the sentence
