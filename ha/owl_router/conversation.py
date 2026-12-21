@@ -206,6 +206,36 @@ class OwlRouterAgent(conversation.ConversationEntity):
                 data["brightness_pct"] = pct
             await self.hass.services.async_call(domain, service, data, blocking=True, context=user_input.context)
 
+    async def _room_turn(self, user_input: ConversationInput, area: str, dry: bool,
+                         t0: float) -> ConversationResult | None:
+        """The room path: act when sure, else say why not. None means "let the agent answer"."""
+        cfg = self.entry.data
+        text = user_input.text
+        m, action = plan(self.hass, text, area, area in (cfg.get(CONF_WHOLE_HOUSE) or []),
+                         cfg.get(CONF_EXTRA_ALIASES))
+        if m.ok and action:
+            live = [d for d in m.devices if _available(self.hass, d.entity_id)]
+            if live:
+                m.devices = live
+                cls = live[0].domain
+                speech = self._reply(action, m, cls, area, dry)
+                if not dry:
+                    try:
+                        await self._execute(action, live, m.pct, user_input)
+                    except Exception as err:  # a failed service call must not fake a success
+                        _LOGGER.warning("owl_router: %s failed: %r", action, err)
+                        speech = None
+                if speech:
+                    _LOGGER.info(
+                        "HANDLED %.3fs %r -> %s %s [%s] (%s)%s",
+                        time.monotonic() - t0, text, action,
+                        ",".join(d.entity_id for d in live), area, m.why, " DRY" if dry else "",
+                    )
+                    return self._result(speech, user_input)
+        _LOGGER.info("DEFER %.3fs %r [%s] (%s) -> %s", time.monotonic() - t0, text, area, m.why,
+                     cfg.get(CONF_FALLBACK_AGENT))
+        return None
+
     async def async_process(self, user_input: ConversationInput) -> ConversationResult:
         cfg = self.entry.data
         text = user_input.text
@@ -214,29 +244,13 @@ class OwlRouterAgent(conversation.ConversationEntity):
 
         area, why_area = area_of(self.hass, user_input.device_id, user_input.satellite_id)
         if area and cfg.get(CONF_ROOM, True):
-            m, action = plan(self.hass, text, area, area in (cfg.get(CONF_WHOLE_HOUSE) or []),
-                             cfg.get(CONF_EXTRA_ALIASES))
-            if m.ok and action:
-                live = [d for d in m.devices if _available(self.hass, d.entity_id)]
-                if live:
-                    m.devices = live
-                    cls = live[0].domain
-                    speech = self._reply(action, m, cls, area, dry)
-                    if not dry:
-                        try:
-                            await self._execute(action, live, m.pct, user_input)
-                        except Exception as err:  # never let the room layer break voice
-                            _LOGGER.warning("owl_router: %s failed: %r", action, err)
-                            speech = None
-                    if speech:
-                        _LOGGER.info(
-                            "HANDLED %.3fs %r -> %s %s [%s] (%s)%s",
-                            time.monotonic() - t0, text, action,
-                            ",".join(d.entity_id for d in live), area, m.why, " DRY" if dry else "",
-                        )
-                        return self._result(speech, user_input)
-            _LOGGER.info("DEFER %.3fs %r [%s] (%s) -> %s", time.monotonic() - t0, text, area, m.why,
-                         cfg.get(CONF_FALLBACK_AGENT))
+            try:
+                answer = await self._room_turn(user_input, area, dry, t0)
+            except Exception as err:   # the room layer must never be the reason she cannot answer
+                _LOGGER.warning("owl_router: the room layer failed (%r); passing the request on", err)
+                answer = None
+            if answer is not None:
+                return answer
         elif not area:
             _LOGGER.info("DEFER %.3fs %r (%s) -> %s", time.monotonic() - t0, text, why_area,
                          cfg.get(CONF_FALLBACK_AGENT))
