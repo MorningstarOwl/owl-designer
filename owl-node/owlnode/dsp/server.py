@@ -69,6 +69,7 @@ from .voice import VoiceSet
 from .ws import Session
 from .clients import Clients
 from .phone import Phone, PhoneError
+from .ha import Areas, HaError
 from .nodes import NodeBook, NodeError
 from . import probe as P
 from . import sap as SAP
@@ -258,6 +259,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     mqtt = None
     sap = None
     clients = None                # clients.Clients: the programs that belong to a block but run elsewhere (the face)
+    areas = None                  # ha.Areas: Home Assistant's rooms, for the designer's Room picker
     injector = INJ.Injector(log=lambda *a: log(*a))
     sounds = None                 # sounds.Library (hub)
     player = None                 # sounds.Player (hub)
@@ -318,6 +320,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, {"clients": self.clients.status() if self.clients else []})
             if p.startswith("/api/dsp/phone/"):
                 return self._phone_health(unquote(p[len("/api/dsp/phone/"):]))
+            if p == "/api/dsp/ha/areas":
+                return self._ha_areas(unquote(self.path).endswith("?fresh=1") or "fresh=1" in self.path)
             if p == "/api/dsp/controls":
                 return self._send(200, self.ctl.listing())
             if p.startswith("/api/dsp/controls/"):
@@ -463,6 +467,17 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         self.ctl.refresh(force=True)                     # a Sound player's select lists the library
         self.ctl.bus.publish({"type": "design", "name": (self.dep.design or {}).get("name"), "kind": "sounds",
                               "version": self.ctl.version})
+
+    def _ha_areas(self, fresh=False):
+        """GET /api/dsp/ha/areas: the rooms Home Assistant holds, so a Nyx's area is picked, not typed."""
+        a = self.areas
+        if a is None:
+            return self._send(503, {"error": "no Home Assistant lookup in this role"})
+        try:
+            areas, cached = a.get(fresh=fresh)
+        except HaError as e:
+            return self._send(409, {"ok": False, "configured": a.configured(), "error": str(e)})
+        return self._send(200, {"ok": True, "configured": True, "cached": cached, "areas": areas})
 
     def _phone(self, bid):
         """The phone block `bid` of the deployed design: (its params, None) or (None, (code, body))."""
@@ -822,6 +837,7 @@ def main():
     taps = Taps()
     dep = Deployer(cfg, inv, types, taps, ctl)
     clients = Clients(log=log)                          # the face and any other program that belongs to a block
+    areas = Areas(log=log)                              # Home Assistant's rooms, for the Room picker (cached a minute)
     controls = Controls(dep, types, inv, cfg)
     controls.health = HL.Health(dep, inv)
     library = SND.Library()
@@ -841,6 +857,7 @@ def main():
         controls.refresh(force=True)
     Handler.dep, Handler.inv, Handler.types, Handler.ctl, Handler.mqtt = dep, inv, types, controls, mqtt
     Handler.clients = clients
+    Handler.areas = areas
     Handler.book, Handler.registry = inv.book, reg
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True

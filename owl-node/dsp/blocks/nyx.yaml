@@ -30,7 +30,7 @@ outputs:
 params:
   port: {label: Wyoming port, type: int, default: 10700, min: 1024, max: 65535,
          help: "The TCP port Home Assistant's Wyoming integration connects to. 10700 is the hub's original assistant; give each other room's Nyx her own (10701, 10702, ...) and add her in HA by the hub's address and this port, or from Discovered."}
-  area: {label: Room, type: text, default: "",
+  area: {label: Room, type: text, default: "", options_from: ha_areas,
          help: "The Home Assistant area she stands in (e.g. Master Bedroom). This is the room 'here', 'the lights' and a request that names no room mean. Empty = she has no room, and a Deploy warning says so."}
 restart_on: []
 nodes: {}

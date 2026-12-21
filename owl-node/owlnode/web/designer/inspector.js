@@ -178,6 +178,40 @@ function FaceInfo({ b, deployed }) {
     h("p", { className: "help" }, "The face asks this block what it should be: which Nyx it belongs to, which alarm block rings, which entity carries her mood. Change it here, then restart the face (or it picks the change up within half a minute for the next start)."));
 }
 
+function AreaSelect({ value, onChange, label }) {
+  const [areas, setAreas] = useState(null);        // null = asking, [] = Home Assistant has none to give
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = async (fresh) => {
+    setBusy(true);
+    try {
+      const r = await api("GET", "api/dsp/ha/areas" + (fresh ? "?fresh=1" : ""));
+      setAreas(r.areas || []);
+      setErr("");
+    } catch (e) {
+      setAreas([]);
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { load(false); }, []);
+  const list = areas || [];
+  const known = list.some((a) => a.name === value);
+  return h("div", null,
+    h("label", null, label, " ", h("button", { className: "btn", style: { padding: "0 6px", fontSize: 11, marginLeft: 4 },
+      disabled: busy, title: "Ask Home Assistant again (the list is a minute old at most)", onClick: () => load(true) }, busy ? "…" : "⟳")),
+    list.length ? h("select", { value: value || "", onChange: (e) => onChange(e.target.value) },
+      h("option", { value: "" }, "— no room —"),
+      list.map((a) => h("option", { key: a.area_id || a.name, value: a.name }, a.name)),
+      value && !known ? h("option", { value }, `${value} (not in Home Assistant)`) : null)
+      // free text when there is no list: a room that HA has not got yet must not be unpickable
+      : h("input", { type: "text", value: value || "", placeholder: areas === null ? "asking Home Assistant…" : "(type a room)",
+                     onChange: (e) => onChange(e.target.value) }),
+    err ? h("div", { className: "help" }, `Home Assistant's rooms are not available: ${err}`) : null,
+    list.length ? h("div", { className: "help" }, `${list.length} rooms from Home Assistant. This is the room "here" and "the lights" mean.`) : null);
+}
+
 export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say, sums }) {
   const trigger = (action) => api("POST", "api/dsp/controls/set", { key: `${b.id}.${action}` }).catch((e) => say && say(e.message, true));
   return h("div", { className: "insp" },
@@ -195,7 +229,8 @@ export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hu
       const v = (b.params || {})[k] ?? s.default;
       const set = (nv) => (s.live && deployed && run ? liveSet(b.id, k, nv) : setParam(b.id, k, nv));
       let ctl;
-      if (s.type === "text") ctl = [h("label", { key: "l" }, s.label || k), h(TextParam, { key: "t", value: v || "", secret: !!s.secret, onChange: set })];
+      if (s.options_from === "ha_areas") ctl = h(AreaSelect, { key: "a", value: v || "", onChange: set, label: s.label || k });
+      else if (s.type === "text") ctl = [h("label", { key: "l" }, s.label || k), h(TextParam, { key: "t", value: v || "", secret: !!s.secret, onChange: set })];
       else if (s.type === "sound") ctl = [h("label", { key: "l" }, s.label || k, s.live ? " " : null, s.live ? h("span", { className: "badge b-ok" }, "live") : null),
         h("select", { key: "s", value: v || "", onChange: (e) => set(e.target.value) }, h("option", { value: "" }, (sounds || []).length ? "— choose a sound —" : "— the library is empty —"),
           (sounds || []).map((x) => h("option", { key: x.name, value: x.name }, x.name)), v && !(sounds || []).some((x) => x.name === v) ? h("option", { value: v }, `${v} (not in the library)`) : null)];

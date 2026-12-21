@@ -4,6 +4,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A Nyx's room is picked from Home Assistant's list, not typed (`GET /api/dsp/ha/areas`, `options_from: ha_areas`).**
+  The Room field of a Nyx block is now a picker of the areas Home Assistant actually holds — the one field whose typo
+  silently breaks location (she would stand in a room nobody is in). Home Assistant has no REST endpoint for its area
+  registry (`/api/areas` is a 404; registries are WebSocket-only), so the hub reads it through `/api/template`, which is
+  REST, with a tab-separated template; the answer is cached a minute, `?fresh=1` is the designer's ⟳. The token is
+  `OWL_HA_TOKEN` and never appears in an error. With no token, or no Home Assistant, the field falls back to free text
+  and says why: a screen with no list is still a screen.
 - **The designer can make her speak on the phone, and shows whether the screen is there.** A phone block's inspector gets
   "The phone now": whether the handset answers (its open `/health`: build, battery, uptime), and a one-line box with
   **Say it** that announces through the block — the phone's refusal is shown in the phone's own words (`503 her voice loop
