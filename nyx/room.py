@@ -225,11 +225,22 @@ def _match_by_name(text: str, area: str, devices: list[Device], unique: bool = T
     return best
 
 
-def _leftover(text: str, area: str | None, areas: list[str]) -> list[str]:
+def _aliases_of(area: str | None, aliases: dict[str, str] | None) -> list[str]:
+    """The spoken names that mean `area` (the block's aliases, and Home Assistant's own): words the resolver consumed."""
+    if not area:
+        return []
+    return [w for w, a in (aliases or {}).items() if a == area]
+
+
+def _leftover(text: str, area: str | None, areas: list[str], consumed=()) -> list[str]:
     """Words left once verbs, determiners, the class word, area names and numbers are taken out.
 
     "turn off the lights" -> nothing left, so it may mean the room's lights. "turn off the cabinet lights" -> "cabinet"
     is left, which is not in this room, so she must not fall back to every light here.
+
+    `consumed` is the spoken names that already found this area — the block's `aliases` ("lounge" for "Living Room").
+    Without it, "turn off the lounge lights" would resolve the room and then be refused for saying a word that is not a
+    device: the alias *is* the room, said the other way.
     """
     drop: set[str] = set()
     for w in FILLER:
@@ -238,6 +249,8 @@ def _leftover(text: str, area: str | None, areas: list[str]) -> list[str]:
         drop.update(stems(a))
     if area:
         drop.update(stems(area))
+    for w in consumed or ():
+        drop.update(stems(w))
     drop.update(str(n) for n in range(0, 101))
     return [s for s in stems(text) if s not in drop]
 
@@ -355,7 +368,7 @@ def resolve(
                 return Match("area", area=area, why=f"names {d.name!r} in {other}, not here")
 
     if cls:
-        left = _leftover(t, area, areas)
+        left = _leftover(t, area, areas, _aliases_of(area, aliases))
         if left:
             return Match("area", area=area, why=f"names something that is not a device here: {' '.join(left)}")
         of_class = _devices_of_class(devices, cls)

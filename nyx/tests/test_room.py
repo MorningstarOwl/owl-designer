@@ -180,6 +180,18 @@ class Bedroom(unittest.TestCase):
         self.assertEqual(context("Kitchen", None), (False, {}))
         self.assertEqual(context("Kitchen", {}, whole_house=["Kitchen"]), (True, {}))
 
+    def test_an_alias_is_the_room_said_another_way_not_a_device_name(self):
+        """The bug the live house found: the alias resolved the room, then the leftover check refused the word."""
+        m = resolve("turn off the lounge lights", Room("Living Room"), AREAS, DEVICES,
+                    aliases={"lounge": "Living Room"})
+        self.assertEqual((m.kind, m.area), ("devices", "Living Room"), m)
+        self.assertTrue(m.devices)
+
+    def test_an_alias_of_another_room_is_still_that_room(self):
+        m = resolve("turn off the bedroom lights", Room("Living Room"), AREAS, DEVICES,
+                    aliases={"bedroom": "Master Bedroom"})
+        self.assertEqual(m.area, "Master Bedroom", m)          # not "here": she named the other room out loud
+
     def test_here_is_this_room(self):
         m = resolve("what's the temperature in here?", BEDROOM, AREAS, DEVICES)
         self.assertEqual(m.kind, "area", m)
