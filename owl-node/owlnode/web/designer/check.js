@@ -30,7 +30,7 @@ const hasControl = (k, keys, d) => {
 // null); geo ([{id, card, x, y, w, h}] of every block on the canvas, in its card, or null when not all are measured);
 // name(id); remove
 // (removeIds); now (s)
-export function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
+export function checkDesign(d, { types, inv, nodes, geo, name, remove, now, areas }) {
   const out = [], blocks = d.blocks || [], wires = d.wires || [], cv = d.canvas || {};
   const n_ = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
   const end = (ref) => ref.split("|")[0];
@@ -97,6 +97,20 @@ export function checkDesign(d, { types, inv, nodes, geo, name, remove, now }) {
     out.push({ id: "gone:" + id, text: `${o.label || o.seen.label || id} on ${o.seen.host || id.split(":")[1] || "?"} ${app ? "has not played" : "not seen"} since ${new Date(at * 1000).toLocaleDateString()}${nw ? `: ${n_(nw, "wire")} wait${nw === 1 ? "s" : ""} for it` : ""}`,
       fix: nw ? `Remove it and its ${nw === 1 ? "wire" : "wires"}` : "Forget it",
       apply: (x) => { const y = forget(remove(x, [id]), id), devs = { ...(y.devices || {}) }; delete devs[id]; return { ...y, devices: devs }; } });
+  }
+  // a room Home Assistant does not have: she would be "here" nowhere, and every room-less request would fall through.
+  // Only said when Home Assistant could be asked (areas null = it could not), so a house with no token asks nothing.
+  if (Array.isArray(areas) && areas.length) {
+    const known = new Set(areas);
+    for (const b of blocks) {
+      const t = types[b.type];
+      if (!t || t.engine !== "voice") continue;
+      const a = String((b.params || {}).area || "").trim();
+      if (!a || known.has(a)) continue;
+      out.push({ id: "area:" + b.id,
+        text: `${name(b.id)} is in "${a}", which is not one of Home Assistant's rooms: "here" and "the lights" would have no room to mean`,
+        fix: "Pick a room", apply: (x) => ({ ...x, blocks: x.blocks.map((y) => (y.id === b.id ? { ...y, params: { ...(y.params || {}), area: "" } } : y)) }) });
+    }
   }
   return out;
 }

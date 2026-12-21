@@ -225,7 +225,10 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 d.errors.append(f"block {bid} ({ctx.label}): Wyoming port {vport} is already {other['label']}'s; give each "
                                 f"voice assistant its own port")
                 continue
+            aliases = [a.strip() for a in str(ctx.params.get("aliases") or "").split(",") if a.strip()]
+            scope = str(ctx.params.get("scope") or "room").strip() or "room"
             d.voices[bid] = {"block": bid, "label": ctx.label, "port": vport, "area": (ctx.params.get("area") or "").strip() or None,
+                             "aliases": aliases, "scope": scope,
                              "mic": None, "reply": None,
                              "mic_wire": None, "reply_wire": None}
             if bt.type == "nyx":
@@ -236,12 +239,24 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 if not mine:
                     d.warnings.append(f"block {bid} ({ctx.label}): a Nyx needs an area — with none, \"the lights\" has "
                                       f"no room to mean (set Room in the block's settings)")
+                    if aliases:
+                        d.warnings.append(f"block {bid} ({ctx.label}): aliases ({', '.join(aliases)}) point at a room, "
+                                          f"but no Room is set — nothing for them to mean")
+                    if scope == "house":
+                        d.warnings.append(f"block {bid} ({ctx.label}): \"all the lights reaches the house\" needs a "
+                                          f"Room: without one she is not in a place that may reach")
                 else:
                     twin = next((v for v in d.voices.values() if v["area"] and v["area"].lower() == mine.lower()
                                  and v["block"] != bid), None)
                     if twin:
                         d.warnings.append(f"block {bid} ({ctx.label}): {twin['label']} is already the Nyx in "
                                           f"{twin['area']} — two assistants listening in one room")
+                # one word, two rooms: whichever satellite owl_router happens to see first would win
+                for other in list(d.voices.values()):
+                    shared = set(aliases) & set(other.get("aliases") or [])
+                    if other["block"] != bid and shared:
+                        d.warnings.append(f"block {bid} ({ctx.label}): {', '.join(sorted(shared))} already means "
+                                          f"{other.get('area') or other.get('label') or other['block']}")
             if vport == VOICE_PRIMARY_PORT:
                 d.voice = d.voices[bid]
         blocks[bid] = {"type": bt, "ctx": ctx, "nodes": nm, "ports": bt.ports(ctx.params), "host": host}

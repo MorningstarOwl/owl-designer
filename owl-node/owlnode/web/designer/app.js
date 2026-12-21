@@ -32,6 +32,7 @@ export function App() {
   const [checkOpen, setCheckOpen] = useState(false);    // the Check design list
   const [replan, setReplan] = useState(0);              // bump = plan again (a fix changed the draft under Deploy…)
   const [nodesList, setNodesList] = useState(null);     // api/dsp/nodes: the machines of the house (Check design, status strip)
+  const [haAreas, setHaAreas] = useState(null);         // api/dsp/ha/areas: Home Assistant's rooms (Check: is a Nyx's room real?)
   const [toasts, setToasts] = useState([]);            // messages at the bottom; several can show at once
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);             // phone: "palette" | "inspector"
@@ -52,6 +53,16 @@ export function App() {
   const [sounds, setSounds] = useState([]);             // the sound library (sounds.py)
   const loadSounds = () => api("GET", "api/dsp/sounds").then((r) => setSounds(r.sounds || []), () => {});
   useEffect(() => { loadSounds(); }, []);
+  // Home Assistant's rooms: Check asks whether a Nyx stands in a room that exists, and the Room field picks from them.
+  // A failure leaves `haAreas` null and Check then says nothing about rooms rather than something untrue.
+  useEffect(() => {
+    let stop = false;
+    const loadAreas = () => api("GET", "api/dsp/ha/areas")
+      .then((r) => { if (!stop) setHaAreas((r.areas || []).map((a) => a.name)); }, () => { if (!stop) setHaAreas(null); });
+    loadAreas();
+    const t = setInterval(loadAreas, 120000);
+    return () => { stop = true; clearInterval(t); };
+  }, []);
   const playerRef = useRef(null);
   if (!playerRef.current) playerRef.current = new ProbePlayer(setProbe);
   useEffect(() => () => playerRef.current.stop(true), []);
@@ -1117,7 +1128,7 @@ export function App() {
   const selWire = sel && sel.kind === "edge" ? (design.wires || []).find((w) => w.id === sel.id) : null;
   const changes = deployed ? designDiff(design, deployed) : [];
   const blockName = (id) => { const b = blocks.find((x) => x.id === id); return (b && (b.label || (types[b.type] || {}).label)) || id; };
-  const checks = checkDesign(design, { types, inv, nodes: nodesList, geo: mode === "design" || mode === "run" ? placed() : null, name: blockName, remove: removeIds, now: inv.time || Date.now() / 1000 });
+  const checks = checkDesign(design, { types, inv, nodes: nodesList, geo: mode === "design" || mode === "run" ? placed() : null, name: blockName, remove: removeIds, now: inv.time || Date.now() / 1000, areas: haAreas });
   const fixCheck = (it) => { update((d) => it.apply(d)); say(`${it.fix}: done in the draft. Ctrl+Z undoes it.`); if (plan) setReplan((n) => n + 1); };
   // one status chip: what runs, whether the canvas differs from it, and whether values are live
   const liveTitle = live.connected ? "WebSocket to the dsp role: live values" : "no WebSocket: values poll";

@@ -69,6 +69,7 @@ from .voice import VoiceSet
 from .ws import Session
 from .clients import Clients
 from .phone import Phone, PhoneError
+from .rooms import rooms_of
 from .ha import Areas, HaError
 from .nodes import NodeBook, NodeError
 from . import probe as P
@@ -320,6 +321,11 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, {"clients": self.clients.status() if self.clients else []})
             if p.startswith("/api/dsp/phone/"):
                 return self._phone_health(unquote(p[len("/api/dsp/phone/"):]))
+            if p == "/api/dsp/rooms":
+                lst = self.ctl.listing()
+                voices = lst.get("voices") or ([lst["voice"]] if lst.get("voice") else [])
+                hub = getattr(self.dep.cfg, "ha_name", None) or self.dep.cfg.name
+                return self._send(200, {"hub": hub, "rooms": rooms_of(voices)})
             if p == "/api/dsp/ha/areas":
                 return self._ha_areas(unquote(self.path).endswith("?fresh=1") or "fresh=1" in self.path)
             if p == "/api/dsp/controls":

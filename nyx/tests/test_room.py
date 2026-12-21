@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from nyx.room import Device, Room, areas_in, local_name, normalize, resolve  # noqa: E402
+from nyx.room import Device, Room, areas_in, context, local_name, normalize, resolve  # noqa: E402
 
 AREAS = ["Living Room", "Kitchen", "Utility Room", "Terrarium", "Master Bedroom", "Laundry Room",
          "Bathroom", "Jamie's Room", "Raven's Room", "Front Yard", "Back Yard", "Front Foyer"]
@@ -149,6 +149,36 @@ class Bedroom(unittest.TestCase):
         m = resolve("turn off the bedroom lights", BEDROOM, AREAS, DEVICES, aliases={"bedroom": "Master Bedroom"})
         self.assertEqual(m.area, "Master Bedroom")
         self.assertTrue(m.ok)
+
+    # the design's rooms (GET /api/dsp/rooms, or the retained MQTT topic): what context() makes of them
+    def test_context_takes_the_designs_aliases(self):
+        rooms = {"Master Bedroom": {"aliases": ["bedroom", "our room"], "scope": "room"}}
+        whole, aliases = context("Master Bedroom", rooms)
+        self.assertFalse(whole)
+        self.assertEqual(aliases, {"bedroom": "Master Bedroom", "our room": "Master Bedroom"})
+        m = resolve("turn off the bedroom lights", BEDROOM, AREAS, DEVICES, aliases=aliases)
+        self.assertEqual(ids(m), ["light.bedroom_lamps_group", "light.graces_lamp", "light.kats_lamp",
+                                  "light.master_bedroom_main_lights"])
+
+    def test_context_reach_follows_the_room_not_the_house(self):
+        rooms = {"Master Bedroom": {"aliases": [], "scope": "house"},
+                 "Living Room": {"aliases": [], "scope": "room"}}
+        here, _ = context("Master Bedroom", rooms)
+        there, _ = context("Living Room", rooms)
+        self.assertTrue(here)                       # she may reach the house from the bedroom
+        self.assertFalse(there)                     # and not from the living room
+        m = resolve("turn off all the lights", Room("Master Bedroom", whole_house=here), AREAS, DEVICES)
+        self.assertEqual(m.kind, "house", m)
+
+    def test_configured_aliases_survive_and_the_design_adds_to_them(self):
+        whole, aliases = context("Kitchen", {"Master Bedroom": {"aliases": ["bedroom"], "scope": "room"}},
+                                 whole_house=["Kitchen"], extra_aliases={"the den": "Office"})
+        self.assertTrue(whole)                      # the hand-written whole-house list still counts
+        self.assertEqual(aliases, {"the den": "Office", "bedroom": "Master Bedroom"})
+
+    def test_context_with_no_rooms_is_just_the_configuration(self):
+        self.assertEqual(context("Kitchen", None), (False, {}))
+        self.assertEqual(context("Kitchen", {}, whole_house=["Kitchen"]), (True, {}))
 
     def test_here_is_this_room(self):
         m = resolve("what's the temperature in here?", BEDROOM, AREAS, DEVICES)

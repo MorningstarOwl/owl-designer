@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 __all__ = [
     "Room", "Device", "Match",
-    "normalize", "stems", "local_name", "areas_in", "resolve", "is_status_light",
+    "normalize", "stems", "local_name", "areas_in", "resolve", "is_status_light", "context",
 ]
 
 # Words that mean "the whole house".
@@ -270,6 +270,24 @@ def _room_words(text: str, area: str | None, areas: list[str], named: list[str])
                 out.append(name)
                 break
     return out
+
+
+def context(area: str, rooms: dict | None, whole_house=(), extra_aliases: dict | None = None):
+    """The reach and spoken names in force in `area`: what the design says, plus what was configured by hand.
+
+    `rooms` is the hub's answer (`GET /api/dsp/rooms`, or the retained MQTT topic): {area: {aliases, scope}}. The design
+    wins on what it states; the configuration fills in the rest, so an old install with a hand-written alias map keeps
+    working and a block can add "bedroom" without anyone editing Home Assistant.
+
+    Returns (whole_house_allowed_here, {word: area}).
+    """
+    here = (rooms or {}).get(area) or {}
+    aliases = dict(extra_aliases or {})
+    for a, r in (rooms or {}).items():
+        for word in r.get("aliases") or []:
+            if word:
+                aliases.setdefault(word, a)
+    return (area in (whole_house or ())) or (here.get("scope") == "house"), aliases
 
 
 def resolve(

@@ -844,7 +844,7 @@ class Voice(threading.Thread):
     any. block=<id>: another room's assistant (0.14), bound to that block: controls voice.<id>.*, dsp-voice-<id>.json,
     mDNS owl-dsp-<hub>-<id>, named after the block in Home Assistant."""
 
-    def __init__(self, cfg, dep, bus, port=None, block=None, label=None, area=None):
+    def __init__(self, cfg, dep, bus, port=None, block=None, label=None, area=None, aliases=None, scope=None):
         self.block_id = block
         super().__init__(daemon=True, name="voice" if block is None else f"voice-{safe_id(block)}")
         self.cfg, self.dep, self.bus = cfg, dep, bus
@@ -853,6 +853,10 @@ class Voice(threading.Thread):
         ha, hl = ha_identity(cfg)        # Home Assistant's name for the hub (install.sh --ha-name), not the hostname
         self.mdns = f"owl-dsp-{ha}" if block is None else f"owl-dsp-{ha}-{safe_id(block)}"
         self.label, self.area = label, area
+        # what owl_router needs beyond the area: the other words that mean this room, and whether "all the lights" says
+        # here may reach the house. Published in status(), which is what /api/dsp/rooms and the MQTT rooms topic read.
+        self.aliases = list(aliases or [])
+        self.scope = scope or "room"
         self.name = f"Owl DSP {hl}" if block is None else f"Owl DSP {hl} {label or block}"
         # the env overrides predate the blocks: they steer the original satellite only
         self.mic_override = (os.environ.get("OWL_VOICE_MIC") or None) if block is None else None
@@ -964,7 +968,8 @@ class Voice(threading.Thread):
                     "timers": self._timer_list(), "timer_sound": self.timer_sound,
                     "timer_alarm": self._timer_alarm_status(),
                     "satellite": self.block_id, "prefix": self.prefix, "name": self.name, "mdns": self.mdns,
-                    "area": self.area,
+                    "area": self.area, "label": self.label,
+                    "aliases": self.aliases, "scope": self.scope,
                     "mic_node": self.mic_node(), "reply_node": self.reply_node(), "hold": self.hold,
                     "wired_by": ("override" if self.mic_override else "block" if self._block() is not None else "guess"),
                     "block": (self._block() or {}).get("block"),
@@ -2201,7 +2206,8 @@ class VoiceSet:
                 if v is None and time.time() < self._retry_at.get(bid, 0):
                     continue
                 if v is None:
-                    v = self._make(self.cfg, self.dep, self.bus, port=w["port"], block=bid, label=w.get("label"), area=w.get("area"))
+                    v = self._make(self.cfg, self.dep, self.bus, port=w["port"], block=bid, label=w.get("label"), area=w.get("area"),
+                                   aliases=w.get("aliases"), scope=w.get("scope"))
                     try:
                         v.start()
                     except Exception as e:
@@ -2210,8 +2216,10 @@ class VoiceSet:
                     self.extra[bid] = v
                     changed = True
                     log(f"voice assistant {w.get('label') or bid!r}: satellite {v.name!r} on :{v.port} (mDNS {v.mdns})")
-                elif (w.get("label"), w.get("area")) != (v.label, v.area):
+                elif (w.get("label"), w.get("area"), tuple(w.get("aliases") or []), w.get("scope") or "room") != \
+                        (v.label, v.area, tuple(v.aliases), v.scope):
                     v.label, v.area = w.get("label"), w.get("area")
+                    v.aliases, v.scope = list(w.get("aliases") or []), w.get("scope") or "room"
                     v.name = f"Owl DSP {ha_identity(self.cfg)[1]} {v.label or bid}"
                     changed = True
             # the original satellite's block may name its area too (a hub moved to a machine in another room, or with
@@ -2222,6 +2230,12 @@ class VoiceSet:
             area = (prim or {}).get("area") or None
             if getattr(self.primary, "area", None) != area:
                 self.primary.area = area
+                changed = True
+            # ... and its room's other names and reach, which owl_router reads from /api/dsp/rooms and the MQTT topic
+            aliases = list((prim or {}).get("aliases") or [])
+            scope = (prim or {}).get("scope") or "room"
+            if (list(getattr(self.primary, "aliases", [])), getattr(self.primary, "scope", "room")) != (aliases, scope):
+                self.primary.aliases, self.primary.scope = aliases, scope
                 changed = True
             sats = [self.primary] + list(self.extra.values())
         # a satellite HA enabled before the design gave it a mic (the original one at boot) listens now; outside our

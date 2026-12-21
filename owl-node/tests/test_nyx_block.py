@@ -55,7 +55,39 @@ class Nyx(unittest.TestCase):
         self.assertEqual([p["id"] for p in assist.inputs], [p["id"] for p in nyx.inputs])
         self.assertEqual([p["id"] for p in assist.outputs], [p["id"] for p in nyx.outputs])
         self.assertEqual(assist.engine, nyx.engine)
-        self.assertEqual(set(assist.params), set(nyx.params))
+        # nyx adds what only a located assistant can have (the words that mean her room, her reach); assist's survive
+        self.assertTrue(set(assist.params) <= set(nyx.params), set(nyx.params) - set(assist.params))
+        self.assertEqual(set(nyx.params) - set(assist.params), {"aliases", "scope"})
+
+    def test_aliases_and_reach_travel_with_the_room(self):
+        des = nyx_design(area="Master Bedroom")
+        des["blocks"][1]["params"].update({"aliases": "bedroom, our room", "scope": "house"})
+        d = compile_design(des, FakeInv(), TYPES)
+        v = d.voices["nx"]
+        self.assertEqual(v["aliases"], ["bedroom", "our room"])
+        self.assertEqual(v["scope"], "house")
+        self.assertFalse([w for w in d.warnings if "alias" in w or "reach" in w], d.warnings)
+
+    def test_a_scope_other_than_house_is_room(self):
+        des = nyx_design(area="Kitchen")
+        des["blocks"][1]["params"]["scope"] = "room"
+        self.assertEqual(compile_design(des, FakeInv(), TYPES).voices["nx"]["scope"], "room")
+
+    def test_aliases_without_a_room_warn(self):
+        des = nyx_design(area="")
+        des["blocks"][1]["params"].update({"aliases": "bedroom", "scope": "house"})
+        w = compile_design(des, FakeInv(), TYPES).warnings
+        self.assertTrue(any("nothing for them to mean" in x for x in w), w)
+        self.assertTrue(any("is not in a place that may reach" in x for x in w), w)
+
+    def test_one_word_meaning_two_rooms_warns(self):
+        des = nyx_design(port=10701, area="Master Bedroom", label="Nyx bedroom")
+        des["blocks"][1]["params"]["aliases"] = "bedroom"
+        des["blocks"].append({"id": "nx2", "type": "nyx", "label": "Nyx office",
+                              "params": {"port": 10702, "area": "Office", "aliases": "bedroom"}})
+        des["wires"].append({"id": "w9", "from": "aec1|clean", "to": "nx2|listen"})
+        w = compile_design(des, FakeInv(), TYPES).warnings
+        self.assertTrue(any("bedroom already means Master Bedroom" in x for x in w), w)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,17 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A Nyx's room has other names, and a reach (`aliases`, `scope`).** `aliases` are the words that also mean her room
+  ("bedroom, our room"); a request that names one is about this room, from anywhere in the house. `scope: house` lets
+  "all the lights" spoken here reach the whole house instead of being refused. Both travel with the room: the voice
+  satellite publishes them in its status, `GET /api/dsp/rooms` answers them, and the hub publishes them **retained** on
+  `owl-dsp/<hub>/rooms` so `owl_router` inside Home Assistant learns the design without being told the hub's address.
+  The compiler warns when aliases point at no room, when a reach is asked for without a room, and when one word means
+  two rooms. The router merges the design's list with whatever was configured by hand (`room.context()`), so an old
+  install keeps working.
+- **The designer shows the room on the Nyx card, and Check flags a room Home Assistant does not have.** The card carries
+  the room as a badge (and "may reach the house" when it does); Check compares every voice block's `area` with Home
+  Assistant's rooms — asked, not guessed: with no answer it says nothing rather than something untrue.
 - **A Nyx's room is picked from Home Assistant's list, not typed (`GET /api/dsp/ha/areas`, `options_from: ha_areas`).**
   The Room field of a Nyx block is now a picker of the areas Home Assistant actually holds — the one field whose typo
   silently breaks location (she would stand in a room nobody is in). Home Assistant has no REST endpoint for its area

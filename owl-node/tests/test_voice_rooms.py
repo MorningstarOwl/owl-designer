@@ -114,8 +114,9 @@ class FakeSat:
     """A satellite that records start/stop instead of opening a port."""
     made = []
 
-    def __init__(self, cfg, dep, bus, port=None, block=None, label=None, area=None):
+    def __init__(self, cfg, dep, bus, port=None, block=None, label=None, area=None, aliases=None, scope=None):
         self.cfg, self.dep, self.port, self.block_id, self.label, self.area = cfg, dep, port or V.PRIMARY_PORT, block, label, area
+        self.aliases, self.scope = list(aliases or []), scope or "room"
         self.prefix = "voice" if block is None else f"voice.{block}"
         self.mdns = f"owl-dsp-test-{block}"
         self.name, self.alive, self.stopped = label or "orig", False, False

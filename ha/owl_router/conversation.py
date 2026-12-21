@@ -25,6 +25,7 @@ Two safety affordances:
 from __future__ import annotations
 
 import logging
+import json
 import os
 import re
 import time
@@ -55,6 +56,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # Only these can be switched by the room layer. Locks, covers, media and everything safety-shaped stay with the brain.
 DOMAINS = ("light", "fan", "switch")
+
+# The hub's retained rooms topic (owl-node dsp/mqtt.py: owl-dsp/<hub>/rooms). One per hub; the wildcard covers a rename.
+ROOMS_TOPIC = "owl-dsp/+/rooms"
 
 OFF = re.compile(r"\b(?:turn|switch|shut|power)\b[^.]*\boff\b|\b(?:kill|cut)\b|\blights? out\b")
 ON = re.compile(r"\b(?:turn|switch|power)\b[^.]*\bon\b|\blights? on\b")
@@ -138,9 +142,56 @@ def _available(hass: HomeAssistant, entity_id: str) -> bool:
 
 
 # ---------------------------------------------------------------------------- the agent
+async def _subscribe_rooms(hass: HomeAssistant) -> None:
+    """Listen for the hub's rooms (area, spoken aliases, reach), retained on MQTT by owl-node's bridge.
+
+    This is how the design's location reaches Home Assistant: the block says "Master Bedroom, also called bedroom, may
+    reach the house", the hub publishes it, and the room layer here stops needing to be told twice. No MQTT, or no hub,
+    is not an error: the router then has only Home Assistant's own area aliases and the configured whole-house list.
+    """
+    try:
+        from homeassistant.components import mqtt
+    except ImportError:  # the MQTT integration is not loaded in this install
+        _LOGGER.info("owl_router: no MQTT integration; rooms come from Home Assistant's areas only")
+        return
+    data = hass.data.setdefault(DOMAIN, {})
+    data.setdefault("rooms", {})
+
+    async def _on_rooms(msg) -> None:
+        try:
+            payload = json.loads(msg.payload)
+        except (TypeError, ValueError):
+            _LOGGER.warning("owl_router: %s is not JSON; ignoring it", msg.topic)
+            return
+        rooms: dict[str, dict] = {}
+        for r in payload.get("rooms") or []:
+            area = str(r.get("area") or "").strip()
+            if not area:
+                continue
+            rooms[area] = {
+                "aliases": [str(a).strip() for a in (r.get("aliases") or []) if str(a).strip()],
+                "scope": str(r.get("scope") or "room"),
+            }
+        data["rooms"] = rooms
+        _LOGGER.info("owl_router: %d rooms from hub %r: %s", len(rooms), payload.get("hub"),
+                     ", ".join(f"{a}{' (+house)' if rooms[a]['scope'] == 'house' else ''}" for a in sorted(rooms)) or "none")
+
+    try:
+        await mqtt.async_subscribe(hass, ROOMS_TOPIC, _on_rooms, qos=1)
+        _LOGGER.info("owl_router: listening for the hub's rooms on %s", ROOMS_TOPIC)
+    except Exception as err:  # MQTT configured but not started, broker refused, ...
+        _LOGGER.warning("owl_router: could not subscribe to %s: %r", ROOMS_TOPIC, err)
+
+
+def _rooms(hass: HomeAssistant) -> dict[str, dict]:
+    """The design's rooms as last heard: {area: {aliases, scope}}."""
+    return (hass.data.get(DOMAIN) or {}).get("rooms") or {}
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
+    await _subscribe_rooms(hass)
     async_add_entities([OwlRouterAgent(hass, entry)])
 
 
@@ -211,8 +262,11 @@ class OwlRouterAgent(conversation.ConversationEntity):
         """The room path: act when sure, else say why not. None means "let the agent answer"."""
         cfg = self.entry.data
         text = user_input.text
-        m, action = plan(self.hass, text, area, area in (cfg.get(CONF_WHOLE_HOUSE) or []),
-                         cfg.get(CONF_EXTRA_ALIASES))
+        # the design's says-so wins over configuration: a block's aliases add to the spoken names, and a block that may
+        # reach the house may reach it without anyone editing the integration's options
+        whole, aliases = R.context(area, _rooms(self.hass), cfg.get(CONF_WHOLE_HOUSE) or [],
+                                   cfg.get(CONF_EXTRA_ALIASES))
+        m, action = plan(self.hass, text, area, whole, aliases or None)
         if m.ok and action:
             live = [d for d in m.devices if _available(self.hass, d.entity_id)]
             if live:
