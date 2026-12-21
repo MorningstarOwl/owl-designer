@@ -259,10 +259,54 @@ final class ApiServer extends Thread {
         }
         if (msg.isEmpty() || msg.length() > 300) return Res.json(400, "{\"error\":\"message: 1 to 300 characters\"}");
         house.owl.nyx.voice.Conductor c = house.owl.nyx.voice.Conductor.get();
-        if (c == null) return Res.json(503, "{\"error\":\"her voice loop isn't running\"}");
-        c.announceWhenFree(msg, 30_000);
+        if (c == null) announceNoConductor(msg);
+        else c.announceWhenFree(msg, 30_000);
         android.util.Log.i("nyx", "announce from " + q.headers.getOrDefault("user-agent", "?") + ": " + msg);
         return Res.json(202, "{\"queued\":" + Json.str(msg) + "}");
+    }
+
+    /**
+     * An announcement with the voice loop not running (the app not in front, as after a boot or a service
+     * restart): she still says it, straight through her voice, instead of the old 503 that dropped it. The model
+     * may still be loading, so this waits up to 30 s for it (as announceWhenFree does) and shows a caption if it
+     * never becomes ready. Audio out only: no microphone, no wake word.
+     */
+    private void announceNoConductor(String msg) {
+        house.owl.nyx.voice.Tts tts = house.owl.nyx.voice.Tts.get(ctx);
+        Thread t = new Thread(() -> {
+            long until = System.currentTimeMillis() + 30_000;
+            while (true) {
+                if (tts.ready()) {
+                    tts.clearStop();
+                    tts.speakPlain(msg, new house.owl.nyx.voice.Tts.Listener() {
+                        @Override
+                        public void onStart(long ms) {
+                            caption(msg);
+                        }
+                    });
+                    return;
+                }
+                if (System.currentTimeMillis() > until) {
+                    caption(msg);
+                    return;
+                }
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }, "nyx-announce");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Her caption for what she says (the face stage text); same as the Conductor caption. */
+    private void caption(String text) {
+        try {
+            house.owl.nyx.face.FaceView.command("say", text);
+        } catch (InterruptedException ignored) {
+        }
     }
 
     private boolean authorized(Req q) {

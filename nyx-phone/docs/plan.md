@@ -373,7 +373,7 @@ Each phase ends with a test the user can see or hear.
 | **3. Voice loop** | "Hey Nyx" → STT → local model (no tools) → TTS; tap to talk; barge-in; captions | a spoken conversation with Wi-Fi off; median end-of-speech → first word < 1.5 s (her filler counts: the user, 2026-12-11) |
 | **4. Brain** | reflexes, tools, memory, escalation to Hermes and cloud, filler lines, escalation log; 100-utterance test set | ≥ 95% right tool/escalation on the set; persona rules kept; offline she says she can't reach her big brain |
 | **5. Senses** | presence + gaze, light/dark sleep, pick-up/face-down, wave-to-talk, NFC tags, fingerprint for sensitive commands, BLE presence | each sense shown working in a short demo |
-| **6. House** | HA announcements to the phone, sensors to HA, Hermes can push reminders, owlhouse health check, Music Assistant player | "announce dinner is ready" plays on the phone; the check reports OK |
+| **6. House** | HA announcements to the phone, sensors to HA, Hermes can push reminders, owlhouse health check, Music Assistant player | "announce dinner is ready" plays on the phone; the check reports OK. Announcements no longer depend on the app being in front: her voice starts with the service (NyxService.onCreate), so a reboot no longer drops them |
 | **7. Harden** | thermal governor, watchdog, silent self-update, 72-hour soak | 72 h with no hang, no crash loop, temperature within limits |
 | Later | the house voice as a Piper voice; TV via DisplayPort; a SIM; a LoRA of Nyx's style for the local model trained on the NAS GPU from her transcripts | — |
 
