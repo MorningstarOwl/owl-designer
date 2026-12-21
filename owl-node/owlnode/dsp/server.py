@@ -68,6 +68,7 @@ from .satellite import ShareDeployer, graph_objects
 from .voice import VoiceSet
 from .ws import Session
 from .clients import Clients
+from .phone import Phone, PhoneError
 from .nodes import NodeBook, NodeError
 from . import probe as P
 from . import sap as SAP
@@ -315,6 +316,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, st)
             if p == "/api/dsp/clients":
                 return self._send(200, {"clients": self.clients.status() if self.clients else []})
+            if p.startswith("/api/dsp/phone/"):
+                return self._phone_health(unquote(p[len("/api/dsp/phone/"):]))
             if p == "/api/dsp/controls":
                 return self._send(200, self.ctl.listing())
             if p.startswith("/api/dsp/controls/"):
@@ -461,6 +464,43 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         self.ctl.bus.publish({"type": "design", "name": (self.dep.design or {}).get("name"), "kind": "sounds",
                               "version": self.ctl.version})
 
+    def _phone(self, bid):
+        """The phone block `bid` of the deployed design: (its params, None) or (None, (code, body))."""
+        design = self.dep.design or {}
+        blk = next((x for x in design.get("blocks") or [] if x.get("id") == bid), None)
+        if not blk:
+            return None, (404, {"error": f"no block {bid!r} in the deployed design"})
+        bt = self.types.get(blk.get("type"))
+        if not bt or bt.engine != "phone":
+            return None, (400, {"error": f"block {bid!r} is a {blk.get('type')}, not a phone"})
+        return bt.coerce(blk.get("params") or {}), None      # a design carries what was set; defaults come from the type
+
+    def _phone_health(self, bid):
+        """GET /api/dsp/phone/<block>: is the phone there? (its /health is open, so no token is needed to ask)."""
+        params, err = self._phone(bid)
+        if err:
+            return self._send(*err)
+        ph = Phone(params.get("address"), params.get("announce_token_file"), log=log)
+        h = ph.health()
+        return self._send(200, {"block": bid, "address": ph.address, "there": h is not None, "health": h})
+
+    def _announce(self, b):
+        """POST /api/dsp/announce {block, text}: make her say it, through the phone block's own address and token."""
+        bid = str(b.get("block") or "").strip()
+        text = str(b.get("text") or b.get("message") or "")
+        if not bid:
+            return self._send(400, {"error": "block: the phone block to announce through"})
+        params, err = self._phone(bid)
+        if err:
+            return self._send(*err)
+        ph = Phone(params.get("address"), params.get("announce_token_file"), log=log)
+        try:
+            out = ph.announce(text)
+        except PhoneError as e:
+            return self._send(409, {"ok": False, "block": bid, "error": str(e)})
+        self.ctl.bus.publish({"type": "announce", "block": bid, "text": " ".join(text.split())[:300]})
+        return self._send(200, {"ok": True, "block": bid, "phone": out})
+
     def _client(self, b):
         """A client saying it is here: register it, and answer with what the deployed design says it should be.
 
@@ -476,7 +516,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         bt = self.types.get(blk.get("type"))
         if not bt or bt.engine != "client":
             return self._send(400, {"error": f"block {bid!r} is a {blk.get('type')}, not a client block"})
-        params = blk.get("params") or {}
+        params = bt.coerce(blk.get("params") or {})
         ref = str(params.get("nyx") or "").strip() or None
         self.clients.beat(bid, host=b.get("host"), app=b.get("app"))    # a real client block, asking: it is here
         # The hub's original satellite is bound to its block by port, not by id (Voice.block_id is None for it), so match
@@ -668,6 +708,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             return self._sound_upload()
         try:
             b = self._body()
+            if p == "/api/dsp/announce":
+                return self._announce(b or {})
             if p == "/api/dsp/client":
                 return self._client(b or {})
             if p == "/api/dsp/nodes":

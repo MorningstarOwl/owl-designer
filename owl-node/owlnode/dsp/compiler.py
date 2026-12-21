@@ -256,6 +256,14 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                               "nyx": (ctx.params.get("nyx") or "").strip() or None,
                               "params": dict(ctx.params)}
             continue
+        if bt.engine == "phone":
+            if host != hub:
+                d.errors.append(f"block {bid}: a Nyx phone runs on the hub only (its output can be wired to any room)")
+                continue
+            d.procs[bid] = bt.render_conf(ctx)          # phone_audio.py: the socket and the two pipe-tunnel nodes
+            d.block_nodes[bid] = bt.node_names(ctx)
+            d.block_outputs[bid] = []
+            continue
         if bt.engine == "device":
             m = inv.match_node(host, bt.match) if hasattr(inv, "match_node") else None
             d.devices[bid] = {"host": host, "match": bt.match, "node": m["node"] if m else None, "label": ctx.label,

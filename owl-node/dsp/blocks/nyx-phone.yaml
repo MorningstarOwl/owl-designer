@@ -32,6 +32,10 @@ params:
              help: "A file on the hub holding the shared key (one line, 32 hex characters). Create it once: openssl rand -hex 16 > /etc/owl-node/phone.key, chmod 600. The phone keeps the same key in its keystore."}
   latency_ms: {label: Latency (ms), type: int, default: 80, min: 20, max: 500, step: 10,
                help: "Reserved for the jitter buffer between the phone and the graph."}
+  address: {label: Phone address, type: text, default: "",
+            help: "host:port of the phone's own API (8370 by default), so the design can make her speak on it and show whether it is there. Empty = no announcements to this phone."}
+  announce_token_file: {label: Announce token file, type: text, default: "/etc/owl-node/phone-announce.token",
+                        help: "A file on the hub holding the phone's ANNOUNCE token (one line, chmod 600). It is the phone's least-privileged token: it can make her speak and nothing else. Never shown, never logged."}
 restart_on: [port, key_file, latency_ms]
 nodes:
   mic: {node: "owl-${id}-mic", dir: out}

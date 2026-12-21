@@ -144,5 +144,24 @@ class Key(unittest.TestCase):
             os.unlink(p)
 
 
+class TheBlock(unittest.TestCase):
+    """The block must reach the deployer as a *process*, with its two nodes: a `phone` engine that falls through the
+    compiler's pipewire branch starts nothing at all (which is how it shipped its first afternoon)."""
+
+    def test_a_phone_block_becomes_a_process_with_two_nodes(self):
+        from owlnode.dsp.compiler import compile_design
+        from test_compiler_senders import FakeInv, TYPES
+        des = {"name": "house",
+               "blocks": [{"id": "ph1", "type": "nyx-phone", "label": "Nyx phone",
+                           "params": {"port": 10711, "address": "192.168.1.247:8370"}}],
+               "wires": []}
+        d = compile_design(des, FakeInv(), TYPES)
+        self.assertFalse(d.errors, d.errors)
+        self.assertIn("ph1", d.procs)                       # a process, not just a block on the canvas
+        self.assertIn("owlnode.dsp.phone_audio", d.procs["ph1"])
+        self.assertIn("10711", d.procs["ph1"])
+        self.assertEqual(sorted(d.block_nodes["ph1"]), ["owl-ph1-mic", "owl-ph1-spk"])
+
+
 if __name__ == "__main__":
     unittest.main()

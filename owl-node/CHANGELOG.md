@@ -4,6 +4,14 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The phone can be told to speak (`POST /api/dsp/announce {block, text}`).** The Nyx phone block carries the phone's
+  own address and the file holding its **announce token** — the phone's least-privileged token, which can make her speak
+  and nothing else. The engine collapses the whitespace, refuses more than the phone's 300 characters where the sentence
+  was written, reads the token once, never logs it and never puts it in an error, and passes the phone's own refusal
+  back verbatim (a 401 means the file is not the token this APK was built with). `GET /api/dsp/phone/<block>` asks the
+  phone's open `/health`, so the designer can show whether it is there without a token. Verified to the phone's door: a
+  real announcement reached the handset and came back `503 her voice loop isn't running` — the phone declining, in its
+  own words, which is what its own announce-without-the-conductor change answers.
 - **The face is a node (`face`, engine `client`).** A program that belongs to a block but runs on a desktop: no ports,
   no process on the hub. The block carries the parameters the screen should run with — the Nyx it follows, the alarm
   block that rings, the entity that carries her mood — and `POST /api/dsp/client {block}` answers with them plus that
