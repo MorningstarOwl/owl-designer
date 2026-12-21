@@ -227,6 +227,20 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.voices[bid] = {"block": bid, "label": ctx.label, "port": vport, "area": (ctx.params.get("area") or "").strip() or None,
                              "mic": None, "reply": None,
                              "mic_wire": None, "reply_wire": None}
+            if bt.type == "nyx":
+                # A Nyx is the house's assistant with a room: without one, "the lights" has nowhere to resolve into and
+                # owl_router can only hand the agent the sentence as it was said. Deploy still runs (the assistant
+                # works, she just has no room), so this is a warning, not an error.
+                mine = (ctx.params.get("area") or "").strip()
+                if not mine:
+                    d.warnings.append(f"block {bid} ({ctx.label}): a Nyx needs an area — with none, \"the lights\" has "
+                                      f"no room to mean (set Room in the block's settings)")
+                else:
+                    twin = next((v for v in d.voices.values() if v["area"] and v["area"].lower() == mine.lower()
+                                 and v["block"] != bid), None)
+                    if twin:
+                        d.warnings.append(f"block {bid} ({ctx.label}): {twin['label']} is already the Nyx in "
+                                          f"{twin['area']} — two assistants listening in one room")
             if vport == VOICE_PRIMARY_PORT:
                 d.voice = d.voices[bid]
         blocks[bid] = {"type": bt, "ctx": ctx, "nodes": nm, "ports": bt.ports(ctx.params), "host": host}

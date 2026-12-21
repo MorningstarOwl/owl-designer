@@ -4,6 +4,13 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Nyx is a block (`nyx`).** The house's assistant as a block of her own: a Voice assistant with a **room**. Same
+  ports (`listen`, `reply`), same satellite machinery, same `voice.*` controls as `assist`, plus `area` — the Home
+  Assistant area she stands in, which is what makes "turn off the lights" mean this room (the satellite's HA device
+  gets the area, `owl_router` reads it off the satellite that heard the request, and `nyx/room.py` resolves the
+  sentence inside it). Deploying a Nyx with no area warns ("a Nyx needs an area"), and so does a second Nyx in the
+  same room. Converting an `assist` block to it is a type change in place: identical id, label, port and `area` keep
+  the HA device, its pipeline assignment and every wire.
 - **A stream stuck in the PipeWire graph is a health issue (`stalled`).** On 2026-12-05 the hub's unicast sender to
   Sleepy-Owl stopped sending while PipeWire still called it "running" with no error: bedroom voice replies went quiet
   and every check stayed green, because a unicast stream has no packet counter (a second socket on its port would take
