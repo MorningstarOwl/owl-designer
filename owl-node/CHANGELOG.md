@@ -4,6 +4,14 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The phone is a node (`nyx-phone`).** The phone is on Wi-Fi and asleep until its own wake word fires, so it cannot
+  speak PipeWire; the hub terminates its audio instead. `owlnode/dsp/phone_audio.py` listens on the block's port and,
+  for the length of one turn, carries the phone's microphone into `owl-<id>-mic` and everything wired into
+  `owl-<id>-spk` back to the phone (`NYX1 <key> <rate> <channels>`, mono upmixed to 48 kHz stereo, a bounded reply
+  queue that drops the oldest audio, and the sink drained whenever no phone is connected). The tunnels carry
+  `PR_SET_PDEATHSIG` and SIGTERM is handled, so a stopped block leaves no orphan nodes. Verified against the live
+  graph: 1.2 s of 440 Hz from a fake client arrived at the node at exactly the amplitude sent; 1 s of 660 Hz played
+  into the sink reached the client as 193 KB.
 - **Nyx is a block (`nyx`).** The house's assistant as a block of her own: a Voice assistant with a **room**. Same
   ports (`listen`, `reply`), same satellite machinery, same `voice.*` controls as `assist`, plus `area` — the Home
   Assistant area she stands in, which is what makes "turn off the lights" mean this room (the satellite's HA device

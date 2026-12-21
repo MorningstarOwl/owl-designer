@@ -1,0 +1,38 @@
+# Nyx phone: the phone as a Nyx node in its own room (engine phone, hub only).
+#
+# The phone is not a device that speaks PipeWire — it is on Wi-Fi, asleep until its own wake word fires. So the hub
+# terminates its audio: `owlnode/dsp/phone_audio.py` listens on `port`, and for the length of one turn it carries the
+# phone's microphone into `owl-<id>-mic` and everything the design sends to `owl-<id>-spk` back to the phone. With
+# nobody connected the source plays silence and the sink is drained, so an idle phone costs the graph nothing.
+#
+# Wire it like any other room:
+#   owl-<id>-mic   -> the room's AEC `mic`          (the phone's microphone, 48 kHz stereo after the hub upmixes it)
+#   room reply     -> owl-<id>-spk                 (what she says on the phone: the room's Nyx `reply`, through a ducker
+#                                                   if the phone should hear music duck)
+# and give the block the room it stands in, so `owl_router` resolves "the lights" there:
+#   "the lights" on the phone, docked in the Master Bedroom, is the bedroom's.
+#
+# Protocol and limits are in phone_audio.py's docstring. The key is a file on the hub (0600, one line of 32 hex
+# characters); the phone keeps its copy in its own keystore. Nothing is sent in the clear but audio and a hex key on the
+# LAN, and the key is compared in constant time.
+type: nyx-phone
+label: Nyx phone
+group: Voice
+description: The phone as a Nyx node in its own room. Its microphone arrives on "mic" for one turn at a time; what you wire into "speaker" plays on the phone.
+engine: phone
+hub_only: true
+inputs:
+  - {id: speaker, label: "speaker (what she says on the phone)", channels: 2}
+outputs:
+  - {id: mic, label: "mic (the phone's microphone)", channels: 2}
+params:
+  port: {label: Port, type: int, default: 10710, min: 1024, max: 65535,
+         help: "TCP port the phone connects to for a turn. Give each phone its own (10710, 10711, ...)."}
+  key_file: {label: Key file, type: text, default: "/etc/owl-node/phone.key",
+             help: "A file on the hub holding the shared key (one line, 32 hex characters). Create it once: openssl rand -hex 16 > /etc/owl-node/phone.key, chmod 600. The phone keeps the same key in its keystore."}
+  latency_ms: {label: Latency (ms), type: int, default: 80, min: 20, max: 500, step: 10,
+               help: "Reserved for the jitter buffer between the phone and the graph."}
+restart_on: [port, key_file, latency_ms]
+nodes:
+  mic: {node: "owl-${id}-mic", dir: out}
+  speaker: {node: "owl-${id}-spk", dir: in}
