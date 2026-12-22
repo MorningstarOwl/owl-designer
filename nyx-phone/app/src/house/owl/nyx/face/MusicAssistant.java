@@ -43,6 +43,9 @@ public final class MusicAssistant {
         body.put("message_id", UUID.randomUUID().toString());
         body.put("command", command);
         body.put("args", args == null ? new JSONObject() : new JSONObject(args.toString()));
+        if (!"players/all".equals(command)) {
+            android.util.Log.i("NyxMusic", "api " + command + " " + body);
+        }
         byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
         HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
         c.setConnectTimeout(4000);

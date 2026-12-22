@@ -41,3 +41,12 @@ now-playing, progress, previous/play-pause/next, volume and power. Browse keeps 
 library and sign-in. Rotating to portrait moves the same WebView full-screen; rotating back restores the
 panel and its state. Playback was tested by pressing play/pause twice (Playing -> Paused -> Playing), volume
 by dragging the slider (76 -> 69 -> restored 76), and by rotating both ways with the track still playing.
+
+**0.8.45 grouped-player fix:** Music Assistant was not fighting the WebView; the native panel was listing
+individual group members and sending commands to them. A member `volume_set` made MA break the group,
+promote the member to leader and resume that member's old queue (and a member play/pause could start the
+leader's old queue). Reproduced with Living Room Speaker + Master Bedroom. Controls now lists only group
+leaders/ungrouped players, shows `Living Room Speaker + 1 (2 speakers)`, and sends transport, volume and
+power to the leader. Group membership is detected from `group_members` plus `active_source`/`synced_to`, so
+the check does not depend on polling order. Polling sends only `players/all`; no command is issued unless a
+control is pressed.

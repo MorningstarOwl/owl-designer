@@ -89,10 +89,12 @@ public final class LandscapePanel extends FrameLayout {
     };
 
     private static final class MusicPlayer {
-        String id, name, state, title, artist, image;
+        String id, name, state, title, artist, image, activeSource = "", syncedTo = "";
         int volume;
         boolean powered, muted;
         double elapsed, duration;
+        final List<String> groupMembers = new ArrayList<>();
+        int groupSize = 1;
     }
 
     private interface PlayerCall {
@@ -843,7 +845,7 @@ public final class LandscapePanel extends FrameLayout {
         musicExec.execute(() -> {
             try {
                 org.json.JSONArray arr = MusicAssistant.players();
-                List<MusicPlayer> list = new ArrayList<>();
+                List<MusicPlayer> all = new ArrayList<>();
                 for (int i = 0; i < arr.length(); i++) {
                     org.json.JSONObject p = arr.optJSONObject(i);
                     if (p == null || !p.optBoolean("available", false)
@@ -854,9 +856,19 @@ public final class LandscapePanel extends FrameLayout {
                     m.id = p.optString("player_id");
                     m.name = p.optString("display_name", p.optString("name", "Player"));
                     m.state = state;
+                    m.activeSource = p.optString("active_source", m.id);
+                    m.syncedTo = p.optString("synced_to", "");
                     m.volume = p.isNull("volume_level") ? 0 : p.optInt("volume_level", 0);
                     m.muted = p.optBoolean("volume_muted", false);
                     m.powered = p.optBoolean("powered", true);
+                    org.json.JSONArray gm = p.optJSONArray("group_members");
+                    if (gm != null) {
+                        for (int j = 0; j < gm.length(); j++) {
+                            String id = gm.optString(j, "");
+                            if (!id.isEmpty()) m.groupMembers.add(id);
+                        }
+                    }
+                    m.groupSize = Math.max(1, m.groupMembers.size());
                     org.json.JSONObject media = p.optJSONObject("current_media");
                     m.title = media == null ? "" : media.optString("title", "");
                     m.artist = media == null ? "" : media.optString("artist", "");
@@ -865,7 +877,25 @@ public final class LandscapePanel extends FrameLayout {
                     m.elapsed = p.optDouble("elapsed_time",
                             media == null ? 0 : media.optDouble("elapsed_time", 0));
                     if (m.title.isEmpty()) m.title = "Nothing playing";
-                    list.add(m);
+                    all.add(m);
+                }
+                List<MusicPlayer> list = new ArrayList<>();
+                for (MusicPlayer m : all) {
+                    boolean member = false;
+                    for (MusicPlayer leader : all) {
+                        if (!leader.id.equals(m.id) && leader.groupMembers.contains(m.id)) {
+                            member = true;
+                            break;
+                        }
+                        boolean routed = !m.activeSource.isEmpty() && !m.activeSource.equals(m.id)
+                                && leader.id.equals(m.activeSource);
+                        boolean synced = !m.syncedTo.isEmpty() && !m.syncedTo.equals(m.id)
+                                && leader.id.equals(m.syncedTo);
+                        if (routed || synced) member = true;
+                    }
+                    // A grouped member must not receive its own volume/power/transport commands:
+                    // MA treats those as a request to leave the group and play its own queue.
+                    if (!member) list.add(m);
                 }
                 h.post(() -> {
                     musicRefreshing.set(false);
@@ -903,7 +933,7 @@ public final class LandscapePanel extends FrameLayout {
         }
         if (p == null) p = musicPlayers.get(0);
         selectedPlayer = p.id;
-        if (playerPicker != null) playerPicker.setText(p.name + "  ▾");
+        if (playerPicker != null) playerPicker.setText(p.name + (p.groupSize > 1 ? " + " + (p.groupSize - 1) : "") + "  ▾");
         if (musicStatus != null) {
             musicStatus.setText("Connected to Music Assistant");
             musicStatus.setVisibility(GONE);
@@ -912,7 +942,8 @@ public final class LandscapePanel extends FrameLayout {
         if (musicArtist != null) musicArtist.setText(p.artist);
         if (musicState != null) {
             String state = "playing".equals(p.state) ? "Playing" : "paused".equals(p.state) ? "Paused" : "Ready";
-            musicState.setText(state + " · " + p.name);
+            musicState.setText(state + " · " + p.name
+                    + (p.groupSize > 1 ? " (" + p.groupSize + " speakers)" : ""));
         }
         if (playButton != null) playButton.setText("playing".equals(p.state) ? "❚❚" : "▶");
         if (powerButton != null) powerButton.setText(p.powered ? "Power off" : "Power on");
