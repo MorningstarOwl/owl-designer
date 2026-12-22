@@ -25,3 +25,8 @@ survived two rotations full-screen. A typed voice turn survived four rotations w
 continuous and its text in the transcript. Timer ringing closed Music Assistant and showed a full-screen Stop;
 the kiosk escape gesture worked in both orientations. Physical rotation through all four orientations was not
 performed; the classifier's portrait/landscape/flat/shake boundaries are covered by `tests/posture.sh`.
+
+**0.8.43 stopwatch fix:** the landscape clock card now uses the available height, and the stopwatch lays out the
+time, Start/Stop, Lap/Reset and laps above the Done row instead of using portrait's width-based spacing. The
+landscape screenshot with the stopwatch running showed 0:03.1, two laps and Done with no overlap; portrait's
+stopwatch path is unchanged and was checked separately.
