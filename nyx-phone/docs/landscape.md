@@ -30,3 +30,14 @@ performed; the classifier's portrait/landscape/flat/shake boundaries are covered
 time, Start/Stop, Lap/Reset and laps above the Done row instead of using portrait's width-based spacing. The
 landscape screenshot with the stopwatch running showed 0:03.1, two laps and Done with no overlap; portrait's
 stopwatch path is unchanged and was checked separately.
+
+**0.8.44 cute launcher and Music Assistant panel:** the menu is a two-row app-bubble grid (Emotes, Music
+Assistant, Alarms, Timers, Stopwatch, Chat) with a pastel card, a round colour icon and a short caption for
+each. The icons are drawn by `tools/make-panel-icons.py` into `app/res/drawable-nodpi/`; the home screen's Menu
+and Chat buttons use the same bubble style. Music Assistant opens in the right half in landscape with two
+tabs. Controls is native: it reads the signed-in WebView's MA access token (kept in memory, never logged),
+calls MA's HTTP JSON-RPC `players/all` and `players/cmd/*`, and shows the player selector, album art,
+now-playing, progress, previous/play-pause/next, volume and power. Browse keeps the ordinary MA web UI for
+library and sign-in. Rotating to portrait moves the same WebView full-screen; rotating back restores the
+panel and its state. Playback was tested by pressing play/pause twice (Playing -> Paused -> Playing), volume
+by dragging the slider (76 -> 69 -> restored 76), and by rotating both ways with the track still playing.

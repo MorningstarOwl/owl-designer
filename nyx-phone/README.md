@@ -41,7 +41,10 @@ record of what's done.
   (Emotes, Music Assistant, Alarms, Timers, Stopwatch) and Chat transcript, plus the current caption. Both
   landscape directions work; laying the phone flat holds the current layout, and portrait is unchanged. The
   transcript is the conductor's completed turns (`files/turns.jsonl`), including turns made while in portrait.
-  Kill switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
+  The menu is a pastel app-bubble launcher with its own icons (`tools/make-panel-icons.py`). In landscape,
+  Music Assistant opens as a half-screen Controls/Browse panel: native now-playing, player, transport, volume
+  and power controls on Controls, the normal MA web UI on Browse; rotating to portrait expands it full screen
+  and back. Kill switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
   auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock [alarms|timers|
   stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.

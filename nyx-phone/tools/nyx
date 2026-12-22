@@ -18,7 +18,7 @@
 #                                   panel home|menu|emotes|transcript|clock [alarms|timers|stopwatch],
 #                                   transcript selftest,
 #                                   night on|off|auto, say TEXT, heard TEXT, says TEXT, capdone,
-#                                   music open|close|status|"js CODE"|result (Music Assistant over her face)
+#                                   music open|close|status|"js CODE"|result (Music Assistant: half-screen in landscape)
 #   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears
 #                                   speech); ears 'source X' | 'mode normal|communication' | restart;
 #                                   wake ['cutoff X' | 'barge X' | 'rewind MS' | trace | 'trace get'] (Hey Nyx); listen (as if woken);

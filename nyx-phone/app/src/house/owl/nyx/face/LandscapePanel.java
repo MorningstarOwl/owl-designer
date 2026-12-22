@@ -1,18 +1,25 @@
 package house.owl.nyx.face;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
+import house.owl.nyx.R;
 import house.owl.nyx.voice.Conductor;
 import house.owl.nyx.voice.Transcript;
 
@@ -22,6 +29,9 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The right half of landscape mode. Native controls, so touches, scrolling and text behave like Android rather
@@ -33,11 +43,14 @@ import java.util.Set;
  */
 public final class LandscapePanel extends FrameLayout {
     public interface Actions {
-        void music();
+        void music(boolean open);
     }
 
-    private static final int INK = 0xFF3A3150, SOFT = 0xFF8A7F99, CARD = 0xFFFFF4FA,
-            PINK = 0xFFE07AB0, PALE = 0xFFEDE6F2, WHITE = 0xFFFFFFFF, BG = 0xFF181818;
+    private static final int INK = 0xFF3A3150, SOFT = 0xFF8A7F99, CARD = 0xFFFFFFFF,
+            PINK = 0xFFE07AB0, PALE = 0xFFF3E8F4, WHITE = 0xFFFFFFFF, BG = 0xFFFFF4FA;
+
+    private static final int[] BUBBLE_COLORS = {0xFFF29BC0, 0xFFB9A0E3, 0xFFFFAB82,
+            0xFF7FC9BB, 0xFF80B9E8, 0xFFE78CAD, 0xFFB49AE2, 0xFFF2A3C0};
 
     private final FaceView face;
     private final Actions actions;
@@ -50,6 +63,41 @@ public final class LandscapePanel extends FrameLayout {
     private TextView captionView;
     private final List<TextView> statusViews = new ArrayList<>();
     private View homePage, menuPage, emotePage, transcriptPage;
+    private View musicPage;
+    private android.webkit.WebView musicWebView;
+    private View musicControlsPage, musicBrowsePage;
+    private TextView musicControlsTab, musicBrowseTab, musicStatus, playerPicker;
+    private TextView musicTitle, musicArtist, musicState, musicElapsed, musicDuration, volumeLabel, playButton, powerButton;
+    private ImageView albumArt;
+    private ProgressBar trackProgress;
+    private SeekBar volume;
+    private final ExecutorService musicExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService musicArtExec = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean musicRefreshing = new AtomicBoolean();
+    private final List<MusicPlayer> musicPlayers = new ArrayList<>();
+    private String selectedPlayer;
+    private String loadedArt = "";
+    private boolean musicPolling, volumeDragging;
+
+    private final Runnable musicTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!musicPolling) return;
+            refreshMusic();
+            h.postDelayed(this, 2000);
+        }
+    };
+
+    private static final class MusicPlayer {
+        String id, name, state, title, artist, image;
+        int volume;
+        boolean powered, muted;
+        double elapsed, duration;
+    }
+
+    private interface PlayerCall {
+        void run(String playerId) throws Exception;
+    }
     private LinearLayout transcriptList;
     private ScrollView transcriptScroll;
     private ClockView clockView;
@@ -90,14 +138,97 @@ public final class LandscapePanel extends FrameLayout {
         return g;
     }
 
+    private GradientDrawable oval(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
+    }
+
+    /** A soft press scale for the launcher bubbles; clicks still go to the normal listener. */
+    private void press(View v) {
+        v.setOnTouchListener((view, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(80).start();
+            } else if (e.getActionMasked() == MotionEvent.ACTION_UP
+                    || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            }
+            return false;
+        });
+    }
+
+    /** An app-launcher bubble: pastel squircle card, round coloured icon, label and a little caption. */
+    private View appBubble(int iconRes, String label, String subtitle, int color, OnClickListener click) {
+        LinearLayout b = new LinearLayout(getContext());
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        b.setPadding((int) dp(8), (int) dp(10), (int) dp(8), (int) dp(10));
+        GradientDrawable card = rounded(CARD, 24);
+        card.setStroke((int) dp(1), 0xFFF0DFEC);
+        b.setBackground(card);
+        b.setClipToOutline(true);
+        b.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22E07AB0), null, card));
+        b.setElevation(dp(1));
+        b.setOnClickListener(click);
+        b.setContentDescription(label + ". " + subtitle);
+        press(b);
+
+        FrameLayout bubble = new FrameLayout(getContext());
+        bubble.setBackground(oval(color));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams((int) dp(64), (int) dp(64));
+        bp.gravity = Gravity.CENTER_HORIZONTAL;
+        b.addView(bubble, bp);
+        ImageView icon = new ImageView(getContext());
+        icon.setImageResource(iconRes);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        bubble.addView(icon, new FrameLayout.LayoutParams((int) dp(38), (int) dp(38), Gravity.CENTER));
+
+        TextView name = text(label, 14, INK, true);
+        name.setGravity(Gravity.CENTER);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(0, (int) dp(7), 0, 0);
+        b.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        TextView sub = text(subtitle, 11, SOFT, false);
+        sub.setGravity(Gravity.CENTER);
+        sub.setMaxLines(1);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        b.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+        return b;
+    }
+
+    private void addBubbleRow(LinearLayout parent, View... bubbles) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (View v : bubbles) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins((int) dp(5), (int) dp(5), (int) dp(5), (int) dp(5));
+            row.addView(v, lp);
+        }
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     private TextView button(String label, OnClickListener click) {
-        TextView b = text(label, 18, INK, true);
+        TextView b = text(label, 17, INK, true);
         b.setGravity(Gravity.CENTER);
-        b.setMinHeight((int) dp(58));
+        b.setMinHeight((int) dp(54));
         b.setPadding((int) dp(16), (int) dp(12), (int) dp(16), (int) dp(12));
-        b.setBackground(rounded(CARD, 18));
+        GradientDrawable bg = rounded(CARD, 18);
+        bg.setStroke((int) dp(1), 0xFFF0DFEC);
+        b.setBackground(bg);
+        b.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22E07AB0), null, bg));
         b.setOnClickListener(click);
         b.setClickable(true);
+        press(b);
+        return b;
+    }
+
+    private TextView smallButton(String label, OnClickListener click) {
+        TextView b = button(label, click);
+        b.setTextSize(13);
+        b.setMinHeight((int) dp(38));
+        b.setPadding((int) dp(10), (int) dp(6), (int) dp(10), (int) dp(6));
         return b;
     }
 
@@ -113,15 +244,22 @@ public final class LandscapePanel extends FrameLayout {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding((int) dp(12), (int) dp(10), (int) dp(12), (int) dp(6));
         if (back != null) {
-            TextView b = text("‹ " + backLabel, 17, PINK, true);
-            b.setPadding((int) dp(10), (int) dp(8), (int) dp(18), (int) dp(8));
+            TextView b = text("‹ " + backLabel, 16, PINK, true);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding((int) dp(12), (int) dp(8), (int) dp(16), (int) dp(8));
+            b.setBackground(rounded(PALE, 20));
             b.setOnClickListener(v -> back.run());
             bar.addView(b, new LinearLayout.LayoutParams(-2, -2));
         }
-        TextView t = text(title, 22, WHITE, true);
+        TextView t = text(title, 22, INK, true);
+        t.setPadding((int) dp(10), 0, 0, 0);
+        t.setMaxLines(1);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView status = text("", 15, 0xFFC9BED8, false);
+        TextView status = text("", 12, SOFT, false);
         status.setGravity(Gravity.END);
+        status.setMaxLines(1);
+        status.setEllipsize(TextUtils.TruncateAt.END);
         statusViews.add(status);
         bar.addView(status, new LinearLayout.LayoutParams(-2, -2));
         return bar;
@@ -130,28 +268,23 @@ public final class LandscapePanel extends FrameLayout {
     private View buildHome() {
         LinearLayout page = new LinearLayout(getContext());
         page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(header("Nyx", null, null));
+        page.addView(header("Nyx ♡", null, null));
         captionView = text("Tap Nyx to talk, or open the chat.", 18, INK, false);
         captionView.setPadding((int) dp(18), (int) dp(16), (int) dp(18), (int) dp(16));
         captionView.setMaxLines(5);
         captionView.setEllipsize(TextUtils.TruncateAt.END);
-        captionView.setBackground(rounded(CARD, 20));
+        GradientDrawable card = rounded(CARD, 22);
+        card.setStroke((int) dp(1), 0xFFF0DFEC);
+        captionView.setBackground(card);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1f);
         cp.setMargins((int) dp(14), (int) dp(8), (int) dp(14), (int) dp(8));
         page.addView(captionView, cp);
 
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding((int) dp(6), 0, (int) dp(6), (int) dp(12));
-        TextView menu = button("☰  Menu", v -> show(menuPage, "menu"));
-        TextView chat = button("Chat transcript", v -> showTranscript());
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1f);
-        half.setMargins((int) dp(8), (int) dp(8), (int) dp(8), (int) dp(8));
-        row.addView(menu, half);
-        row.addView(chat, new LinearLayout.LayoutParams(0, -2, 1f) {{
-            setMargins((int) dp(8), (int) dp(8), (int) dp(8), (int) dp(8));
-        }});
-        page.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        View menu = appBubble(R.drawable.ic_nyx_menu, "Menu", "all the little things",
+                BUBBLE_COLORS[6], v -> show(menuPage, "menu"));
+        View chat = appBubble(R.drawable.ic_nyx_chat, "Chat", "our conversation",
+                BUBBLE_COLORS[5], v -> showTranscript());
+        addBubbleRow(page, menu, chat);
         return page;
     }
 
@@ -161,12 +294,21 @@ public final class LandscapePanel extends FrameLayout {
         page.addView(header("Menu", "Nyx", () -> show(homePage, "home")));
         LinearLayout items = new LinearLayout(getContext());
         items.setOrientation(LinearLayout.VERTICAL);
-        items.setPadding(0, (int) dp(4), 0, (int) dp(10));
-        items.addView(button("Emotes", v -> showEmotes()), buttonParams());
-        items.addView(button("Music Assistant", v -> actions.music()), buttonParams());
-        items.addView(button("Alarms", v -> openClock(AlarmUi.ALARMS)), buttonParams());
-        items.addView(button("Timers", v -> openClock(AlarmUi.TIMERS)), buttonParams());
-        items.addView(button("Stopwatch", v -> openClock(AlarmUi.STOPWATCH)), buttonParams());
+        items.setPadding((int) dp(6), (int) dp(4), (int) dp(6), (int) dp(10));
+        addBubbleRow(items,
+                appBubble(R.drawable.ic_nyx_emotes, "Emotes", "faces & poses",
+                        BUBBLE_COLORS[0], v -> showEmotes()),
+                appBubble(R.drawable.ic_nyx_music, "Music Assistant", "listen together",
+                        BUBBLE_COLORS[1], v -> actions.music(true)),
+                appBubble(R.drawable.ic_nyx_alarm, "Alarms", "wake up gently",
+                        BUBBLE_COLORS[2], v -> openClock(AlarmUi.ALARMS)));
+        addBubbleRow(items,
+                appBubble(R.drawable.ic_nyx_timer, "Timers", "count it down",
+                        BUBBLE_COLORS[3], v -> openClock(AlarmUi.TIMERS)),
+                appBubble(R.drawable.ic_nyx_stopwatch, "Stopwatch", "lap the moment",
+                        BUBBLE_COLORS[4], v -> openClock(AlarmUi.STOPWATCH)),
+                appBubble(R.drawable.ic_nyx_chat, "Chat", "our conversation",
+                        BUBBLE_COLORS[5], v -> showTranscript()));
         ScrollView scroll = new ScrollView(getContext());
         scroll.setFillViewport(true);
         scroll.addView(items);
@@ -397,6 +539,438 @@ public final class LandscapePanel extends FrameLayout {
         }
     }
 
+    // ------------------------------------------------------------------ Music Assistant page
+
+    private TextView musicTab(String label, OnClickListener click) {
+        TextView t = text(label, 14, INK, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding((int) dp(10), (int) dp(8), (int) dp(10), (int) dp(8));
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    private void styleMusicTab(TextView tab, boolean selected) {
+        tab.setBackground(selected ? rounded(PINK, 16) : null);
+        tab.setTextColor(selected ? WHITE : INK);
+    }
+
+    private void showMusicTab(boolean controls) {
+        if (musicControlsPage == null || musicBrowsePage == null) return;
+        musicControlsPage.setVisibility(controls ? VISIBLE : GONE);
+        musicBrowsePage.setVisibility(controls ? GONE : VISIBLE);
+        styleMusicTab(musicControlsTab, controls);
+        styleMusicTab(musicBrowseTab, !controls);
+        if (controls) startMusicPolling();
+        else stopMusicPolling();
+    }
+
+    private View buildMusicBrowse(android.webkit.WebView webView) {
+        FrameLayout card = new FrameLayout(getContext());
+        card.setBackground(rounded(0xFF181818, 24));
+        card.setClipToOutline(true);
+        if (webView.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) webView.getParent()).removeView(webView);
+        }
+        card.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        return card;
+    }
+
+    private TextView roundControl(String glyph, float sizeDp, int bg, int fg, float sp,
+                                  OnClickListener click) {
+        TextView b = text(glyph, sp, fg, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(oval(bg));
+        b.setOnClickListener(click);
+        b.setContentDescription(glyph);
+        press(b);
+        return b;
+    }
+
+    private View buildMusicControls() {
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.setFillViewport(true);
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) dp(12), (int) dp(6), (int) dp(12), (int) dp(8));
+        scroll.addView(box, new FrameLayout.LayoutParams(-1, -2));
+
+        musicStatus = text("Connecting to Music Assistant…", 13, SOFT, false);
+        musicStatus.setPadding(0, 0, 0, (int) dp(6));
+        box.addView(musicStatus);
+        playerPicker = text("Choose a player ▾", 15, INK, true);
+        playerPicker.setGravity(Gravity.CENTER);
+        playerPicker.setPadding((int) dp(12), (int) dp(8), (int) dp(12), (int) dp(8));
+        playerPicker.setBackground(rounded(PALE, 18));
+        playerPicker.setOnClickListener(v -> cyclePlayer());
+        LinearLayout playerRow = new LinearLayout(getContext());
+        playerRow.setOrientation(LinearLayout.HORIZONTAL);
+        playerRow.setGravity(Gravity.CENTER_VERTICAL);
+        playerRow.addView(playerPicker, new LinearLayout.LayoutParams(0, -2, 1f));
+        powerButton = smallButton("Power", v -> {
+            MusicPlayer p = selected();
+            if (p != null) sendPlayer(id -> MusicAssistant.power(id, !p.powered));
+        });
+        TextView refresh = smallButton("↻", v -> refreshMusic());
+        LinearLayout.LayoutParams powerLp = new LinearLayout.LayoutParams(-2, -2);
+        powerLp.setMargins((int) dp(6), 0, 0, 0);
+        playerRow.addView(powerButton, powerLp);
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(-2, -2);
+        refreshLp.setMargins((int) dp(6), 0, 0, 0);
+        playerRow.addView(refresh, refreshLp);
+        box.addView(playerRow, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding((int) dp(10), (int) dp(10), (int) dp(10), (int) dp(10));
+        GradientDrawable cardBg = rounded(CARD, 24);
+        cardBg.setStroke((int) dp(1), 0xFFF0DFEC);
+        card.setBackground(cardBg);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.setMargins(0, (int) dp(8), 0, 0);
+        box.addView(card, cp);
+
+        LinearLayout now = new LinearLayout(getContext());
+        now.setOrientation(LinearLayout.HORIZONTAL);
+        now.setGravity(Gravity.CENTER_VERTICAL);
+        albumArt = new ImageView(getContext());
+        albumArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        albumArt.setBackground(rounded(PALE, 18));
+        albumArt.setClipToOutline(true);
+        now.addView(albumArt, new LinearLayout.LayoutParams((int) dp(52), (int) dp(52)));
+        LinearLayout names = new LinearLayout(getContext());
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding((int) dp(10), 0, 0, 0);
+        musicTitle = text("Nothing playing", 15, INK, true);
+        musicTitle.setMaxLines(2);
+        musicTitle.setEllipsize(TextUtils.TruncateAt.END);
+        names.addView(musicTitle);
+        musicArtist = text("", 13, SOFT, false);
+        musicArtist.setMaxLines(1);
+        musicArtist.setEllipsize(TextUtils.TruncateAt.END);
+        names.addView(musicArtist);
+        musicState = text("", 11, PINK, true);
+        musicState.setPadding(0, (int) dp(2), 0, 0);
+        names.addView(musicState);
+        now.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(now);
+
+        trackProgress = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+        trackProgress.setMax(1000);
+        trackProgress.setProgressTintList(ColorStateList.valueOf(PINK));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, (int) dp(6));
+        pp.setMargins(0, (int) dp(8), 0, 0);
+        card.addView(trackProgress, pp);
+        LinearLayout times = new LinearLayout(getContext());
+        times.setOrientation(LinearLayout.HORIZONTAL);
+        musicElapsed = text("0:00", 11, SOFT, false);
+        musicDuration = text("0:00", 11, SOFT, false);
+        musicDuration.setGravity(Gravity.END);
+        times.addView(musicElapsed, new LinearLayout.LayoutParams(0, -2, 1f));
+        times.addView(musicDuration, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(times);
+
+        LinearLayout controls = new LinearLayout(getContext());
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setGravity(Gravity.CENTER);
+        controls.setPadding(0, (int) dp(8), 0, (int) dp(6));
+        TextView previous = roundControl("⏮", 44, PALE, INK, 17,
+                v -> sendPlayer(id -> MusicAssistant.previous(id)));
+        playButton = roundControl("▶", 56, PINK, WHITE, 24,
+                v -> sendPlayer(id -> MusicAssistant.playPause(id)));
+        playButton.setContentDescription("Play or pause");
+        TextView next = roundControl("⏭", 44, PALE, INK, 17,
+                v -> sendPlayer(id -> MusicAssistant.next(id)));
+        LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams((int) dp(44), (int) dp(44));
+        prevLp.setMargins(0, 0, (int) dp(12), 0);
+        controls.addView(previous, prevLp);
+        controls.addView(playButton, new LinearLayout.LayoutParams((int) dp(56), (int) dp(56)));
+        LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams((int) dp(44), (int) dp(44));
+        nextLp.setMargins((int) dp(12), 0, 0, 0);
+        controls.addView(next, nextLp);
+        box.addView(controls);
+
+        LinearLayout volCard = new LinearLayout(getContext());
+        volCard.setOrientation(LinearLayout.VERTICAL);
+        volCard.setPadding((int) dp(14), (int) dp(10), (int) dp(14), (int) dp(10));
+        volCard.setBackground(rounded(CARD, 22));
+        LinearLayout volHead = new LinearLayout(getContext());
+        volHead.setOrientation(LinearLayout.HORIZONTAL);
+        TextView volName = text("Volume", 14, INK, true);
+        volumeLabel = text("—", 14, SOFT, false);
+        volumeLabel.setGravity(Gravity.END);
+        volHead.addView(volName, new LinearLayout.LayoutParams(0, -2, 1f));
+        volHead.addView(volumeLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        volCard.addView(volHead);
+        volume = new SeekBar(getContext());
+        volume.setMax(100);
+        volume.setProgressTintList(ColorStateList.valueOf(PINK));
+        volume.setThumbTintList(ColorStateList.valueOf(PINK));
+        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                volumeLabel.setText(progress + "%");
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                volumeDragging = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                volumeDragging = false;
+                int level = seekBar.getProgress();
+                sendPlayer(id -> MusicAssistant.volume(id, level));
+            }
+        });
+        volCard.addView(volume);
+        box.addView(volCard);
+        return scroll;
+    }
+
+    /** Host the same Music Assistant WebView in the panel, leaving Nyx visible in the other half. */
+    public void showMusicPage(android.webkit.WebView webView, Runnable close) {
+        if (musicWebView != webView) {
+            musicWebView = webView;
+            LinearLayout page = new LinearLayout(getContext());
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.addView(header("Music Assistant", "Nyx", close));
+            LinearLayout tabs = new LinearLayout(getContext());
+            tabs.setOrientation(LinearLayout.HORIZONTAL);
+            tabs.setPadding((int) dp(4), (int) dp(4), (int) dp(4), (int) dp(4));
+            tabs.setBackground(rounded(PALE, 20));
+            musicControlsTab = musicTab("Controls", v -> showMusicTab(true));
+            musicBrowseTab = musicTab("Browse", v -> showMusicTab(false));
+            tabs.addView(musicControlsTab, new LinearLayout.LayoutParams(0, -2, 1f));
+            tabs.addView(musicBrowseTab, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
+            tp.setMargins((int) dp(12), (int) dp(4), (int) dp(12), (int) dp(4));
+            page.addView(tabs, tp);
+
+            FrameLayout content = new FrameLayout(getContext());
+            musicControlsPage = buildMusicControls();
+            musicBrowsePage = buildMusicBrowse(webView);
+            content.addView(musicControlsPage, new FrameLayout.LayoutParams(-1, -1));
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -1);
+            bp.setMargins((int) dp(8), (int) dp(4), (int) dp(8), (int) dp(10));
+            content.addView(musicBrowsePage, bp);
+            page.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+            musicPage = page;
+            loadedArt = "";
+            showMusicTab(true);
+        }
+        show(musicPage, "music");
+        if (MusicAssistant.ready()) startMusicPolling();
+    }
+
+    public void musicReady() {
+        h.post(() -> {
+            if (musicStatus != null) {
+                musicStatus.setText("Connected to Music Assistant");
+                musicStatus.setVisibility(GONE);
+            }
+            if ("music".equals(page)) startMusicPolling();
+        });
+    }
+
+    public boolean hasMusicPage() {
+        return musicPage != null;
+    }
+
+    /** Remove and return the WebView, e.g. so it can be reused full-screen after a rotation. */
+    public android.webkit.WebView detachMusicPage() {
+        stopMusicPolling();
+        android.webkit.WebView w = musicWebView;
+        if (w != null && w.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) w.getParent()).removeView(w);
+        }
+        if (musicPage != null && musicPage.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) musicPage.getParent()).removeView(musicPage);
+        }
+        musicPage = null;
+        musicWebView = null;
+        if ("music".equals(page)) show(homePage, "home");
+        return w;
+    }
+
+    public void closeMusicPage() {
+        detachMusicPage();
+    }
+
+    // ------------------------------------------------------------------ music controls
+
+    private void startMusicPolling() {
+        if (musicControlsPage == null || musicControlsPage.getVisibility() != VISIBLE) return;
+        if (musicPolling) return;
+        musicPolling = true;
+        h.removeCallbacks(musicTick);
+        h.post(musicTick);
+    }
+
+    private void stopMusicPolling() {
+        musicPolling = false;
+        h.removeCallbacks(musicTick);
+    }
+
+    private MusicPlayer selected() {
+        for (MusicPlayer p : musicPlayers) if (p.id.equals(selectedPlayer)) return p;
+        return null;
+    }
+
+    private void cyclePlayer() {
+        if (musicPlayers.isEmpty()) return;
+        int at = 0;
+        for (int i = 0; i < musicPlayers.size(); i++) {
+            if (musicPlayers.get(i).id.equals(selectedPlayer)) {
+                at = (i + 1) % musicPlayers.size();
+                break;
+            }
+        }
+        selectedPlayer = musicPlayers.get(at).id;
+        loadedArt = "";
+        refreshMusic();
+    }
+
+    private void refreshMusic() {
+        if (!MusicAssistant.ready()) {
+            if (musicStatus != null) {
+                musicStatus.setVisibility(VISIBLE);
+                musicStatus.setText("Open Browse and sign in to Music Assistant.");
+            }
+            return;
+        }
+        if (!musicRefreshing.compareAndSet(false, true)) return;
+        musicExec.execute(() -> {
+            try {
+                org.json.JSONArray arr = MusicAssistant.players();
+                List<MusicPlayer> list = new ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject p = arr.optJSONObject(i);
+                    if (p == null || !p.optBoolean("available", false)
+                            || p.optBoolean("hide_in_ui", false)) continue;
+                    String state = p.optString("state", "idle");
+                    if (p.isNull("volume_control") && !state.equals("playing")) continue;
+                    MusicPlayer m = new MusicPlayer();
+                    m.id = p.optString("player_id");
+                    m.name = p.optString("display_name", p.optString("name", "Player"));
+                    m.state = state;
+                    m.volume = p.isNull("volume_level") ? 0 : p.optInt("volume_level", 0);
+                    m.muted = p.optBoolean("volume_muted", false);
+                    m.powered = p.optBoolean("powered", true);
+                    org.json.JSONObject media = p.optJSONObject("current_media");
+                    m.title = media == null ? "" : media.optString("title", "");
+                    m.artist = media == null ? "" : media.optString("artist", "");
+                    m.image = media == null ? "" : media.optString("image_url", "");
+                    m.duration = media == null ? 0 : media.optDouble("duration", 0);
+                    m.elapsed = p.optDouble("elapsed_time",
+                            media == null ? 0 : media.optDouble("elapsed_time", 0));
+                    if (m.title.isEmpty()) m.title = "Nothing playing";
+                    list.add(m);
+                }
+                h.post(() -> {
+                    musicRefreshing.set(false);
+                    updateMusicPlayers(list);
+                });
+            } catch (Exception e) {
+                h.post(() -> {
+                    musicRefreshing.set(false);
+                    if (musicStatus != null) {
+                        musicStatus.setVisibility(VISIBLE);
+                        musicStatus.setText("Can't reach Music Assistant.");
+                    }
+                });
+            }
+        });
+    }
+
+    private void updateMusicPlayers(List<MusicPlayer> list) {
+        musicPlayers.clear();
+        musicPlayers.addAll(list);
+        if (musicPlayers.isEmpty()) {
+            if (playerPicker != null) playerPicker.setText("No players available");
+            if (musicStatus != null) {
+                musicStatus.setVisibility(VISIBLE);
+                musicStatus.setText("No Music Assistant players found.");
+            }
+            return;
+        }
+        MusicPlayer p = selected();
+        if (p == null) {
+            for (MusicPlayer m : musicPlayers) if ("playing".equals(m.state)) { p = m; break; }
+        }
+        if (p == null) {
+            for (MusicPlayer m : musicPlayers) if ("Master Bedroom".equals(m.name)) { p = m; break; }
+        }
+        if (p == null) p = musicPlayers.get(0);
+        selectedPlayer = p.id;
+        if (playerPicker != null) playerPicker.setText(p.name + "  ▾");
+        if (musicStatus != null) {
+            musicStatus.setText("Connected to Music Assistant");
+            musicStatus.setVisibility(GONE);
+        }
+        if (musicTitle != null) musicTitle.setText(p.title);
+        if (musicArtist != null) musicArtist.setText(p.artist);
+        if (musicState != null) {
+            String state = "playing".equals(p.state) ? "Playing" : "paused".equals(p.state) ? "Paused" : "Ready";
+            musicState.setText(state + " · " + p.name);
+        }
+        if (playButton != null) playButton.setText("playing".equals(p.state) ? "❚❚" : "▶");
+        if (powerButton != null) powerButton.setText(p.powered ? "Power off" : "Power on");
+        if (volume != null && !volumeDragging) volume.setProgress(p.volume);
+        if (volumeLabel != null) volumeLabel.setText(p.volume + "%");
+        if (trackProgress != null) {
+            trackProgress.setProgress(p.duration > 0
+                    ? (int) Math.max(0, Math.min(1000, p.elapsed * 1000 / p.duration)) : 0);
+        }
+        if (musicElapsed != null) musicElapsed.setText(clockTime(p.elapsed));
+        if (musicDuration != null) musicDuration.setText(clockTime(p.duration));
+        loadArt(p.image);
+    }
+
+    private static String clockTime(double seconds) {
+        long s = Math.max(0, (long) seconds);
+        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    private void loadArt(String url) {
+        if (url == null) url = "";
+        if (url.equals(loadedArt)) return;
+        loadedArt = url;
+        if (url.isEmpty()) {
+            if (albumArt != null) albumArt.setImageDrawable(null);
+            return;
+        }
+        final String wanted = url;
+        musicArtExec.execute(() -> {
+            try {
+                android.graphics.Bitmap b = MusicAssistant.image(wanted);
+                h.post(() -> {
+                    if (wanted.equals(loadedArt) && albumArt != null) albumArt.setImageBitmap(b);
+                });
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void sendPlayer(PlayerCall call) {
+        String id = selectedPlayer;
+        if (id == null) return;
+        if (musicStatus != null) {
+            musicStatus.setVisibility(VISIBLE);
+            musicStatus.setText("Working…");
+        }
+        musicExec.execute(() -> {
+            try {
+                call.run(id);
+                h.post(this::refreshMusic);
+            } catch (Exception e) {
+                h.post(() -> {
+                    if (musicStatus != null) musicStatus.setText("Music command failed.");
+                });
+            }
+        });
+    }
+
     public void showHomePage() {
         show(homePage, "home");
     }
@@ -435,12 +1009,14 @@ public final class LandscapePanel extends FrameLayout {
         // Turns may have happened while the panel was detached in portrait.
         transcriptLoaded = false;
         if ("transcript".equals(page)) showTranscript();
+        if ("music".equals(page) && MusicAssistant.ready()) startMusicPolling();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         Conductor c = Conductor.get();
         if (c != null) c.removeTranscriptListener(turnListener);
+        stopMusicPolling();
         super.onDetachedFromWindow();
     }
 }
