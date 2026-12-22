@@ -57,3 +57,11 @@ client were removed. In landscape, the Music button now hosts MA's own web UI in
 the back bar; player selection/grouping, transport, queue and volume are all MA's own controls. Rotating to
 portrait moves the same WebView full-screen and back. The app no longer reads MA tokens, polls `players/all`,
 or sends any MA control commands; verified by screenshot and `NyxMusic` log lines showing only open/rotation.
+
+**0.8.47 compact landscape player:** the MA page is still MA's own UI, but the app now injects a compact
+stylesheet only while it is in the landscape pane. The fullscreen player's two-column metadata/art area is
+rebalanced into a readable 80 px art block, the title/artist no longer overlap the waveform, header and
+playback buttons have larger touch targets, dialog rows are taller, and the volume slider has a 10 px track,
+18 px knob and a 44 px touch target. The mini player gets the same larger controls. Portrait removes the
+stylesheet and uses MA's normal page. Rotation was tested both ways: the style is removed in portrait and
+reapplied in landscape.

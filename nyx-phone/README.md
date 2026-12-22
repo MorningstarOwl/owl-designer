@@ -44,9 +44,11 @@ record of what's done.
   The menu is a pastel app-bubble launcher with its own icons (`tools/make-panel-icons.py`). In landscape,
   Music Assistant opens its own web UI in the right half, so player selection/grouping, transport and volume are
   all Music Assistant's controls; rotating to portrait expands the same page full screen and back. There is no
-  separate native MA API client. Kill switch: `files/face.json` `{"landscape": false}`; test hooks:
-  `tools/nyx face layout auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock
-  [alarms|timers|stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
+  separate native MA API client. In landscape the app injects a compact stylesheet into MA's own page (larger
+  touch targets, a readable fullscreen player and a thicker volume slider); portrait uses the normal page. Kill
+  switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
+  auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock [alarms|timers|
+  stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.
   Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
   `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.

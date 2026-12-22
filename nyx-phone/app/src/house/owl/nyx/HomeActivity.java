@@ -358,6 +358,55 @@ public class HomeActivity extends Activity {
     /** What opens in it: MA on the house server, and HA's own sign-in page (its external URL) for "Sign in with HA". */
     private static final java.util.Set<String> MUSIC_HOSTS = java.util.Set.of("192.168.1.172", "haos.schumannmedia.net");
     private static final long MUSIC_IDLE_MS = 5 * 60_000;
+    /** Compact overrides for MA's own web UI when it lives in the narrow landscape pane. */
+    private static final String MUSIC_COMPACT_CSS = """
+            .fullscreen-player-card { overflow-y:auto !important; }
+            .fullscreen-player-card .main { display:flex !important; flex-direction:row !important;
+                align-items:center !important; height:auto !important; min-height:80px !important; }
+            .fullscreen-player-card .main-media-details { flex:1 1 auto !important; min-width:0 !important; }
+            .fullscreen-player-card .main-media-details-track-info { height:auto !important;
+                min-height:80px !important; display:flex !important; flex-direction:column !important;
+                justify-content:center !important; }
+            .fullscreen-player-card .main-queue-items { flex:0 0 80px !important; width:80px !important; }
+            .fullscreen-player-card .main-media-details-image { width:80px !important; height:80px !important; }
+            .fullscreen-player-card .main-media-details-image .v-responsive { width:80px !important; height:80px !important; }
+            .fullscreen-player-card .v-card-title { font-size:20px !important; line-height:1.2 !important; }
+            .fullscreen-player-card .v-card-subtitle { font-size:15px !important; line-height:1.25 !important; }
+            .fullscreen-player-card .fullscreen-header-controls { gap:4px !important; }
+            .fullscreen-player-card .fullscreen-header-controls button { min-width:38px !important; min-height:38px !important; }
+            .fullscreen-player-card .media-controls { min-height:72px !important; }
+            .fullscreen-player-card .media-controls-item { min-width:48px !important; }
+            .fullscreen-player-card .media-controls-item > button { width:48px !important; height:48px !important; }
+            .fullscreen-player-card .play-btn-wrapper { width:64px !important; height:64px !important; }
+            .fullscreen-player-card .play-btn-wrapper > button { width:64px !important; height:64px !important; }
+            .fullscreen-player-card .player-volume-wrapper { min-height:40px !important; }
+            .fullscreen-player-card .volume-icon-btn { width:40px !important; height:40px !important; }
+            .fullscreen-player-card .volume-level-text { font-size:14px !important; }
+            .mediacontrols-player-float .player-track-details { min-width:0 !important; }
+            .mediacontrols-player-float .v-list-item-title { font-size:15px !important; }
+            .mediacontrols-player-float .v-list-item-subtitle { font-size:13px !important; }
+            .mediacontrols-player-float .player-controls,
+            .mediacontrols-player-float .player-controls button { min-width:44px !important; min-height:44px !important; }
+            .mediacontrols-player-float .volume-icon-btn { width:38px !important; height:38px !important; }
+            .mediacontrols-player-float .volume-level-text { font-size:14px !important; }
+            .v-dialog .v-list-item { min-height:48px !important; }
+            .v-dialog .v-list-item-title { font-size:16px !important; }
+            .fullscreen-player-card [data-slot='slider'],
+            .mediacontrols-player-float [data-slot='slider'] {
+                height:28px !important; min-height:28px !important; align-items:center !important; }
+            .fullscreen-player-card [data-slot='slider-track'],
+            .mediacontrols-player-float [data-slot='slider-track'] { height:10px !important; }
+            .fullscreen-player-card [data-slot='slider-track']::before,
+            .mediacontrols-player-float [data-slot='slider-track']::before { height:10px !important; }
+            .fullscreen-player-card [data-slot='slider-range'],
+            .mediacontrols-player-float [data-slot='slider-range'] { height:10px !important; }
+            .fullscreen-player-card [data-slot='slider-thumb'],
+            .mediacontrols-player-float [data-slot='slider-thumb'] {
+                width:44px !important; height:44px !important; }
+            .fullscreen-player-card [data-slot='slider-thumb']::before,
+            .mediacontrols-player-float [data-slot='slider-thumb']::before {
+                width:18px !important; height:18px !important; }
+            """;
     private android.widget.LinearLayout musicBox;
     private android.webkit.WebView musicView;
     private boolean musicHalf;
@@ -413,6 +462,11 @@ public class HomeActivity extends Activity {
                 Log.i("NyxMusic", "not opening " + r.getUrl());               // the kiosk is not a browser
                 return true;
             }
+
+            @Override
+            public void onPageFinished(android.webkit.WebView v, String url) {
+                if (url != null && url.startsWith(MUSIC_URL)) syncMusicCompactStyle();
+            }
         });
         w.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override
@@ -424,6 +478,21 @@ public class HomeActivity extends Activity {
             }
         });
         return w;
+    }
+
+    /** Apply the compact MA layout only while the page is in the landscape right pane. */
+    private void syncMusicCompactStyle() {
+        android.webkit.WebView w = musicView;
+        if (w == null) return;
+        String js;
+        if (musicHalf) {
+            js = "(function(){var s=document.getElementById('nyx-compact-css');"
+                    + "if(!s){s=document.createElement('style');s.id='nyx-compact-css';"
+                    + "document.head.appendChild(s);}s.textContent=" + org.json.JSONObject.quote(MUSIC_COMPACT_CSS) + ";})()";
+        } else {
+            js = "(function(){var s=document.getElementById('nyx-compact-css');if(s)s.remove();})()";
+        }
+        w.evaluateJavascript(js, null);
     }
 
     /** Portrait/full-screen frame, with the bar back to Nyx. */
@@ -494,6 +563,7 @@ public class HomeActivity extends Activity {
             detach(musicView);
             musicHalf = true;
             landscapePanel.showMusicPage(musicView, this::closeMusic);
+            syncMusicCompactStyle();
             if (shown.get() == this && labView == null) face.resume();
             Log.i("NyxMusic", "music moved to panel");
         } else if (musicHalf) {
@@ -502,6 +572,7 @@ public class HomeActivity extends Activity {
             musicHalf = false;
             musicBox = musicFrame(w);
             root.addView(musicBox, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            syncMusicCompactStyle();
             face.pause();
             Log.i("NyxMusic", "music moved full screen");
         }
