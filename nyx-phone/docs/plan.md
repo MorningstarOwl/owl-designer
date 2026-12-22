@@ -1576,3 +1576,9 @@ would still change the first word: (1) streaming the decoder (run it on the firs
 waits: graph surgery, the most work); (2) a 0.3 s VAD tail (−0.1 s every turn); (3) counting her filler as her
 first word (see "The offline test").
 
+## Landscape split (0.8.42, 2026-12-22)
+
+The phone now turns its UI with the accelerometer: a waist-up Nyx on the left and native controls/transcript on
+the right, with the original full-body portrait layout unchanged. Details and the on-phone verification record
+are in `docs/landscape.md`; the source plan was `~/Desktop/Hermes/plans/2026-12-22_nyx-phone-landscape-split.md`.
+

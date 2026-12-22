@@ -51,6 +51,19 @@ public final class FaceView extends View {
             {"wake", 4}, {"idle", 4}, {"error", 1}, {"wake", 4}, {"night", 6}, {"offline", 5}};
     private static volatile WeakReference<FaceView> shown = new WeakReference<>(null);
 
+    /** Landscape's waist-up camera, in Rig's 480-wide art space: the top 1000 of the 1080x1920 picture. */
+    static final float WAIST_BOTTOM = 1000 * Rig.K;
+    /** Runtime kill switch, from files/face.json {"landscape": false}; true by default. */
+    public static volatile boolean landscapeAllowed = true;
+
+    /** The phone panel's live state. All callbacks are on the main thread. */
+    public interface PanelBridge {
+        default void night(float dim) {}
+        default void caption(String heard, String caption) {}
+        default void status(String clock, String weather, String mood, boolean night) {}
+        default void alarmsChanged() {}
+    }
+
     private final Handler h = new Handler(Looper.getMainLooper());
     private Director director;
     private Rig rig;
@@ -87,6 +100,10 @@ public final class FaceView extends View {
     public static volatile java.util.function.Function<String, String> labHook;
     /** Music Assistant over her face (0.8.37): open|close|status|js CODE|result. HomeActivity sets it. */
     public static volatile java.util.function.Function<String, String> musicHook;
+    /** Test/orientation hook: HomeActivity owns the activity's requested orientation. */
+    public static volatile java.util.function.Function<String, String> layoutHook;
+    /** Test hook for the landscape panel's pages (HomeActivity). */
+    public static volatile java.util.function.Function<String, String> panelHook;
     private String ribbonKey;
     private Consumer<Float> brightness;
     private Float lastBrightness;
@@ -115,6 +132,12 @@ public final class FaceView extends View {
     private int uiDown = UI_NONE;                     // what a press began on: none, the button, an item, outside
     private static final int UI_NONE = -3, UI_BUTTON = -2, UI_OUTSIDE = -1, UI_MUSIC = -4;
     private static final double MENU_FADE_S = 0.2, MENU_IDLE_S = 10;
+    /** Landscape: the waist-up camera and the panel's live state. */
+    private boolean waistUp;
+    private PanelBridge panelBridge;
+    private float lastPanelDim = -1;
+    private String lastPanelStatus = "", lastPanelCaption = "";
+    private boolean clock24;
 
     public FaceView(Context c) {
         super(c);
@@ -124,6 +147,8 @@ public final class FaceView extends View {
         capBox.setColor(0xF0FFF4FA);
         try {
             JSONObject cfg = config(c);
+            landscapeAllowed = cfg.optBoolean("landscape", true);
+            clock24 = cfg.optBoolean("clock24", false);
             Avatar a = Avatar.load(c.getAssets());
             avatar = a;
             rig = new Rig(c.getAssets(), a);
@@ -131,11 +156,13 @@ public final class FaceView extends View {
             weather.start();
             director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
                     weather::kind, sc -> rig.hasFrames(sc.frames()), rig::hasOutfit);
-            ribbon = new Ribbon(cfg.optBoolean("clock24", false));
+            ribbon = new Ribbon(clock24);
             Runnable again = () -> h.post(() -> {
                 lastKey = null;
                 invalidate();
                 if (alarms != null && alarms.ringing()) closeMusic("alarm");      // the ringing card must show
+                PanelBridge b = panelBridge;
+                if (b != null) b.alarmsChanged();
             });
             alarms = new AlarmUi(c, cfg.optBoolean("clock24", false), again);
             house.owl.nyx.brain.Timers.get(c).setWatcher(again::run);
@@ -159,6 +186,65 @@ public final class FaceView extends View {
     /** Called with the window brightness to use (0..1), or -1 for the system's own. */
     public void onBrightness(Consumer<Float> b) {
         brightness = b;
+    }
+
+    /** Landscape: put the same face in the left pane's waist-up camera. */
+    public void setWaistUp(boolean on) {
+        if (waistUp == on) return;
+        waistUp = on;
+        lastPanelDim = -1;
+        lastPanelStatus = "";
+        lastPanelCaption = "";
+        if (panelBridge != null && !on) panelBridge.night(0);
+        lastKey = null;
+        invalidate();
+    }
+
+    public boolean waistUp() {
+        return waistUp;
+    }
+
+    public void setPanelBridge(PanelBridge b) {
+        panelBridge = b;
+        lastPanelDim = -1;
+        lastPanelStatus = "";
+        lastPanelCaption = "";
+        invalidate();
+    }
+
+    AlarmUi alarmUi() {
+        return alarms;
+    }
+
+    /** Re-read files/face.json's landscape kill switch. */
+    public void reloadLandscapeAllowed() {
+        landscapeAllowed = config(getContext()).optBoolean("landscape", true);
+    }
+
+    /** The emote menu's choices for the landscape panel: {scene, label}. */
+    public java.util.List<String[]> emoteChoices() {
+        return new java.util.ArrayList<>(emotes());
+    }
+
+    public String playingEmote() {
+        return director == null || director.emote == null ? "" : director.emote;
+    }
+
+    /** Play an emote chosen in the landscape panel. Must be called on the main thread. */
+    public boolean playEmote(String name) {
+        if (director == null) return false;
+        boolean ok = director.emote(name, now());
+        Log.i(Rig.TAG, "emote " + name + (ok ? "" : ": can't"));
+        lastKey = null;
+        invalidate();
+        return ok;
+    }
+
+    public void stopEmote() {
+        if (director == null) return;
+        director.stopEmote(now());
+        lastKey = null;
+        invalidate();
     }
 
     private static double now() {
@@ -246,6 +332,30 @@ public final class FaceView extends View {
                 lastBrightness = b;
                 brightness.accept(b);
             }
+            PanelBridge bridge = panelBridge;
+            if (bridge != null) {
+                float dim = waistUp ? pose.dim : 0f;
+                if (Math.abs(dim - lastPanelDim) > 0.005f) {
+                    lastPanelDim = dim;
+                    bridge.night(dim);
+                }
+                if (waistUp) {
+                    if (!rk.equals(lastPanelStatus)) {
+                        lastPanelStatus = rk;
+                        java.util.Calendar cal = Director.calendar(now);
+                        int hh = cal.get(java.util.Calendar.HOUR_OF_DAY), mm = cal.get(java.util.Calendar.MINUTE);
+                        String clock = clock24 ? String.format(Locale.US, "%02d:%02d", hh, mm)
+                                : String.format(Locale.US, "%d:%02d", hh % 12 == 0 ? 12 : hh % 12, mm);
+                        String wc = weather.condition();
+                        Double t = weather.temperature();
+                        String weatherLine = t == null ? (wc == null ? "" : wc)
+                                : (wc == null ? "" : wc + " · ") + Math.round(t) + "°";
+                        bridge.status(clock, weatherLine.trim(), pose.mood,
+                                director.night != null && director.night.at(now));
+                    }
+                    notifyCaption(bridge);
+                }
+            }
         } else {
             invalidate();
         }
@@ -293,6 +403,10 @@ public final class FaceView extends View {
             return;
         }
         double now = now();
+        if (waistUp) {
+            paintWaistUp(c, w, hgt, now);
+            return;
+        }
         float s = w / Rig.W;
         float x0 = 0, y0 = hgt - Rig.H * s;
 
@@ -320,6 +434,21 @@ public final class FaceView extends View {
         int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
         alarms.draw(c, now, w, hgt, bottom, pose.dim > 0.3f);
         neon.draw(c, now, w, hgt, cornerRadius());
+    }
+
+    /** Landscape left pane: the same art and effects, viewed through a waist-up camera. */
+    private void paintWaistUp(Canvas c, int w, int h, double now) {
+        float cw = Rig.W, ch = WAIST_BOTTOM;
+        float s = Math.min(w / cw, h / ch);
+        float x0 = (w - cw * s) / 2f, y0 = (h - ch * s) / 2f;
+        c.save();
+        c.translate(x0, y0);
+        c.scale(s, s);
+        logical.set(-x0 / s, -y0 / s, (w - x0) / s, (h - y0) / s);
+        rig.draw(c, pose, now, logical);
+        c.restore();
+        // The right panel is dimmed by HomeActivity's window-level night overlay; this is her listening edge.
+        neon.draw(c, now, w, h, cornerRadius());
     }
 
     /** The display's rounded corners (px), for the neon border. */
@@ -611,6 +740,7 @@ public final class FaceView extends View {
         heard = null;
         caption = text;
         captionUntil = now + Math.max(3.0, 0.45 * text.split("\\s+").length + 1.5);
+        notifyCaption();
     }
 
     private boolean showing(double now) {
@@ -624,6 +754,7 @@ public final class FaceView extends View {
         heard = text;
         caption = null;
         captionUntil = now + 30;
+        notifyCaption();
     }
 
     /** One more sentence of hers, as its audio starts: added under what's there. */
@@ -636,12 +767,26 @@ public final class FaceView extends View {
         }
         caption = caption == null ? text : caption + " " + text;
         captionUntil = Math.max(now + 0.4 * text.split("\\s+").length + 3.0, Math.min(captionUntil, now + 30));
+        notifyCaption();
     }
 
     /** The turn is over: the stage stays a few seconds more, then fades. */
     private void capDone() {
         double now = now();
         if (showing(now)) captionUntil = Math.min(captionUntil, now + 3.0);
+        notifyCaption();
+    }
+
+    private void notifyCaption() {
+        PanelBridge b = panelBridge;
+        if (b != null) notifyCaption(b);
+    }
+
+    private void notifyCaption(PanelBridge b) {
+        String key = (heard == null ? "" : heard) + "\u0000" + (caption == null ? "" : caption);
+        if (key.equals(lastPanelCaption)) return;
+        lastPanelCaption = key;
+        b.caption(heard, caption);
     }
 
     /**
@@ -768,8 +913,23 @@ public final class FaceView extends View {
                 java.util.function.Function<String, String> m = musicHook;
                 return m == null ? "{\"error\":\"no music\"}" : m.apply(arg.isEmpty() ? "status" : arg);
             }
+            case "layout": {                       // auto|on|off|portrait|landscape|status
+                java.util.function.Function<String, String> l = layoutHook;
+                return l == null ? "{\"error\":\"no layout hook\"}" : l.apply(arg);
+            }
+            case "transcript": {                    // transcript selftest: parser checks on the phone
+                if (arg.equals("selftest")) {
+                    return "{\"result\":" + house.owl.nyx.Json.str(
+                            house.owl.nyx.voice.Transcript.selfTest()) + "}";
+                }
+                return "{\"error\":\"transcript selftest\"}";
+            }
+            case "panel": {                         // panel home|menu|emotes|transcript|clock [tab]
+                java.util.function.Function<String, String> p = panelHook;
+                return p == null ? "{\"error\":\"no panel hook\"}" : p.apply(arg);
+            }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, say, heard, says, capdone, lab, music or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, panel, transcript or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;

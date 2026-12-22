@@ -37,11 +37,45 @@ public class HomeActivity extends Activity {
     private static volatile WeakReference<HomeActivity> shown = new WeakReference<>(null);
     private final Handler h = new Handler(Looper.getMainLooper());
     private final java.util.function.Function<String, String> labHook = this::lab, musicHook = this::music;
+    private final java.util.function.Function<String, String> layoutHook = this::layout;
+    private final java.util.function.Function<String, String> panelHook = this::panel;
     private FaceView face;
     private android.widget.FrameLayout root;
+    private android.widget.FrameLayout modeHost;
+    private house.owl.nyx.face.LandscapePanel landscapePanel;
+    private house.owl.nyx.face.NightOverlay nightOverlay;
+    private house.owl.nyx.face.RingingOverlay ringingOverlay;
+    private house.owl.nyx.face.PostureSensor postureSensor;
+    private house.owl.nyx.face.Posture.Pose currentPose = house.owl.nyx.face.Posture.Pose.PORTRAIT;
+    private boolean autoPosture = true;
+    private boolean landscapeNow;
+    private String lastPostureReason = "startup";
     private long noRelockUntil;
     private int cornerTaps;
     private long cornerStart;
+
+    private final FaceView.PanelBridge panelBridge = new FaceView.PanelBridge() {
+        @Override
+        public void night(float dim) {
+            if (nightOverlay != null) nightOverlay.setDim(landscapeNow ? dim : 0);
+        }
+
+        @Override
+        public void caption(String heard, String caption) {
+            if (landscapePanel != null) landscapePanel.setCaption(heard, caption);
+        }
+
+        @Override
+        public void status(String clock, String weather, String mood, boolean night) {
+            if (landscapePanel != null) landscapePanel.setStatus(clock, weather, mood, night);
+        }
+
+        @Override
+        public void alarmsChanged() {
+            if (landscapePanel != null) landscapePanel.alarmsChanged();
+            syncAlarmOverlay();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -54,11 +88,21 @@ public class HomeActivity extends Activity {
         setTurnScreenOn(true);
         face = new FaceView(this);
         face.onBrightness(this::setBrightness);
+        face.setPanelBridge(panelBridge);
         root = new android.widget.FrameLayout(this);
-        root.addView(face);
+        modeHost = new android.widget.FrameLayout(this);
+        root.addView(modeHost, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        nightOverlay = new house.owl.nyx.face.NightOverlay(this);
+        root.addView(nightOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        ringingOverlay = new house.owl.nyx.face.RingingOverlay(this, face);
+        root.addView(ringingOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         FaceView.labHook = labHook;
         FaceView.musicHook = musicHook;
+        FaceView.layoutHook = layoutHook;
+        FaceView.panelHook = panelHook;
+        postureSensor = new house.owl.nyx.face.PostureSensor(this, this::onPosture);
+        showPortrait();
         NyxService.start(this);
         Owner.apply(this);
         handleDev(getIntent());
@@ -81,12 +125,15 @@ public class HomeActivity extends Activity {
         if (labView != null) labView.onResume();
         if (musicView != null) musicView.onResume();
         NyxService.start(this, NyxService.ACTION_EARS);
+        postureSensor.start();
+        syncAlarmOverlay();
     }
 
     @Override
     protected void onPause() {
         if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
+        postureSensor.stop();
         if (labView != null) labView.onPause();
         if (musicView != null) musicView.onPause();
         super.onPause();
@@ -99,6 +146,8 @@ public class HomeActivity extends Activity {
         // only ours: after an update the new window can open before the old one goes
         if (FaceView.labHook == labHook) FaceView.labHook = null;
         if (FaceView.musicHook == musicHook) FaceView.musicHook = null;
+        if (FaceView.layoutHook == layoutHook) FaceView.layoutHook = null;
+        if (FaceView.panelHook == panelHook) FaceView.panelHook = null;
         face.release();
         super.onDestroy();
     }
@@ -107,6 +156,14 @@ public class HomeActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideBars();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        hideBars();
+        syncAlarmOverlay();
+        if (face != null) face.invalidate();
     }
 
     @Override
@@ -437,5 +494,132 @@ public class HomeActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = b < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : b;
         getWindow().setAttributes(lp);
+    }
+
+    /** Orientation and panel test hook: force the activity's layout without restarting it. */
+    private String layout(String arg) {
+        String a = arg.trim();
+        face.reloadLandscapeAllowed();
+        if (a.equals("auto") || a.equals("on")) {
+            autoPosture = true;
+            postureSensor.posture().reset(currentPose);
+            if (!FaceView.landscapeAllowed) setPose(house.owl.nyx.face.Posture.Pose.PORTRAIT, "landscape disabled");
+        } else if (a.equals("off")) {
+            autoPosture = false;
+            setPose(house.owl.nyx.face.Posture.Pose.PORTRAIT, "layout off");
+        } else if (a.equals("portrait")) {
+            autoPosture = false;
+            setPose(house.owl.nyx.face.Posture.Pose.PORTRAIT, "command");
+        } else if (a.equals("landscape")) {
+            autoPosture = false;
+            setPose(house.owl.nyx.face.Posture.Pose.LANDSCAPE, "command");
+        } else if (!a.equals("status") && !a.isEmpty()) {
+            return "{\"error\":\"layout auto|on|off|portrait|landscape|status\"}";
+        }
+        return layoutStatus();
+    }
+
+    private String layoutStatus() {
+        return "{\"ok\":true,\"auto\":" + autoPosture
+                + ",\"landscape_allowed\":" + FaceView.landscapeAllowed
+                + ",\"current\":" + house.owl.nyx.Json.str(currentPose.name())
+                + ",\"landscape_view\":" + landscapeNow
+                + ",\"sensor_present\":" + postureSensor.present()
+                + ",\"posture\":" + house.owl.nyx.Json.str(postureSensor.posture().describe())
+                + ",\"last\":" + house.owl.nyx.Json.str(lastPostureReason) + "}";
+    }
+
+    /** Test hook: open a landscape panel page without needing a physical tap. */
+    private String panel(String arg) {
+        if (landscapePanel == null || !landscapeNow) return "{\"error\":\"not in landscape\"}";
+        String a = arg.trim();
+        if (a.equals("status")) {
+            return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(landscapePanel.pageName()) + "}";
+        }
+        if (a.equals("home")) landscapePanel.showHomePage();
+        else if (a.equals("menu")) landscapePanel.showMenuPage();
+        else if (a.equals("emotes")) landscapePanel.showEmotesPage();
+        else if (a.equals("transcript") || a.equals("chat")) landscapePanel.showTranscriptPage();
+        else if (a.equals("clock") || a.startsWith("clock ")) {
+            String tab = a.equals("clock") ? "alarms" : a.substring(6).trim();
+            if (!tab.equals("alarms") && !tab.equals("timers") && !tab.equals("stopwatch")) {
+                return "{\"error\":\"clock alarms|timers|stopwatch\"}";
+            }
+            landscapePanel.openClockPage(tab);
+        } else return "{\"error\":\"panel home|menu|emotes|transcript|clock [alarms|timers|stopwatch]\"}";
+        return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(landscapePanel.pageName()) + "}";
+    }
+
+    private void onPosture(house.owl.nyx.face.Posture.Pose pose, String why) {
+        lastPostureReason = why;
+        Log.i(Owner.TAG, "posture: " + why);
+        if (autoPosture && FaceView.landscapeAllowed) setPose(pose, why);
+    }
+
+    private void setPose(house.owl.nyx.face.Posture.Pose pose, String why) {
+        if (pose == house.owl.nyx.face.Posture.Pose.LANDSCAPE && !FaceView.landscapeAllowed) return;
+        if (pose == currentPose && landscapeNow == (pose == house.owl.nyx.face.Posture.Pose.LANDSCAPE)) return;
+        currentPose = pose;
+        lastPostureReason = why;
+        if (pose == house.owl.nyx.face.Posture.Pose.LANDSCAPE) {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            try {
+                showLandscape();
+            } catch (RuntimeException e) {
+                Log.e(Owner.TAG, "showLandscape failed", e);
+                throw e;
+            }
+        } else {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            try {
+                showPortrait();
+            } catch (RuntimeException e) {
+                Log.e(Owner.TAG, "showPortrait failed", e);
+                throw e;
+            }
+        }
+        Log.i(Owner.TAG, "layout: " + pose + " (" + why + ")");
+    }
+
+    private void showPortrait() {
+        landscapeNow = false;
+        face.setWaistUp(false);
+        detach(face);
+        modeHost.removeAllViews();
+        modeHost.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        if (nightOverlay != null) nightOverlay.setDim(0);
+        syncAlarmOverlay();
+        hideBars();
+    }
+
+    private void showLandscape() {
+        landscapeNow = true;
+        detach(face);
+        if (landscapePanel != null) detach(landscapePanel);
+        modeHost.removeAllViews();
+        android.widget.LinearLayout split = new android.widget.LinearLayout(this);
+        split.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.FrameLayout left = new android.widget.FrameLayout(this);
+        left.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        split.addView(left, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+        if (landscapePanel == null) {
+            landscapePanel = new house.owl.nyx.face.LandscapePanel(this, face, () -> music("open"));
+        }
+        split.addView(landscapePanel, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+        modeHost.addView(split, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        face.setWaistUp(true);
+        if (nightOverlay != null) nightOverlay.setDim(0);
+        syncAlarmOverlay();
+        hideBars();
+    }
+
+    private static void detach(android.view.View v) {
+        if (v != null && v.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) v.getParent()).removeView(v);
+        }
+    }
+
+    private void syncAlarmOverlay() {
+        if (ringingOverlay != null) ringingOverlay.sync();
     }
 }

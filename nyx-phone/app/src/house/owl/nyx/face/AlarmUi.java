@@ -252,6 +252,27 @@ final class AlarmUi {
         text.setColor(INK);
     }
 
+    /** Landscape's full-window ringing card: no corner button or timer cards, so it can sit above everything. */
+    void drawRingingOnly(Canvas c, double now, int w, int hgt) {
+        hits.clear();
+        Timers.Item rang = timers.ringingItem();
+        ringingShown = rang != null;
+        if (rang == null) return;
+        alpha = 255;
+        drawRinging(c, now, w, hgt, rang);
+        text.setAlpha(255);
+        text.setColor(INK);
+    }
+
+    /** The clock page hosted in the landscape panel: no corner button or timer cards behind the card. */
+    void drawScreenOnly(Canvas c, double now, int w, int hgt, int bottomInset) {
+        hits.clear();
+        alpha = 255;
+        if (open) drawScreen(c, now, w, hgt, bottomInset);
+        text.setAlpha(255);
+        text.setColor(INK);
+    }
+
     private void drawButton(Canvas c, double now, int w, int hgt, int bottomInset, int a, Timers.Item next) {
         float r = w * 0.068f, cx = w * 0.105f, cy = hgt - bottomInset - w * 0.105f;
         String t = swRunning ? fmtWatch(swElapsed(now), false) : next == null ? null : clock(next.at);
@@ -281,30 +302,34 @@ final class AlarmUi {
     private void drawRinging(Canvas c, double now, int w, int hgt, Timers.Item it) {
         fill.setColor(0xB0141020);
         c.drawRect(0, 0, w, hgt, fill);
-        float cw = w * 0.84f, ch = w * 0.95f, left = (w - cw) / 2, top = hgt * 0.42f - ch / 2;
+        // Portrait uses the width as before. In landscape the width alone would make the card taller than the
+        // screen, so size it from a width that also fits the height and centre it.
+        float rw = Math.min(w, hgt * 1.05f);
+        float cw = rw * 0.84f, ch = rw * 0.95f, left = (w - cw) / 2;
+        float top = rw == w ? hgt * 0.42f - ch / 2 : (hgt - ch) / 2;
         card.set(left, top, left + cw, top + ch);
         fill.setColor(CARD);
-        c.drawRoundRect(card, w * 0.06f, w * 0.06f, fill);
+        c.drawRoundRect(card, rw * 0.06f, rw * 0.06f, fill);
         float pulse = (float) (0.5 + 0.5 * Math.sin(now * Math.PI * 2 * 1.2));
-        ring.setStrokeWidth(w * (0.008f + 0.008f * pulse));
+        ring.setStrokeWidth(rw * (0.008f + 0.008f * pulse));
         ring.setColor(PINK);
         ring.setAlpha((int) (140 + 115 * pulse));
-        c.drawRoundRect(card, w * 0.06f, w * 0.06f, ring);
+        c.drawRoundRect(card, rw * 0.06f, rw * 0.06f, ring);
         text.setAlpha(255);
         text.setTextAlign(Paint.Align.CENTER);
         float cx = card.centerX();
-        text.setTextSize(w * 0.16f);
+        text.setTextSize(rw * 0.16f);
         text.setColor(INK);
         c.drawText("⏰", cx, top + ch * 0.25f, text);
         boolean alarm = it.kind.equals("alarm");
-        text.setTextSize(w * 0.12f);
+        text.setTextSize(rw * 0.12f);
         c.drawText(alarm ? clock(it.at) : "Time's up!", cx, top + ch * 0.47f, text);
-        text.setTextSize(w * 0.05f);
+        text.setTextSize(rw * 0.05f);
         String sub = alarm ? (it.label.isEmpty() ? "Alarm" : it.label) : (it.label.isEmpty() ? "Timer" : cap(it.label) + " timer");
         c.drawText(sub, cx, top + ch * 0.58f, text);
-        float bw = cw * 0.7f, bh = w * 0.17f;
+        float bw = cw * 0.7f, bh = rw * 0.17f;
         RectF stop = new RectF(cx - bw / 2, top + ch * 0.68f, cx + bw / 2, top + ch * 0.68f + bh);
-        pill(c, stop, "Stop", PINK, WHITE, w * 0.075f, false);
+        pill(c, stop, "Stop", PINK, WHITE, rw * 0.075f, false);
     }
 
     /** The running timers' cards, stacked up from just above the button (soonest at the bottom), at most 3. */

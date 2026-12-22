@@ -36,6 +36,14 @@ record of what's done.
   Tests: `tools/nyx face alarms timers`, `tools/nyx face alarmtap "X Y"`. They are the phone's own (files/timers.json) and ring here, playing `files/alarm.mp3` on a loop at the
   alarm volume: `tools/nyx push ~/.hermes/hermes-timers/media/alarm-africa.mp3 alarm.mp3` (not in git).
 - Her room: `files/brain.json` `{"room": "Master Bedroom"}`; "the lights" with no room named means hers.
+- Landscape (0.8.42): turning the phone sideways uses the accelerometer to split the screen: Nyx from the waist up
+  on the left (the same live face, outfits, scenes and tap-to-talk), and native controls on the right: Menu
+  (Emotes, Music Assistant, Alarms, Timers, Stopwatch) and Chat transcript, plus the current caption. Both
+  landscape directions work; laying the phone flat holds the current layout, and portrait is unchanged. The
+  transcript is the conductor's completed turns (`files/turns.jsonl`), including turns made while in portrait.
+  Kill switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
+  auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock [alarms|timers|
+  stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.
   Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
   `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.

@@ -73,6 +73,8 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
             "^(?:hey[,.]?\\s+)?(?:(?:nyx|nix|nicks|knicks|nick|next)[,.!]|(?:x|ex)[,.!]?)\\s+(?=\\S)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
     private volatile String lastTurn = "{}";
+    /** Live transcript listeners (the landscape panel); called after a turn is logged. */
+    private final java.util.List<Transcript.Listener> turnListeners = new java.util.ArrayList<>();
     /** "Hey Nyx" over her own voice needs this mean probability to stop her (`voice wake barge X`). */
     private volatile double bargeCutoff = 0.97;
     /** Run once she's idle again after a stop: listening after a wake that cut her off. */
@@ -475,7 +477,37 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         lastTurn = turn;
         turns++;
         log(turn);
+        notifyTranscript(turn);
         idleAgain();
+    }
+
+    /** Subscribe to completed turns for a live transcript; the callback runs on the conductor worker. */
+    public void addTranscriptListener(Transcript.Listener l) {
+        synchronized (turnListeners) {
+            if (!turnListeners.contains(l)) turnListeners.add(l);
+        }
+    }
+
+    public void removeTranscriptListener(Transcript.Listener l) {
+        synchronized (turnListeners) {
+            turnListeners.remove(l);
+        }
+    }
+
+    private void notifyTranscript(String turn) {
+        Transcript.Entry e = Transcript.parseTurn(turn);
+        if (e == null || e.empty()) return;
+        java.util.List<Transcript.Listener> copy;
+        synchronized (turnListeners) {
+            copy = new java.util.ArrayList<>(turnListeners);
+        }
+        for (Transcript.Listener l : copy) {
+            try {
+                l.onTurn(e);
+            } catch (RuntimeException ex) {
+                Log.w(TAG, "transcript listener", ex);
+            }
+        }
     }
 
     /**
