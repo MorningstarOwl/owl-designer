@@ -363,7 +363,6 @@ public class HomeActivity extends Activity {
     private boolean musicHalf;
     private boolean musicWantsPanel;
     private long musicTouched;
-    private int musicTokenTries;
     private volatile String musicJs = "null";
     private final Runnable musicIdle = this::musicIdle;
 
@@ -413,11 +412,6 @@ public class HomeActivity extends Activity {
                 if (MUSIC_HOSTS.contains(r.getUrl().getHost())) return false;
                 Log.i("NyxMusic", "not opening " + r.getUrl());               // the kiosk is not a browser
                 return true;
-            }
-
-            @Override
-            public void onPageFinished(android.webkit.WebView v, String url) {
-                acquireMusicToken();
             }
         });
         w.setWebChromeClient(new android.webkit.WebChromeClient() {
@@ -484,30 +478,8 @@ public class HomeActivity extends Activity {
         }
         musicTouched = SystemClock.uptimeMillis();
         w.loadUrl(MUSIC_URL);
-        musicTokenTries = 0;
-        h.postDelayed(this::acquireMusicToken, 1500);
         h.postDelayed(musicIdle, 30_000);
         Log.i("NyxMusic", musicHalf ? "music open in panel" : "music open full screen");
-    }
-
-    /** Read MA's own token from the signed-in page so the native controls can use the same account. */
-    private void acquireMusicToken() {
-        android.webkit.WebView w = musicView;
-        if (w == null) return;
-        w.evaluateJavascript("(function(){try{return localStorage.getItem('ma_access_token')"
-                + "||localStorage.getItem('auth_token')||''}catch(e){return ''}})()", value -> {
-            String token = "";
-            try {
-                token = new org.json.JSONArray("[" + value + "]").optString(0);
-            } catch (Exception ignored) {
-            }
-            if (!token.isEmpty()) {
-                house.owl.nyx.face.MusicAssistant.token(token);
-                if (landscapePanel != null) landscapePanel.musicReady();
-            } else if (musicView != null && musicTokenTries++ < 6) {
-                h.postDelayed(this::acquireMusicToken, 2000);
-            }
-        });
     }
 
     /** Keep Music Assistant usable across rotation: panel in landscape, full screen in portrait. */
