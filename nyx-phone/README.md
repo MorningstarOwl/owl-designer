@@ -42,11 +42,11 @@ record of what's done.
   landscape directions work; laying the phone flat holds the current layout, and portrait is unchanged. The
   transcript is the conductor's completed turns (`files/turns.jsonl`), including turns made while in portrait.
   The menu is a pastel app-bubble launcher with its own icons (`tools/make-panel-icons.py`). In landscape,
-  Music Assistant opens as a half-screen Controls/Browse panel: native now-playing, player, transport, volume
-  and power controls on Controls, the normal MA web UI on Browse; rotating to portrait expands it full screen
-  and back. Kill switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
-  auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock [alarms|timers|
-  stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
+  Music Assistant opens its own web UI in the right half, so player selection/grouping, transport and volume are
+  all Music Assistant's controls; rotating to portrait expands the same page full screen and back. There is no
+  separate native MA API client. Kill switch: `files/face.json` `{"landscape": false}`; test hooks:
+  `tools/nyx face layout auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock
+  [alarms|timers|stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.
   Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
   `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.

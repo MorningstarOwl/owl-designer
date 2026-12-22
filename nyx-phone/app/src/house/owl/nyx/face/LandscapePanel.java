@@ -14,9 +14,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import house.owl.nyx.R;
@@ -29,9 +27,6 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The right half of landscape mode. Native controls, so touches, scrolling and text behave like Android rather
@@ -65,41 +60,6 @@ public final class LandscapePanel extends FrameLayout {
     private View homePage, menuPage, emotePage, transcriptPage;
     private View musicPage;
     private android.webkit.WebView musicWebView;
-    private View musicControlsPage, musicBrowsePage;
-    private TextView musicControlsTab, musicBrowseTab, musicStatus, playerPicker;
-    private TextView musicTitle, musicArtist, musicState, musicElapsed, musicDuration, volumeLabel, playButton, powerButton;
-    private ImageView albumArt;
-    private ProgressBar trackProgress;
-    private SeekBar volume;
-    private final ExecutorService musicExec = Executors.newSingleThreadExecutor();
-    private final ExecutorService musicArtExec = Executors.newSingleThreadExecutor();
-    private final AtomicBoolean musicRefreshing = new AtomicBoolean();
-    private final List<MusicPlayer> musicPlayers = new ArrayList<>();
-    private String selectedPlayer;
-    private String loadedArt = "";
-    private boolean musicPolling, volumeDragging;
-
-    private final Runnable musicTick = new Runnable() {
-        @Override
-        public void run() {
-            if (!musicPolling) return;
-            refreshMusic();
-            h.postDelayed(this, 2000);
-        }
-    };
-
-    private static final class MusicPlayer {
-        String id, name, state, title, artist, image, activeSource = "", syncedTo = "";
-        int volume;
-        boolean powered, muted;
-        double elapsed, duration;
-        final List<String> groupMembers = new ArrayList<>();
-        int groupSize = 1;
-    }
-
-    private interface PlayerCall {
-        void run(String playerId) throws Exception;
-    }
     private LinearLayout transcriptList;
     private ScrollView transcriptScroll;
     private ClockView clockView;
@@ -543,236 +503,21 @@ public final class LandscapePanel extends FrameLayout {
 
     // ------------------------------------------------------------------ Music Assistant page
 
-    private TextView musicTab(String label, OnClickListener click) {
-        TextView t = text(label, 14, INK, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding((int) dp(10), (int) dp(8), (int) dp(10), (int) dp(8));
-        t.setOnClickListener(click);
-        return t;
-    }
-
-    private void styleMusicTab(TextView tab, boolean selected) {
-        tab.setBackground(selected ? rounded(PINK, 16) : null);
-        tab.setTextColor(selected ? WHITE : INK);
-    }
-
-    private void showMusicTab(boolean controls) {
-        if (musicControlsPage == null || musicBrowsePage == null) return;
-        musicControlsPage.setVisibility(controls ? VISIBLE : GONE);
-        musicBrowsePage.setVisibility(controls ? GONE : VISIBLE);
-        styleMusicTab(musicControlsTab, controls);
-        styleMusicTab(musicBrowseTab, !controls);
-        if (controls) startMusicPolling();
-        else stopMusicPolling();
-    }
-
-    private View buildMusicBrowse(android.webkit.WebView webView) {
-        FrameLayout card = new FrameLayout(getContext());
-        card.setBackground(rounded(0xFF181818, 24));
-        card.setClipToOutline(true);
-        if (webView.getParent() instanceof android.view.ViewGroup) {
-            ((android.view.ViewGroup) webView.getParent()).removeView(webView);
-        }
-        card.addView(webView, new FrameLayout.LayoutParams(-1, -1));
-        return card;
-    }
-
-    private TextView roundControl(String glyph, float sizeDp, int bg, int fg, float sp,
-                                  OnClickListener click) {
-        TextView b = text(glyph, sp, fg, true);
-        b.setGravity(Gravity.CENTER);
-        b.setBackground(oval(bg));
-        b.setOnClickListener(click);
-        b.setContentDescription(glyph);
-        press(b);
-        return b;
-    }
-
-    private View buildMusicControls() {
-        ScrollView scroll = new ScrollView(getContext());
-        scroll.setFillViewport(true);
-        LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding((int) dp(12), (int) dp(6), (int) dp(12), (int) dp(8));
-        scroll.addView(box, new FrameLayout.LayoutParams(-1, -2));
-
-        musicStatus = text("Connecting to Music Assistant…", 13, SOFT, false);
-        musicStatus.setPadding(0, 0, 0, (int) dp(6));
-        box.addView(musicStatus);
-        playerPicker = text("Choose a player ▾", 15, INK, true);
-        playerPicker.setGravity(Gravity.CENTER);
-        playerPicker.setPadding((int) dp(12), (int) dp(8), (int) dp(12), (int) dp(8));
-        playerPicker.setBackground(rounded(PALE, 18));
-        playerPicker.setOnClickListener(v -> cyclePlayer());
-        LinearLayout playerRow = new LinearLayout(getContext());
-        playerRow.setOrientation(LinearLayout.HORIZONTAL);
-        playerRow.setGravity(Gravity.CENTER_VERTICAL);
-        playerRow.addView(playerPicker, new LinearLayout.LayoutParams(0, -2, 1f));
-        powerButton = smallButton("Power", v -> {
-            MusicPlayer p = selected();
-            if (p != null) sendPlayer(id -> MusicAssistant.power(id, !p.powered));
-        });
-        TextView refresh = smallButton("↻", v -> refreshMusic());
-        LinearLayout.LayoutParams powerLp = new LinearLayout.LayoutParams(-2, -2);
-        powerLp.setMargins((int) dp(6), 0, 0, 0);
-        playerRow.addView(powerButton, powerLp);
-        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(-2, -2);
-        refreshLp.setMargins((int) dp(6), 0, 0, 0);
-        playerRow.addView(refresh, refreshLp);
-        box.addView(playerRow, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding((int) dp(10), (int) dp(10), (int) dp(10), (int) dp(10));
-        GradientDrawable cardBg = rounded(CARD, 24);
-        cardBg.setStroke((int) dp(1), 0xFFF0DFEC);
-        card.setBackground(cardBg);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.setMargins(0, (int) dp(8), 0, 0);
-        box.addView(card, cp);
-
-        LinearLayout now = new LinearLayout(getContext());
-        now.setOrientation(LinearLayout.HORIZONTAL);
-        now.setGravity(Gravity.CENTER_VERTICAL);
-        albumArt = new ImageView(getContext());
-        albumArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        albumArt.setBackground(rounded(PALE, 18));
-        albumArt.setClipToOutline(true);
-        now.addView(albumArt, new LinearLayout.LayoutParams((int) dp(52), (int) dp(52)));
-        LinearLayout names = new LinearLayout(getContext());
-        names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding((int) dp(10), 0, 0, 0);
-        musicTitle = text("Nothing playing", 15, INK, true);
-        musicTitle.setMaxLines(2);
-        musicTitle.setEllipsize(TextUtils.TruncateAt.END);
-        names.addView(musicTitle);
-        musicArtist = text("", 13, SOFT, false);
-        musicArtist.setMaxLines(1);
-        musicArtist.setEllipsize(TextUtils.TruncateAt.END);
-        names.addView(musicArtist);
-        musicState = text("", 11, PINK, true);
-        musicState.setPadding(0, (int) dp(2), 0, 0);
-        names.addView(musicState);
-        now.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
-        card.addView(now);
-
-        trackProgress = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
-        trackProgress.setMax(1000);
-        trackProgress.setProgressTintList(ColorStateList.valueOf(PINK));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, (int) dp(6));
-        pp.setMargins(0, (int) dp(8), 0, 0);
-        card.addView(trackProgress, pp);
-        LinearLayout times = new LinearLayout(getContext());
-        times.setOrientation(LinearLayout.HORIZONTAL);
-        musicElapsed = text("0:00", 11, SOFT, false);
-        musicDuration = text("0:00", 11, SOFT, false);
-        musicDuration.setGravity(Gravity.END);
-        times.addView(musicElapsed, new LinearLayout.LayoutParams(0, -2, 1f));
-        times.addView(musicDuration, new LinearLayout.LayoutParams(0, -2, 1f));
-        card.addView(times);
-
-        LinearLayout controls = new LinearLayout(getContext());
-        controls.setOrientation(LinearLayout.HORIZONTAL);
-        controls.setGravity(Gravity.CENTER);
-        controls.setPadding(0, (int) dp(8), 0, (int) dp(6));
-        TextView previous = roundControl("⏮", 44, PALE, INK, 17,
-                v -> sendPlayer(id -> MusicAssistant.previous(id)));
-        playButton = roundControl("▶", 56, PINK, WHITE, 24,
-                v -> sendPlayer(id -> MusicAssistant.playPause(id)));
-        playButton.setContentDescription("Play or pause");
-        TextView next = roundControl("⏭", 44, PALE, INK, 17,
-                v -> sendPlayer(id -> MusicAssistant.next(id)));
-        LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams((int) dp(44), (int) dp(44));
-        prevLp.setMargins(0, 0, (int) dp(12), 0);
-        controls.addView(previous, prevLp);
-        controls.addView(playButton, new LinearLayout.LayoutParams((int) dp(56), (int) dp(56)));
-        LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams((int) dp(44), (int) dp(44));
-        nextLp.setMargins((int) dp(12), 0, 0, 0);
-        controls.addView(next, nextLp);
-        box.addView(controls);
-
-        LinearLayout volCard = new LinearLayout(getContext());
-        volCard.setOrientation(LinearLayout.VERTICAL);
-        volCard.setPadding((int) dp(14), (int) dp(10), (int) dp(14), (int) dp(10));
-        volCard.setBackground(rounded(CARD, 22));
-        LinearLayout volHead = new LinearLayout(getContext());
-        volHead.setOrientation(LinearLayout.HORIZONTAL);
-        TextView volName = text("Volume", 14, INK, true);
-        volumeLabel = text("—", 14, SOFT, false);
-        volumeLabel.setGravity(Gravity.END);
-        volHead.addView(volName, new LinearLayout.LayoutParams(0, -2, 1f));
-        volHead.addView(volumeLabel, new LinearLayout.LayoutParams(0, -2, 1f));
-        volCard.addView(volHead);
-        volume = new SeekBar(getContext());
-        volume.setMax(100);
-        volume.setProgressTintList(ColorStateList.valueOf(PINK));
-        volume.setThumbTintList(ColorStateList.valueOf(PINK));
-        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                volumeLabel.setText(progress + "%");
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-                volumeDragging = true;
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                volumeDragging = false;
-                int level = seekBar.getProgress();
-                sendPlayer(id -> MusicAssistant.volume(id, level));
-            }
-        });
-        volCard.addView(volume);
-        box.addView(volCard);
-        return scroll;
-    }
-
-    /** Host the same Music Assistant WebView in the panel, leaving Nyx visible in the other half. */
+    /** Host Music Assistant's own web UI in the whole right-hand panel; Nyx stays visible beside it. */
     public void showMusicPage(android.webkit.WebView webView, Runnable close) {
         if (musicWebView != webView) {
             musicWebView = webView;
             LinearLayout page = new LinearLayout(getContext());
             page.setOrientation(LinearLayout.VERTICAL);
+            page.setBackgroundColor(0xFF181818);
             page.addView(header("Music Assistant", "Nyx", close));
-            LinearLayout tabs = new LinearLayout(getContext());
-            tabs.setOrientation(LinearLayout.HORIZONTAL);
-            tabs.setPadding((int) dp(4), (int) dp(4), (int) dp(4), (int) dp(4));
-            tabs.setBackground(rounded(PALE, 20));
-            musicControlsTab = musicTab("Controls", v -> showMusicTab(true));
-            musicBrowseTab = musicTab("Browse", v -> showMusicTab(false));
-            tabs.addView(musicControlsTab, new LinearLayout.LayoutParams(0, -2, 1f));
-            tabs.addView(musicBrowseTab, new LinearLayout.LayoutParams(0, -2, 1f));
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
-            tp.setMargins((int) dp(12), (int) dp(4), (int) dp(12), (int) dp(4));
-            page.addView(tabs, tp);
-
-            FrameLayout content = new FrameLayout(getContext());
-            musicControlsPage = buildMusicControls();
-            musicBrowsePage = buildMusicBrowse(webView);
-            content.addView(musicControlsPage, new FrameLayout.LayoutParams(-1, -1));
-            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -1);
-            bp.setMargins((int) dp(8), (int) dp(4), (int) dp(8), (int) dp(10));
-            content.addView(musicBrowsePage, bp);
-            page.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+            if (webView.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) webView.getParent()).removeView(webView);
+            }
+            page.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
             musicPage = page;
-            loadedArt = "";
-            showMusicTab(true);
         }
         show(musicPage, "music");
-        if (MusicAssistant.ready()) startMusicPolling();
-    }
-
-    public void musicReady() {
-        h.post(() -> {
-            if (musicStatus != null) {
-                musicStatus.setText("Connected to Music Assistant");
-                musicStatus.setVisibility(GONE);
-            }
-            if ("music".equals(page)) startMusicPolling();
-        });
     }
 
     public boolean hasMusicPage() {
@@ -781,7 +526,6 @@ public final class LandscapePanel extends FrameLayout {
 
     /** Remove and return the WebView, e.g. so it can be reused full-screen after a rotation. */
     public android.webkit.WebView detachMusicPage() {
-        stopMusicPolling();
         android.webkit.WebView w = musicWebView;
         if (w != null && w.getParent() instanceof android.view.ViewGroup) {
             ((android.view.ViewGroup) w.getParent()).removeView(w);
@@ -797,209 +541,6 @@ public final class LandscapePanel extends FrameLayout {
 
     public void closeMusicPage() {
         detachMusicPage();
-    }
-
-    // ------------------------------------------------------------------ music controls
-
-    private void startMusicPolling() {
-        if (musicControlsPage == null || musicControlsPage.getVisibility() != VISIBLE) return;
-        if (musicPolling) return;
-        musicPolling = true;
-        h.removeCallbacks(musicTick);
-        h.post(musicTick);
-    }
-
-    private void stopMusicPolling() {
-        musicPolling = false;
-        h.removeCallbacks(musicTick);
-    }
-
-    private MusicPlayer selected() {
-        for (MusicPlayer p : musicPlayers) if (p.id.equals(selectedPlayer)) return p;
-        return null;
-    }
-
-    private void cyclePlayer() {
-        if (musicPlayers.isEmpty()) return;
-        int at = 0;
-        for (int i = 0; i < musicPlayers.size(); i++) {
-            if (musicPlayers.get(i).id.equals(selectedPlayer)) {
-                at = (i + 1) % musicPlayers.size();
-                break;
-            }
-        }
-        selectedPlayer = musicPlayers.get(at).id;
-        loadedArt = "";
-        refreshMusic();
-    }
-
-    private void refreshMusic() {
-        if (!MusicAssistant.ready()) {
-            if (musicStatus != null) {
-                musicStatus.setVisibility(VISIBLE);
-                musicStatus.setText("Open Browse and sign in to Music Assistant.");
-            }
-            return;
-        }
-        if (!musicRefreshing.compareAndSet(false, true)) return;
-        musicExec.execute(() -> {
-            try {
-                org.json.JSONArray arr = MusicAssistant.players();
-                List<MusicPlayer> all = new ArrayList<>();
-                for (int i = 0; i < arr.length(); i++) {
-                    org.json.JSONObject p = arr.optJSONObject(i);
-                    if (p == null || !p.optBoolean("available", false)
-                            || p.optBoolean("hide_in_ui", false)) continue;
-                    String state = p.optString("state", "idle");
-                    if (p.isNull("volume_control") && !state.equals("playing")) continue;
-                    MusicPlayer m = new MusicPlayer();
-                    m.id = p.optString("player_id");
-                    m.name = p.optString("display_name", p.optString("name", "Player"));
-                    m.state = state;
-                    m.activeSource = p.optString("active_source", m.id);
-                    m.syncedTo = p.optString("synced_to", "");
-                    m.volume = p.isNull("volume_level") ? 0 : p.optInt("volume_level", 0);
-                    m.muted = p.optBoolean("volume_muted", false);
-                    m.powered = p.optBoolean("powered", true);
-                    org.json.JSONArray gm = p.optJSONArray("group_members");
-                    if (gm != null) {
-                        for (int j = 0; j < gm.length(); j++) {
-                            String id = gm.optString(j, "");
-                            if (!id.isEmpty()) m.groupMembers.add(id);
-                        }
-                    }
-                    m.groupSize = Math.max(1, m.groupMembers.size());
-                    org.json.JSONObject media = p.optJSONObject("current_media");
-                    m.title = media == null ? "" : media.optString("title", "");
-                    m.artist = media == null ? "" : media.optString("artist", "");
-                    m.image = media == null ? "" : media.optString("image_url", "");
-                    m.duration = media == null ? 0 : media.optDouble("duration", 0);
-                    m.elapsed = p.optDouble("elapsed_time",
-                            media == null ? 0 : media.optDouble("elapsed_time", 0));
-                    if (m.title.isEmpty()) m.title = "Nothing playing";
-                    all.add(m);
-                }
-                List<MusicPlayer> list = new ArrayList<>();
-                for (MusicPlayer m : all) {
-                    boolean member = false;
-                    for (MusicPlayer leader : all) {
-                        if (!leader.id.equals(m.id) && leader.groupMembers.contains(m.id)) {
-                            member = true;
-                            break;
-                        }
-                        boolean routed = !m.activeSource.isEmpty() && !m.activeSource.equals(m.id)
-                                && leader.id.equals(m.activeSource);
-                        boolean synced = !m.syncedTo.isEmpty() && !m.syncedTo.equals(m.id)
-                                && leader.id.equals(m.syncedTo);
-                        if (routed || synced) member = true;
-                    }
-                    // A grouped member must not receive its own volume/power/transport commands:
-                    // MA treats those as a request to leave the group and play its own queue.
-                    if (!member) list.add(m);
-                }
-                h.post(() -> {
-                    musicRefreshing.set(false);
-                    updateMusicPlayers(list);
-                });
-            } catch (Exception e) {
-                h.post(() -> {
-                    musicRefreshing.set(false);
-                    if (musicStatus != null) {
-                        musicStatus.setVisibility(VISIBLE);
-                        musicStatus.setText("Can't reach Music Assistant.");
-                    }
-                });
-            }
-        });
-    }
-
-    private void updateMusicPlayers(List<MusicPlayer> list) {
-        musicPlayers.clear();
-        musicPlayers.addAll(list);
-        if (musicPlayers.isEmpty()) {
-            if (playerPicker != null) playerPicker.setText("No players available");
-            if (musicStatus != null) {
-                musicStatus.setVisibility(VISIBLE);
-                musicStatus.setText("No Music Assistant players found.");
-            }
-            return;
-        }
-        MusicPlayer p = selected();
-        if (p == null) {
-            for (MusicPlayer m : musicPlayers) if ("playing".equals(m.state)) { p = m; break; }
-        }
-        if (p == null) {
-            for (MusicPlayer m : musicPlayers) if ("Master Bedroom".equals(m.name)) { p = m; break; }
-        }
-        if (p == null) p = musicPlayers.get(0);
-        selectedPlayer = p.id;
-        if (playerPicker != null) playerPicker.setText(p.name + (p.groupSize > 1 ? " + " + (p.groupSize - 1) : "") + "  ▾");
-        if (musicStatus != null) {
-            musicStatus.setText("Connected to Music Assistant");
-            musicStatus.setVisibility(GONE);
-        }
-        if (musicTitle != null) musicTitle.setText(p.title);
-        if (musicArtist != null) musicArtist.setText(p.artist);
-        if (musicState != null) {
-            String state = "playing".equals(p.state) ? "Playing" : "paused".equals(p.state) ? "Paused" : "Ready";
-            musicState.setText(state + " · " + p.name
-                    + (p.groupSize > 1 ? " (" + p.groupSize + " speakers)" : ""));
-        }
-        if (playButton != null) playButton.setText("playing".equals(p.state) ? "❚❚" : "▶");
-        if (powerButton != null) powerButton.setText(p.powered ? "Power off" : "Power on");
-        if (volume != null && !volumeDragging) volume.setProgress(p.volume);
-        if (volumeLabel != null) volumeLabel.setText(p.volume + "%");
-        if (trackProgress != null) {
-            trackProgress.setProgress(p.duration > 0
-                    ? (int) Math.max(0, Math.min(1000, p.elapsed * 1000 / p.duration)) : 0);
-        }
-        if (musicElapsed != null) musicElapsed.setText(clockTime(p.elapsed));
-        if (musicDuration != null) musicDuration.setText(clockTime(p.duration));
-        loadArt(p.image);
-    }
-
-    private static String clockTime(double seconds) {
-        long s = Math.max(0, (long) seconds);
-        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
-    }
-
-    private void loadArt(String url) {
-        if (url == null) url = "";
-        if (url.equals(loadedArt)) return;
-        loadedArt = url;
-        if (url.isEmpty()) {
-            if (albumArt != null) albumArt.setImageDrawable(null);
-            return;
-        }
-        final String wanted = url;
-        musicArtExec.execute(() -> {
-            try {
-                android.graphics.Bitmap b = MusicAssistant.image(wanted);
-                h.post(() -> {
-                    if (wanted.equals(loadedArt) && albumArt != null) albumArt.setImageBitmap(b);
-                });
-            } catch (Exception ignored) {
-            }
-        });
-    }
-
-    private void sendPlayer(PlayerCall call) {
-        String id = selectedPlayer;
-        if (id == null) return;
-        if (musicStatus != null) {
-            musicStatus.setVisibility(VISIBLE);
-            musicStatus.setText("Working…");
-        }
-        musicExec.execute(() -> {
-            try {
-                call.run(id);
-                h.post(this::refreshMusic);
-            } catch (Exception e) {
-                h.post(() -> {
-                    if (musicStatus != null) musicStatus.setText("Music command failed.");
-                });
-            }
-        });
     }
 
     public void showHomePage() {
@@ -1040,14 +581,12 @@ public final class LandscapePanel extends FrameLayout {
         // Turns may have happened while the panel was detached in portrait.
         transcriptLoaded = false;
         if ("transcript".equals(page)) showTranscript();
-        if ("music".equals(page) && MusicAssistant.ready()) startMusicPolling();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         Conductor c = Conductor.get();
         if (c != null) c.removeTranscriptListener(turnListener);
-        stopMusicPolling();
         super.onDetachedFromWindow();
     }
 }

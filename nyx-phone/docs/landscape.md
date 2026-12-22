@@ -50,3 +50,10 @@ leaders/ungrouped players, shows `Living Room Speaker + 1 (2 speakers)`, and sen
 power to the leader. Group membership is detected from `group_members` plus `active_source`/`synced_to`, so
 the check does not depend on polling order. Polling sends only `players/all`; no command is issued unless a
 control is pressed.
+
+**0.8.46 Music Assistant simplification:** even with leader routing, the custom controls still got in
+Music Assistant's way during grouping. The native Controls/Browse panel and the entire `MusicAssistant` API
+client were removed. In landscape, the Music button now hosts MA's own web UI in the whole right panel under
+the back bar; player selection/grouping, transport, queue and volume are all MA's own controls. Rotating to
+portrait moves the same WebView full-screen and back. The app no longer reads MA tokens, polls `players/all`,
+or sends any MA control commands; verified by screenshot and `NyxMusic` log lines showing only open/rotation.
