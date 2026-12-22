@@ -37,11 +37,45 @@ public class HomeActivity extends Activity {
     private static volatile WeakReference<HomeActivity> shown = new WeakReference<>(null);
     private final Handler h = new Handler(Looper.getMainLooper());
     private final java.util.function.Function<String, String> labHook = this::lab, musicHook = this::music;
+    private final java.util.function.Function<String, String> layoutHook = this::layout;
+    private final java.util.function.Function<String, String> panelHook = this::panel;
     private FaceView face;
     private android.widget.FrameLayout root;
+    private android.widget.FrameLayout modeHost;
+    private house.owl.nyx.face.LandscapePanel landscapePanel;
+    private house.owl.nyx.face.NightOverlay nightOverlay;
+    private house.owl.nyx.face.RingingOverlay ringingOverlay;
+    private house.owl.nyx.face.PostureSensor postureSensor;
+    private house.owl.nyx.face.Posture.Pose currentPose = house.owl.nyx.face.Posture.Pose.PORTRAIT;
+    private boolean autoPosture = true;
+    private boolean landscapeNow;
+    private String lastPostureReason = "startup";
     private long noRelockUntil;
     private int cornerTaps;
     private long cornerStart;
+
+    private final FaceView.PanelBridge panelBridge = new FaceView.PanelBridge() {
+        @Override
+        public void night(float dim) {
+            if (nightOverlay != null) nightOverlay.setDim(landscapeNow ? dim : 0);
+        }
+
+        @Override
+        public void caption(String heard, String caption) {
+            if (landscapePanel != null) landscapePanel.setCaption(heard, caption);
+        }
+
+        @Override
+        public void status(String clock, String weather, String mood, boolean night) {
+            if (landscapePanel != null) landscapePanel.setStatus(clock, weather, mood, night);
+        }
+
+        @Override
+        public void alarmsChanged() {
+            if (landscapePanel != null) landscapePanel.alarmsChanged();
+            syncAlarmOverlay();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -54,11 +88,21 @@ public class HomeActivity extends Activity {
         setTurnScreenOn(true);
         face = new FaceView(this);
         face.onBrightness(this::setBrightness);
+        face.setPanelBridge(panelBridge);
         root = new android.widget.FrameLayout(this);
-        root.addView(face);
+        modeHost = new android.widget.FrameLayout(this);
+        root.addView(modeHost, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        nightOverlay = new house.owl.nyx.face.NightOverlay(this);
+        root.addView(nightOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        ringingOverlay = new house.owl.nyx.face.RingingOverlay(this, face);
+        root.addView(ringingOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         FaceView.labHook = labHook;
         FaceView.musicHook = musicHook;
+        FaceView.layoutHook = layoutHook;
+        FaceView.panelHook = panelHook;
+        postureSensor = new house.owl.nyx.face.PostureSensor(this, this::onPosture);
+        showPortrait();
         NyxService.start(this);
         Owner.apply(this);
         handleDev(getIntent());
@@ -77,16 +121,19 @@ public class HomeActivity extends Activity {
         hideBars();
         if (SystemClock.uptimeMillis() > noRelockUntil) lock();
         shown = new WeakReference<>(this);
-        if (labView == null && musicView == null) face.resume();
+        if (labView == null && (musicView == null || musicHalf)) face.resume();
         if (labView != null) labView.onResume();
         if (musicView != null) musicView.onResume();
         NyxService.start(this, NyxService.ACTION_EARS);
+        postureSensor.start();
+        syncAlarmOverlay();
     }
 
     @Override
     protected void onPause() {
         if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
+        postureSensor.stop();
         if (labView != null) labView.onPause();
         if (musicView != null) musicView.onPause();
         super.onPause();
@@ -99,6 +146,8 @@ public class HomeActivity extends Activity {
         // only ours: after an update the new window can open before the old one goes
         if (FaceView.labHook == labHook) FaceView.labHook = null;
         if (FaceView.musicHook == musicHook) FaceView.musicHook = null;
+        if (FaceView.layoutHook == layoutHook) FaceView.layoutHook = null;
+        if (FaceView.panelHook == panelHook) FaceView.panelHook = null;
         face.release();
         super.onDestroy();
     }
@@ -107,6 +156,14 @@ public class HomeActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideBars();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        hideBars();
+        syncAlarmOverlay();
+        if (face != null) face.invalidate();
     }
 
     @Override
@@ -286,7 +343,7 @@ public class HomeActivity extends Activity {
         labView.destroy();
         labView = null;
         Log.i("NyxLab", "lab off");
-        if (shown.get() == this && musicView == null) face.resume();
+        if (shown.get() == this && (musicView == null || musicHalf)) face.resume();
     }
 
     // ------------------------------------------------------------------ Music Assistant (0.8.37)
@@ -303,7 +360,10 @@ public class HomeActivity extends Activity {
     private static final long MUSIC_IDLE_MS = 5 * 60_000;
     private android.widget.LinearLayout musicBox;
     private android.webkit.WebView musicView;
+    private boolean musicHalf;
+    private boolean musicWantsPanel;
     private long musicTouched;
+    private int musicTokenTries;
     private volatile String musicJs = "null";
     private final Runnable musicIdle = this::musicIdle;
 
@@ -312,15 +372,21 @@ public class HomeActivity extends Activity {
         String a = arg.trim();
         if (a.equals("open")) {
             if (musicView == null) openMusic();
-            return "{\"ok\":true,\"music\":\"open\"}";
+            else if (landscapeNow && !musicHalf) {
+                musicWantsPanel = true;
+                syncMusicForLayout();
+            } else if (musicHalf && landscapePanel != null) {
+                landscapePanel.showMusicPage(musicView, this::closeMusic);
+            }
+            return "{\"ok\":true,\"music\":\"open\",\"half\":" + musicHalf + "}";
         }
         if (a.equals("close")) {
             closeMusic();
             return "{\"ok\":true,\"music\":\"closed\"}";
         }
         if (a.equals("status")) {
-            return "{\"ok\":true,\"open\":" + (musicView != null) + ",\"url\":"
-                    + house.owl.nyx.Json.str(musicView == null ? "" : String.valueOf(musicView.getUrl())) + "}";
+            return "{\"ok\":true,\"open\":" + (musicView != null) + ",\"half\":" + musicHalf
+                    + ",\"url\":" + house.owl.nyx.Json.str(musicView == null ? "" : String.valueOf(musicView.getUrl())) + "}";
         }
         if (a.startsWith("js ")) {                          // a test: runs in the page; `result` gives its answer
             if (musicView == null) return "{\"error\":\"music is closed\"}";
@@ -333,8 +399,41 @@ public class HomeActivity extends Activity {
     }
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    private void openMusic() {
-        closeLab();
+    private android.webkit.WebView newMusicWebView() {
+        android.webkit.WebView w = new android.webkit.WebView(this);
+        android.webkit.WebSettings ws = w.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);                      // MA keeps its sign-in in localStorage
+        ws.setDatabaseEnabled(true);
+        w.setBackgroundColor(0xFF181818);
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+        w.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
+                if (MUSIC_HOSTS.contains(r.getUrl().getHost())) return false;
+                Log.i("NyxMusic", "not opening " + r.getUrl());               // the kiosk is not a browser
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(android.webkit.WebView v, String url) {
+                acquireMusicToken();
+            }
+        });
+        w.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    Log.w("NyxMusic", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                }
+                return true;
+            }
+        });
+        return w;
+    }
+
+    /** Portrait/full-screen frame, with the bar back to Nyx. */
+    private android.widget.LinearLayout musicFrame(android.webkit.WebView w) {
         float dp = getResources().getDisplayMetrics().density;
         android.view.WindowInsets wi = root.getRootWindowInsets();
         android.view.DisplayCutout dc = wi == null ? null : wi.getDisplayCutout();
@@ -347,7 +446,7 @@ public class HomeActivity extends Activity {
         android.widget.FrameLayout bar = new android.widget.FrameLayout(this);
         bar.setPadding((int) (14 * dp), top + (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
         android.widget.TextView back = new android.widget.TextView(this);
-        back.setText("\u2039  Nyx");                        // ‹  Nyx
+        back.setText("‹  Nyx");
         back.setTextColor(0xFF3A3150);
         back.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
         back.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
@@ -363,51 +462,95 @@ public class HomeActivity extends Activity {
         bar.addView(back, new android.widget.FrameLayout.LayoutParams(-2, (int) (44 * dp),
                 android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
         box.addView(bar, new android.widget.LinearLayout.LayoutParams(-1, -2));
-
-        android.webkit.WebView w = new android.webkit.WebView(this);
-        android.webkit.WebSettings ws = w.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);                      // MA keeps its sign-in in localStorage
-        ws.setDatabaseEnabled(true);
-        w.setBackgroundColor(0xFF181818);
-        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
-        w.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
-                if (MUSIC_HOSTS.contains(r.getUrl().getHost())) return false;
-                Log.i("NyxMusic", "not opening " + r.getUrl());               // the kiosk is not a browser
-                return true;
-            }
-        });
-        w.setWebChromeClient(new android.webkit.WebChromeClient() {
-            @Override
-            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
-                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
-                    Log.w("NyxMusic", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
-                }
-                return true;
-            }
-        });
+        if (w.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) w.getParent()).removeView(w);
+        }
         box.addView(w, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+        return box;
+    }
 
-        root.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        musicBox = box;
+    private void openMusic() {
+        closeLab();
+        android.webkit.WebView w = newMusicWebView();
         musicView = w;
+        musicHalf = landscapeNow && landscapePanel != null;
+        musicWantsPanel = musicHalf;
+        if (musicHalf) {
+            landscapePanel.showMusicPage(w, this::closeMusic);
+        } else {
+            musicBox = musicFrame(w);
+            root.addView(musicBox, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            face.pause();
+        }
         musicTouched = SystemClock.uptimeMillis();
-        face.pause();
         w.loadUrl(MUSIC_URL);
+        musicTokenTries = 0;
+        h.postDelayed(this::acquireMusicToken, 1500);
         h.postDelayed(musicIdle, 30_000);
-        Log.i("NyxMusic", "music open");
+        Log.i("NyxMusic", musicHalf ? "music open in panel" : "music open full screen");
+    }
+
+    /** Read MA's own token from the signed-in page so the native controls can use the same account. */
+    private void acquireMusicToken() {
+        android.webkit.WebView w = musicView;
+        if (w == null) return;
+        w.evaluateJavascript("(function(){try{return localStorage.getItem('ma_access_token')"
+                + "||localStorage.getItem('auth_token')||''}catch(e){return ''}})()", value -> {
+            String token = "";
+            try {
+                token = new org.json.JSONArray("[" + value + "]").optString(0);
+            } catch (Exception ignored) {
+            }
+            if (!token.isEmpty()) {
+                house.owl.nyx.face.MusicAssistant.token(token);
+                if (landscapePanel != null) landscapePanel.musicReady();
+            } else if (musicView != null && musicTokenTries++ < 6) {
+                h.postDelayed(this::acquireMusicToken, 2000);
+            }
+        });
+    }
+
+    /** Keep Music Assistant usable across rotation: panel in landscape, full screen in portrait. */
+    private void syncMusicForLayout() {
+        if (musicView == null) return;
+        if (landscapeNow && landscapePanel != null) {
+            if (musicHalf || !musicWantsPanel) return;
+            if (musicBox != null) {
+                root.removeView(musicBox);
+                musicBox = null;
+            }
+            detach(musicView);
+            musicHalf = true;
+            landscapePanel.showMusicPage(musicView, this::closeMusic);
+            if (shown.get() == this && labView == null) face.resume();
+            Log.i("NyxMusic", "music moved to panel");
+        } else if (musicHalf) {
+            android.webkit.WebView w = landscapePanel == null ? musicView : landscapePanel.detachMusicPage();
+            if (w == null) w = musicView;
+            musicHalf = false;
+            musicBox = musicFrame(w);
+            root.addView(musicBox, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            face.pause();
+            Log.i("NyxMusic", "music moved full screen");
+        }
     }
 
     private void closeMusic() {
-        if (musicView == null) return;
+        if (musicView == null && musicBox == null) return;
         h.removeCallbacks(musicIdle);
         android.webkit.CookieManager.getInstance().flush();
-        root.removeView(musicBox);
-        musicView.destroy();
-        musicView = null;
-        musicBox = null;
+        if (landscapePanel != null) landscapePanel.closeMusicPage();
+        if (musicBox != null) {
+            root.removeView(musicBox);
+            musicBox = null;
+        }
+        if (musicView != null) {
+            detach(musicView);
+            musicView.destroy();
+            musicView = null;
+        }
+        musicHalf = false;
+        musicWantsPanel = false;
         hideBars();
         Log.i("NyxMusic", "music closed");
         if (shown.get() == this && labView == null) face.resume();
@@ -437,5 +580,135 @@ public class HomeActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = b < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : b;
         getWindow().setAttributes(lp);
+    }
+
+    /** Orientation and panel test hook: force the activity's layout without restarting it. */
+    private String layout(String arg) {
+        String a = arg.trim();
+        face.reloadLandscapeAllowed();
+        if (a.equals("auto") || a.equals("on")) {
+            autoPosture = true;
+            postureSensor.posture().reset(currentPose);
+            if (!FaceView.landscapeAllowed) setPose(house.owl.nyx.face.Posture.Pose.PORTRAIT, "landscape disabled");
+        } else if (a.equals("off")) {
+            autoPosture = false;
+            setPose(house.owl.nyx.face.Posture.Pose.PORTRAIT, "layout off");
+        } else if (a.equals("portrait")) {
+            autoPosture = false;
+            setPose(house.owl.nyx.face.Posture.Pose.PORTRAIT, "command");
+        } else if (a.equals("landscape")) {
+            autoPosture = false;
+            setPose(house.owl.nyx.face.Posture.Pose.LANDSCAPE, "command");
+        } else if (!a.equals("status") && !a.isEmpty()) {
+            return "{\"error\":\"layout auto|on|off|portrait|landscape|status\"}";
+        }
+        return layoutStatus();
+    }
+
+    private String layoutStatus() {
+        return "{\"ok\":true,\"auto\":" + autoPosture
+                + ",\"landscape_allowed\":" + FaceView.landscapeAllowed
+                + ",\"current\":" + house.owl.nyx.Json.str(currentPose.name())
+                + ",\"landscape_view\":" + landscapeNow
+                + ",\"sensor_present\":" + postureSensor.present()
+                + ",\"posture\":" + house.owl.nyx.Json.str(postureSensor.posture().describe())
+                + ",\"last\":" + house.owl.nyx.Json.str(lastPostureReason) + "}";
+    }
+
+    /** Test hook: open a landscape panel page without needing a physical tap. */
+    private String panel(String arg) {
+        if (landscapePanel == null || !landscapeNow) return "{\"error\":\"not in landscape\"}";
+        String a = arg.trim();
+        if (a.equals("status")) {
+            return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(landscapePanel.pageName()) + "}";
+        }
+        if (a.equals("home")) landscapePanel.showHomePage();
+        else if (a.equals("menu")) landscapePanel.showMenuPage();
+        else if (a.equals("emotes")) landscapePanel.showEmotesPage();
+        else if (a.equals("transcript") || a.equals("chat")) landscapePanel.showTranscriptPage();
+        else if (a.equals("clock") || a.startsWith("clock ")) {
+            String tab = a.equals("clock") ? "alarms" : a.substring(6).trim();
+            if (!tab.equals("alarms") && !tab.equals("timers") && !tab.equals("stopwatch")) {
+                return "{\"error\":\"clock alarms|timers|stopwatch\"}";
+            }
+            landscapePanel.openClockPage(tab);
+        } else return "{\"error\":\"panel home|menu|emotes|transcript|clock [alarms|timers|stopwatch]\"}";
+        return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(landscapePanel.pageName()) + "}";
+    }
+
+    private void onPosture(house.owl.nyx.face.Posture.Pose pose, String why) {
+        lastPostureReason = why;
+        Log.i(Owner.TAG, "posture: " + why);
+        if (autoPosture && FaceView.landscapeAllowed) setPose(pose, why);
+    }
+
+    private void setPose(house.owl.nyx.face.Posture.Pose pose, String why) {
+        if (pose == house.owl.nyx.face.Posture.Pose.LANDSCAPE && !FaceView.landscapeAllowed) return;
+        if (pose == currentPose && landscapeNow == (pose == house.owl.nyx.face.Posture.Pose.LANDSCAPE)) return;
+        currentPose = pose;
+        lastPostureReason = why;
+        if (pose == house.owl.nyx.face.Posture.Pose.LANDSCAPE) {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            try {
+                showLandscape();
+            } catch (RuntimeException e) {
+                Log.e(Owner.TAG, "showLandscape failed", e);
+                throw e;
+            }
+        } else {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            try {
+                showPortrait();
+            } catch (RuntimeException e) {
+                Log.e(Owner.TAG, "showPortrait failed", e);
+                throw e;
+            }
+        }
+        Log.i(Owner.TAG, "layout: " + pose + " (" + why + ")");
+    }
+
+    private void showPortrait() {
+        landscapeNow = false;
+        face.setWaistUp(false);
+        detach(face);
+        modeHost.removeAllViews();
+        modeHost.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        if (nightOverlay != null) nightOverlay.setDim(0);
+        syncMusicForLayout();
+        syncAlarmOverlay();
+        hideBars();
+    }
+
+    private void showLandscape() {
+        landscapeNow = true;
+        detach(face);
+        if (landscapePanel != null) detach(landscapePanel);
+        modeHost.removeAllViews();
+        android.widget.LinearLayout split = new android.widget.LinearLayout(this);
+        split.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.FrameLayout left = new android.widget.FrameLayout(this);
+        left.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        split.addView(left, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+        if (landscapePanel == null) {
+            landscapePanel = new house.owl.nyx.face.LandscapePanel(this, face,
+                    open -> music(open ? "open" : "close"));
+        }
+        split.addView(landscapePanel, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+        modeHost.addView(split, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        face.setWaistUp(true);
+        if (nightOverlay != null) nightOverlay.setDim(0);
+        syncMusicForLayout();
+        syncAlarmOverlay();
+        hideBars();
+    }
+
+    private static void detach(android.view.View v) {
+        if (v != null && v.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) v.getParent()).removeView(v);
+        }
+    }
+
+    private void syncAlarmOverlay() {
+        if (ringingOverlay != null) ringingOverlay.sync();
     }
 }

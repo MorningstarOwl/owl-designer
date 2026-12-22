@@ -252,6 +252,27 @@ final class AlarmUi {
         text.setColor(INK);
     }
 
+    /** Landscape's full-window ringing card: no corner button or timer cards, so it can sit above everything. */
+    void drawRingingOnly(Canvas c, double now, int w, int hgt) {
+        hits.clear();
+        Timers.Item rang = timers.ringingItem();
+        ringingShown = rang != null;
+        if (rang == null) return;
+        alpha = 255;
+        drawRinging(c, now, w, hgt, rang);
+        text.setAlpha(255);
+        text.setColor(INK);
+    }
+
+    /** The clock page hosted in the landscape panel: no corner button or timer cards behind the card. */
+    void drawScreenOnly(Canvas c, double now, int w, int hgt, int bottomInset) {
+        hits.clear();
+        alpha = 255;
+        if (open) drawScreen(c, now, w, hgt, bottomInset);
+        text.setAlpha(255);
+        text.setColor(INK);
+    }
+
     private void drawButton(Canvas c, double now, int w, int hgt, int bottomInset, int a, Timers.Item next) {
         float r = w * 0.068f, cx = w * 0.105f, cy = hgt - bottomInset - w * 0.105f;
         String t = swRunning ? fmtWatch(swElapsed(now), false) : next == null ? null : clock(next.at);
@@ -281,30 +302,34 @@ final class AlarmUi {
     private void drawRinging(Canvas c, double now, int w, int hgt, Timers.Item it) {
         fill.setColor(0xB0141020);
         c.drawRect(0, 0, w, hgt, fill);
-        float cw = w * 0.84f, ch = w * 0.95f, left = (w - cw) / 2, top = hgt * 0.42f - ch / 2;
+        // Portrait uses the width as before. In landscape the width alone would make the card taller than the
+        // screen, so size it from a width that also fits the height and centre it.
+        float rw = Math.min(w, hgt * 1.05f);
+        float cw = rw * 0.84f, ch = rw * 0.95f, left = (w - cw) / 2;
+        float top = rw == w ? hgt * 0.42f - ch / 2 : (hgt - ch) / 2;
         card.set(left, top, left + cw, top + ch);
         fill.setColor(CARD);
-        c.drawRoundRect(card, w * 0.06f, w * 0.06f, fill);
+        c.drawRoundRect(card, rw * 0.06f, rw * 0.06f, fill);
         float pulse = (float) (0.5 + 0.5 * Math.sin(now * Math.PI * 2 * 1.2));
-        ring.setStrokeWidth(w * (0.008f + 0.008f * pulse));
+        ring.setStrokeWidth(rw * (0.008f + 0.008f * pulse));
         ring.setColor(PINK);
         ring.setAlpha((int) (140 + 115 * pulse));
-        c.drawRoundRect(card, w * 0.06f, w * 0.06f, ring);
+        c.drawRoundRect(card, rw * 0.06f, rw * 0.06f, ring);
         text.setAlpha(255);
         text.setTextAlign(Paint.Align.CENTER);
         float cx = card.centerX();
-        text.setTextSize(w * 0.16f);
+        text.setTextSize(rw * 0.16f);
         text.setColor(INK);
         c.drawText("⏰", cx, top + ch * 0.25f, text);
         boolean alarm = it.kind.equals("alarm");
-        text.setTextSize(w * 0.12f);
+        text.setTextSize(rw * 0.12f);
         c.drawText(alarm ? clock(it.at) : "Time's up!", cx, top + ch * 0.47f, text);
-        text.setTextSize(w * 0.05f);
+        text.setTextSize(rw * 0.05f);
         String sub = alarm ? (it.label.isEmpty() ? "Alarm" : it.label) : (it.label.isEmpty() ? "Timer" : cap(it.label) + " timer");
         c.drawText(sub, cx, top + ch * 0.58f, text);
-        float bw = cw * 0.7f, bh = w * 0.17f;
+        float bw = cw * 0.7f, bh = rw * 0.17f;
         RectF stop = new RectF(cx - bw / 2, top + ch * 0.68f, cx + bw / 2, top + ch * 0.68f + bh);
-        pill(c, stop, "Stop", PINK, WHITE, w * 0.075f, false);
+        pill(c, stop, "Stop", PINK, WHITE, rw * 0.075f, false);
     }
 
     /** The running timers' cards, stacked up from just above the button (soonest at the bottom), at most 3. */
@@ -383,7 +408,9 @@ final class AlarmUi {
         fill.setColor(0xB0141020);
         c.drawRect(0, 0, w, hgt, fill);
         float m = w * 0.06f;
-        card.set(m, hgt * 0.12f, w - m, hgt - bottomInset - w * 0.24f);
+        boolean wide = hgt < w;
+        card.set(m, hgt * (wide ? 0.06f : 0.12f), w - m,
+                hgt - bottomInset - w * (wide ? 0.03f : 0.24f));
         fill.setColor(CARD);
         c.drawRoundRect(card, w * 0.05f, w * 0.05f, fill);
         hits.add(new Hit(new RectF(0, 0, w, hgt), "close", 0));        // beside the card: closes it (checked last)
@@ -530,20 +557,41 @@ final class AlarmUi {
     private void drawStopwatch(Canvas c, double now, int w, float top) {
         float x = card.left + w * 0.07f, xr = card.right - w * 0.07f;
         double t = swElapsed(now);
-        centered(c, fmtWatch(t, true), card.centerX(), top + w * 0.14f, t < 3600 ? w * 0.17f : w * 0.13f, INK);
-        float gap = w * 0.04f, bw = (xr - x - gap) / 2, bt = top + w * 0.28f, bh = w * 0.15f;
+        RectF[] row = bottomRow(w, 1);
+        boolean wide = card.height() < w;
+        float gap = w * 0.04f;
+        float timeBase = t < 3600 ? w * 0.17f : w * 0.13f;
+        float timeSize = timeBase;
+        float bt, bh, y, rowH;
+        if (wide) {
+            // Landscape: the same width-based vertical spacing as portrait would run the time through the
+            // buttons and Done. Lay the content out in the space above the bottom row instead.
+            float avail = Math.max(w * 0.1f, row[0].top - w * 0.03f - top);
+            timeSize = Math.min(timeBase, avail * 0.30f);
+            centered(c, fmtWatch(t, true), card.centerX(), top + timeSize * 0.65f, timeSize, INK);
+            bh = Math.min(w * 0.15f, avail * 0.23f);
+            bt = top + avail * 0.44f;
+            y = bt + bh + avail * 0.04f;
+            rowH = avail * 0.12f;
+        } else {
+            centered(c, fmtWatch(t, true), card.centerX(), top + w * 0.14f, timeBase, INK);
+            bt = top + w * 0.28f;
+            bh = w * 0.15f;
+            y = bt + bh + w * 0.05f;
+            rowH = w * 0.075f;
+        }
+        float bw = (xr - x - gap) / 2;
         RectF go = new RectF(x, bt, x + bw, bt + bh), other = new RectF(go.right + gap, bt, xr, bt + bh);
-        pill(c, go, swRunning ? "Stop" : t > 0 ? "Resume" : "Start", PINK, WHITE, w * 0.058f, false);
+        float buttonText = Math.min(w * 0.058f, bh * 0.46f);
+        pill(c, go, swRunning ? "Stop" : t > 0 ? "Resume" : "Start", PINK, WHITE, buttonText, false);
         hit(go, swRunning ? "sw_stop" : "sw_start", 0);
         if (swRunning) {
-            pill(c, other, "Lap", PALE, INK, w * 0.058f, false);
+            pill(c, other, "Lap", PALE, INK, buttonText, false);
             hit(other, "sw_lap", 0);
         } else {
-            pill(c, other, "Reset", PALE, INK, w * 0.058f, t <= 0);
+            pill(c, other, "Reset", PALE, INK, buttonText, t <= 0);
             if (t > 0) hit(other, "sw_reset", 0);
         }
-        RectF[] row = bottomRow(w, 1);
-        float y = bt + bh + w * 0.05f, rowH = w * 0.075f;
         int fit = (int) Math.max(0, (row[0].top - w * 0.03f - y) / rowH);
         List<double[]> shown = new ArrayList<>();                 // {lap number, its total}, newest first
         if (swRunning && !laps.isEmpty()) shown.add(new double[]{laps.size() + 1, t});

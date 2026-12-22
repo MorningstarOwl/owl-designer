@@ -161,6 +161,8 @@ final class Rig {
     private double settingT0 = -1e9;
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint layerA = new Paint(), layerB = new Paint();
+    /** The setting's visible source span in its 1080x2340 coordinates (portrait: the whole picture). */
+    private float settingCropTop, settingCropHeight = SETTING_H;
 
     private String[] prev, cur;                       // {frame, offx, offy}
     private String lastPose;                          // the dance's last pose (not an in-between)
@@ -281,10 +283,31 @@ final class Rig {
         }
         double k = (mono - settingT0) / SETTING_FADE_S;
         Setting was = k < 1 ? setting(settingPrev) : null;
-        if (was != null) c.drawBitmap(was.bmp, null, screen, paintAt(255));
-        c.drawBitmap(now.bmp, null, screen, paintAt(was != null ? (int) (255 * Math.max(0, k)) : 255));
+        if (was != null) settingBmp(c, was.bmp, screen, 255, false);
+        settingBmp(c, now.bmp, screen, was != null ? (int) (255 * Math.max(0, k)) : 255, true);
         paint.setAlpha(255);
         return now;
+    }
+
+    /** Draw a setting aspect-filled into the visible logical screen, never stretched. Landscape uses the top of
+     *  the picture, where the camera's waist-up crop is; portrait uses the whole picture, as before. */
+    private void settingBmp(Canvas c, Bitmap b, RectF dst, int alpha, boolean record) {
+        float srcAspect = (float) b.getWidth() / b.getHeight();
+        float dstAspect = dst.width() / dst.height();
+        int sx = 0, sy = 0, sw = b.getWidth(), sh = b.getHeight();
+        if (dstAspect > srcAspect) {
+            sh = Math.round(b.getWidth() / dstAspect);
+            sy = 0;                                             // top: the waist-up camera's part of the room
+        } else if (dstAspect < srcAspect) {
+            sw = Math.round(b.getHeight() * dstAspect);
+            sx = (b.getWidth() - sw) / 2;
+        }
+        if (record) {
+            settingCropTop = (float) sy * SETTING_H / b.getHeight();
+            settingCropHeight = (float) sh * SETTING_H / b.getHeight();
+        }
+        android.graphics.Rect src = new android.graphics.Rect(sx, sy, sx + sw, sy + sh);
+        c.drawBitmap(b, src, dst, paintAt(alpha));
     }
 
     private Paint paintAt(int alpha) {
@@ -906,7 +929,7 @@ final class Rig {
             for (int i = 2; i < shadowed.feet.length; i += 3) lowest = Math.max(lowest, shadowed.feet[i]);
             feetY = sy + lowest * K;
         }
-        float far = place == null ? Float.NaN : scr.top + place.far / SETTING_H * scr.height();
+        float far = place == null ? Float.NaN : scr.top + (place.far - settingCropTop) / settingCropHeight * scr.height();
         fx.ground(place == null ? null : place.ground, (far - set.map[2]) / m, (feetY - set.map[2]) / m);
         fx.update(now, pose.effects, pose.bursts);
         int[] sh = sceneShift.getOrDefault(base, new int[]{0, 0});
