@@ -339,8 +339,7 @@ class Menu:
         """The page while it is open (it replaces the corner button: it has its own back pill), else the button."""
         self.hits = []
         if self.open:
-            self._page(surf, now)
-            self.hits.extend(self._page_hits)                  # the page's own targets (rendered with it)
+            self._page(surf, now)                              # sets self.hits: the page's own targets
             self.hits.append((surf.get_rect(), ("inside",)))   # the page swallows taps (checked last)
         else:
             self._button(surf, now, night)
@@ -370,7 +369,8 @@ class Menu:
             page.fill(PAGE)
             self.hits = []
             getattr(self, "_" + self.page)(page, now, W, H)
-            self._page_hits, self._page_drawn = self.hits, drawn
+            self._page_hits, self._page_drawn = list(self.hits), drawn
+        self.hits = list(self._page_hits)                  # the targets that go with the page drawn
         k = min(1.0, (now - self.fade_t0) / FADE_S)
         if k < 1:
             self._page_surf.set_alpha(int(255 * k))
