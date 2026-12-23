@@ -565,6 +565,9 @@ class DemoFeed:
     def send_ptt(self):
         return True
 
+    def send_cancel(self):
+        return True
+
 
 def make_director(rig, night=None, weather=None, placeholders=False, rng=None):
     return Director(night=night, rng=rng, weather=weather, outfit_ok=rig.has_outfit, clips=rig.clips,
@@ -890,11 +893,20 @@ def main():
                 last_key = None
                 log("tap: timers tab")
                 return
+        v, connected = feed.snapshot()
+        if v.get("state") == "listening":
+            # a tap while she listens cancels the run (the phone does the same): the engine ends it and drops the
+            # answer, so a half-heard sentence is never spoken back. Before TAP_GAP_S: a quick second tap is the
+            # natural way to cancel, and cancelling twice costs nothing.
+            if connected and feed.send_cancel():
+                log("tap: cancelled her listening")
+            else:
+                log("tap: couldn't cancel her listening (engine unreachable)")
+            return
         if now - last_tap < TAP_GAP_S:
             return
         last_tap = now
-        v, connected = feed.snapshot()
-        if v.get("state") in ("listening", "processing", "responding"):
+        if v.get("state") in ("processing", "responding"):
             return
         director.tapped(now)
         if not (connected and v.get("ha") == "connected" and feed.send_ptt()):

@@ -9,6 +9,10 @@ screen (480×640, portrait, with touch), and she follows the assistant as it wor
 - **Tap to talk.** A tap on the screen sets `voice.ptt`. In wake-word mode, the engine starts a command run, as if
   it had heard "Hey Nyx". This needs owl-node with that change: see its CHANGELOG. An older engine refuses the
   tap, and Nyx shows her "oops" face.
+- **Tap again to cancel.** While she is listening, a tap sets `voice.cancel` (owl-node's Unreleased engine change): the engine ends the
+  run and drops its answer, so a half-heard sentence is never spoken back — the phone's face does the same. Her
+  border fades and she is back to waiting for her word. Nothing happens while she thinks or answers yet (the
+  phone stops her there too; the engine can already, the screen could be told to).
 - **The neon border.** The moment she hears "Hey Nyx" (or a tap starts a run), the screen's edge flashes neon pink
   with a burst of sparkles all the way round, then keeps a soft breathing glow and two running glints while she
   listens, and fades when she stops: the phone's listening border (nyx-phone 0.8.40), in `owl_avatar/neon.py`. It

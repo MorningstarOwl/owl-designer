@@ -186,6 +186,7 @@ class Controls:
                 room = v.block_id is not None
                 for field, label, typ, live, help_ in (
                         ("ptt", "Push to talk", "trigger", True, "Opens the AEC's clean mic to Assist until the utterance ends"),
+                        ("cancel", "Cancel listening", "trigger", True, "Ends the run now and drops its answer, as a tap on Nyx's screen does"),
                         ("ptt_hold", "Talk (hold)", "bool", True, "Mic open while on; off closes it"),
                         ("wake_word", "Wake word", "bool", True, "Listens for the wake word on this device (its wake_model); only the command after it goes to HA; persists across restarts; MIC LIVE while on"),
                         ("wake_model", "Wake word model", "select", True, "The word the device listens for: openWakeWord's built-in models plus custom models in /var/lib/owl-node/wake-models (openWakeWord <name>.tflite, or a microWakeWord <name>.json manifest + .tflite)"),
@@ -336,6 +337,8 @@ class Controls:
                     return dict(v.set_timer_sound(value, source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt":
                     return dict(v.ptt(source=source), key=c["key"], name=c["name"])
+                if c["field"] == "cancel":
+                    return dict(v.cancel(source=source), key=c["key"], name=c["name"])
                 if c["field"] == "ptt_hold":
                     return dict(v.ptt_hold(B.truthy(value), source=source), key=c["key"], name=c["name"])
                 if c["field"] == "wake_word":
