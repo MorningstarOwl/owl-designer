@@ -11,8 +11,10 @@ screen (480×640, portrait, with touch), and she follows the assistant as it wor
   tap, and Nyx shows her "oops" face.
 - **Tap again to cancel.** While she is listening, a tap sets `voice.cancel` (owl-node's Unreleased engine change): the engine ends the
   run and drops its answer, so a half-heard sentence is never spoken back — the phone's face does the same. Her
-  border fades and she is back to waiting for her word. Nothing happens while she thinks or answers yet (the
-  phone stops her there too; the engine can already, the screen could be told to).
+  border fades and she is back to waiting for her word. For a few seconds afterwards she refuses a new run (her
+  "oops" face, `engine refused: she is still finishing the run you cancelled`) — Home Assistant is still finishing
+  the cancelled one, and starting another on top of it is what leaves the next one mute. Nothing happens while she
+  thinks or answers yet (the phone stops her there too; the engine can already, the screen could be told to).
 - **The neon border.** The moment she hears "Hey Nyx" (or a tap starts a run), the screen's edge flashes neon pink
   with a burst of sparkles all the way round, then keeps a soft breathing glow and two running glints while she
   listens, and fades when she stops: the phone's listening border (nyx-phone 0.8.40), in `owl_avatar/neon.py`. It

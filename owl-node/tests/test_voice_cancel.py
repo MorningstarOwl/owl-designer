@@ -13,6 +13,7 @@ from owlnode.dsp import voice as V  # noqa: E402
 class FakeVoice:
     cancel, _handle, _end_command, _start_command = (V.Voice.cancel, V.Voice._handle, V.Voice._end_command,
                                                      V.Voice._start_command)
+    _tap_ok = V.Voice._tap_ok
     block_id = None
     wake_model = "hey_jarvis"
     max_listen_s = 10
@@ -97,6 +98,24 @@ class CancelTest(unittest.TestCase):
         self.assertFalse(r["cancelled"])
         self.assertEqual(v.stops, [])
         self.assertFalse(any(l.startswith("run cancelled") for l in v.logs))
+
+    def test_a_new_run_waits_for_ha_to_finish_the_cancelled_one(self):
+        """The 2026-12-22 wedge: a run started 3 s after a cancel left HA's satellite stuck in `listening` and every
+        later run got no audio at all, until the Wyoming link was dropped. The cancelled run is still HA's run."""
+        v = FakeVoice()
+        v.cancel("test")
+        with self.assertRaises(RuntimeError):
+            v._tap_ok()                                    # a tap now would start the run that hangs HA
+        v._handle("synthesize", {"text": "Sure"}, b"")
+        v._handle("audio-stop", {}, b"")                   # HA's reply for the cancelled run is over
+        self.assertFalse(v.cancelled)
+        self.assertIs(v._tap_ok(), True)                   # now a new run is safe
+
+    def test_the_wait_ends_on_its_own_if_ha_says_nothing(self):
+        v = FakeVoice()
+        v.cancel("test")
+        v.cancelled_at -= V.CANCEL_SETTLE_S + 0.1          # HA never answered the cancelled run
+        self.assertIs(v._tap_ok(), True)
 
     def test_cancel_stops_a_reply_that_is_playing(self):
         v = FakeVoice(state="responding", phase="wake")
