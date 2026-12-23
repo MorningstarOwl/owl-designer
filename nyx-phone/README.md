@@ -49,6 +49,12 @@ record of what's done.
   switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
   auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock [alarms|timers|
   stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
+- Animated scenes (0.8.48): her idle scenes play as video, from frames in `files/clips` (owl-avatar's
+  `art/clip_frames.py` builds them, `tools/nyx clips push` sends them, about 700 MB; not in git or the APK). Drawn on
+  her usual canvas where the scene's picture goes, so the ribbon, effects, neon border and alarms stay on top, in both
+  layouts. Decoded a few frames ahead on their own thread; a clip missing frames isn't played. Kill switch:
+  `files/face.json` `{"clips": false}`. Check: `tools/nyx face scene coffee`, then `tools/nyx face status` (the frame
+  is `clip:coffee:loop:<n>`) and `tools/nyx clips status`.
 - Leave kiosk mode on the phone: tap the top-left corner 7 times within 4 s; Settings opens, and Home locks it again.
   Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
   `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.

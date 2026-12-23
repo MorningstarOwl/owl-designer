@@ -6,6 +6,9 @@
 #   nyx install [APK]               silent install (default: nyx-phone/app/build/nyx.apk), then wait for the result
 #   nyx push LOCAL REMOTE [--exec]  copy a file into the app's files dir (models etc.); checks the sha256
 #   nyx ls [DIR] | nyx rm PATH      list / delete under the files dir
+#   nyx clips push [DIR] | status   the animated scenes' frames (owl-avatar/art/clip_frames.py) into files/clips;
+#                                   default DIR ~/Desktop/Avatar-images/nyx-video/devices/phone; she finds them when
+#                                   the app next starts (nyx install restarts it)
 #   nyx exec 'CMD' [TIMEOUT_S]      run a shell command as the app (cwd = files dir, $NYX_LIB = native libs)
 #   nyx logcat [LINES]              the app's log
 #   nyx shot [FILE.png]             screenshot of Nyx's window (default: ./nyx-shot.png)
@@ -76,6 +79,29 @@ case $cmd in
         want=$(sha256sum "$1" | cut -d' ' -f1)
         case $r in *"$want"*) echo "sha256 ok" ;; *) echo "sha256 MISMATCH (local $want)" >&2; exit 1 ;; esac ;;
     ls) api GET "/files/${1#/}" | pretty ;;
+    clips)
+        case ${1:-status} in
+        status) "$0" exec 'cd clips 2>/dev/null && du -sh . && for d in */; do printf "%s " "${d%/}"; done; echo' ;;
+        push)
+            src=${2:-$HOME/Desktop/Avatar-images/nyx-video/devices/phone}
+            [ -f "$src/manifest.json" ] || { echo "no $src/manifest.json: run owl-avatar/art/clip_frames.py" >&2; exit 1; }
+            tmp=$(mktemp -d -p "${XDG_CACHE_HOME:-$HOME/.cache}")
+            trap 'rm -rf "$tmp"' EXIT
+            "$0" exec 'mkdir -p clips/.incoming && rm -f clips/manifest.json' >/dev/null
+            # one scene at a time, as a tar (thousands of frames in one go each), checked, then unpacked in place;
+            # the manifest goes last, so she never looks for frames that aren't there yet
+            for d in "$src"/*/; do
+                s=$(basename "$d")
+                tar -cf "$tmp/$s.tar" -C "$src" "$s"
+                "$0" push "$tmp/$s.tar" "clips/.incoming/$s.tar" >/dev/null || { echo "$s: push failed" >&2; exit 1; }
+                "$0" exec "cd clips && rm -rf '$s' && tar -xf '.incoming/$s.tar' && rm '.incoming/$s.tar'" 300 >/dev/null \
+                    || { echo "$s: unpack failed" >&2; exit 1; }
+                echo "$s: $(du -sh "$d" | cut -f1)"
+                rm -f "$tmp/$s.tar"
+            done
+            "$0" push "$src/manifest.json" clips/manifest.json >/dev/null && echo "manifest: ok" ;;
+        *) echo "usage: nyx clips push [DIR] | status" >&2; exit 2 ;;
+        esac ;;
     rm) api DELETE "/files/${1#/}" | pretty ;;
     exec)
         [ $# -ge 1 ] || { echo "usage: nyx exec 'CMD' [TIMEOUT_S]" >&2; exit 2; }

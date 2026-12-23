@@ -53,6 +53,7 @@ final class Rig {
     static final class Pic {
         final Bitmap base, patch;
         final int ax, ay;
+        float ox, oy;                                // where the picture sits in the frame (a clip's box), pixels
         float hx = 540, hy = 330;                    // her face's centre (picture pixels): the soft parts hang off it
         float[] feet;                                // where her feet touch the floor: x0, x1, y (picture pixels)
         float top;                                   // pixels the picture reaches above the frame (a hand raised high)
@@ -119,6 +120,130 @@ final class Rig {
                 }
             });
     private String lastScene;
+
+    // ------------------------------------------------------------------ the animated scenes (art/clip_frames.py)
+    // A scene's clips, as frames in files/clips/<scene>/<kind>/NNNN.webp (`nyx clips push`): in the scenes'
+    // picture space, cut to the box she moves in. Decoded ahead on their own thread, a few kept.
+    private static final int CLIP_CACHE = 14, CLIP_AHEAD = 8;
+    private java.io.File clipRoot;
+    private final Map<String, int[]> clips = new HashMap<>();       // scene:kind -> {frames, box x, y, w, h}
+    private final Map<String, String> clipStill = new HashMap<>();  // scene -> its loop's first picture (her feet)
+    private final Set<String> clipPending = Collections.synchronizedSet(new HashSet<>());
+    private final Map<String, Pic> clipCache = Collections.synchronizedMap(
+            new LinkedHashMap<String, Pic>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Pic> e) {
+                    return size() > CLIP_CACHE;
+                }
+            });
+    private final java.util.concurrent.ExecutorService clipDecoder =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "nyx-clip"));
+
+    /**
+     * The clips in root (its manifest.json, as clip_frames.py writes it) whose frames are all there: scene -> kind
+     * -> clip, for Avatar.useClips. A short copy isn't played (she'd stop on a missing frame).
+     */
+    JSONObject loadClips(java.io.File root) {
+        JSONObject ok = new JSONObject();
+        java.io.File mf = new java.io.File(root, "manifest.json");
+        if (!mf.isFile()) return ok;
+        try {
+            JSONObject m = new JSONObject(new String(java.nio.file.Files.readAllBytes(mf.toPath()),
+                    StandardCharsets.UTF_8)).getJSONObject("scenes");
+            for (Iterator<String> it = m.keys(); it.hasNext(); ) {
+                String scene = it.next();
+                JSONObject kinds = m.getJSONObject(scene), good = new JSONObject();
+                for (Iterator<String> kt = kinds.keys(); kt.hasNext(); ) {
+                    String kind = kt.next();
+                    JSONObject c = kinds.getJSONObject(kind);
+                    String[] have = new java.io.File(root, scene + "/" + kind).list((d, n) -> n.endsWith(".webp"));
+                    int n = c.getInt("frames");
+                    if (have == null || have.length != n) {
+                        Log.w(TAG, "clips: " + scene + "/" + kind + " has " + (have == null ? 0 : have.length)
+                                + " of " + n + " frames, not played");
+                        continue;
+                    }
+                    JSONArray b = c.getJSONArray("box");
+                    clips.put(scene + ":" + kind, new int[]{n, b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)});
+                    good.put(kind, c);
+                }
+                if (good.has("loop")) {
+                    ok.put(scene, good);
+                    Avatar.Scene sc = "sleep".equals(scene) ? avatar.sleep : avatar.byName.get(scene);
+                    if (sc != null && sc.loop.length > 0) clipStill.put(scene, sc.loop[0].frame);
+                }
+            }
+            clipRoot = root;
+            Log.i(TAG, "clips: " + ok.length() + " scenes animated");
+        } catch (Exception e) {
+            Log.w(TAG, "clips: " + e);
+        }
+        return ok;
+    }
+
+    private int[] clipOf(String fid) {
+        if (!Avatar.isClip(fid)) return null;
+        String[] p = fid.split(":");
+        if (p.length != 4) return null;
+        int[] c = clips.get(p[1] + ":" + p[2]);
+        if (c == null) return null;
+        try {
+            int n = Integer.parseInt(p[3]);
+            return n >= 1 && n <= c[0] ? c : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** A clip's frame, decoded now if it isn't yet (then the next few, ahead of her). */
+    private Pic clipPic(String fid) {
+        Pic p = clipCache.get(fid);
+        if (p == null) p = decodeClip(fid);
+        clipAhead(fid);
+        return p;
+    }
+
+    private Pic decodeClip(String fid) {
+        int[] c = clipOf(fid);
+        if (c == null || clipRoot == null) return null;
+        String[] q = fid.split(":");
+        java.io.File f = new java.io.File(clipRoot, String.format(java.util.Locale.US, "%s/%s/%04d.webp", q[1], q[2],
+                Integer.parseInt(q[3])));
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
+        if (b == null) {
+            Log.w(TAG, "clip frame " + f + " can't be decoded");
+            return null;
+        }
+        b.prepareToDraw();
+        Pic p = new Pic(b, null, 0, 0);
+        p.ox = c[1];
+        p.oy = c[2];
+        String still = clipStill.get(q[1]);
+        if (still != null) p.feet = sceneFeet.get(still);          // her shadow: where she stands in the still
+        clipCache.put(fid, p);
+        return p;
+    }
+
+    private void clipAhead(String fid) {
+        int[] c = clipOf(fid);
+        if (c == null) return;
+        String[] q = fid.split(":");
+        int n = Integer.parseInt(q[3]);
+        for (int i = 1; i <= CLIP_AHEAD; i++) {
+            int k = (n - 1 + i) % c[0] + 1;                        // round to the start (a loop)
+            String next = "clip:" + q[1] + ":" + q[2] + ":" + k;
+            if (clipCache.containsKey(next) || !clipPending.add(next)) continue;
+            clipDecoder.execute(() -> {
+                try {
+                    if (!clipCache.containsKey(next)) decodeClip(next);
+                } finally {
+                    clipPending.remove(next);
+                }
+            });
+        }
+    }
     private final java.util.concurrent.ExecutorService decoder =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "nyx-scene"));
     private final Map<String, Bitmap> layerFx = new HashMap<>();
@@ -435,6 +560,10 @@ final class Rig {
     private void prefetch(String scene) {
         Avatar.Scene sc = scene == null ? null : avatar.byName.get(scene);
         if (sc == null) return;
+        if (Avatar.isClip(sc.loop[0].frame)) {                     // a clip: its first frames, the rest as it plays
+            clipAhead(sc.loop[sc.loop.length - 1].frame);
+            return;
+        }
         List<String> want = new ArrayList<>();
         Avatar.Scene v = sc.variant == null ? null : avatar.byName.get(sc.variant);
         for (Avatar.Scene s : v == null ? List.of(sc) : List.of(sc, v)) {
@@ -468,7 +597,7 @@ final class Rig {
     }
 
     boolean hasFrames(Set<String> names) {
-        for (String n : names) if (!set.frames.containsKey(n) && !sceneNames.contains(n)) return false;
+        for (String n : names) if (!set.frames.containsKey(n) && !sceneNames.contains(n) && clipOf(n) == null) return false;
         return true;
     }
 
@@ -580,12 +709,13 @@ final class Rig {
     }
 
     private Pic frame(String fid) {
+        if (Avatar.isClip(fid)) return clipPic(fid);
         Pic p = set.frames.get(fid);
         return p != null ? p : scenePic(fid);
     }
 
     private boolean has(String fid) {
-        return set.frames.containsKey(fid) || sceneNames.contains(fid);
+        return set.frames.containsKey(fid) || sceneNames.contains(fid) || clipOf(fid) != null;
     }
 
     /** The nearest frame the set has: talking-3.closed -> talking-3 -> talking-1 -> neutral-1. */
@@ -593,6 +723,7 @@ final class Rig {
         if (fid == null) fid = "neutral-1";
         int dot = fid.indexOf('.');
         String base = dot < 0 ? fid : fid.substring(0, dot), mod = dot < 0 ? "" : fid.substring(dot);
+        if (clipOf(base) != null) return base;
         if (!has(fid) && !has(base) && avatar.placeholders.containsKey(base)) fid = avatar.placeholders.get(base) + mod;
         while (!fid.isEmpty() && !has(fid)) {
             if (fid.contains(".")) {
@@ -635,6 +766,8 @@ final class Rig {
             mesh(c, p.base, 0, 0, x, y, warp.pinned() ? PINNED_MESH : BASE_MESH);
             if (p.patch != null) mesh(c, p.patch, p.ax, p.ay, x, y, PATCH_MESH);
         } else {
+            x += p.ox * K;
+            y += p.oy * K;
             dst.set(x, y, x + p.base.getWidth() * K, y + p.base.getHeight() * K);
             c.drawBitmap(p.base, null, dst, paint);
             if (p.patch != null) {
@@ -887,7 +1020,8 @@ final class Rig {
         double mono = mono();
         String base = fid.split("\\.")[0];
         String was0 = null;                              // the picture it just changed from
-        if (cur != null && !cur[0].split("\\.")[0].equals(base) && has(cur[0])) {
+        boolean clipStep = Avatar.isClip(base) && cur != null && Avatar.isClip(cur[0]);   // a video: frame to frame, a cut
+        if (cur != null && !cur[0].split("\\.")[0].equals(base) && has(cur[0]) && !clipStep) {
             was0 = cur[0].split("\\.")[0];
             prev = cur;
             fadeT0 = mono;

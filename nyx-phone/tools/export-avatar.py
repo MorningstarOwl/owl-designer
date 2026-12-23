@@ -32,9 +32,10 @@ def scene(sc):
 
 out = {
     "timing": {"scene_after_talk": D.SCENE_AFTER_TALK, "scene_len": D.SCENE_LEN, "scene_gap": D.SCENE_GAP,
-               "scene_fade": D.SCENE_FADE, "wake_max": D.WAKE_MAX, "twirl_s": D.TWIRL_S,
+               "scene_fade": D.SCENE_FADE, "wake_max": D.WAKE_MAX, "clip_wake_max": S.CLIP_WAKE_MAX, "twirl_s": D.TWIRL_S,
                "variant_after": D.VARIANT_AFTER, "variant_chance": D.VARIANT_CHANCE, "variant_len": D.VARIANT_LEN},
     "bursts": sorted(D.BURSTS),
+    "clip_draws": sorted(S.CLIP_DRAWS),
     "sequences": {k: {"steps": steps(v[0]), "loop": v[1]} for k, v in D.SEQUENCES.items()},
     "flourishes": {k: steps(v) for k, v in D.FLOURISHES.items()},
     "blink": steps(D.BLINK),

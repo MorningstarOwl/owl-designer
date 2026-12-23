@@ -14,8 +14,13 @@ and if the panel has a backlight (/sys/class/backlight, the Whisplay overlay's p
 Idle scenes (docs/idle-scenes.md): OWL_AVATAR_PLACEHOLDERS=1 plays scenes whose pictures aren't drawn yet with
 today's frames standing in. The ribbon at the top (OWL_AVATAR_RIBBON=0 hides it) shows the weather, the time
 (OWL_AVATAR_CLOCK=24h for 24-hour) and her mood; the weather comes from Home Assistant (weather.py).
+
+Animated scenes: the clips' frames (art/clip_frames.py) in OWL_AVATAR_CLIPS (default ~/.local/share/owl-avatar/clips,
+outside this folder, which install.sh replaces; owl-avatar/tools/clips-to-parliament.sh puts them there). A scene with
+clips plays them instead of its pictures; OWL_AVATAR_CLIPS=0 turns them off.
 """
 import argparse, glob, json, os, random, sys, time
+from collections import OrderedDict
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
@@ -26,7 +31,7 @@ from .link import DesignLink, apply
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from .neon import NeonBorder
 from . import soft
-from .scenes import BY_NAME, PLACEHOLDERS
+from .scenes import BY_NAME, PLACEHOLDERS, is_clip
 from .weather import HomeAssistant
 from .alarms import AlarmBook
 from .clock_screen import ClockScreen
@@ -44,6 +49,8 @@ SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bed
 INDOOR = {"room", "kitchen", "living", "gym"}     # in the evening and at night: their <name>-night, else the night room
 OUTFIT_SETTING = {"nightgown": "bedroom", "bikini": "beach", "snowcoat": "snow"}
 SETTING_FADE_S = 1.0
+CLIPS = os.path.expanduser(os.environ.get("OWL_AVATAR_CLIPS", "~/.local/share/owl-avatar/clips"))
+CLIP_CACHE = 6                         # a clip's frames decoded (5 ms each on the hub), the last few kept
 
 
 def log(*a):
@@ -93,11 +100,57 @@ class Rig:
                 m = json.load(f)
             self.places = {k: v["file"] for k, v in m.items()}
             self.grounds = {k: (v.get("ground"), v.get("far")) for k, v in m.items()}
+        self.clips, self._clip_cache = {}, OrderedDict()   # scene -> kind -> clip (scenes.with_clips); frames
         if art != "layers":
             self._load_frames(os.path.join(ASSETS, f"frames-{art}"))
             sd = os.path.join(ASSETS, "frames-scenes")       # the scenes' pictures, whatever she wears
             if os.path.isfile(os.path.join(sd, "manifest.json")):
                 self._load_frames(sd, extra=True)
+            self._load_clips()
+
+    def _load_clips(self, root=CLIPS):
+        """The animated scenes this hub has: each clip whose frames are all there (a short copy would stop her)."""
+        mp = os.path.join(root, "manifest.json")
+        if os.environ.get("OWL_AVATAR_CLIPS") == "0" or not os.path.isfile(mp):
+            return
+        if not self.cutouts:
+            log("clips: not with this art (they need a setting behind her)")
+            return
+        with open(mp) as f:
+            m = json.load(f)
+        for scene, kinds in m.get("scenes", {}).items():
+            ok = {}
+            for kind, c in kinds.items():
+                d = os.path.join(root, scene, kind)
+                have = len([n for n in os.listdir(d) if n.endswith(".webp")]) if os.path.isdir(d) else 0
+                if have == c["frames"]:
+                    ok[kind] = c
+                else:
+                    log(f"clips: {scene}/{kind} has {have} of {c['frames']} frames, not played")
+            if "loop" in ok:
+                self.clips[scene] = ok
+        self.clip_root = root
+        log(f"clips: {len(self.clips)} scenes animated ({', '.join(sorted(self.clips))})")
+
+    def _clip(self, fid):
+        """A clip's frame (clip:<scene>:<kind>:<n>), decoded when first wanted."""
+        pic = self._clip_cache.get(fid)
+        if pic is None:
+            _, scene, kind, n = fid.split(":")
+            pic = pygame.image.load(os.path.join(self.clip_root, scene, kind, f"{int(n):04d}.webp")).convert_alpha()
+            self._clip_cache[fid] = pic
+            while len(self._clip_cache) > CLIP_CACHE:
+                self._clip_cache.popitem(last=False)
+        else:
+            self._clip_cache.move_to_end(fid)
+        return pic
+
+    def _known_clip(self, fid):
+        if not is_clip(fid):
+            return False
+        parts = fid.split(":")
+        c = self.clips.get(parts[1], {}).get(parts[2]) if len(parts) == 4 else None
+        return c is not None and 1 <= int(parts[3]) <= c["frames"]
 
     def has_outfit(self, outfit):
         return outfit == "everyday" or (self.frames is not None and
@@ -116,7 +169,7 @@ class Rig:
         self._load_frames(d)
 
     def has_frames(self, names):
-        return self.frames is not None and all(n in self.frames for n in names)
+        return self.frames is not None and all(n in self.frames or self._known_clip(n) for n in names)
 
     def _cutout(self, pic, bg):
         """Her pixels in the ribbon's strip of a picture (the backdrop keyed out), to lay over the ribbon; None when
@@ -184,6 +237,8 @@ class Rig:
         """The nearest frame the set has: talking-3.closed -> talking-3 -> talking-1 -> neutral-1. A scene's picture
         not drawn yet -> its stand-in (scenes.PLACEHOLDERS), with the same blink."""
         base, dot, mod = fid.partition(".") if fid else ("", "", "")
+        if self._known_clip(base):
+            return base
         if fid not in self.frames and base not in self.frames and base in PLACEHOLDERS:
             fid = PLACEHOLDERS[base] + dot + mod
         while fid and fid not in self.frames:
@@ -242,6 +297,8 @@ class Rig:
 
     def _soft(self, fid):
         """The frame's picture with her soft parts where the physics has them."""
+        if is_clip(fid):
+            return self._clip(fid)                   # a clip moves her hair itself
         pic = self.frames[fid]
         base = fid.split(".")[0]
         scene = fid in self.scene_frames or base in self.scene_frames
@@ -313,7 +370,8 @@ class Rig:
         fid = self.resolve_frame(pose.frame or "neutral-1")
         mono = time.monotonic()
         base = fid.split(".")[0]                     # blinks and mouths are the same picture: no fade for those
-        if self.cur is not None and self.cur[0].split(".")[0] != base:
+        if self.cur is not None and self.cur[0].split(".")[0] != base and not (is_clip(base) and is_clip(self.cur[0])):
+            # (from one frame of a clip to the next: a cut, it's a video)
             # between two scene pictures (a dance step) nearly a cut: her whole body moves, a cross-fade shows two
             steps = base in self.scene_frames and self.cur[0].split(".")[0] in self.scene_frames
             self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or (STEP_FADE_S if steps else FADE_S)
@@ -352,7 +410,7 @@ class Rig:
         self.fx.draw(dst, now, back=True)      # the weather landing behind her
         if ribbon is not None:
             dst.blit(ribbon, (0, 0))
-        x, y = self.fpos[fid]
+        x, y = self.fpos.get(fid, (0, 0))
         here = (x + at[0], y + at[1])
         if self.prev is not None and k < 1:
             # a true dissolve: the setting with the last picture, and with this one, mixed (laying one picture over
@@ -362,7 +420,7 @@ class Rig:
             self._mix.set_alpha(None)
             self._mix.blit(dst, (0, 0))
             pid, poff = self.prev
-            px, py = self.fpos[pid]
+            px, py = self.fpos.get(pid, (0, 0))
             self._put(dst, self._soft(pid), (px + poff[0], py + poff[1]))
             self._put(self._mix, self._soft(fid), here)
             self._mix.set_alpha(int(255 * k))
@@ -508,7 +566,7 @@ class DemoFeed:
 
 
 def make_director(rig, night=None, weather=None, placeholders=False, rng=None):
-    return Director(night=night, rng=rng, weather=weather, outfit_ok=rig.has_outfit,
+    return Director(night=night, rng=rng, weather=weather, outfit_ok=rig.has_outfit, clips=rig.clips,
                     scene_ok=lambda sc: placeholders or rig.has_frames(sc.frames))
 
 
@@ -829,6 +887,8 @@ def main():
             pygame.display.flip()
             last_key, last_ribbon, last_cards = k, rs, cs
         fps = 30 if rig.fading or pose.twirl is not None or rig.moving() or neon.active(now) else 20 if busy else pose.fps
+        if is_clip(pose.frame):
+            fps = max(fps, 24)                  # a clip's next frame on time (drawn only when it changes)
         step = frame_interval([t for t in timers if alarm_ui.timer is None or not t.get("ringing")])
         clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()

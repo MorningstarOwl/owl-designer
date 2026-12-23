@@ -152,6 +152,8 @@ public final class FaceView extends View {
             Avatar a = Avatar.load(c.getAssets());
             avatar = a;
             rig = new Rig(c.getAssets(), a);
+            // the animated scenes: files/clips (`nyx clips push`); face.json {"clips": false} keeps her in stills
+            if (cfg.optBoolean("clips", true)) a.useClips(rig.loadClips(new File(c.getFilesDir(), "clips")));
             weather = new Weather(c);
             weather.start();
             director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
@@ -328,6 +330,7 @@ public final class FaceView extends View {
             else if (alarms.open) b = Math.max(b < 0 ? 1f : b, 0.25f);
             else if (alarms.counting() && b >= 0) b = Math.max(b, 0.2f);       // a timer's countdown stays readable
             if (alarms.counting()) fps = Math.max(fps, 4);                     // every second of it
+            if (Avatar.isClip(pose.frame)) fps = Math.max(fps, 48);            // a clip's 24 frames a second, on time
             if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
                 lastBrightness = b;
                 brightness.accept(b);

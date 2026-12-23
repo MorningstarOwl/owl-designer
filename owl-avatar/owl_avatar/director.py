@@ -20,7 +20,7 @@ says the wake word.
 import math, random, time
 from dataclasses import dataclass, field
 
-from .scenes import BY_NAME, GUM, MOUTH, SCENES, SLEEP, day_part
+from .scenes import CLIP_WAKE_MAX, GUM, MOUTH, SCENES, SLEEP, day_part, is_clip, with_clips
 
 SCENE_AFTER_TALK = (60, 120)   # seconds of plain standing after a conversation, before a scene
 SCENE_LEN = (180, 360)         # how long a scene plays
@@ -91,12 +91,16 @@ OWN_FX = {"oops", "perk", "offline", "wake"}
 
 
 class Director:
-    def __init__(self, night=None, rng=None, weather=None, scene_ok=None, outfit_ok=None):
+    def __init__(self, night=None, rng=None, weather=None, scene_ok=None, outfit_ok=None, clips=None):
         self.night = night                       # callable(now) -> bool: night hours (.start: minute it begins)
         self.rng = rng or random.Random()
         self.weather = weather or (lambda now: None)          # callable(now) -> "rain" | "snow" | "hot" | None
         self.scene_ok = scene_ok or (lambda sc: True)          # callable(Scene) -> bool: may it play (art drawn)
         self.outfit_ok = outfit_ok or (lambda o: o == "everyday")   # callable(outfit) -> bool: its art exists
+        clips = clips or {}                                   # scene -> kind -> its clip, the ones this Nyx has
+        self.scenes = [with_clips(sc, clips.get(sc.name)) for sc in SCENES]
+        self.by_name = {sc.name: sc for sc in self.scenes}
+        self.sleep = with_clips(SLEEP, clips.get(SLEEP.name))
         self.scene, self.sub, self.scene_t0, self.scene_until, self.sub_t0, self.sub_until = None, None, 0, 0, 0, 0
         self.place = None                                     # a scene cut short (a tap, a talk): she stays in its place
         self.sub_checked, self.next_scene_at, self.recent, self.first_day = False, None, [], None
@@ -151,7 +155,8 @@ class Director:
             steps = self._wake(now)                  # the wake word (not a tap): her reaction, then listening
             if steps:
                 self.wake_steps = steps
-                self._set_mood("wake", now, min(WAKE_MAX, sum(d for _, d in steps)))
+                most = CLIP_WAKE_MAX if is_clip(steps[0][0]) else WAKE_MAX      # a clip's plays whole
+                self._set_mood("wake", now, min(most, sum(d for _, d in steps)))
         self.prev_state, self.prev_error, self.prev_ok = st, err, ok
         return st, ok
 
@@ -315,6 +320,8 @@ class Director:
         if mood == "processing":
             steps, loop = SEQUENCES[mood]
             return self._blink(now, self._play(steps, t, loop))
+        if mood == "asleep" and self.sleep is not SLEEP:     # her sleep as a clip
+            return self._play(self.sleep.loop, t, True)
         if mood in SEQUENCES:
             steps, loop = SEQUENCES[mood]
             return self._play(steps, t, loop)
@@ -354,7 +361,7 @@ class Director:
     # ------------------------------------------------------------------ idle scenes
     def start_scene(self, name, now):
         """Play a scene now (the demo and the stills; the rotation picks its own)."""
-        self._start_scene(BY_NAME[name], now)
+        self._start_scene(self.by_name[name], now)
 
     def twirl(self, now, outfit=None):
         """The sparkle twirl (into outfit, or into the same one: a test)."""
@@ -374,7 +381,7 @@ class Director:
     def _wake(self, now):
         """The wake reaction for what she's doing (its steps), and the scene ends; None if she isn't in a scene."""
         if self.shown_mood == "asleep":
-            return list(SLEEP.wake)
+            return list(self.sleep.wake)
         if not self.scene:
             return None
         sc = self.sub or self.scene
@@ -413,13 +420,13 @@ class Director:
 
         def fits(sc):
             return part in sc.parts or any(a <= minute < b for a, b in sc.hours)
-        ok = [sc for sc in SCENES if sc.weight > 0 and fits(sc) and self.scene_ok(sc)]
+        ok = [sc for sc in self.scenes if sc.weight > 0 and fits(sc) and self.scene_ok(sc)]
         normal = [sc for sc in ok if not sc.weather]
         wx = [sc for sc in ok if sc.weather and sc.weather == kind]
         if self.first_day != lt.tm_yday:                     # the first scene of the morning is coffee
             self.first_day = lt.tm_yday
-            if part == "morning" and BY_NAME["coffee"] in normal:
-                return BY_NAME["coffee"]
+            if part == "morning" and self.by_name["coffee"] in normal:
+                return self.by_name["coffee"]
         fresh = [sc for sc in normal + wx if sc.name not in self.recent]
         if not fresh:
             fresh = [sc for sc in normal + wx if not self.recent or sc.name != self.recent[-1]]
@@ -453,7 +460,7 @@ class Director:
         sc = self.scene
         if sc.variant and not self.sub_checked and now - self.scene_t0 >= VARIANT_AFTER:
             self.sub_checked = True
-            v = BY_NAME.get(sc.variant)
+            v = self.by_name.get(sc.variant)
             if v and self.scene_ok(v) and self.rng.random() < VARIANT_CHANCE:
                 self.sub, self.sub_t0 = v, now
                 self.sub_until = min(self.scene_until, now + self.rng.uniform(*VARIANT_LEN))
@@ -484,7 +491,7 @@ class Director:
             period = sum(d for _, d in cur.loop) or 1.0
             self.cur_tilt = cur.tilt * math.sin(2 * math.pi * (now - t0) / period)
         self.cur_effects = effects
-        return self._blink(now, frame)
+        return frame if is_clip(frame) else self._blink(now, frame)     # a clip blinks by itself
 
     def _bubble(self, at, total, now):
         """The gum bubble: grows, then shrinks back, or now and then pops (the gum left stuck over her lips)."""
