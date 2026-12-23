@@ -138,6 +138,8 @@ public final class FaceView extends View {
     private float lastPanelDim = -1;
     private String lastPanelStatus = "", lastPanelCaption = "";
     private boolean clock24;
+    /** The room's light, dimming her on top of the clock's night hours (null: files/face.json says no). */
+    private Ambient ambient;
 
     public FaceView(Context c) {
         super(c);
@@ -156,8 +158,11 @@ public final class FaceView extends View {
             if (cfg.optBoolean("clips", true)) a.useClips(rig.loadClips(new File(c.getFilesDir(), "clips")));
             weather = new Weather(c);
             weather.start();
+            // the room's light (v0.8.49): files/face.json {"ambient": false} leaves her dimming to the clock alone
+            if (cfg.optBoolean("ambient", true)) ambient = new Ambient();
             director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
                     weather::kind, sc -> rig.hasFrames(sc.frames()), rig::hasOutfit);
+            director.ambient = ambient;
             ribbon = new Ribbon(clock24);
             Runnable again = () -> h.post(() -> {
                 lastKey = null;
@@ -204,6 +209,11 @@ public final class FaceView extends View {
 
     public boolean waistUp() {
         return waistUp;
+    }
+
+    /** The room's light, for HomeActivity's sensor to feed; null when files/face.json turns it off. */
+    public Ambient ambient() {
+        return ambient;
     }
 
     public void setPanelBridge(PanelBridge b) {
@@ -794,7 +804,7 @@ public final class FaceView extends View {
 
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
-     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], alarms=open|close, night=on|off|auto, say=TEXT (hers, alone),
+     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], alarms=open|close, night=on|off|auto, ambient[=LUX|auto], say=TEXT (hers, alone),
      * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD,
      * music=open|close|status|js CODE|result (Music Assistant: HomeActivity)
      * (the 3D lab, a test: HomeActivity). Returns a short JSON answer.
@@ -858,6 +868,25 @@ public final class FaceView extends View {
                 if (director.night == null) return "{\"error\":\"night hours are off\"}";
                 director.night.force = arg.equals("on") ? Boolean.TRUE : arg.equals("off") ? Boolean.FALSE : null;
                 break;
+            case "ambient": {                       // ambient [LUX|auto|on|off]: the light sensor's reading and what it asks for
+                Ambient a = ambient;
+                if (a == null) return "{\"error\":\"ambient is off (files/face.json)\"}";
+                String x = arg.trim();
+                if (x.equals("off") || x.equals("on")) {
+                    a.enabled = x.equals("on");
+                } else if (x.isEmpty() || x.equals("auto")) {
+                    a.force = null;
+                } else {
+                    try {
+                        a.force = Float.parseFloat(x);
+                    } catch (NumberFormatException e) {
+                        return "{\"error\":\"ambient LUX|auto|on|off\"}";
+                    }
+                }
+                lastKey = null;
+                return "{\"ok\":true," + a.describe() + ",\"dim\":"
+                        + String.format(Locale.US, "%.2f", director.dimNow()) + "}";
+            }
             case "say":
                 say(arg);
                 break;
@@ -932,18 +961,19 @@ public final class FaceView extends View {
                 return p == null ? "{\"error\":\"no panel hook\"}" : p.apply(arg);
             }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, panel, transcript or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, ambient, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, panel, transcript or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;
         Physics ph = rig.physics;
         return String.format(Locale.US, "{\"ok\":true,\"mood\":%s,\"scene\":%s,\"emote\":%s,\"menu\":%b,\"outfit\":%s,\"frame\":%s,"
                         + "\"soft\":{\"chest\":[%.1f,%.1f],\"hair\":[%.1f,%.1f],\"hoop_deg\":%.1f},"
-                        + "\"fps\":%d,\"draw_ms\":%d}",
+                        + "\"fps\":%d,\"draw_ms\":%d,\"dim\":%.2f}",
                 house.owl.nyx.Json.str(p == null ? "" : p.mood), house.owl.nyx.Json.str(p == null || p.scene == null ? "" : p.scene),
                 house.owl.nyx.Json.str(director.emote == null ? "" : director.emote), menuOpen,
                 house.owl.nyx.Json.str(rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame),
-                ph.chest.x, ph.chest.y, ph.hair.x, ph.hair.y, Math.toDegrees(ph.theta), fpsNow(), drawMs);
+                ph.chest.x, ph.chest.y, ph.hair.x, ph.hair.y, Math.toDegrees(ph.theta), fpsNow(), drawMs,
+                director.dimNow());
     }
 
     public void release() {

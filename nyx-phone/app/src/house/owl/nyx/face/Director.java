@@ -84,6 +84,8 @@ final class Director {
 
     private final Avatar A;
     final Night night;
+    /** The room's light, dimming her further than the clock's night hours do (null: the clock alone). */
+    Ambient ambient;
     private final Random rng;
     private final Supplier<String> weather;
     private final Predicate<Avatar.Scene> sceneOk;
@@ -139,6 +141,10 @@ final class Director {
     }
 
     // ------------------------------------------------------------------ events
+    /** How far she is dimmed right now (0..1): the window brightness and the panel's night multiply follow it. */
+    float dimNow() {
+        return dim;
+    }
     void tapped(double now) {
         perkSteps = wake(now);
         tapAt = now;
@@ -197,17 +203,21 @@ final class Director {
         if (emote != null) lastActivity = now;           // an emote keeps her awake (and isn't drowsy)
         boolean perk = now - tapAt < 4.0 && !active(st);
         boolean nightNow = night != null && night.at(now);
+        Ambient amb = ambient;
+        boolean roomDark = amb != null && amb.dark();
+        boolean darkNow = nightNow || roomDark;          // the night room: by the clock, or by the room itself
 
         String m;
         if (mood != null) m = mood;
         else if (active(st)) m = st;
         else if (perk) m = "perk";
         else if (!ok) m = "offline";
-        else if (nightNow && now - lastActivity > 30) m = "asleep";
+        else if (nightNow && now - lastActivity > (roomDark ? 10 : 30)) m = "asleep";
         else if ("idle".equals(st) && emote == null) m = "drowsy";
         else m = "calm";
 
-        float target = m.equals("asleep") ? 1f : nightNow ? 0.45f : 0f;
+        // The clock's night hours are the floor; a dark room may dim her further, its light may bring her back up.
+        float target = m.equals("asleep") ? 1f : Math.max(nightNow ? 0.45f : 0f, amb == null ? 0f : amb.dim());
         float step = (float) dt / 2f;
         dim = target > dim ? Math.min(target, dim + step) : Math.max(target, dim - step * 2);
 
@@ -240,10 +250,10 @@ final class Director {
         }
         p.outfit = outfit;
         p.fade = now < fadeUntil ? A.sceneFade : null;
-        p.bg = nightNow ? "bg-night" : "bg";
+        p.bg = darkNow ? "bg-night" : "bg";
         Calendar cal = calendar(now);
         String part = A.dayPart(cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE));
-        p.dark = nightNow || part == null || part.equals("evening");
+        p.dark = darkNow || part == null || part.equals("evening");
 
         double breathT = m.equals("asleep") || m.equals("drowsy") ? 6.0 : 4.2;
         double b = Math.sin(2 * Math.PI * now / breathT);

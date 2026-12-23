@@ -46,6 +46,7 @@ public class HomeActivity extends Activity {
     private house.owl.nyx.face.NightOverlay nightOverlay;
     private house.owl.nyx.face.RingingOverlay ringingOverlay;
     private house.owl.nyx.face.PostureSensor postureSensor;
+    private house.owl.nyx.face.AmbientSensor ambientSensor;
     private house.owl.nyx.face.Posture.Pose currentPose = house.owl.nyx.face.Posture.Pose.PORTRAIT;
     private boolean autoPosture = true;
     private boolean landscapeNow;
@@ -102,6 +103,12 @@ public class HomeActivity extends Activity {
         FaceView.layoutHook = layoutHook;
         FaceView.panelHook = panelHook;
         postureSensor = new house.owl.nyx.face.PostureSensor(this, this::onPosture);
+        // the room's light (files/face.json {"ambient": false} leaves her dimming to the clock alone)
+        house.owl.nyx.face.Ambient roomLight = face.ambient();
+        ambientSensor = roomLight == null ? null : new house.owl.nyx.face.AmbientSensor(this, roomLight);
+        if (ambientSensor != null && !ambientSensor.present()) {
+            Log.w("NyxFace", "no light sensor on this device: night hours only");
+        }
         showPortrait();
         NyxService.start(this);
         Owner.apply(this);
@@ -126,6 +133,7 @@ public class HomeActivity extends Activity {
         if (musicView != null) musicView.onResume();
         NyxService.start(this, NyxService.ACTION_EARS);
         postureSensor.start();
+        if (ambientSensor != null) ambientSensor.start();
         syncAlarmOverlay();
     }
 
@@ -134,6 +142,7 @@ public class HomeActivity extends Activity {
         if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
         postureSensor.stop();
+        if (ambientSensor != null) ambientSensor.stop();
         if (labView != null) labView.onPause();
         if (musicView != null) musicView.onPause();
         super.onPause();
