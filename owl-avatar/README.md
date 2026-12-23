@@ -170,6 +170,50 @@ can't be told apart; the tab says so. Her Hermes brain sees and changes the same
 timer_list,
 timer_cancel, timer_adjust, and timer_set with action_type countdown).
 
+## The menu
+
+A second corner button (bottom right, a 2x2 grid of dots) opens a full-screen page of pastel tiles: the phone's
+launcher (`nyx-phone`'s landscape Menu page), on one 480x640 screen. `owl_avatar/menu.py` holds the button, the
+page and its pages; `app.py` gives it the taps after the ringing alarm and before the clock screen.
+
+- **Emotes** — a page listing the scenes this screen can play (the phone's `scenes.EMOTES`, filtered by what the
+  art or a clip has; `director.scene_ok`). A tap plays it for 15 s (`director.emote`) and the page closes; while
+  one plays the page shows a **Stop** row. On this screen that is Groove, Headphones, Strike a pose, Jumping
+  jacks and Bubble gum; BESTie is phone-only art.
+- **Music** — now playing with its cover, transport (previous, play/pause, next) and volume for the room's Music
+  Assistant player, through Home Assistant: the phone embeds MA's own web UI, and a pygame screen has no
+  browser. The cover comes from `entity_picture_local` with the same token as the weather; the player is
+  `OWL_AVATAR_MEDIA_ENTITY` (default `media_player.living_room_speaker`).
+- **Alarms**, **Timers**, **Stopwatch** — hand off to the clock screen on that tab (`ClockScreen.show`): one
+  clock screen, one Stop card, one place where the timers are changed.
+- **Chat** — her last exchange. The engine's status carries `last_text` and `last_reply` and nothing older, so
+  this is not a transcript; the page says so. A real one wants a turn log in owl-node first.
+
+The page covers her, so it takes every tap while it is open and push-to-talk waits: 45 s without a tap closes it
+(`ClockScreen.IDLE_S`), as do the `‹` pill, a tile that opens the clock screen, an alarm starting to ring (the
+Stop card outranks every panel) and a voice run starting (she is behind the page, so the answer would be
+hidden). At night it raises the backlight like the clock screen's card, and nothing is dimmed behind it. The
+corner button itself stays live over the clock screen's card, which would otherwise read that press as a tap
+beside itself and close.
+
+Its settings (in `~/.config/owl-avatar.env`, then `install.sh --restart`):
+
+| Setting | |
+|---|---|
+| `OWL_AVATAR_MENU=0` | no button at all (the screen is then exactly as it was before the menu) |
+| `OWL_AVATAR_MENU_MUSIC=0` | no Music tile, and nothing polls Home Assistant |
+| `OWL_AVATAR_MENU_CHAT=0` | no Chat tile |
+| `OWL_AVATAR_MEDIA_ENTITY` | the player the Music page follows |
+
+`--shots DIR` writes `menu-button.png` (just the button on her), `menu.png`, `menu-emotes.png`,
+`menu-chat.png` and `menu-music.png`. From the shell (there is no admin API on the hub),
+`~/.cache/owl-avatar/command` takes one line per command, like the `play` file does for a scene:
+`menu open|close|grid|emotes|music|chat`, `emote NAME|stop`, `tap X Y` (a press through the same hit path as a
+finger) and `shot PATH`. Every action writes one line to `~/.cache/owl-avatar/avatar.log`.
+
+While the page is open nothing behind it is drawn at all, so a static page costs less than her: about 3% of one
+core against 6% with her on screen, and the Music page about the same at one redraw a second.
+
 ## Her art
 
 **With her body (the default).** `art/build_body.py` builds `owl_avatar/assets/frames-body/` from the full-body

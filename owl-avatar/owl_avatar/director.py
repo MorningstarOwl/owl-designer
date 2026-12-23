@@ -20,7 +20,7 @@ says the wake word.
 import math, random, time
 from dataclasses import dataclass, field
 
-from .scenes import CLIP_WAKE_MAX, GUM, MOUTH, SCENES, SLEEP, day_part, is_clip, with_clips
+from .scenes import CLIP_WAKE_MAX, EMOTE_S, GUM, MOUTH, SCENES, SLEEP, day_part, is_clip, with_clips
 
 SCENE_AFTER_TALK = (60, 120)   # seconds of plain standing after a conversation, before a scene
 SCENE_LEN = (180, 360)         # how long a scene plays
@@ -362,6 +362,20 @@ class Director:
     def start_scene(self, name, now):
         """Play a scene now (the demo and the stills; the rotation picks its own)."""
         self._start_scene(self.by_name[name], now)
+
+    def emote(self, name, now, secs=EMOTE_S):
+        """Play a scene now for secs only (the menu's Emotes page). False when its art is not here."""
+        sc = self.by_name.get(name)
+        if sc is None or not self.scene_ok(sc):
+            return False
+        self._start_scene(sc, now)
+        self.scene_until = now + secs
+        return True
+
+    def stop_emote(self, now):
+        """Back to standing now (the Emotes page's Stop): the rotation takes over as after any scene."""
+        if self.scene is not None:
+            self._end_scene(now)
 
     def twirl(self, now, outfit=None):
         """The sparkle twirl (into outfit, or into the same one: a test)."""

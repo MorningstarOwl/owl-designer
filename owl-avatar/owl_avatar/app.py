@@ -35,6 +35,7 @@ from .scenes import BY_NAME, PLACEHOLDERS, is_clip
 from .weather import HomeAssistant
 from .alarms import AlarmBook
 from .clock_screen import ClockScreen
+from .menu import Menu, MusicFeed
 from .timers import TimerCards, demo as demo_timers, frame_interval
 from .timer_panel import LIVING_ROOM_SATELLITE, TimerControl
 
@@ -584,6 +585,42 @@ def make_ribbon():
     return Ribbon(clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
 
 
+OFF = ("0", "off", "no")
+
+
+def make_menu(alarm_ui, director):
+    """The corner menu (menu.py), or None with OWL_AVATAR_MENU=0 (the frame is then as it was before the menu).
+
+    OWL_AVATAR_MENU_MUSIC=0, OWL_AVATAR_MENU_CHAT=0 leave out a tile; OWL_AVATAR_MEDIA_ENTITY names the room's
+    Music Assistant player the Music page follows (default media_player.living_room_speaker).
+    """
+    if os.environ.get("OWL_AVATAR_MENU", "1") in OFF:
+        return None
+    media = None
+    if os.environ.get("OWL_AVATAR_MENU_MUSIC", "1") not in OFF:
+        feed = MusicFeed(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
+                         os.environ.get("OWL_AVATAR_MEDIA_ENTITY", "media_player.living_room_speaker"), log=log)
+        if feed.available():
+            feed.start()
+            media = feed
+        else:
+            log("menu: no Home Assistant token, so no Music tile")
+    return Menu(alarm_ui, director, media=media, chat=os.environ.get("OWL_AVATAR_MENU_CHAT", "1") not in OFF,
+                clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
+
+
+def take_commands():
+    """Lines from ~/.cache/owl-avatar/command, for driving the screen from the shell (the hub has no admin API):
+    `menu open|close|grid|emotes|music|chat`, `emote NAME|stop`, `tap X Y`, `shot PATH`."""
+    try:
+        with open(COMMAND_FILE) as f:
+            lines = [ln.strip() for ln in f.read().splitlines() if ln.strip()]
+        os.remove(COMMAND_FILE)
+        return lines
+    except OSError:
+        return []
+
+
 def shots(out, art="auto"):
     os.environ["SDL_VIDEODRIVER"] = "dummy"
     pygame.init()
@@ -724,10 +761,43 @@ def shots(out, art="auto"):
         ui.draw(surf, t)
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: drawn")
+    # the menu (menu.py): its grid, the Emotes page (with one playing), Chat, and Music with a made-up player
+    class _Player:
+        entity, cover_id = "media_player.living_room_speaker", ""
+
+        def snapshot(self, now=None):
+            return {"ok": True, "state": "playing", "title": "Alastor's Game",
+                    "artist": "The Living Tombstone", "album": "Hazbin Hotel: Fan Songs", "volume": 0.74,
+                    "duration": 187.0, "position": 65.0, "friendly": "Living Room Speaker", "id": "cover",
+                    "fetched_at": t}
+
+        def cover(self):
+            return None
+
+        def act(self, what):
+            pass
+
+    menu = Menu(ui, d, media=_Player(), clock24=False, log=lambda *a: None,
+                emotes=lambda: [("dance", "Groove"), ("posing", "Strike a pose"),
+                                ("jumping", "Jumping jacks"), ("gum", "Bubble gum")])
+    menu.status = {"last_text": "what's the weather like?", "last_reply": "36 and partly cloudy, love."}
+    menu.played = ("dance", t + 10)
+    for name, page in (("menu-button", None), ("menu", "grid"), ("menu-emotes", "emotes"),
+                       ("menu-chat", "chat"), ("menu-music", "music")):
+        rig.cur = rig.place = None
+        rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
+        menu.open = page is not None               # menu-button: just the corner button on her
+        if page is not None:
+            menu.show(page, t)
+            menu.fade_t0 = t - 1.0                 # no fade in a still
+        menu.draw(surf, t)
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+        log(f"{name}: drawn ({len(menu.hits)} hits)")
     pygame.quit()
 
 
 PLAY_FILE = os.path.expanduser("~/.cache/owl-avatar/play")
+COMMAND_FILE = os.path.expanduser("~/.cache/owl-avatar/command")
 
 
 def take_play_request():
@@ -785,6 +855,7 @@ def main():
                            os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
     alarm_ui = ClockScreen(book, control, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
+    menu = make_menu(alarm_ui, director)               # the corner menu (menu.py); None with OWL_AVATAR_MENU=0
     ribbon = make_ribbon()
     cards = TimerCards(screen.get_size(), bottom=TIMER_BOTTOM)
     backlight = Backlight()
@@ -792,8 +863,45 @@ def main():
     clock = pygame.time.Clock()
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
     last_play_check, last_cards, last_timers = 0.0, None, ()
+    last_cmd_check, last_state = 0.0, None
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
-        f"display {pygame.display.get_driver()} {screen.get_size()}")
+        f"display {pygame.display.get_driver()} {screen.get_size()}"
+        + ("; menu on" if menu is not None else ""))
+
+    def press(pos, now):
+        """A press at pos (None: the space bar), given to each surface in priority order: the clock button and
+        its screen (the ringing Stop card first of all), then the menu, then a countdown card, then her."""
+        nonlocal last_key, last_tap
+        if pos is not None:
+            if alarm_ui.ringing():                     # the Stop card outranks every panel, the menu included
+                alarm_ui.tap(pos, now)
+                last_key = None
+                return
+            if menu is not None and (menu.open or menu.button(pos, screen.get_size())):
+                menu.tap(pos, now)                     # the page covers everything; the button is live over the card
+                last_key = None
+                return
+            if alarm_ui.tap(pos, now):                 # the clock button or its screen
+                last_key = None
+                return
+            hit = cards.hit(pos)
+            if hit is not None and not hit[1]:         # a counting card: the clock screen's Timers tab
+                alarm_ui.show("timers", now)
+                last_key = None
+                log("tap: timers tab")
+                return
+        if now - last_tap < TAP_GAP_S:
+            return
+        last_tap = now
+        v, connected = feed.snapshot()
+        if v.get("state") in ("listening", "processing", "responding"):
+            return
+        director.tapped(now)
+        if not (connected and v.get("ha") == "connected" and feed.send_ptt()):
+            director.oops(now)
+        log(f"tap: asked to silence the timer ({feed.ptt_key})" if TimerCards.ringing(v.get("timers"))
+            else f"tap: asked for a run ({feed.ptt_key})")
+
     running = True
     while running:
         now = time.time()
@@ -809,29 +917,11 @@ def main():
             elif (ev.type == pygame.FINGERDOWN
                   or (ev.type == pygame.MOUSEBUTTONDOWN and not getattr(ev, "touch", False))
                   or (ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE)):
-                if ev.type != pygame.KEYDOWN:
+                if ev.type == pygame.KEYDOWN:
+                    press(None, now)
+                else:
                     W, H = screen.get_size()
-                    pos = (ev.x * W, ev.y * H) if ev.type == pygame.FINGERDOWN else ev.pos
-                    if alarm_ui.tap(pos, now):                # the clock button, its screen or the ringing card
-                        last_key = None
-                        continue
-                    hit = cards.hit(pos)
-                    if hit is not None and not hit[1]:       # a counting card: the clock screen's Timers tab
-                        alarm_ui.show("timers", now)
-                        last_key = None
-                        log("tap: timers tab")
-                        continue
-                if now - last_tap < TAP_GAP_S:
-                    continue
-                last_tap = now
-                v, connected = feed.snapshot()
-                if v.get("state") in ("listening", "processing", "responding"):
-                    continue
-                director.tapped(now)
-                if not (connected and v.get("ha") == "connected" and feed.send_ptt()):
-                    director.oops(now)
-                log(f"tap: asked to silence the timer ({feed.ptt_key})" if TimerCards.ringing(v.get("timers"))
-                    else f"tap: asked for a run ({feed.ptt_key})")
+                    press((ev.x * W, ev.y * H) if ev.type == pygame.FINGERDOWN else ev.pos, now)
         if now - last_play_check > 1.0:                     # a scene asked for from the shell (PLAY_FILE)
             last_play_check = now
             want = take_play_request()
@@ -842,7 +932,56 @@ def main():
                 log(f"play: {want} (asked for)")
             elif want:
                 log(f"play: no scene {want!r}")
+        if now - last_cmd_check > 0.5:                     # the shell's command file (take_commands)
+            last_cmd_check = now
+            for line in take_commands():
+                word, _, rest = line.partition(" ")
+                rest = rest.strip()
+                if word == "menu" and menu is not None:
+                    if rest in ("close", "hide"):
+                        menu.close(now, "command")
+                    elif rest in ("grid", "open", "emotes", "music", "chat"):
+                        menu.source = "command"
+                        menu.show("grid" if rest == "open" else rest, now)
+                    else:
+                        log(f"command: no menu page {rest!r}")
+                    last_key = None
+                elif word == "emote" and menu is not None:
+                    if rest in ("", "stop"):
+                        director.stop_emote(now)
+                        menu.played = (None, 0.0)
+                        log("emote: stopped (asked for)")
+                    elif director.emote(rest, now):
+                        menu.played = (rest, now + 15.0)
+                        log(f"emote: {rest} (asked for)")
+                    else:
+                        log(f"emote: {rest} has no art on this screen")
+                    last_key = None
+                elif word == "tap":
+                    try:
+                        x, y = (float(v) for v in rest.split()[:2])
+                    except ValueError:
+                        log(f"command: tap wants X Y, got {rest!r}")
+                    else:
+                        log(f"command: tap {x:g} {y:g}")
+                        press((x, y), now)
+                elif word == "shot" and rest:
+                    pygame.image.save(screen, rest)
+                    log(f"command: shot {rest}")
+                else:
+                    log(f"command: {line!r} is not one")
         v, connected = feed.snapshot()
+        if menu is not None:                               # the menu's own life: idle close, a ring, her talking
+            menu.status = v
+            st = v.get("state") if connected else None
+            if menu.open and alarm_ui.ringing():
+                menu.close(now, "ringing")
+                last_key = None
+            elif menu.open and st in ("listening", "processing", "responding") and st != last_state:
+                menu.close(now, "she is talking")     # any phase change of a run: she is behind the page
+                last_key = None
+            menu.tick(now)
+            last_state = st
         if getattr(feed, "refused_at", 0) > last_refusal:
             last_refusal = feed.refused_at
             director.oops(now)
@@ -857,7 +996,8 @@ def main():
         cs = cards.surface(now, [t for t in timers if not t.get("ringing")] if alarm_ui.timer is not None else timers)
         alarm_ui.timers = timers
         level = (a.day_brightness if alarm_ui.ringing() or done is not None else
-                 max(a.night_brightness, a.day_brightness * 0.5) if alarm_ui.open else
+                 max(a.night_brightness, a.day_brightness * 0.5)
+                 if alarm_ui.open or (menu is not None and menu.open) else
                  a.night_brightness if pose.asleep else
                  max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
         if timers:
@@ -876,13 +1016,20 @@ def main():
             last_scene = pose.scene
         rig.use_outfit(pose.outfit)
         rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
-        k = (pose.key(), alarm_ui.key(now))
-        busy = rig.busy(pose) or alarm_ui.busy(now) or neon.active(now)
+        # an opaque page covers every one of these, so nothing behind it has to be redrawn (nor she rendered):
+        # on 480x640 her own redraw costs more than the page's cached blit, and a still spell re-anchors her physics
+        covered = menu is not None and menu.open and not menu.busy(now)
+        k = (None if covered else pose.key(), None if covered else alarm_ui.key(now),
+             menu.key(now) if menu is not None else None)
+        busy = (menu is not None and menu.busy(now)) or (not covered and (
+            rig.busy(pose) or alarm_ui.busy(now) or neon.active(now)))
         if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
             rig.draw(screen, pose, now, rs)
             if cs is not None:
                 screen.blit(cs, (0, 0))                     # over her (and the night's dimming), under the alarm UI
             alarm_ui.draw(screen, now, night=bool(night and night(now)))
+            if menu is not None:
+                menu.draw(screen, now, night=bool(night and night(now)))   # the page covers the clock button
             neon.draw(screen, now, pose.dim)                # last, over everything
             pygame.display.flip()
             last_key, last_ribbon, last_cards = k, rs, cs
@@ -893,6 +1040,8 @@ def main():
         clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()
     book.stop()
+    if menu is not None and menu.media is not None:
+        menu.media.stop()
     if not a.demo:
         feed.stop()
     backlight.set(a.day_brightness)
