@@ -177,7 +177,8 @@ final class Director {
             Avatar.Step[] steps = wake(now);
             if (steps != null) {
                 wakeSteps = steps;
-                setMood("wake", now, Math.min(A.wakeMax, total(steps)));
+                double most = Avatar.isClip(steps[0].frame) ? A.clipWakeMax : A.wakeMax;   // a clip's plays whole
+                setMood("wake", now, Math.min(most, total(steps)));
             }
         }
         prevState = st;
@@ -347,6 +348,7 @@ final class Director {
         if (m.equals("perk") && perkSteps != null) return play(perkSteps, t, false);
         if (m.equals("happy")) return play(A.sequences.get(happyKind), t, A.sequenceLoops.get(happyKind));
         if (m.equals("processing")) return blink(now, play(A.sequences.get(m), t, A.sequenceLoops.get(m)), false);
+        if (m.equals("asleep") && Avatar.isClip(A.sleep.loop[0].frame)) return play(A.sleep.loop, t, true);
         if (A.sequences.containsKey(m)) return play(A.sequences.get(m), t, A.sequenceLoops.get(m));
         if (m.equals("responding")) {
             if (now >= nextTalk) {
@@ -594,7 +596,7 @@ final class Director {
             curTilt = cur.tilt * Math.sin(2 * Math.PI * (now - t0) / period);
         }
         curEffects = effects;
-        return blink(now, frame, false);
+        return Avatar.isClip(frame) ? frame : blink(now, frame, false);     // a clip blinks by itself
     }
 
     /** Her pursed lips in gum-blow, from the mouth point (waist-up units): the bubble grows from there. */

@@ -62,6 +62,8 @@ final class Avatar {
 
     double[] sceneAfterTalk, sceneLen, sceneGap, variantLen;
     double sceneFade, wakeMax, twirlS, variantAfter, variantChance;
+    double clipWakeMax = 4.0;                              // a clip's wake reaction plays whole, up to this
+    final Set<String> clipDraws = new HashSet<>();         // wake bursts the clips draw themselves (the gum's pop)
     final List<String[]> emotes = new ArrayList<>();       // {scene, label}: the emote button's menu (scenes.EMOTES)
     double emoteS = 15;
     final Set<String> bursts = new HashSet<>();
@@ -91,6 +93,9 @@ final class Avatar {
         a.variantLen = pair(t.getJSONArray("variant_len"));
         a.sceneFade = t.getDouble("scene_fade");
         a.wakeMax = t.getDouble("wake_max");
+        a.clipWakeMax = t.optDouble("clip_wake_max", 4.0);
+        JSONArray cd = j.optJSONArray("clip_draws");
+        if (cd != null) for (int i = 0; i < cd.length(); i++) a.clipDraws.add(cd.getString(i));
         a.twirlS = t.getDouble("twirl_s");
         a.variantAfter = t.getDouble("variant_after");
         a.variantChance = t.getDouble("variant_chance");
@@ -141,6 +146,63 @@ final class Avatar {
             a.placeholders.put(k, ph.getString(k));
         }
         return a;
+    }
+
+    /** A frame of an animated scene's clip: clip:<scene>:<kind>:<n>. */
+    static boolean isClip(String f) {
+        return f != null && f.startsWith("clip:");
+    }
+
+    /**
+     * The animated scenes (scenes.py's with_clips): each scene clips has (scene -> kind -> {"frames", "fps",
+     * "pingpong"}) played from them: its loop clip loops, its action clip is its action, its wake clip its wake.
+     */
+    void useClips(JSONObject clips) throws JSONException {
+        for (int i = 0; i < scenes.size(); i++) {
+            Scene c = withClips(scenes.get(i), clips.optJSONObject(scenes.get(i).name));
+            scenes.set(i, c);
+            byName.put(c.name, c);
+        }
+        sleep = withClips(sleep, clips.optJSONObject(sleep.name));
+    }
+
+    private Scene withClips(Scene sc, JSONObject k) throws JSONException {
+        if (k == null || !k.has("loop")) return sc;
+        Scene s = new Scene();
+        s.name = sc.name;
+        s.outfit = sc.outfit;
+        s.weather = sc.weather;
+        s.variant = sc.variant;
+        s.parts = sc.parts;
+        s.hours = sc.hours;
+        s.weight = sc.weight;
+        s.tilt = 0;                                        // the stills' sway: a clip moves by itself
+        s.loop = clipSteps(sc.name, "loop", k.getJSONObject("loop"));
+        s.action = k.has("action") ? clipSteps(sc.name, "action", k.getJSONObject("action")) : new Step[0];
+        s.every = s.action.length > 0 ? sc.every : null;
+        s.wake = k.has("wake") ? clipSteps(sc.name, "wake", k.getJSONObject("wake")) : sc.wake;
+        s.fx = sc.fx;
+        s.actionFx = sc.actionFx;
+        if (k.has("wake")) {
+            List<Effect> wf = new ArrayList<>();
+            for (Effect e : sc.wakeFx) if (!clipDraws.contains(e.name)) wf.add(e);
+            s.wakeFx = wf.toArray(new Effect[0]);
+        } else {
+            s.wakeFx = sc.wakeFx;
+        }
+        s.bubble = false;
+        return s;
+    }
+
+    private static Step[] clipSteps(String scene, String kind, JSONObject c) throws JSONException {
+        int n = c.getInt("frames");
+        double hold = 1.0 / c.getInt("fps");
+        List<Step> out = new ArrayList<>();
+        for (int i = 1; i <= n; i++) out.add(new Step("clip:" + scene + ":" + kind + ":" + i, hold));
+        if (c.optBoolean("pingpong") && n > 2) {
+            for (int i = n - 1; i > 1; i--) out.add(new Step("clip:" + scene + ":" + kind + ":" + i, hold));
+        }
+        return out.toArray(new Step[0]);
     }
 
     /** The day part a minute after midnight falls in, or null (the night). */

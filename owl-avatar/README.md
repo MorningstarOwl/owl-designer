@@ -116,6 +116,19 @@ matching her face on both screens). For that every picture of her is a cutout: `
 out) and marks its manifest `"cutout": true`. Cross-fades between pictures are a true dissolve (the setting with the
 last picture and with the next, mixed), and the hair warp (`soft.bend`) moves her transparency with her.
 
+**Animated scenes (2026-12-22).** Each scene can play as video: generated clips (`~/Desktop/Avatar-images/nyx-video`:
+`final/` her colour, `alpha/` her matte, both kept untouched) become frames for both Nyxes with
+`~/genai/venv/bin/python art/clip_frames.py` (needs numpy and Pillow). It lays each scene's clips onto that scene's own
+picture (its loop's first frame fitted to the loop's first still by the overlap of her silhouettes), so she doesn't
+change size or jump when a clip takes over from a still, and the effects stay where they were drawn for. Parliament's
+frames are that fit cut to its waist-up view, at 12 fps (about 7 ms a frame on the hub); the phone's are 24 fps in its
+picture space. `scenes.with_clips` swaps a scene's loop, action and wake for its clips' frames (`clip:<scene>:<kind>:<n>`;
+a loop whose ends don't meet plays forward then back), the director plays a clip's wake reaction whole (up to
+`CLIP_WAKE_MAX`, 4 s, then her listening face) and doesn't blink over a clip, and the gum's drawn bubble and pop give way
+to the clip's own. The weather and her other effects are still drawn live over the clips. A scene without clips keeps
+its pictures. `tools/clips-to-parliament.sh` copies the frames to parliament's `~/.local/share/owl-avatar/clips` (outside
+this folder: `install.sh --to` replaces it) and restarts her; `OWL_AVATAR_CLIPS=0` in the settings turns them off.
+
 To try it in a window: `python3 -m owl_avatar --windowed --placeholders`. Press `n` for the next scene now and `t` for
 the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a wake reaction.
 

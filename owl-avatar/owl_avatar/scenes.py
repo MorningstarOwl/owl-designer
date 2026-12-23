@@ -5,7 +5,7 @@ it plays; action_fx, during the action), and has a wake reaction (wake) for when
 Effects are names of fx.EMITTERS at a point on the 480x640 screen. Frames are the user's pictures, named as in the
 plan (coffee-hold, coffee-sip, ...); until a picture is drawn, PLACEHOLDERS shows one of today's frames instead.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 # where things are on the screen in today's standing pictures (480x640): her mouth, her chest (where props are held),
 # her head, the space beside it
@@ -280,6 +280,44 @@ BY_NAME = {s.name: s for s in SCENES}
 SLEEP = Scene("sleep", outfit="nightgown", weight=0,
               loop=(("sleep", 3.0), ("sleep-deep", 3.0)),
               wake=(("sleep-wake", 0.6),))
+
+# The animated scenes (art/clip_frames.py): a scene whose clips a Nyx has plays them in place of its pictures. Its loop
+# clip loops, its action clip is its action, now and then (each forward and back when its ends don't meet), its wake clip
+# its wake reaction, played whole (up to CLIP_WAKE_MAX, then her listening face). A clip's frames are "clip:<scene>:
+# <kind>:<n>" (n from 1), each held 1/fps; the device keeps them on disk and loads them as they come. The weather and
+# her other effects are still drawn live over them; the gum's pop isn't (its wake clip bursts the bubble itself), nor
+# the drawn bubble, nor the stills' sway (tilt).
+CLIP_WAKE_MAX = 4.0
+CLIP_DRAWS = {"pop"}            # wake bursts the clips draw themselves
+
+
+def clip_id(scene, kind, n):
+    return f"clip:{scene}:{kind}:{n}"
+
+
+def is_clip(fid):
+    return bool(fid) and fid.startswith("clip:")
+
+
+def clip_steps(scene, kind, c):
+    """A clip's steps: its frames, each 1/fps; there and back again when c says "pingpong"."""
+    n, hold = c["frames"], round(1.0 / c["fps"], 5)
+    order = list(range(1, n + 1))
+    if c.get("pingpong") and n > 2:
+        order += list(range(n - 1, 1, -1))
+    return tuple((clip_id(scene, kind, i), hold) for i in order)
+
+
+def with_clips(sc, clips):
+    """sc played from its clips (kind -> {"frames", "fps", "pingpong"}), or sc as it is without a loop clip."""
+    if not clips or "loop" not in clips:
+        return sc
+    action = clip_steps(sc.name, "action", clips["action"]) if "action" in clips else ()
+    wake = clip_steps(sc.name, "wake", clips["wake"]) if "wake" in clips else sc.wake
+    wake_fx = tuple(e for e in sc.wake_fx if e[0] not in CLIP_DRAWS) if "wake" in clips else sc.wake_fx
+    return replace(sc, loop=clip_steps(sc.name, "loop", clips["loop"]), action=action,
+                   every=sc.every if action else None, wake=wake, wake_fx=wake_fx, tilt=0.0, bubble=False)
+
 
 # Today's frames standing in for pictures not drawn yet (frame -> frame). The rotation uses a scene whose pictures
 # are missing only when stand-ins are switched on (OWL_AVATAR_PLACEHOLDERS=1); the night always falls back.
