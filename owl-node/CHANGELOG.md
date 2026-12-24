@@ -4,6 +4,18 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A tap cancels her listening (`voice.cancel`).** A trigger control on every voice block: it ends the run now —
+  closing the command stream, keeping the on-device wake word's mic open — and then drops what Home Assistant still
+  sends for that run (`transcript`, `synthesize`, `audio-start/chunk/stop`, an error) for ten seconds or until the
+  next run, so a half-heard sentence is never answered. Wyoming has no abort, so HA does finish the run on its side;
+  measured on the hub: HA sent a transcript, a reply and its audio, and the satellite played none of it, one log
+  line per kind dropped. Nyx's screen taps it while she listens (`owl-avatar`), as the phone's face does.
+  **A cancelled run is still HA's run:** a new run started while HA is finishing one is the failure this file has
+  warned about since 2026-12-04 — HA's satellite then sits in `listening` and later runs get no audio at all
+  (2026-12-22, the evening this control landed: a run 3 s after a cancel did exactly that). So `ptt`, a tap and a
+  wake word are all refused while `CANCEL_SETTLE_S` (6 s) has not passed *and* HA has not finished the cancelled
+  run (its reply's `audio-stop`, or an `error`), and they say so. If it ever does stick, dropping the Wyoming link
+  clears it: `docker restart owl-node-dsp-1`.
 - **A Nyx's room has other names, and a reach (`aliases`, `scope`).** `aliases` are the words that also mean her room
   ("bedroom, our room"); a request that names one is about this room, from anywhere in the house. `scope: house` lets
   "all the lights" spoken here reach the whole house instead of being refused. Both travel with the room: the voice

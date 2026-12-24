@@ -17,6 +17,7 @@ class VoiceFeed(threading.Thread):
         self.connected = False        # the WebSocket is up
         self.changed = time.time()    # when voice or connected last changed
         self.ptt_key = "voice.ptt"    # from the hello listing; the primary's name is the default
+        self.cancel_key = "voice.cancel"   # the same, for ending a run (a tap while she listens)
         self.last_ack = None
         self.refused_at = 0.0         # when the engine last refused a request of ours (the face shows "oops")
         self._sock = None
@@ -55,8 +56,12 @@ class VoiceFeed(threading.Thread):
                 self._update({k: v for k, v in m.items() if k != "type"})
         elif t == "hello":
             for c in m.get("controls") or []:
-                if c.get("kind") == "voice" and c.get("field") == "ptt" and c.get("satellite") == self.satellite:
+                if c.get("kind") != "voice" or c.get("satellite") != self.satellite:
+                    continue
+                if c.get("field") == "ptt":
                     self.ptt_key = c.get("key") or self.ptt_key
+                elif c.get("field") == "cancel":
+                    self.cancel_key = c.get("key") or self.cancel_key
             v = m.get("voice")
             if self._mine(v):
                 self._update(v)
@@ -73,6 +78,11 @@ class VoiceFeed(threading.Thread):
     def send_ptt(self):
         """Ask for a command run: like the wake word, from a tap. False when the engine is not reachable."""
         return self._send_json({"type": "set", "key": self.ptt_key, "value": True, "source": "avatar", "id": "ptt"})
+
+    def send_cancel(self):
+        """End the run now and drop its answer (a tap while she listens): owl-node 0.14.2's voice.cancel."""
+        return self._send_json({"type": "set", "key": self.cancel_key, "value": True, "source": "avatar",
+                                "id": "cancel"})
 
     def _send_json(self, obj):
         return self._send_frame(json.dumps(obj).encode(), 1)

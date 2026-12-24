@@ -18,8 +18,9 @@ HA picks the Assist pipeline per satellite device (the device's "Assistant" sele
 In wake-word mode with the on-device engine, voice.ptt starts the command run a detection would (a tap on the living
 room avatar's screen); it is refused while a run is in flight.
 
-Named controls (controls.py, kind "voice"): voice.ptt (trigger), voice.ptt_hold (bool: held while on), read-only
-voice.state (idle | listening | processing | responding), voice.mic_live, voice.last_text, voice.last_reply, voice.ha.
+Named controls (controls.py, kind "voice"): voice.ptt (trigger), voice.cancel (trigger: end the run now and drop
+its answer, a tap on Nyx's screen), voice.ptt_hold (bool: held while on), read-only voice.state (idle | listening |
+processing | responding), voice.mic_live, voice.last_text, voice.last_reply, voice.ha.
 
 Wake-word mode (voice.wake_word, off unless switched on): a wake word chosen in Home Assistant. While on, the clean
 mic streams to HA continuously with run-pipeline {start_stage: wake} and HA's
@@ -122,6 +123,22 @@ REARM_IDLE_S = float(os.environ.get("OWL_VOICE_REARM_IDLE_S") or 0)
 # (measured: first detection OK, every later one silent). Announcements/cancellations are the only
 # case where HA has no run of its own. Set OWL_VOICE_REARM_AFTER_REPLY=1 to force the old behaviour.
 REARM_AFTER_REPLY = (os.environ.get("OWL_VOICE_REARM_AFTER_REPLY") or "").lower() in ("1", "true", "yes")
+# A cancelled run: Wyoming has no abort, so HA still finishes the run on its side. After we close its stream we drop
+# what it sends for it (the transcript, the reply text, its audio, an error) for this long. A new run clears the flag.
+CANCEL_DROP_S = 10
+CANCELLED_EVENTS = ("transcript", "partial-transcript", "synthesize", "audio-start", "audio-chunk",
+                    "audio-stop", "voice-started", "voice-stopped", "error")
+# A cancelled run is still Home Assistant's run: sending a new run-pipeline while HA is finishing it is what leaves
+# the NEXT run with no audio at all ("run 1 died mid-STT, run 2 never got audio", 2026-12-04; again 2026-12-22 with a
+# cancel: HA's satellite then sat in `listening` and ignored every later run until the link was dropped). So no new
+# run may start until HA says that one is over (its reply's audio-stop, or an error), and at most this long.
+CANCEL_SETTLE_S = 6
+
+
+def settling(voice, now=None):
+    """A cancelled run that Home Assistant may still be finishing: a new run now is what hangs its pipeline."""
+    return (getattr(voice, "cancelled", False)
+            and (now or time.time()) - getattr(voice, "cancelled_at", 0.0) < CANCEL_SETTLE_S)
 # Audible cue on wake-word detection (otherwise the satellite is silent from the
 # wake word until the reply). Two short ascending blips played into the ducker's sidechain, exactly like a reply, so
 # they duck the music and come out of the same speakers. OWL_VOICE_CUE=0 turns it off, OWL_VOICE_CUE_VOLUME / _HZ tune
@@ -866,6 +883,8 @@ class Voice(threading.Thread):
         self.last_text, self.last_reply, self.last_error = "", "", ""
         self.ha_connected, self.ha_enabled, self.ha_peer = False, False, None
         self.runs, self.run_started, self.timings = 0, None, {}
+        self.cancelled, self.cancelled_at = False, 0.0     # the current run was cancelled: drop its answer
+        self.dropped_types = set()                         # what was dropped for it (one log line per kind)
         self.hold = False
         self.wake, self.wake_until, self.wake_detections = False, 0, 0
         self.wake_max_min = float(os.environ.get("OWL_VOICE_WAKE_MAX_MIN") or WAKE_MAX_MIN)
@@ -1008,11 +1027,14 @@ class Voice(threading.Thread):
         with self.lock:
             if self.state == "listening":
                 return {"ok": True, "state": self.state, "note": "already listening"}
+            if settling(self):
+                raise RuntimeError("she is still finishing the run you cancelled: try again in a moment")
             mic = self.mic_node()
             if not mic:
                 raise RuntimeError("no microphone: wire a source (the AEC's clean mic) into the Voice assistant block's \"listen\" input")
             self.runs += 1
             self.run_started = time.time()
+            self.cancelled, self.dropped_types = False, set()   # a new run: nothing more to drop
             self.timings = {"ptt": self.run_started}
             self.last_text, self.last_reply, self.last_error = "", "", ""
             self._send("run-pipeline", {"start_stage": "asr", "end_stage": "tts", "restart_on_end": False,
@@ -1038,6 +1060,29 @@ class Voice(threading.Thread):
             return {"ok": True, "state": self.state}
         self._stop_listening("released")
         return {"ok": True, "state": self.state}
+
+    def cancel(self, source="api"):
+        """End the run now and drop its answer (a tap on Nyx's screen while she listens or answers).
+
+        The command stream is closed at once (in wake-word mode the local detector keeps listening) and whatever HA
+        still sends for that run is dropped (CANCELLED_EVENTS), so a half-heard sentence is never answered. In
+        wake-word mode she is back to listening for her word; otherwise she is idle.
+        """
+        with self.lock:
+            st, phase, playing = self.state, self._phase, self._play is not None
+            idle = "wake" if self.wake else "idle"
+            if st == idle and phase in (None, "wake") and not playing:
+                return {"ok": True, "state": st, "cancelled": False, "note": "nothing to cancel"}
+            self.cancelled, self.cancelled_at = True, time.time()
+        if phase == "command":                             # wake-word mode: end the command, keep the detector's mic
+            self._end_command("cancelled")
+        elif phase is None and st == "listening":
+            self._stop_listening("cancelled")              # a push-to-talk window: close its mic
+        if playing or self._play is not None:
+            self._abort_play("cancelled")
+        self._set(state=idle, last_text="", last_reply="")
+        self._log(f"run cancelled by {source}; its answer will be dropped")
+        return {"ok": True, "state": self.state, "cancelled": True}
 
     # ------------------------------------------------------------------ wake word test mode
     def set_wake(self, on, source="api"):
@@ -1360,6 +1405,8 @@ class Voice(threading.Thread):
         if self.state in ("processing", "responding") or self._play is not None:
             # the same rule as a wake word heard now: a second run would make HA cancel this one's answer
             raise RuntimeError("a run is in flight (waiting for or playing the reply): try again when it is done")
+        if settling(self):
+            raise RuntimeError("she is still finishing the run you cancelled: try again in a moment")
         return True
 
     def _tap(self, source):
@@ -1374,6 +1421,9 @@ class Voice(threading.Thread):
 
     def _local_detected(self, det):
         det = getattr(det, "hit", None) or det      # a WakeSet: the model that heard its word
+        if settling(self):
+            self._log("wake word heard while the cancelled run is still finishing: ignored (say it again)")
+            return
         with self.lock:
             self.wake_detections += 1
         self._log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
@@ -1384,6 +1434,7 @@ class Voice(threading.Thread):
         now = time.time()
         with self.lock:
             self.run_started = now
+            self.cancelled, self.dropped_types = False, set()   # a new run: nothing more to drop
             self.timings = {"wake_on": self.timings.get("wake_on"), "detection": now}
             self._phase, self._cmd_until = "command", now + self.max_listen_s
         try:
@@ -1621,6 +1672,17 @@ class Voice(threading.Thread):
     def _handle(self, typ, data, payload, link=None):
         if typ not in ("ping", "pong", "audio-chunk"):
             self._log(f"ha -> {typ}{f' ({len(payload)} B payload)' if payload else ''}")
+        if getattr(self, "cancelled", False) and typ in CANCELLED_EVENTS:
+            if time.time() - getattr(self, "cancelled_at", 0.0) < CANCEL_DROP_S:
+                seen = getattr(self, "dropped_types", set())
+                if typ not in seen:                        # one line per kind: a reply is dozens of audio-chunks
+                    seen.add(typ)
+                    self.dropped_types = seen
+                    self._log(f"dropped {typ}: the run it belongs to was cancelled")
+                if typ in ("audio-stop", "error"):
+                    self.cancelled = False                 # HA has finished that run: a new one may start
+                return
+            self.cancelled = False                            # long after: it is somebody else's
         if typ == "describe":
             self._send("info", self._info(), link=link)
         elif typ == "run-satellite":
