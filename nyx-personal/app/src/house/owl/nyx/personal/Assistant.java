@@ -40,6 +40,15 @@ public final class Assistant extends VoiceInteractionService {
         return true;
     }
 
+    /** Brings her up in another way than listening: Bar.TYPE or Bar.FIND. */
+    static boolean show(String how) {
+        if (me == null) return false;
+        Bundle b = new Bundle();
+        b.putString("how", how);
+        me.showSession(b, 0);
+        return true;
+    }
+
     static boolean here() {
         return me != null;
     }

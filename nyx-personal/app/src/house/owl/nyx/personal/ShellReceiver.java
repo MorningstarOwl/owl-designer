@@ -51,9 +51,18 @@ public final class ShellReceiver extends BroadcastReceiver {
             return;
         }
         if (i.hasExtra("aloud")) {                                                          // recordings from files/hear, one for each time she listens in this visit
+            for (String f : i.getStringExtra("aloud").split(",")) if (!new File(recordings(c), new File(f).getName()).canRead()) {
+                setResultData("no recording " + f);                                         // or she would listen to the room instead
+                return;
+            }
             Panel.aloud.clear();
             Panel.aloud.addAll(java.util.List.of(i.getStringExtra("aloud").split(",")));
-            setResultData(Assistant.listen() ? "playing" : "she isn't the phone's assistant");
+            String how = i.getStringExtra("how");
+            setResultData((how != null ? Assistant.show(how) : Assistant.listen()) ? "playing" : "she isn't the phone's assistant");
+            return;
+        }
+        if (i.hasExtra("how")) {                                                            // as a tap on her home screen bar: "type" or "find"
+            setResultData(Assistant.show(i.getStringExtra("how")) ? "shown" : "she isn't the phone's assistant");
             return;
         }
         if (i.hasExtra("wrong")) {                                                          // what you marked as wrong

@@ -149,6 +149,15 @@ final class Hands {
         run(place != null ? place : PhoneRules.parse(heard), heard);
     }
 
+    /** You were asked what to look for, so whatever you say is a place, unless it is directions or one of those she just found. */
+    void find(String heard) {
+        Move m = Around.about(heard, false);
+        if (m == null) m = PhoneRules.parse(heard);
+        if (!m.tool.matches("find|place|navigate|stop")) m = PhoneRules.parse("find " + heard);
+        if (!m.tool.matches("find|place|navigate|stop")) m = new Move("find").arg("what", heard);
+        run(m, heard);
+    }
+
     void run(Move m, String heard) {
         boolean locked = locked();
         Journal.put(c, "asked", "tool", m.tool, "action", m.str("action"), "by", m.by, "locked", locked);

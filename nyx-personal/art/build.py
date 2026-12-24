@@ -193,8 +193,25 @@ def build(s):
         pic.alpha_composite(Image.open(os.path.join(OUT, s, "earring.webp")).convert("RGBA"), tuple(round(a - h) for a, h in zip(j["at"], j["hook"])))
     pic.save(os.path.join(OUT, s, "portrait.webp"), "WEBP", quality=90, alpha_quality=95, method=6)
     pic.save(os.path.join(HERE, f"../app/res/drawable-nodpi/widget_{s}.webp"), "WEBP", quality=90, alpha_quality=95, method=6)
+    head(s, pic)
     with open(os.path.join(OUT, s, "at.json"), "w") as f:
         json.dump(at, f)
+
+
+def head(s, pic):
+    """Her head and shoulders for the home screen bar: 72 dp high on a 56 dp pill (28 dp corners) that starts 16 dp further left."""
+    l, t, r, b = pic.getbbox()
+    side = round((b - t) * 0.92)
+    x = (l + r - side) // 2
+    d = 4                                                  # pixels for a dp
+    i = pic.crop((x, t, x + side, t + side)).resize((72 * d, 72 * d), Image.LANCZOS)
+    k = 4
+    m = Image.new("L", (72 * d * k, 72 * d * k), 0)
+    q = ImageDraw.Draw(m)
+    q.rectangle((0, 0, 72 * d * k, 44 * d * k), fill=255)
+    q.rounded_rectangle((-16 * d * k, 16 * d * k, 300 * d * k, 72 * d * k - 1 * d * k), 28 * d * k, fill=255)       # inside the bar's edge
+    i.putalpha(ImageChops.multiply(i.getchannel("A"), m.resize(i.size, Image.LANCZOS)))
+    i.save(os.path.join(HERE, f"../app/res/drawable-nodpi/bar_{s}.webp"), "WEBP", quality=90, alpha_quality=95, method=6)
 
 
 for s in sys.argv[1:] or PICKS:

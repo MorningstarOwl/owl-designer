@@ -64,6 +64,9 @@ public final class SetupActivity extends Activity {
         button(l, "Put her on your home screen", () -> {
             if (!Widget.pin(this)) android.widget.Toast.makeText(this, "Hold an empty spot on your home screen, then Widgets, then Nyx.", android.widget.Toast.LENGTH_LONG).show();
         });
+        button(l, "Put her bar on your home screen", () -> {
+            if (!Bar.pin(this)) android.widget.Toast.makeText(this, "Hold an empty spot on your home screen, then Widgets, then Nyx.", android.widget.Toast.LENGTH_LONG).show();
+        });
         button(l, "What went to Hermes", this::sent);
         ScrollView s = new ScrollView(this);
         s.addView(l);

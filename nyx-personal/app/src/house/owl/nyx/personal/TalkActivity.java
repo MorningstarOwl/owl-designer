@@ -6,7 +6,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
-/** What a tap on the widget opens: nothing to see, it only brings her up. */
+/** What a tap on a widget opens: nothing to see, it only brings her up. */
 public final class TalkActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private int tries;
@@ -19,8 +19,9 @@ public final class TalkActivity extends Activity {
 
     /** Just after an update or a restart Android needs a moment to start her service. */
     private void go() {
-        String words = getIntent().getStringExtra("words");
-        if (words != null ? Assistant.ask(words) : Assistant.listen()) Journal.put(this, words != null ? "rundown tapped" : "widget");
+        String words = getIntent().getStringExtra("words"), how = getIntent().getStringExtra("how");
+        if (words != null ? Assistant.ask(words) : how != null ? Assistant.show(how) : Assistant.listen())
+            Journal.put(this, words != null ? "rundown tapped" : how != null ? "bar " + how : "widget");
         else if (tries++ < 15) {
             main.postDelayed(this::go, 100);
             return;
