@@ -145,17 +145,47 @@ http://192.168.1.212:8654) that ring here, through the hub's Sound player block 
 (`OWL_AVATAR_ALARM_BLOCK`). A button in the bottom-left corner shows the next alarm (or the running stopwatch) and
 opens the clock screen, with tabs across the top:
 
-- **Alarms**: each alarm with an x to cancel it, "+ Add" with a time picker, Done. (`owl_avatar/alarms.py`)
+- **Alarms**: each alarm with an on/off switch and an x; a tap on it, or "+ Add", opens the picker: the time and the days
+  it repeats on (once, weekdays, weekends, daily or any days). (`owl_avatar/alarms.py`; `cron.py` turns the days into the
+  cron schedule hermes-timers keeps and back)
 - **Timers**: the voice timers, each with Pause/Resume, +1 min and Cancel; "+ New" (presets 1-30 min, or hours,
   minutes and seconds) starts one on this satellite; "Cancel all" when there are several. (`owl_avatar/timer_panel.py`)
 - **Stopwatch**: tenths, Start/Stop, Lap/Reset, the laps newest first. It keeps running when the screen closes (the
   corner button shows it) and doesn't let the screen idle shut while it runs; an avatar restart resets it.
   (`owl_avatar/stopwatch.py`)
 
-Beside the card, or Done, closes the screen; so do 45 s without a tap. While `alarm1` plays, a Stop card covers the
-screen at full brightness, and a tap anywhere stops it. Not on the ribbon. `owl_avatar/clock_screen.py` holds the
+Beside the card, or Done, closes the screen; so do 45 s without a tap. While `alarm1` plays, a card covers the screen at
+full brightness. For an alarm it has **Snooze** (9 minutes) and **Stop**: a tap anywhere but on Stop snoozes, and so does
+"Hey Nyx" (then "stop" or "I'm up" ends it, "snooze for twenty minutes" makes it longer). The Voice PE's button stops it for
+good. Unanswered, it rings 10 minutes (hermes-timers' limit) and snoozes itself, three times at most. A snooze is a
+one-time hermes-timers alarm named "Snooze", cleared away afterwards. For a voice timer a tap anywhere still stops it.
+Not on the ribbon. `owl_avatar/clock_screen.py` holds the
 button, the tab bar and the Stop card; `--shots` writes `clock-alarms.png`, `clock-timers.png`,
 `clock-timer-new.png` and `clock-stopwatch.png`.
+
+## Alarm clock mode
+
+The phone's alarm clock (`nyx-phone/docs/alarm-clock-plan.md`) on this screen: big pink Fredoka digits on black in place of
+her, the date, the next alarm and a running timer in quiet lines, and the little owl on its branch, asleep at night.
+`owl_avatar/clock_face.py` has the mode and the picture, `owl_art.py` the owl, `skin.py` the two sets of colours,
+`clock_words.py` the phrases.
+
+- **On and off**: the menu's Clock tile, "clock mode", or "good night" (she answers first). Back: the Nyx tile, "come back".
+- **A tap splits it**: the clock above, Alarms, Timers, Music, Stopwatch, Chat and Nyx below, in dark colours; 30 s
+  untouched, or a tap on the time, closes it. Taps don't start a conversation here; "Hey Nyx" does, with the sparkling
+  border, and the words show under the time.
+- **Auto clock** (in both menus): when it comes on by itself and when she comes back, or never. It acts at those two
+  moments; what anyone picks in between stands. Off to begin with, with 10 PM to 7 AM filled in.
+- **At night** (`OWL_AVATAR_NIGHT`) the digits go darker, and lighten for 20 s after a touch or a word. The backlight itself
+  stays on unless "Night: dimming the backlight" below is set up. The panel is an LCD, so nothing shifts against burn-in.
+- **Kept** in `~/.config/owl-avatar-clock.json`: a restart comes back as the clock.
+
+The screen acts on the engine's transcript itself; her brain hears the same sentence and only answers (owlhouse
+`profiles/nyx.SOUL.md`). Setting and changing alarms by voice is her brain's: wiseowl-local 2.4.0's `timer_set` (repeating:
+a cron schedule) and `timer_adjust` (change, off, on, skip the next ring; hermes-timers' `POST /api/jobs/ID/skip`).
+
+`python3 -m unittest discover -s tests` checks the rules (it needs pygame, no screen, and rings nothing); `--shots` writes
+`alarm-clock*.png`; the command file takes `clock on|off|split`.
 
 ## Timers
 
@@ -214,7 +244,7 @@ Its settings (in `~/.config/owl-avatar.env`, then `install.sh --restart`):
 `--shots DIR` writes `menu-button.png` (just the button on her), `menu.png`, `menu-emotes.png`,
 `menu-chat.png` and `menu-music.png`. From the shell (there is no admin API on the hub),
 `~/.cache/owl-avatar/command` takes one line per command, like the `play` file does for a scene:
-`menu open|close|grid|emotes|music|chat`, `emote NAME|stop`, `tap X Y` (a press through the same hit path as a
+`menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `tap X Y` (a press through the same hit path as a
 finger) and `shot PATH`. Every action writes one line to `~/.cache/owl-avatar/avatar.log`.
 
 While the page is open nothing behind it is drawn at all, so a static page costs less than her: about 3% of one

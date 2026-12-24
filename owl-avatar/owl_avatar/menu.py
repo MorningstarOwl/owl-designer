@@ -9,6 +9,10 @@ the phone's launcher (nyx-phone LandscapePanel.buildMenu), on one 480x640 screen
   Timers      the same, Timers tab
   Stopwatch   the same, Stopwatch tab
   Chat        her last exchange: the engine's status carries last_text/last_reply and nothing older
+  Clock       the alarm clock in place of her (clock_face.py)
+  Auto clock  a page to set when that comes on by itself, and when she comes back
+
+The alarm clock's own split menu opens the same pages, in its colours (skin.py); "back" then leads to the split.
 
 The buttons and the page are drawn in the clock button's own style (alarms.py's helpers). A page covers her,
 so it takes every tap while open: app.py offers taps to ClockScreen first, then here, then to her. It closes
@@ -25,27 +29,30 @@ import io, json, math, threading, time, urllib.error, urllib.request
 
 import pygame
 
-from .alarms import CARD, INK, PALE, PINK, SOFT, _clock_icon, _rrect, _text
+from . import skin
+from .alarms import CARD, INK, PALE, PINK, SOFT, _clock_icon, _pill, _rrect, _text, switch
 from .clock_screen import IDLE_S, _stopwatch_icon
+from .cron import say_minute
 from .fx import _font
 from .scenes import EMOTES
+from .skin import EDGE, PAGE, PICKED, RIM, TILE
 
-PAGE = (247, 238, 245)          # the page behind the tiles
 WHITE = (255, 255, 255)
-EDGE = (240, 223, 236)
 SHADOW = (120, 90, 130, 26)
 HEADER_H = 88
-TILE_W, TILE_H, GAP, MARGIN, TOP = 218, 158, 12, 16, 96
+TILE_W, TILE_H, GAP, MARGIN, TOP = 218, 120, 10, 16, 92
 FADE_S = 0.18
 PRESS_GAP_S = 0.25              # one press per press (SDL may deliver a finger and a mouse event)
 MUSIC_POLL_S = 2.0
 
 # the phone's launcher colours
 COLOURS = {"emotes": (242, 155, 192), "music": (185, 160, 227), "alarms": (255, 171, 130),
-           "timers": (127, 201, 187), "stopwatch": (128, 185, 232), "chat": (231, 140, 173)}
+           "timers": (127, 201, 187), "stopwatch": (128, 185, 232), "chat": (231, 140, 173),
+           "clock": (201, 143, 214), "auto": (160, 150, 226), "nyx": (242, 155, 192)}
 TILES = [("emotes", "Emotes", "faces & poses"), ("music", "Music", "listen together"),
          ("alarms", "Alarms", "wake up gently"), ("timers", "Timers", "count it down"),
-         ("stopwatch", "Stopwatch", "lap the moment"), ("chat", "Chat", "our conversation")]
+         ("stopwatch", "Stopwatch", "lap the moment"), ("chat", "Chat", "our conversation"),
+         ("clock", "Clock", "big pink numbers"), ("auto", "Auto clock", "on by itself")]
 TAB = {"alarms": "alarms", "timers": "timers", "stopwatch": "stopwatch"}
 RUNNING = ("listening", "processing", "responding")
 
@@ -133,7 +140,39 @@ def _watch(surf, cx, cy, r, color, w=3):
     _stopwatch_icon(surf, cx, cy + 2, r * 0.72, color, w)
 
 
-ICONS = {"emotes": _smiley, "music": _note, "alarms": _clock, "timers": _hourglass,
+def _heart(surf, cx, cy, r, color, w=3):
+    """Nyx's own tile."""
+    pts = []
+    for i in range(41):
+        a = math.pi * 2 * i / 40
+        pts.append((cx + r * 1.05 * math.sin(a) ** 3,
+                    cy - r * (0.85 * math.cos(a) - 0.33 * math.cos(2 * a) - 0.13 * math.cos(3 * a) - 0.07 * math.cos(4 * a))))
+    pygame.draw.polygon(surf, color, pts)
+
+
+def _dial(surf, cx, cy, r, color, w=3):
+    """A plain clock face."""
+    pygame.draw.circle(surf, color, (int(cx), int(cy)), int(r * 1.1), w)
+    pygame.draw.line(surf, color, (cx, cy), (cx, cy - r * 0.68), w)
+    pygame.draw.line(surf, color, (cx, cy), (cx + r * 0.5, cy + r * 0.25), w)
+
+
+def _dial_auto(surf, cx, cy, r, color, w=3):
+    """The same with an arrow round it: by itself."""
+    box = pygame.Rect(0, 0, int(r * 2.6), int(r * 2.6))
+    box.center = (int(cx), int(cy))
+    pygame.draw.arc(surf, color, box, math.radians(20), math.radians(320), w)
+    ex, ey = cx + r * 1.3 * math.cos(math.radians(20)), cy - r * 1.3 * math.sin(math.radians(20))
+    pygame.draw.polygon(surf, color, [(ex - r * 0.45, ey - r * 0.1), (ex + r * 0.42, ey - r * 0.1), (ex, ey + r * 0.5)])
+    pygame.draw.line(surf, color, (cx, cy), (cx, cy - r * 0.62), w)
+    pygame.draw.line(surf, color, (cx, cy), (cx + r * 0.45, cy + r * 0.2), w)
+
+
+def clock_icon_small(surf, cx, cy, color):
+    _dial_auto(surf, cx, cy, 10, color, 2)
+
+
+ICONS = {"clock": _dial, "auto": _dial_auto, "nyx": _heart, "emotes": _smiley, "music": _note, "alarms": _clock, "timers": _hourglass,
          "stopwatch": _watch, "chat": _bubble}
 
 
@@ -266,10 +305,11 @@ class Menu:
     """The corner button and the page it opens. app.py: draw it after ClockScreen and before the neon border,
     offer it taps after ClockScreen, and give it key()/busy() to the redraw gate."""
 
-    def __init__(self, clock, director, emotes=None, media=None, chat=True, clock24=False, log=log):
+    def __init__(self, clock, director, emotes=None, media=None, chat=True, clock24=False, log=log, face=None):
         self.clock, self.director, self.media = clock, director, media
         self.emotes = emotes if emotes is not None else (lambda: emote_choices(director))
         self.chat = bool(chat)
+        self.face = face                                  # the alarm clock (clock_face.ClockMode), or None
         self.clock24 = clock24
         self.log = log
         self.open, self.page, self.opened_at, self.fade_t0 = False, "grid", 0.0, -1e9
@@ -288,6 +328,8 @@ class Menu:
             if key == "music" and self.media is None:
                 continue
             if key == "chat" and not self.chat:
+                continue
+            if key in ("clock", "auto") and self.face is None:
                 continue
             if key == "emotes" and not self.emotes():
                 continue
@@ -319,10 +361,12 @@ class Menu:
             return (False, self.page, self.played[0] if now < self.played[1] else None)
         page = self.page
         fading = now - self.fade_t0 < FADE_S
-        k = [True, page, int((now - self.fade_t0) / FADE_S * 4) if fading else 0]   # a few steps through the fade
+        k = [True, page, skin.dark(), int(now // 60), int((now - self.fade_t0) / FADE_S * 4) if fading else 0]   # a few steps through the fade
         if page == "emotes":
             k.append(tuple(n for n, _ in self.emotes()))
             k.append(self.played[0] if now < self.played[1] else None)
+        elif page == "auto":
+            k.append(self.face.auto_text(now) + str(vars(self.face.schedule)))
         elif page == "chat":
             k.append((self.status.get("last_text"), self.status.get("last_reply")))
         elif page == "music" and self.media is not None:
@@ -351,7 +395,7 @@ class Menu:
         a = 170 if night else 225
         ink = SOFT if night else INK
         _rrect(surf, CARD, rect, r, a)
-        _rrect(surf, PINK if self.open else (232, 180, 208), rect, r, a, width=2)
+        _rrect(surf, PINK if self.open else RIM, rect, r, a, width=2)
         for gx in (-1, 1):
             for gy in (-1, 1):
                 pygame.draw.rect(surf, ink, (cx + gx * 13 - 5, cy + gy * 13 - 5, 10, 10), border_radius=3)
@@ -400,18 +444,61 @@ class Menu:
             sh = pygame.Surface((TILE_W + 8, TILE_H + 8), pygame.SRCALPHA)
             pygame.draw.rect(sh, SHADOW, (6, 8, TILE_W, TILE_H), border_radius=26)
             surf.blit(sh, (x - 4, y - 4))
-            pygame.draw.rect(surf, WHITE, rect, border_radius=26)
+            pygame.draw.rect(surf, TILE, rect, border_radius=26)
             pygame.draw.rect(surf, EDGE, rect, 2, border_radius=26)
-            cx, cy = rect.centerx, rect.top + 56
-            pygame.draw.circle(surf, COLOURS[key], (cx, cy), 33)
-            ICONS[key](surf, cx, cy, 16, WHITE, 3)
-            _text(surf, label, 26, INK, center=(cx, rect.top + 116))
-            _text(surf, caption, 15, SOFT, center=(cx, rect.top + 140), bold=False)
+            cx, cy = rect.centerx, rect.top + 36
+            pygame.draw.circle(surf, COLOURS[key], (cx, cy), 27)
+            ICONS[key](surf, cx, cy, 14, WHITE, 3)
+            _text(surf, label, 24, INK, center=(cx, rect.top + 80))
+            _text(surf, caption, 14, SOFT, center=(cx, rect.top + 103), bold=False)
             self.hits.insert(0, (rect, ("tile", key)))
-        _text(surf, f"{IDLE_S} s with no tap closes it", 17, SOFT, center=(W // 2, H - 24), bold=False)
+        _text(surf, f"{IDLE_S} s with no tap closes it", 17, SOFT, center=(W // 2, H - 14), bold=False)
+
+    def _up(self):
+        """What "back" leads to from a page."""
+        return "Clock" if self.face is not None and self.face.on else "Menu"
+
+    def _auto(self, surf, now, W, H):
+        """When the alarm clock comes on by itself, and when she comes back."""
+        self._header(surf, W, "Auto clock", back=self._up(), now=now)
+        f, x = self.face, MARGIN
+        s, w = f.schedule, W - 2 * MARGIN
+        r = pygame.Rect(x, TOP, w, 66)
+        pygame.draw.rect(surf, TILE, r, border_radius=22)
+        pygame.draw.rect(surf, EDGE, r, 2, border_radius=22)
+        _text(surf, "Come on by itself", 23, INK, left=(r.left + 20, r.centery))
+        sw = pygame.Rect(0, 0, 74, 42)
+        sw.midright = (r.right - 16, r.centery)
+        switch(surf, sw, s.on)
+        self.hits.insert(0, (r, ("auto", ("on",))))
+        y = r.bottom + 12
+        for what, title, minute in (("start", "The clock comes on", s.start), ("to", "Nyx comes back", s.to)):
+            r = pygame.Rect(x, y, w, 190 if what == "to" else 134)
+            pygame.draw.rect(surf, TILE, r, border_radius=22)
+            pygame.draw.rect(surf, EDGE, r, 2, border_radius=22)
+            _text(surf, title, 20, SOFT, center=(r.centerx, r.top + 24), bold=False)
+            live = minute >= 0
+            _text(surf, say_minute(minute, self.clock24) if live else "Never", 40, INK if s.on and live else SOFT,
+                  center=(r.centerx, r.top + 82))
+            if live:
+                for sign in (-1, 1):
+                    b = pygame.Rect(0, 0, 68, 60)
+                    b.center = (r.centerx + sign * 170, r.top + 82)
+                    pygame.draw.rect(surf, PALE, b, border_radius=20)
+                    pygame.draw.line(surf, INK, (b.centerx - 11, b.centery), (b.centerx + 11, b.centery), 4)
+                    if sign > 0:
+                        pygame.draw.line(surf, INK, (b.centerx, b.centery - 11), (b.centerx, b.centery + 11), 4)
+                    self.hits.insert(0, (b.inflate(12, 16), ("auto", (what, 15 * sign))))
+            if what == "to":
+                b = pygame.Rect(0, 0, 250, 44)
+                b.center = (r.centerx, r.top + 156)
+                _pill(surf, b, "Pick a time" if not live else "Never: keep the clock", PALE, INK, 18)
+                self.hits.insert(0, (b, ("auto", ("never",))))
+            y = r.bottom + 12
+        _text(surf, f.auto_text(now), 18, SOFT, center=(W // 2, min(H - 22, y + 14)), bold=False)
 
     def _emotes(self, surf, now, W, H):
-        self._header(surf, W, "Emotes", back="Menu", now=now)
+        self._header(surf, W, "Emotes", back=self._up(), now=now)
         items = list(self.emotes())
         playing = self.played[0] if now < self.played[1] and self.director.scene is not None else None
         y = TOP - 8
@@ -423,7 +510,7 @@ class Menu:
             y += 74
         for name, label in items:
             r = pygame.Rect(MARGIN, y, W - 2 * MARGIN, 64)
-            pygame.draw.rect(surf, (250, 205, 226) if name == playing else WHITE, r, border_radius=20)
+            pygame.draw.rect(surf, PICKED if name == playing else TILE, r, border_radius=20)
             pygame.draw.rect(surf, EDGE, r, 2, border_radius=20)
             _text(surf, ("♪  " if name == playing else "") + label, 24, INK, left=(r.left + 24, r.centery))
             self.hits.insert(0, (r, ("emote", name)))
@@ -435,7 +522,7 @@ class Menu:
               bold=False)
 
     def _chat(self, surf, now, W, H):
-        self._header(surf, W, "Chat", back="Menu", now=now)
+        self._header(surf, W, "Chat", back=self._up(), now=now)
         heard, reply = self.status.get("last_text"), self.status.get("last_reply")
         x, y, width = MARGIN + 8, TOP - 4, W - 2 * MARGIN - 32
         if not heard and not reply:
@@ -446,9 +533,9 @@ class Menu:
                 continue
             lines = _wrap(words, 20, width)
             lines = lines[:6]
-            h = 34 + 26 * len(lines)
+            h = 46 + 26 * len(lines)
             box = pygame.Rect(x, y, W - 2 * MARGIN - 16, h)
-            pygame.draw.rect(surf, PALE if pale else WHITE, box, border_radius=18)
+            pygame.draw.rect(surf, PALE if pale else TILE, box, border_radius=18)
             _text(surf, who, 14, SOFT, left=(box.left + 14, box.top + 18), bold=False)
             for i, line in enumerate(lines):
                 _text(surf, line, 20, INK, left=(box.left + 14, box.top + 52 + 26 * i), bold=False)
@@ -457,7 +544,7 @@ class Menu:
               center=(W // 2, H - 24), bold=False)
 
     def _music(self, surf, now, W, H):
-        self._header(surf, W, "Music", back="Menu", now=now)
+        self._header(surf, W, "Music", back=self._up(), now=now)
         if self.media is None:
             return
         d = self.media.snapshot(now)
@@ -554,7 +641,10 @@ class Menu:
                 self.source = "tap"
                 self.show("grid", now)
         elif what == "back":
-            if self.page == "grid":
+            if self.face is not None and self.face.on:
+                self.close(now, "back")
+                self.face.open_split(now)
+            elif self.page == "grid":
                 self.close(now, "back")
             else:
                 self.show("grid", now)
@@ -562,11 +652,16 @@ class Menu:
             pass
         elif what == "tile":
             key = action[1]
-            if key in TAB:
+            if key == "clock":
+                self.close(now, key)
+                self.face.set(True, now, "menu")
+            elif key in TAB:
                 self.close(now, key)
                 self.clock.show(TAB[key], now)
             else:
                 self.show(key, now)
+        elif what == "auto":
+            self.face.auto(action[1], now)
         elif what == "emote":
             name = action[1]
             if self.director.emote(name, now):

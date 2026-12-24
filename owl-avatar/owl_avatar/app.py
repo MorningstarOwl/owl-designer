@@ -18,6 +18,8 @@ today's frames standing in. The ribbon at the top (OWL_AVATAR_RIBBON=0 hides it)
 Animated scenes: the clips' frames (art/clip_frames.py) in OWL_AVATAR_CLIPS (default ~/.local/share/owl-avatar/clips,
 outside this folder, which install.sh replaces; owl-avatar/tools/clips-to-parliament.sh puts them there). A scene with
 clips plays them instead of its pictures; OWL_AVATAR_CLIPS=0 turns them off.
+
+Alarm clock mode (clock_face.py): the time in big pink digits in place of her, from the menu, by voice or by itself.
 """
 import argparse, glob, json, os, random, sys, time
 from collections import OrderedDict
@@ -30,13 +32,14 @@ from .feed import VoiceFeed
 from .link import DesignLink, apply
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
 from .neon import NeonBorder
-from . import soft
+from . import clock_words, cron, skin, soft
 from .scenes import BY_NAME, PLACEHOLDERS, is_clip
 from .weather import HomeAssistant
 from .alarms import AlarmBook
+from .clock_face import ClockMode
 from .clock_screen import ClockScreen
-from .menu import Menu, MusicFeed
-from .timers import TimerCards, demo as demo_timers, frame_interval
+from .menu import TAB, Menu, MusicFeed
+from .timers import TimerCards, demo as demo_timers, fmt_left, frame_interval, order, remaining, title
 from .timer_panel import LIVING_ROOM_SATELLITE, TimerControl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -591,7 +594,7 @@ def make_ribbon():
 OFF = ("0", "off", "no")
 
 
-def make_menu(alarm_ui, director):
+def make_menu(alarm_ui, director, face=None):
     """The corner menu (menu.py), or None with OWL_AVATAR_MENU=0 (the frame is then as it was before the menu).
 
     OWL_AVATAR_MENU_MUSIC=0, OWL_AVATAR_MENU_CHAT=0 leave out a tile; OWL_AVATAR_MEDIA_ENTITY names the room's
@@ -609,12 +612,26 @@ def make_menu(alarm_ui, director):
         else:
             log("menu: no Home Assistant token, so no Music tile")
     return Menu(alarm_ui, director, media=media, chat=os.environ.get("OWL_AVATAR_MENU_CHAT", "1") not in OFF,
-                clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
+                clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"), face=face)
+
+
+def clock_lines(now, alarm, timers, clock24=False):
+    """The clock's quiet lines: the date, the next alarm (or the snooze), and the timer that ends first."""
+    out = [time.strftime("%a, %b ", time.localtime(now)) + str(time.localtime(now).tm_mday)]
+    if alarm:
+        t = time.localtime(alarm["at"])
+        at = cron.say_minute(t.tm_hour * 60 + t.tm_min, clock24)
+        day = "" if alarm["at"] - now < 20 * 3600 else " " + cron.day_name(alarm["at"], now).split(" ")[0]
+        out.append(f"Snoozing until {at}" if alarm.get("snooze") else f"Alarm {at}{day.replace(' Tomorrow', ' tomorrow')}")
+    live = [t for t in order(timers, now) if not t.get("ringing")]
+    if live:
+        out.append(f"{title(live[0])} {fmt_left(remaining(live[0], now))}" + (f" +{len(live) - 1}" if live[1:] else ""))
+    return out
 
 
 def take_commands():
     """Lines from ~/.cache/owl-avatar/command, for driving the screen from the shell (the hub has no admin API):
-    `menu open|close|grid|emotes|music|chat`, `emote NAME|stop`, `tap X Y`, `shot PATH`."""
+    `menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `tap X Y`, `shot PATH`."""
     try:
         with open(COMMAND_FILE) as f:
             lines = [ln.strip() for ln in f.read().splitlines() if ln.strip()]
@@ -724,7 +741,17 @@ def shots(out, art="auto"):
             self.ringing = ringing
 
         def snapshot(self):
-            return [{"id": 1, "at": time.time() + 3600, "kind": "once"}], self.ringing, True
+            def one(i, h, m, days, on=True):
+                at = time.mktime((2026, 12, 24, h, m, 0, 0, 0, -1))
+                return {"id": i, "at": at, "kind": "cron" if days else "once", "on": on, "days": days, "hour": h,
+                        "minute": m, "odd": False, "snooze": False}
+            return [one(1, 6, 30, 31), one(2, 9, 15, 0), one(3, 9, 0, 96, False)], self.ringing, True
+
+        def next(self):
+            return self.snapshot()[0][0]
+
+        def ringing_alarm(self):
+            return self.ringing
     d = make_director(rig, placeholders=True, rng=random.Random(4))
     t = 1000.0
     v = dict(up, state="wake", last_error="")
@@ -796,6 +823,50 @@ def shots(out, art="auto"):
         menu.draw(surf, t)
         pygame.image.save(surf, os.path.join(out, f"{name}.png"))
         log(f"{name}: drawn ({len(menu.hits)} hits)")
+    # the alarm clock (clock_face.py): by day, at night, talking, split, and the pages and the ringing card on it
+    menu.open = False
+    skin.use(True)
+    at = time.mktime((2026, 12, 23, 22, 48, 0, 0, 0, -1))
+    face = ClockMode(path=os.path.join(out, "no-settings"), log=lambda *a: None)
+    face.on, menu.face, ui.corner = True, face, False
+    lines = clock_lines(at, _Book(False).next(), demo_timers(at))
+    for name, dark, state, split in (("alarm-clock", False, None, False), ("alarm-clock-night", True, None, False),
+                                     ("alarm-clock-talking", True, "responding", False),
+                                     ("alarm-clock-split", False, None, True)):
+        face.said, face.said_until, face.awake = ("", ""), 0.0, -1e9
+        if split:
+            face.open_split(at)
+        face.tick(at, dark, state, "wake me every weekday at 6:30",
+                  "Six thirty, Monday to Friday. I'll be gentle, promise.", lines=lines[:2] if dark else lines)
+        face.blink_until = 0.0
+        face.draw(surf, at)
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+        log(f"{name}: level {face.level}, {len(face.hits)} hits")
+    face.schedule.on = True
+    ui.book, ui.timer, ui.open = _Book(True), None, False
+    face.split = False
+    face.draw(surf, at)
+    ui.draw(surf, at)
+    pygame.image.save(surf, os.path.join(out, "alarm-clock-ringing.png"))
+    ui.book = ui.tabs["alarms"].book = _Book(False)
+    for name, action in (("alarm-clock-alarms", None), ("alarm-clock-edit", ("edit", 1))):
+        face.draw(surf, at)
+        ui.show("alarms", at)
+        if action:
+            ui.tabs["alarms"].tap(action, at)
+        ui.draw(surf, at)
+        pygame.image.save(surf, os.path.join(out, f"{name}.png"))
+    for page in ("auto", "music"):
+        menu.show(page, at)
+        menu.fade_t0 = at - 1
+        menu.draw(surf, at)
+        pygame.image.save(surf, os.path.join(out, f"alarm-clock-{page}.png"))
+    skin.use(False)
+    face.on = False
+    menu.draw(surf, at)
+    menu.show("grid", at)
+    menu.draw(surf, at)
+    pygame.image.save(surf, os.path.join(out, "menu.png"))
     pygame.quit()
 
 
@@ -858,7 +929,10 @@ def main():
                            os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
     alarm_ui = ClockScreen(book, control, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
-    menu = make_menu(alarm_ui, director)               # the corner menu (menu.py); None with OWL_AVATAR_MENU=0
+    face = ClockMode(clock24=alarm_ui.tabs["alarms"].clock24, log=log)      # the alarm clock in her place (clock_face.py)
+    menu = make_menu(alarm_ui, director, face)         # the corner menu (menu.py); None with OWL_AVATAR_MENU=0
+    face.offer(music=menu is not None and menu.media is not None, chat=menu is not None and menu.chat,
+               auto=menu is not None)
     ribbon = make_ribbon()
     cards = TimerCards(screen.get_size(), bottom=TIMER_BOTTOM)
     backlight = Backlight()
@@ -867,27 +941,69 @@ def main():
     last_key, last_tap, last_refusal, last_mood, last_scene, last_ribbon = None, 0.0, time.time(), None, None, None
     last_play_check, last_cards, last_timers = 0.0, None, ()
     last_cmd_check, last_state = 0.0, None
+    last_heard, answer_until, last_press = None, 0.0, 0.0
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
         f"display {pygame.display.get_driver()} {screen.get_size()}"
-        + ("; menu on" if menu is not None else ""))
+        + ("; menu on" if menu is not None else "") + ("; showing the clock" if face.on else ""))
+
+    def heard(text, now):
+        """What the screen does itself with a sentence (clock_words.py); her brain hears it too, and only answers."""
+        nonlocal answer_until
+        word = clock_words.alarm_word(text)
+        snoozing = any(a.get("snooze") for a in book.snapshot()[0])
+        if word == "snooze" and (snoozing or now < answer_until):
+            mins = clock_words.minutes(text)
+            log(f"heard: snooze ({mins or 'as it is'})")
+            if mins:
+                book.snooze(mins)
+        elif (word == "up" and (snoozing or now < answer_until)) or (word == "stop" and now < answer_until):
+            log(f"heard: {word}, the alarm is done")
+            answer_until = 0.0
+            book.end()
+        else:
+            want = clock_words.clock_mode(text)
+            if want is not None:
+                face.set(want, now, "asked for")
+            elif clock_words.good_night(text):
+                log("heard: good night")
+                face.night_run = True
 
     def press(pos, now):
         """A press at pos (None: the space bar), given to each surface in priority order: the clock button and
         its screen (the ringing Stop card first of all), then the menu, then a countdown card, then her."""
-        nonlocal last_key, last_tap
+        nonlocal last_key, last_tap, last_press
+        if face.on and now - last_press < 0.25:        # one press per press (SDL may deliver a finger and a mouse)
+            return
+        last_press = now
+        face.awake = now
         if pos is not None:
             if alarm_ui.ringing():                     # the Stop card outranks every panel, the menu included
                 alarm_ui.tap(pos, now)
                 last_key = None
                 return
-            if menu is not None and (menu.open or menu.button(pos, screen.get_size())):
+            if menu is not None and (menu.open or (not face.on and menu.button(pos, screen.get_size()))):
                 menu.tap(pos, now)                     # the page covers everything; the button is live over the card
                 last_key = None
                 return
+            was_open = alarm_ui.open
             if alarm_ui.tap(pos, now):                 # the clock button or its screen
+                if face.on and was_open and not alarm_ui.open:
+                    face.open_split(now)               # opened from the split: back to it
                 last_key = None
                 return
-            hit = cards.hit(pos)
+            v, connected = feed.snapshot()
+            if face.on and v.get("state") != "listening" and not TimerCards.ringing(v.get("timers")):
+                what = face.tap(pos, now)              # the clock: it splits, or a tile of its menu
+                if what == "nyx":
+                    face.set(False, now, "tapped")
+                elif what in TAB:
+                    alarm_ui.show(TAB[what], now)
+                elif what and menu is not None:
+                    menu.source = "clock"
+                    menu.show(what, now)
+                last_key = None
+                return
+            hit = cards.hit(pos) if not face.on else None
             if hit is not None and not hit[1]:         # a counting card: the clock screen's Timers tab
                 alarm_ui.show("timers", now)
                 last_key = None
@@ -952,7 +1068,7 @@ def main():
                 if word == "menu" and menu is not None:
                     if rest in ("close", "hide"):
                         menu.close(now, "command")
-                    elif rest in ("grid", "open", "emotes", "music", "chat"):
+                    elif rest in ("grid", "open", "emotes", "music", "chat", "auto"):
                         menu.source = "command"
                         menu.show("grid" if rest == "open" else rest, now)
                     else:
@@ -969,6 +1085,11 @@ def main():
                     else:
                         log(f"emote: {rest} has no art on this screen")
                     last_key = None
+                elif word == "clock" and rest in ("on", "off", "split"):
+                    face.set(rest != "off", now, "command")
+                    if rest == "split":
+                        face.open_split(now)
+                    last_key = None
                 elif word == "tap":
                     try:
                         x, y = (float(v) for v in rest.split()[:2])
@@ -983,9 +1104,20 @@ def main():
                 else:
                     log(f"command: {line!r} is not one")
         v, connected = feed.snapshot()
+        st = v.get("state") if connected else None
+        if connected:                                      # a new sentence heard (not the one from before we started)
+            said = (v.get("run_started"), v.get("last_text") or "")
+            if last_heard is not None and said != last_heard and said[1]:
+                heard(said[1], now)
+            last_heard = said
+        if st == "listening" and last_state != "listening" and alarm_ui.snoozable():
+            log("alarm: snoozed, she's listening")          # "Hey Nyx" to a ringing alarm: quiet, so she can hear why
+            book.snooze()
+            answer_until = now + 40
+        if face.on and alarm_ui.open and st in ("listening", "processing", "responding"):
+            alarm_ui.close()                               # her words are on the clock behind it
         if menu is not None:                               # the menu's own life: idle close, a ring, her talking
             menu.status = v
-            st = v.get("state") if connected else None
             if menu.open and alarm_ui.ringing():
                 menu.close(now, "ringing")
                 last_key = None
@@ -993,7 +1125,7 @@ def main():
                 menu.close(now, "she is talking")     # any phase change of a run: she is behind the page
                 last_key = None
             menu.tick(now)
-            last_state = st
+        last_state = st
         if getattr(feed, "refused_at", 0) > last_refusal:
             last_refusal = feed.refused_at
             director.oops(now)
@@ -1007,9 +1139,15 @@ def main():
         alarm_ui.timer = (done.get("name") or "") if done is not None and alarm_ui.ringing() else None
         cs = cards.surface(now, [t for t in timers if not t.get("ringing")] if alarm_ui.timer is not None else timers)
         alarm_ui.timers = timers
+        is_night = bool(night and night(now))
+        paged = alarm_ui.open or (menu is not None and menu.open)
+        face.tick(now, is_night, st, v.get("last_text"), v.get("last_reply"),
+                  busy=alarm_ui.ringing() or done is not None or paged,
+                  lines=clock_lines(now, book.next(), timers, face.clock24) if face.on else ())
         level = (a.day_brightness if alarm_ui.ringing() or done is not None else
+                 max(a.night_brightness, a.day_brightness * (1.0, 0.3, 0.1)[face.level]) if face.on and not paged else
                  max(a.night_brightness, a.day_brightness * 0.5)
-                 if alarm_ui.open or (menu is not None and menu.open) else
+                 if paged else
                  a.night_brightness if pose.asleep else
                  max(a.night_brightness, a.day_brightness * (1 - 0.7 * pose.dim)))
         if timers:
@@ -1027,26 +1165,33 @@ def main():
             log(f"scene {pose.scene or 'none'} (outfit {pose.outfit})")
             last_scene = pose.scene
         rig.use_outfit(pose.outfit)
-        rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), bool(night and night(now))) if ribbon else None
+        rs = ribbon.surface(now, ha.snapshot(now), ha.get_mood(), is_night) if ribbon and not face.on else None
         # an opaque page covers every one of these, so nothing behind it has to be redrawn (nor she rendered):
         # on 480x640 her own redraw costs more than the page's cached blit, and a still spell re-anchors her physics
-        covered = menu is not None and menu.open and not menu.busy(now)
-        k = (None if covered else pose.key(), None if covered else alarm_ui.key(now),
-             menu.key(now) if menu is not None else None)
-        busy = (menu is not None and menu.busy(now)) or (not covered and (
-            rig.busy(pose) or alarm_ui.busy(now) or neon.active(now)))
+        covered = face.on or (menu is not None and menu.open and not menu.busy(now))
+        k = (None if covered else pose.key(), None if covered and not face.on else alarm_ui.key(now),
+             menu.key(now) if menu is not None else None, face.key(now) if face.on else None)
+        busy = (menu is not None and menu.busy(now)) or (not covered and rig.busy(pose)) or (
+            (face.on or not covered) and (alarm_ui.busy(now) or neon.active(now)))
         if k != last_key or busy or rs is not last_ribbon or cs is not last_cards:
-            rig.draw(screen, pose, now, rs)
-            if cs is not None:
+            skin.use(face.on)
+            alarm_ui.corner = not face.on
+            if face.on:
+                face.draw(screen, now)
+            else:
+                rig.draw(screen, pose, now, rs)
+            if cs is not None and (not face.on or TimerCards.ringing(timers)):
                 screen.blit(cs, (0, 0))                     # over her (and the night's dimming), under the alarm UI
-            alarm_ui.draw(screen, now, night=bool(night and night(now)))
-            if menu is not None:
-                menu.draw(screen, now, night=bool(night and night(now)))   # the page covers the clock button
-            neon.draw(screen, now, pose.dim)                # last, over everything
+            alarm_ui.draw(screen, now, night=is_night)
+            if menu is not None and (menu.open or not face.on):
+                menu.draw(screen, now, night=is_night)      # the page covers the clock button
+            neon.draw(screen, now, 0.3 * face.level if face.on else pose.dim)      # last, over everything
             pygame.display.flip()
             last_key, last_ribbon, last_cards = k, rs, cs
         fps = 30 if rig.fading or pose.twirl is not None or rig.moving() or neon.active(now) else 20 if busy else pose.fps
-        if is_clip(pose.frame):
+        if face.on:                             # nothing moves, but the listening border must come at once
+            fps = 30 if neon.active(now) else 15
+        elif is_clip(pose.frame):
             fps = max(fps, 24)                  # a clip's next frame on time (drawn only when it changes)
         step = frame_interval([t for t in timers if alarm_ui.timer is None or not t.get("ringing")])
         clock.tick(max(fps, 1 / step) if step else fps)
