@@ -1,0 +1,57 @@
+# A fourth exam (2026-12-24), written after the rules and the model's examples; its first score is in README.md.
+timer for 18 minutes	timer set 1080
+wake me at quarter to seven	alarm set 06:45
+set a two hour timer for the roast	timer set 7200
+remind me in 20 minutes to flip the chicken	timer set 1200
+the rice needs another five minutes	timer set 300
+alarm for 9 tomorrow morning	alarm set 09:00
+i've got to be up at 5 am for my flight	alarm set 05:00
+did i set an alarm for the morning	alarm list
+weekday alarm at 6:20 am	alarm set 06:20 days=31
+how much time is left on that timer	timer show
+what time do you have	time
+what's today	time
+flashlight please	flashlight on
+okay you can turn the flashlight off now	flashlight off
+can you light up the floor for me, it's dark	flashlight on
+how's the battery holding up	battery
+is my phone dying	battery
+turn it up a little	volume up
+drop the volume to 30 percent	volume 30
+it's way too quiet	volume up
+skip this one	media next
+pause it	media pause
+start the music again	media play
+play that last song again	media previous
+put some beyonce on	play beyonce
+play hotel california by the eagles	play hotel california by eagles
+i wanna hear some christmas music	play christmas music
+open up youtube	open youtube
+take me to the settings app	open settings
+i want to look at my photos	open photos
+pull up my email app	open email
+fire up tiktok	open tiktok
+call grandma	call grandma
+give my brother a ring	call brother | call my brother
+phone the dentist's office	call dentist's office | call dentist office | call dentist work | call dentist's work
+call my wife on speaker	call my wife speaker
+can you get dad on the line	call dad
+where's the closest gas station	find gas station
+find me a thai place that's open	find thai place | find thai restaurant
+i need a pharmacy	find pharmacy
+what's good to eat around here	find food | find restaurants | find good to eat | find places to eat | find restaurant
+i want pizza	find pizza | find pizza places | find pizza place
+anywhere to charge my car nearby	find car charging station | find charging station | find ev charging station | find car charger | find ev charging | find charging stations | find car charging
+directions home	navigate home
+get me to the airport	navigate airport
+how long would it take to drive to park city	navigate park city
+bike directions to liberty park	navigate liberty park bicycling
+what's the weather like	not_yet
+add milk to my shopping list	not_yet
+do i have any meetings tomorrow	cal read*
+turn on the porch light	not_yet
+search the web for banana bread recipes	not_yet
+how are you doing	chat
+say something nice to me	chat
+why is the sky blue	chat
+thanks nyx	stop

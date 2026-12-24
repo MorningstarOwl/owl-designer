@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="house.owl.nyx.personal.SessionService"
+    android:recognitionService="house.owl.nyx.personal.NoRecognition"
+    android:settingsActivity="house.owl.nyx.personal.SetupActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

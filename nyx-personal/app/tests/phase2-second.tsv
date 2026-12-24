@@ -1,0 +1,75 @@
+# Written after the rules, before running them. Thursday 24 December 2026, 9:30 in the morning.
+what have I got on tomorrow	cal read 2026-12-25
+do I have anything tomorrow	cal read 2026-12-25
+how's my Tuesday looking	cal read 2026-12-29
+read me my schedule for the weekend	cal read 2026-12-26..2026-12-27
+what's happening on the 30th	cal read 2026-12-30
+are there any events on my calendar next month	cal read 2027-01-01..2027-01-31
+check my calendar for February 12th	cal read 2027-02-12
+do I have plans on Christmas	cal read 2026-12-25
+what appointments do I have next week	cal read 2026-12-28..2027-01-03
+when do I see the dentist	cal when dentist |
+when's my haircut	cal when haircut |
+what time is dinner with Mom on Sunday	cal when dinner with mom | 2026-12-27
+what day is my interview	cal when interview |
+where is my next meeting	cal next
+will I be free next Wednesday at 10 a.m.	cal free 2026-12-30 10:00
+am I available Friday afternoon	cal free 2026-12-25 afternoon
+am I doing anything tonight	cal free 2026-12-24 evening
+add a dentist appointment for next Monday at 2:30	cal add Dentist appointment | 2026-12-28 14:30
+schedule coffee with Dana on the 29th at 10	cal add Coffee with Dana | 2026-12-29 10:00
+put trash day on my calendar for Tuesday	cal add Trash day | 2026-12-29
+add Emma's recital to my calendar February 6th at 6 p.m.	cal add Emma's recital | 2027-02-06 18:00
+create a meeting tomorrow at 1 called budget review	cal add Budget review | 2026-12-25 13:00
+schedule a haircut for two weeks from today at 11	cal add Haircut | 2027-01-07 11:00
+I've got a doctor's appointment on Monday at 8:45 in the morning	cal add Doctor's appointment | 2026-12-28 08:45
+make an appointment with Dr. Lee for Tuesday at 3 for 45 minutes	cal add Appointment with Dr. Lee | 2026-12-29 15:00 +45
+add lunch at Olive Garden to my calendar tomorrow at 12:30	cal add Lunch at Olive Garden | 2026-12-25 12:30
+put a party on my calendar New Year's Eve from 8 to midnight	cal add Party | 2026-12-31 20:00 +240
+add flight to Denver on January 9th at 6:15 a.m. to my calendar	cal add Flight to Denver | 2027-01-09 06:15
+schedule dinner for tonight at 7	cal add Dinner | 2026-12-24 19:00
+add Mom's visit to my calendar for this weekend	cal add Mom's visit |
+save the date for the wedding on June 12th	chat|cal add Wedding | 2027-06-12
+reschedule my dentist appointment	cal move dentist appointment | >
+move Friday's lunch to Monday at 1	cal move lunch | 2026-12-25 > 2026-12-28 13:00
+change my haircut to 11 a.m.	cal move haircut | > 11:00
+push my 4 o'clock to tomorrow	cal move null | 16:00 > 2026-12-25
+move coffee with Dana to half past ten	cal move coffee with dana | > 10:30
+postpone the budget meeting by an hour	cal move budget meeting | > 60
+bump my 10 a.m. back 15 minutes	cal move null | 10:00 > 15
+move the interview forward a day	cal move interview | > -1440
+take soccer practice off my calendar	cal remove soccer practice |
+cancel dinner with Mom on Sunday	cal remove dinner with mom | 2026-12-27
+delete tomorrow's meeting	cal remove meeting | 2026-12-25
+remove my 9:30 appointment	cal remove appointment | 09:30
+cancel my Netflix subscription	chat|not_yet
+delete that photo	chat|not_yet
+change the song	chat|media next
+move to the next song	media next
+who sent me a message	messages unread
+has anyone texted me today	messages unread
+do I have any texts	messages unread
+what was the last thing Emma texted me	messages Emma
+read messages from Dad	messages Dad
+did my sister reply	messages my sister
+has Sam written back yet	messages Sam
+what's my last message from Linda	messages Linda
+read my last two texts from Chris	messages Chris x2
+show me the message from Dana	messages Dana
+what does Jessica want	chat|messages Jessica
+what was my last text to Sam	messages to Sam
+give me Linda's phone number	contact Linda number
+what is my brother's address	contact my brother address
+do you have an email for Ben	contact Ben email
+when's my sister's birthday	contact my sister birthday
+remember that Dana is my boss	learn boss = Dana
+my doctor is Dr. Patel	learn doctor = Dr. Patel
+Emma is my favorite	chat
+my brother is an idiot	chat
+take me to Sam's house	navigate sam's house
+call my dentist	call my dentist
+set a timer for lunch for ten minutes	timer set 600
+play dinner party music	play dinner party music
+find a dentist near me	find dentist
+what time is it	time
+when is Easter	chat|not_yet

@@ -1,0 +1,88 @@
+# asked: she has just read three places out. later: they're still on her mind. picked/chosen: the second one is the subject.
+is target still open	hours target
+is target open right now	hours target
+what time does costco close	hours costco
+what time does costco close tonight?	hours costco
+when does the library open tomorrow	hours library 2026-12-25
+is costco open on christmas	hours costco 2026-12-25
+is the post office open saturday	hours post office 2026-12-26
+how late is walgreens open	hours walgreens
+what are the hours for home depot	hours home depot
+is the garage door open	not_yet
+is my afternoon open	cal free 2026-12-24
+what's open near me	find restaurants
+what restaurants are open right now	find restaurants
+which pharmacies are still open	find pharmacies
+find a coffee shop that's open now	find coffee shop
+find tacos that are still open	find tacos
+what's the best pizza place near me	find best pizza place
+find the closest gas station	find gas station
+asked: the second one	place pick 1
+asked: second	place pick 1
+asked: two	place pick 1
+asked: number three please	place pick 2
+asked: the last one	place pick 2
+asked: the closest one	place pick -2
+asked: the best one	place pick 1
+asked: Tacos Chiwas	place pick 0
+asked: the Chiwas one	place pick 0
+asked: um, the rusty one	place pick 1
+asked: how about Joe's	place pick 2
+asked: take me to the first one	place go 0
+asked: let's do the second one	place go 1
+asked: directions to the third	place go 2
+asked: take me there	place go -1
+asked: walk me to the first one	place go 0 walking
+asked: call the second one	place call 1
+asked: call Tacos Chiwas	place call 0
+asked: can you call Joe's	place call 2
+asked: text Sam the address of the second one	place text 1 sam
+asked: text the first one to Sam	place text 0 sam
+asked: send Mom the second one	place text 1 mom
+asked: what's the phone number for the first one	place number 0
+asked: where is the second one	place address 1
+asked: is the third one still open	place hours 2
+asked: how late is the first one open	place hours 0
+asked: anything else	place others
+asked: any others?	place others
+asked: none of those	place others
+asked: show them on the map	place map -1
+asked: no thanks	place done
+asked: never mind	place done
+asked: set a timer for five minutes	timer set 300
+asked: what time is it	time
+asked: call Mom	call mom
+asked: find a gas station	find gas station
+asked: text Sam I'm on my way	text Sam: I'm on my way
+picked: directions	place go 1
+picked: take me there	place go 1
+picked: yes, directions please	place go 1
+picked: call it	place call 1
+picked: call them	place call 1
+picked: text Sam the address	place text 1 sam
+picked: send it to my sister	place text 1 my sister
+picked: what's the address	place address 1
+picked: is it open	place hours 1
+picked: what time does it close	place hours 1
+picked: the first one	place pick 0
+later: take me to the second one	place go 1
+later: call the first one	place call 0
+later: call Tacos Chiwas	place call 0
+later: text Sam the address of the second one	place text 1 sam
+later: take me there	place go -1
+later: take me home	navigate home
+later: call Mom	call mom
+later: what else	chat
+later: stop	stop
+later: next	media next
+later: text Sam the address	text Sam: the address|text Sam the address: null
+later: remind me about the second one	chat|cal add
+chosen: take me there	place go 1
+chosen: call it	place call 1
+chosen: text my sister the address	place text 1 my sister
+chosen: how late is it open	place hours 1
+chosen: skip this song	media next
+chosen: turn it up	volume up
+picked: is it open tomorrow	place hours 1 2026-12-25
+picked: what time does it close on saturday	place hours 1 2026-12-26
+asked: is the first one open on christmas	place hours 0 2026-12-25

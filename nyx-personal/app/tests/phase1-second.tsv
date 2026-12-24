@@ -1,0 +1,106 @@
+# A second exam, written after the rules without looking back at them (2026-12-24). The first run's score is in README.md.
+could you start a 3 minute timer please	timer set 180
+i need a timer for an hour	timer set 3600
+set timer one minute thirty seconds	timer set 90
+put twelve minutes on a timer	timer set 720
+new timer 7 minutes	timer set 420
+tea timer four minutes	timer set 240
+how long until my timer goes off	timer show
+add two minutes to the timer	timer show
+stop the timer	timer show
+let me know when 25 minutes are up	timer set 1500
+make an alarm for 6 45 am	alarm set 06:45
+alarm at 5:30 in the morning	alarm set 05:30
+get me up at 7:15	alarm set 07:15
+can you wake me up at 8 o'clock	alarm set 08:00
+set my alarm for noon	alarm set 12:00
+set a daily alarm for 7:30 am	alarm set 07:30 days=127
+set an alarm for monday and wednesday at 6 am	alarm set 06:00 days=5
+wake me up in an hour and a half	alarm set +5400
+when's my next alarm	alarm list
+is my alarm on	alarm list
+delete my 6:30 am alarm	alarm cancel 06:30
+five more minutes snooze	alarm snooze
+do you have the time	time
+what's the date today	time
+what day of the week is it	time
+how's my battery	battery
+battery level	battery
+what percent is my phone at	battery
+turn your flashlight on	flashlight on
+kill the flashlight	flashlight off
+shine a light	flashlight on
+make it louder	volume up
+that's too loud	volume down
+volume 70	volume 70
+set volume to max	volume 100
+lower the volume	volume down
+silence the phone	volume 0
+hold the music	media pause
+can you pause this	media pause
+unpause	media play
+keep playing	media play
+next	media next
+skip	media next
+i don't like this song	media next
+play the previous song	media previous
+play that again	media previous
+play taylor swift	play taylor swift
+put on some rock music	play rock music
+i want to listen to dolly parton	play dolly parton
+play the daily podcast on spotify	play daily podcast @spotify
+listen to classical music	play classical music
+open maps	open maps
+open the discord app	open discord
+launch gmail	open gmail
+i want to open netflix	open netflix
+take me to my photos	open photos
+switch to brave	open brave
+open the clock	open clock
+show me my calendar	open calendar
+start up the camera app	open camera
+call my mom	call my mom
+call jessica smith's cell	call jessica smith mobile
+phone home	call home
+i need to call the vet	call vet
+can you call dave for me	call dave
+call dan and put it on speaker	call dan speaker
+let's call aunt linda	call aunt linda
+call 435 555 0123	call 4355550123
+ring my husband at work	call my husband work
+speed dial kate	call kate
+video call sam	call sam
+i want to talk to rachel	call rachel
+nearest starbucks	find starbucks
+closest hospital	find hospital
+coffee near me	find coffee
+where can i get a burger	find burger
+i need gas	find gas
+find a good mexican restaurant that's open now	find good mexican restaurant
+are there any parks nearby	find parks
+where's walmart	find walmart
+show me hotels near the airport	find hotels near airport
+restaurants near me	find restaurants
+search google maps for bookstores	find bookstores
+i'm craving ice cream	find ice cream
+where can i park around here	find parking
+take me to walmart	navigate walmart
+i need directions to the dmv	navigate dmv
+go home	navigate home
+get me to 400 south state street	navigate 400 south state street
+how do i get home	navigate home
+how far is it to denver	navigate denver
+start driving directions to moab	navigate moab
+drive me to sam's club	navigate sam's club
+navigate home	navigate home
+what's the fastest way to the hospital	navigate hospital
+walk me to the nearest coffee shop	navigate nearest coffee shop walking
+nothing never mind	stop
+thank you	stop
+that will be all	stop
+be quiet	stop
+who are you	chat
+do you like coffee	chat
+what's two plus two	chat
+i had a rough day	chat
+write me a poem	chat

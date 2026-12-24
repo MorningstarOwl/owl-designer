@@ -1,0 +1,6 @@
+name: phone-mail
+version: 1.0.0
+description: "Email for the personal Nyx: sums up mail and writes drafts with WiseOwl's own model, without tools and without the agent. The mail arrives and leaves encrypted. Also the weather for her morning rundown."
+kind: standalone
+provides_hooks:
+  - pre_llm_call

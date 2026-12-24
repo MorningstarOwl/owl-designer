@@ -1,0 +1,102 @@
+# The spoken exam that ends Phase 1 (2026-12-24): 100 requests said aloud by made-up voices, written before anything was
+# scored on them (two answers, food "close by" and parks "where I can walk the dog", were accepted after the first run). tests/spoken.py plays them into the phone's own speech recognition. First score is in README.md.
+set a timer for twelve minutes	timer set 720
+give me ninety seconds on the clock	timer set 90
+start a forty five minute timer for the laundry	timer set 2700
+can you time me for three minutes	timer set 180
+set a timer for an hour and fifteen minutes	timer set 4500
+I need a thirty second timer	timer set 30
+the pizza goes in for fourteen minutes, set a timer	timer set 840
+let me know when half an hour is up	timer set 1800
+how long do I have left on my timer	timer show
+cancel the timer	timer cancel|timer show
+count down ten minutes	timer set 600
+set an alarm for six forty five AM	alarm set 06:45
+wake me up at five thirty tomorrow morning	alarm set 05:30
+get me up at quarter past seven in the morning	alarm set 07:15
+set an alarm for noon	alarm set 12:00
+I need an alarm every weekday at six AM	alarm set 06:00 days=31
+set an alarm for eight PM to take my medicine	alarm set 20:00
+can you wake me in an hour and a half	alarm set +5400|timer set 5400
+what time is my alarm set for	alarm list
+turn off my morning alarm	alarm cancel|alarm list
+set an alarm for ten thirty tonight	alarm set 22:30
+wake me at half past eight on Saturday morning	alarm set 08:30 days=32
+what time is it	time
+what's the date today	time
+what day of the week is it	time
+got the time?	time
+how much battery do I have left	battery
+do I need to charge my phone	battery
+turn on the flashlight	flashlight on
+I need some light down here	flashlight on
+kill the flashlight	flashlight off
+turn the volume up	volume up
+that's too loud	volume down
+set the volume to fifty percent	volume 50
+mute the sound	volume 0
+pause the music	media pause
+skip this one	media next
+go back to the last song	media previous
+keep playing	media play
+stop the music	media pause
+next track please	media next
+play some Fleetwood Mac	play fleetwood mac
+put on some Christmas music	play christmas music|play christmas
+I want to hear Bohemian Rhapsody	play bohemian rhapsody
+play the new Taylor Swift album	play new taylor swift album|play taylor swift album|play taylor swift
+play lofi beats on Spotify	play lofi beats @spotify|play lo-fi beats @spotify|play lo fi beats @spotify
+open the camera	open camera
+pull up my calendar	open calendar|not_yet
+launch Instagram	open instagram
+open Gmail	open gmail
+go to settings	open settings
+can you open the weather app	open weather
+bring up Netflix	open netflix
+start the clock app	open clock
+call Mom	call mom
+give my sister a call	call sister
+phone the dentist	call dentist
+dial five five five, zero one four two	call 5550142
+call Dad on speaker	call dad speaker
+can you ring Jessica for me	call jessica
+I need to call the pharmacy	call pharmacy
+call the nearest urgent care	find urgent care|find nearest urgent care|call urgent care|call nearest urgent care
+text Mom I'm on my way	text mom: i'm on my way
+send a message to Dad saying dinner's at six	text dad: dinner's at 6
+tell Jessica I'll be there in ten minutes	text jessica: i'll be there in 10 minutes
+text my brother happy birthday	text brother: happy birthday
+let Emma know I'm running late	text emma: i'm running late
+message Sam and ask if he wants to get lunch	text sam: *lunch
+send a text to Chris	text chris
+text Mom that I got home safe	text mom: i got home safe
+read my last text	messages*
+do I have any new messages	messages*
+find a coffee shop near me	find coffee shop|find coffee shops|find coffee
+where's the nearest gas station	find gas station|find gas stations|find gas
+is there a good sushi place around here	find sushi|find sushi place|find good sushi place|find good sushi|find sushi restaurant
+I'm starving, what's close by	find food|find restaurants|find restaurant|find places to eat|find food nearby|find food close by
+find a hardware store that's open now	find hardware store|find hardware store open now
+where can I get an oil change	find oil change|find oil change shop|find oil change places
+show me hotels in Flagstaff	find hotels in flagstaff
+look for an ATM nearby	find atm|find atms
+any parks around here where I can walk the dog	find parks|find park|find dog parks|find dog park|find parks for dogs|find parks where i can walk dog
+take me home	navigate home
+directions to the Denver airport	navigate denver airport
+how do I get to Costco	navigate costco
+navigate to twelve hundred Main Street	navigate 1200 main street|navigate 1200 main st
+walk me to the library	navigate library walking
+drive me to work	navigate work|navigate work driving
+how long will it take to get to Target	navigate target
+I want to bike to City Park	navigate city park bicycling
+what's the weather tomorrow	not_yet
+turn off the living room lights	not_yet
+what's on my calendar today	cal read*
+check my email	not_yet|open email|open gmail
+remind me to buy milk when I get to the store	not_yet
+who won the game last night	not_yet
+tell me a joke	chat
+good morning Nyx	chat
+I'm feeling kind of down today	chat
+what's the capital of Australia	chat|not_yet
+never mind	stop

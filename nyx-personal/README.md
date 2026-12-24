@@ -1,0 +1,301 @@
+# Personal Nyx
+
+An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
+Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built; two weeks as the only assistant are next.
+
+## Phase 1: the assistant
+
+`app/` is Nyx herself (`house.owl.nyx.personal`): the side button opens a small Nyx over the current app or the lock
+screen. Requests are heard and sorted on the phone. She uses the internet for Google's place search (`Places.java`),
+Hermes (`Hermes.java`) and Gmail (`Gmail.java`), each described below.
+
+| Part | How |
+| --- | --- |
+| Hearing | Android's on-device recognizer, told to expect your contacts' and apps' names |
+| Deciding | Rules first (`PhoneRules`), then Qwen3.5-2B on the NPU (`Mind`), which must pick one of the same actions |
+| Talking | The bedroom Nyx's Kokoro voice, following the headset or car; Qwen writes the small talk |
+| Doing | `Hands`: Samsung clock, light, volume, media, apps, calls, Google Maps, plus Phase 0's texts |
+
+Voice and model load when she is called, and leave memory after 10 and 5 quiet minutes. The model listens on a file
+socket in the app's own folder, not a network port.
+
+**Safety rules.** A call to a contact and directions show for three seconds with Cancel. A call the model suggested, an
+unsaved number and every text need a tap. Emergency numbers only open a dialer. While locked: timers, alarms, media,
+calls to favourites, the time, battery, light and volume; anything else asks you to unlock. `files/journal.jsonl` notes
+what she did and how long it took, never what was said, a name, a number or a place.
+
+**Known limits.** The Samsung clock takes new timers and alarms but has no request for changing, cancelling or reading
+them, so she opens it instead. It takes no date either, so a one-time alarm is always the next such time.
+YouTube Music and Spotify show the results of "play some jazz" and wait for a tap: both ignore a request to start it from
+an assistant they don't know, through the intent, their media service or their player. A direct
+`music.youtube.com/watch?v=...` link does start at once, so she can start a song herself once she can search the web
+(Phase 3). Free YouTube Music stops when it leaves the screen; pause, resume and skip work while it is on it.
+
+**Tried on the phone, unlocked, 2026-12-24.** Spoken by Grace: timer, alarm, a call, a text (went as RCS). Sent as
+words: a place in Maps, directions, opening an app, the newest message, music.
+
+### Exams
+
+`app/test.sh` scores the rules on the computer. `app/tests/on-phone.py` scores rules and model together on the phone and
+does nothing it is told. Only a first score is a fair one; after it the rules were tuned on that list.
+
+| Exam | First score | After tuning |
+| --- | --- | --- |
+| `phase1.tsv`, written before the rules but visible while writing them | 102 of 102 | 102 of 102 |
+| `phase1-second.tsv`, rules only | 67 of 105 | 105 of 105 |
+| `phase1-third.tsv`, loose wording, with the model | 27 of 50 | 46 of 50 |
+| `phase1-fourth.tsv`, everyday wording, with the model | **47 of 56** | 55 of 56 |
+| `phase1-spoken.tsv`, 100 requests heard by the phone, in airplane mode | **77 of 100** | 81 of 100 |
+
+Phase 1 is done at 95 of 100, spoken, on the phone. **Not reached yet.**
+
+The spoken exam: `app/tests/spoken-make.py` has 28 made-up voices say the list (half in quiet, a quarter over road noise,
+a quarter over other people talking), and `app/tests/spoken.py` streams that into the phone's own speech recognition and
+asks what she would do. Nothing is done, and it leaves the microphone out, so your own voice is still the last word. The
+first run was marked 73; four answers were right but marked too strictly. Its misses: 13 never heard and 1 misheard, all
+over people talking; 4 misheard in quiet, one of them a recording that really does say "fifty"; 5 misunderstood, all about texts and messages. Road noise
+cost nothing.
+
+After the run she learned "tell Jessica…", "let Emma know…", texts without "saying", and "any new messages?"; "let Emma
+know I'm running late" had become a 5:00 alarm, and an alarm the model suggests now needs a time in your own words. The
+19 still wrong in the second run are all words the phone misheard or never heard, 14 of them over people talking: 45 of
+50 in quiet, 25 of 25 over a road, 11 of 25 over people. Whether a real voice at a real microphone does better over
+other people is the open question.
+
+### Phase 2: calendar, people, texts (0.2.0)
+
+Built 2026-12-24, all by rule first (`brain/CalWords.java`, `brain/PeopleWords.java`); the small model only fills in
+loose wording, and its days and times go back through the same rules.
+
+- **Calendar** (`Cal.java`, `Day.java`): read a day, find an event, "am I free", what's next. Adding, moving and
+  removing show a card and wait for a tap. She leaves repeating events and events with other guests alone and opens the
+  calendar app instead. New events get a 30-minute reminder. Android asks for calendar access the first time.
+- **Texts** (`Messages.java`, `Folks.java`): by person, the last few, what's new, what you last wrote. "Reply" goes to
+  the message she last read aloud, for ten minutes; otherwise she asks. No replies to groups or short codes.
+- **People**: numbers, addresses, emails, birthdays; "Jessica is my sister" is remembered; "take me to Jessica's house"
+  uses the address on the card.
+
+| Exam (typed, no action taken) | First score | Now |
+| --- | --- | --- |
+| `phase2-messages.tsv`: 50 messages, right person and exact words | **47 of 50** | 49 of 50, the last one finished by the contact list |
+| `phase2-second.tsv`: calendar, reading, people | **66 of 75** | 72 of 74 on the phone, before two more rules |
+
+One wrong expectation was taken out of the second list. Reading, adding, moving, removing, replying and sending were
+tried on an Android 14 emulator with made-up people and events. On the S25, by voice, on
+2026-12-24: reading the calendar, "am I free", reading and answering texts, contact numbers and "Jessica is my sister"
+work. The first added event did save, but Google Calendar shows an event only once it has been to Google and back, so it
+looked lost. She now checks the event is really there, asks Android to send it at once, says it can take a minute, and
+offers "Wrong calendar"; "use a different calendar" changes it later. **Not tried yet:** group chats, and moving or
+removing on the real calendar.
+
+### Phase 2: places out loud (0.3.0)
+
+"Find tacos near me" reads out three picks with rating, distance and hours, then listens: "the second one", "take me to
+the first one", "call it", "text my sister the address", "is it open tomorrow", "what else". "What time does Costco
+close" answers for one place. The words are in `brain/PlaceWords.java`, the search in `Places.java`, the talking in
+`Around.java`.
+
+- **Key.** Each phone needs its own Google key with Places API (New). A free
+  [Maps Demo Key](https://developers.google.com/maps/demo-key) (no billing, 100 requests a day, meant for testing) or an
+  ordinary key both fit. It is pasted into the Nyx app, encrypted with the Android Keystore, and never logged. The app
+  sends its package name and signature, so a key can be limited to it.
+- **Cost.** Ratings, hours and phone numbers put a search in the "Text Search Enterprise" price: 1,000 free a month, then
+  $35 per 1,000 (checked 2026-12-24). She stops at 32 a day, which stays under it, and opens Google Maps after that.
+  Follow-up questions don't search again.
+- **What leaves the phone.** The search words and your location rounded to about 100 metres. Results stay in memory for
+  ten minutes and are never saved, and never go through the language model.
+- **Google's terms.** Its name is on the card. Its driving times may not be turned into speech, so distances are her own
+  straight-line miles.
+- **When it fails** (no key, no signal, limit reached) she says why and opens Google Maps with the same search.
+
+`places.tsv`: 87 of 87 rules on the computer (first run 79 of 82; two of those three misses were wrong expectations), and
+its 18 first requests on the S25. The talk was tried on the emulator against a made-up Google, and a wrong key against
+the real one.
+
+**Real searches on the S25, 2026-12-24**, sent as words: 19 searches and 2 follow-ups, 18 of the 21 good the first time.
+The other three were put right and asked again: the nearest hospital gave clinics and wards, the best pizza place lost
+out for opening at eleven, and the closest ATM was a Bitcoin machine. Opening hours are Google's word; nobody called to
+check. First sound about 1.5 seconds after the words, 3 when her voice still has to load.
+
+Grace heard nothing while her mouth moved: "2 PM." lost its full stop, so the whole list was made as one 16-second piece
+before a sound. `TextNorm` now keeps that stop (shared with the bedroom app, which gets it with its next build), lists
+are written in short sentences, and her mouth waits for the sound. Names her dictionary lacks are respelled in syllables
+(`Names.java`) instead of letter by letter. Grace confirmed the same day that she can be heard reading a list.
+
+## The widget
+
+Two by two on the home screen: `Widget.java`, `res/layout/widget.xml`, picture from `app/tools/widget-art.py`. A tap opens `TalkActivity`, which
+shows nothing and brings her up listening, like the side button. It holds nothing of Grace's. Setup has "Put her on your home screen".
+
+## Phase 3: Hermes (started 2026-12-24)
+
+What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl. Grace approved the house on 2026-12-24,
+**without the front door lock**, and the lock later that day, with their fingerprint every time (below).
+
+- **The house** (`hermes/phone-guard`, a Hermes plugin; `test_guard.py`): the app writes "unlocked" into the first line of a
+  request only while the phone is; without it no house tool runs, whatever the model wants. Never a lock, never `ha_assist` (Home
+  Assistant's own assistant can work the lock and ignores the device list), no command in a conversation that read the web (the
+  app starts a new one for house words), only everyday services. 125 devices: the bedroom Nyx's list minus the lock. The house
+  tools refuse to exist unless the guard's hooks are live (`install.py` patches this agent's copies of two plugins).
+  After a change: `python3 hermes/install.py`, then `~/.hermes/hermes-agent/venv/bin/python hermes/reload.py`; no restart needed.
+  **After a Hermes or plugin update run install.py again** and check a request marked locked is refused.
+- **The front door** (`hermes/phone-door`, `Door.java`, `DoorActivity.java`): no model is involved. A message starting `[[door` is answered by
+  the plugin before Hermes would call one. It gives out a number that works once for 90 s; the phone signs action and number with a
+  key in its secure chip that signs once per fingerprint; the plugin checks that and calls Home Assistant for that one lock. Looking
+  needs the phone unlocked, locking and unlocking the finger. `test_door.py` uses a pretend lock.
+  **A new phone key** (new phone, or a fingerprint was added, which voids the old one): Nyx app, step 6, then over USB
+  `adb shell "am broadcast --user 0 -n house.owl.nyx.personal/.ShellReceiver --es door 1"` and put the key alone in
+  `~/.config/nyx-phone/door-s25.pub`. There is no way to register one over the network. Deleting that file shuts the door path off.
+- **House or phone** is a rule, `HermesWords.house`, `tests/house.tsv`. Locked, she asks for the PIN and then carries on (30 s).
+- **The agent** has web search, reading a page, weather, the clock, its own memory and the house. Its character is
+  `hermes/SOUL.md` (copy it to `~/.hermes/profiles/nyx-phone/SOUL.md`; Hermes reads it on every message). Settings, notes and
+  character from before: `~/.hermes/backups/nyx-phone-phase3-20261224`.
+- **The way there** (`Hermes.java`) is always the tunnel over HTTPS, at home too, so the key never crosses Wi-Fi in the clear.
+  It needs the Cloudflare pass and the agent's own key; the key opens no other agent. Setup step 4 reads both from a file,
+  encrypts them in the app and deletes the file.
+- **What leaves the phone:** the words said, the date and the time. Not messages, contacts, calendar or location. "What went to
+  Hermes" in the app lists every one. Locked, nothing is sent. Numbers next to "code", "pin" or "password" are taken out.
+- **Phone or Hermes** (`HermesWords.java`): rules first, then plain questions straight to Hermes, then the small model on the
+  phone decides. For 5 minutes after an answer, talk that no rule knows continues that conversation.
+- **Hermes can hand something to the phone** with one line, `[[do: text Sam saying …]]`. The phone's rules read it, only calls,
+  texts, directions, places, timers, alarms, the calendar, music and apps are allowed, and it waits for a tap or a "yes".
+- **Models:** "use Haiku", "which model are you using", or setup step 5. The tunnel doesn't pass Hermes's live list, so
+  `app/tools/models.py` copies it into the app; run it when models change, then build. Left out: Nous and OpenRouter (Grace
+  hasn't approved them for this agent).
+
+Measured 2026-12-24 from WiseOwl, simple question / one that needs the web: Haiku 5.5 2.9 s / 4.8 s, Sonnet 5.5 2.8 s / 4.9 s,
+Gemini 3.8 Flash 2.7 s / 6.3 s, Inkling 2 Mini 5.7 s / 17.8 s, about 20 s when it has to load first (12 GB, all in graphics memory). One run each.
+
+`tests/hermes.py` asks the phone where 100 requests would go: 93 the first time, 99 after fixes; fifty new ones 47, then 50.
+`tests/HermesExam.java` checks what comes back. Conversations, the handed-over text, Hermes being down and a locked phone
+were tried on the emulator. The S25 connected on 2026-12-24
+and switched the Christmas tree by itself (8 s, Inkling). **Not tried yet:** by voice, on mobile data, the S25's own lock screen.
+
+## Phase 4: email and the morning rundown (0.6.0)
+
+| Say | What she does |
+| --- | --- |
+| "Any new emails?" | Reads out the ones that need you, then who else wrote |
+| "Read the email from Dana", "find the email about the lease" | A short one word for word, a long one summed up |
+| "Reply saying I'll sign it tomorrow", "email Priya and tell her..." | Writes a draft and opens it on the screen |
+| "Make it shorter" (with a draft open) | Rewrites it. "Send it" only points at the button |
+| "Good morning", "give me my rundown" | Weather, today's calendar, new texts, email that matters |
+| "Set my rundown for 7:30" | A quiet notification each day that says nothing about your day; tap it to hear it |
+
+- **Sending** happens in one place, `DraftActivity`, from a real tap on Send. If the line breaks while sending, she says she can't tell and doesn't try again.
+- **Mail is only ever text.** `phone-mail` answers inside Hermes before any agent runs: it gives the text to WiseOwl's own model with no tools, and gets back sentences. Hermes itself has no email tool.
+- **On the way** mail is sealed (AES-GCM) with a key only the phone and WiseOwl hold, so the tunnel and Hermes' own records see scrambled text. Login codes are blanked on the phone when a mail is read out and in what the model wrote.
+- **Rights at Google:** `gmail.readonly` and `gmail.send`. She can't delete, move or forward.
+- **An answer that goes to another address** than the mail came from gets a warning on the draft.
+
+Connecting: each Google account makes its own client in "Personal mode" (console.cloud.google.com/auth/overview/personal, type Desktop app) and turns on the Gmail API in that project; such a client works only for the account that made it. Then `hermes/gmail-connect.py --name <name> <file> <file>`, sign in once per account, `ANDROID_SERIAL=<phone> hermes/gmail-connect.py --push`, and pick the file in the app (button 7). A later file adds its account to the ones already on the phone.
+
+Tests: `app/test-mail.sh`, `app/tests/mail.tsv` and `mail-second.tsv` (44 of 50 at first sight, before fixes), `hermes/phone-mail/test_mail.py`. On the emulator with a made-up mailbox: reading, drafting, changing, sending by tap, a broken line, a signed-out account, WiseOwl's model down, a planted "forward this" mail, and a locked phone. Both real accounts connected and were read on the S25 on 24 December. She sums up the newest 12 and says when there are older ones, or when the model skipped one. **Not tried yet:** sending from a real account, and the notification at its own time.
+
+### Install
+
+```bash
+export ANDROID_SERIAL=<serial>
+nyx-personal/app/build.sh --install
+nyx-personal/app/build.sh --models    # her voice and the small model, 1.6 GB, once
+```
+
+Then open **Nyx** on the phone and do its steps. The signing key is in `~/.config/nyx-personal/`; back it up.
+
+## Phase 0: the test app
+
+`phase0/` asks the phone nine questions before anything else gets built. It has no internet permission. Results stay
+on the phone as counts, timings and yes or no: never a message, a number, what you said, or where you are.
+
+| # | Question | Where in the app |
+| --- | --- | --- |
+| 1 | Does the side button open her over other apps and on the lock screen? | Hold the side button |
+| 2 | Can she read RCS chats, received and sent? | Read recent messages |
+| 3 | Does a text she sends go out as RCS? | Say "text myself saying hello" and tap Send, or use Send one test text |
+| 4 | Does the Samsung clock set and dismiss without opening? | The three clock buttons |
+| 5 | Which on-device model is best? | Not in this app yet |
+| 6 | How fast does she listen and answer? | Hold the side button and speak |
+| 7 | What does "Hey Nyx" cost in battery? | Run both battery tests, unplugged, for equal times |
+| 8 | Does she survive a normal day? | Leave her as the assistant for a day |
+| 9 | Location, Maps search and navigation from the panel? | Find tacos and Navigate, also when locked and in the car |
+
+She understands a few spoken requests: a timer, an alarm with AM or PM, your latest message, texting someone, finding a
+place, and navigating. A text shows a card with the name, number and words, and only a tap on Send sends it. Anything else gets repeated back. She only reads messages while the phone is unlocked. The wording is
+checked by `phase0/test.sh`, and the same requests can be sent from the connected computer, without the voice:
+
+```bash
+adb shell "am broadcast -n house.owl.nyxprobe/.ShellReceiver --es say 'set a timer for 5 minutes'"
+```
+
+**To revisit** (Grace moved on to Phase 1 on 2026-12-24 with these open):
+
+- Question 3: a text to another person. One to the phone's own number went out as RCS.
+- Question 4: whether dismissing an alarm needs a tap in the Samsung clock.
+- Question 5: the on-device model comparison. Qwen3.5-2B until then.
+- Question 7: the battery test without listening. With it: 2.68 h, about 1.8% an hour for the whole phone, roughly half
+  of it hers by Android's estimate.
+- Questions 8 and 9: a normal day, and Maps with the car.
+
+Question 6 uses the phone's own speech recognition and voice, so it is a first estimate, not Nyx's final speed.
+
+### Install
+
+1. On the phone: turn off Auto Blocker (Settings > Security and privacy), turn on Developer options and USB debugging.
+2. Connect it to the computer, accept the prompt on the phone, and find its serial with `adb devices`.
+3. `ANDROID_SERIAL=<serial> nyx-personal/phase0/build.sh --install`
+4. Open **Nyx Phase 0**: allow the permissions, then choose it as the assistant.
+5. If long-pressing the side button still opens something else, set it to the digital assistant in
+   Settings > Advanced features > Side button.
+
+To go back, choose Google as the digital assistant again, or uninstall the app. Turn Auto Blocker back on afterwards.
+
+### Results
+
+```bash
+adb -s <serial> exec-out run-as house.owl.nyxprobe cat files/results.jsonl
+```
+
+## Phase 5: "Hey Nyx" and the two weeks (app 0.7.0)
+
+**"Hey Nyx"** (`WakeService`, `voice/HeyNyx`, `brain/WakeWords`) is off until switched on in the app (button 9) or by voice while unlocked
+("listen for hey nyx while charging / in the car", "stop listening for hey nyx"). Modes: while charging; or while charging and with a car, headset
+or Bluetooth speaker connected. Off the charger it stops at 20% battery and in power saving. "All day" is not offered until its cost is known.
+`Assistant` holds the receivers, so the rule is checked whenever the charger, screen, battery or audio devices change, and after a restart.
+
+- The model is the house's `hey_nyx` at 0.95. It misses about a quarter of synthetic voices (see `wake-words/README.md`) and more with noise.
+- On a call the last 1.3 s of sound and what follows go through a pipe to the phone's recognizer, so name and request can be one breath. The
+  recognizer ends early after the name alone; `WakeService.again()` then goes on with the same sound. A pause of 1.1 s ends the request; 6 s of
+  nothing closes the panel without a word and counts as "idle", which is mostly false wakes.
+- Phones write her name as Nicks, next, Mix, Phoenix, Paynex...; `WakeWords.strip` takes that off (`WakeExam`, in `test-mail.sh`).
+- Android's green microphone dot is lit all the while, and there is a quiet notification with Turn off.
+
+**Your two weeks** (`Trial`, button 10): requests, misses and false wakes per day, and whether another assistant took the role. "That was wrong"
+keeps the previous request's words on the phone, to read or delete there. **Battery** (`Drain`): stretches of 30+ minutes with the screen off and
+no charger, with and without listening; shown under button 9 once there are three hours of either. This replaces the separate comparison night,
+but "without" fills up first: "with" needs a car or headset, away from the charger.
+
+**Tested** on the emulator with recordings: name and request in one breath, with pauses of 0.3 and 0.6 s, name alone, speech without the name, a
+locked phone with the screen off, plugging in and out, a restart, switching assistants, both dialogs. **Not tested:** the S25's real microphone, a real
+car or headset, the battery measuring over real hours, the false wake rate in daily life. The S25's recognizer gives only one guess, so
+choosing among alternatives can't help the spoken score.
+
+`am broadcast ... --es wake file.pcm` plays a recording from files/hear in place of the microphone (she does what it says); `--es wrong 1` lists
+the marked mistakes.
+
+## Her looks and her thinking (app 0.8.0)
+
+Two sets of head-and-shoulders pictures, `app/faces/nyx` (colorful) and `app/faces/goth` (from Grace's style sheet, number 04). Changed under
+button 11 or by voice ("switch to your gothic look", "change your look": `brain/LookWords`); the widget follows. `Face` thinks in poses: finger
+on her chin first, then hum, "ooh", puffed cheeks and daydream in turn, with doodles (dots, notes, steam, hearts) drawn in code, and "got it!"
+when a model's answer comes after more than 1.2 s, not when it is an error. Tapping her in the app plays it all. With Android's animations off
+she holds still.
+
+`art/faces.py make SET NAME...` draws candidates with Gemini (key from GEMINI_API_KEY) into ~/Desktop/Avatar-images/nyx-phone-faces,
+`art/picks.json` says which are used, and `art/build.py` cuts them out. Eyes and mouths are patches on the resting picture, so nothing else moves
+when she blinks or talks. The bedroom Nyx's pictures are no longer in this app.
+
+**Her earring** is not in the pictures: Gemini draws a new one each time. `art/build.py` puts the bare earlobe back (JEWEL) and `Face` hangs one
+sprite there that swings with her, with her hand in front of it in the daydream pose. Colorful Nyx wears the bedroom Nyx's hoop. Gothic Nyx wears what Grace picked on
+2026-12-24: the garnet brooch (set B) and the ear cuff with its chain (set D). Brooch, cuff and stud are one drawing laid into every picture, behind
+her fingers where they cover it; the chain is a sprite hung at both ends (`Face.chain`), so only its middle sways. The six sets are goth/jewel-*.
+`places.json` next to the pictures remembers how each one lines up; delete it to measure again.

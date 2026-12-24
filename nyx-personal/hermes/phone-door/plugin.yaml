@@ -1,0 +1,6 @@
+name: phone-door
+version: 1.0.0
+description: "The front door lock for the personal Nyx: answers signed requests itself, before any model. Every change needs a fresh signature that only a fingerprint on the phone releases."
+kind: standalone
+provides_hooks:
+  - pre_llm_call

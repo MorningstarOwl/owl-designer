@@ -1,0 +1,48 @@
+# Written before running them against the rules, to score them honestly. Same day.
+can you check if I have any new emails	mail unread
+do I have email	mail unread
+hey Nyx, what emails did I get today	mail unread
+show me my unread emails	mail unread
+any important emails this morning	mail unread
+who emailed me	mail unread
+has anybody emailed me yet	mail unread
+read me the newest email	mail latest
+what was my last email	mail latest
+read the email from Priya	mail from Priya
+is there an email from the bank	mail from the bank
+did my boss email me back	mail from my boss
+have I gotten an email from Dana yet	mail from Dana
+what did my sister say in her email	mail from my sister
+did I get an email about my order	mail about my order
+look for an email from Delta about my flight	mail from Delta
+find that email with the tracking number	mail about the tracking number
+shoot Dana an email that the papers are signed	mail write Dana: the papers are signed
+please email Priya and tell her eight people are coming	mail write Priya: eight people are coming
+write my landlord an email about the heater	mail write my landlord about the heater
+send an email to Sam Ortiz telling him the meeting moved to 3	mail write Sam Ortiz: the meeting moved to 3
+compose an email to Dana	mail write Dana
+email Ben can you send me the address	mail write Ben: can you send me the address
+could you email Mom that we landed safely	mail write Mom: we landed safely
+email my sister to ask what time dinner is	mail write my sister: ask what time dinner is
+email Dana thanking her for the gift	mail write Dana: thanking her for the gift
+respond to that email	mail reply
+reply to Priya's email with eight people are coming	mail reply Priya: eight people are coming
+answer Dana's email saying Friday works	mail reply Dana: Friday works
+write back to that email saying no thanks	mail reply: no thanks
+email him back that I'm in	mail reply: I'm in
+archive that email	not_yet
+mark all my emails as read	not_yet
+launch Gmail	open gmail
+what's my sister's email	contact my sister email
+do you have Dana's email address	contact Dana email
+call Dana about her email	call dana
+morning Nyx	rundown give
+read me my rundown	rundown give
+can I get my morning briefing	rundown give
+what's in my rundown today	rundown give
+I want my rundown at 8	rundown set 08:00
+schedule my morning rundown for 6:15 AM	rundown set 06:15
+stop the morning rundown	rundown off
+don't give me a rundown anymore	rundown off
+set a timer for ten minutes to check my email	timer set 600
+text Mom I got your email	text Mom: I got your email
