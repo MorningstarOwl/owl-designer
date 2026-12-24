@@ -641,9 +641,16 @@ def take_commands():
         return []
 
 
+def init_pygame():
+    """The screen and the fonts only, not pygame.init(): that also opens the sound card, and she plays no sound here,
+    so it only kept a silent stream running on the Whisplay speaker."""
+    pygame.display.init()
+    pygame.font.init()
+
+
 def shots(out, art="auto"):
     os.environ["SDL_VIDEODRIVER"] = "dummy"
-    pygame.init()
+    init_pygame()
     pygame.display.set_mode((480, 640))
     rig = Rig(art)
     ribbon = make_ribbon() or Ribbon()
@@ -891,7 +898,7 @@ def main():
         return shots(a.shots, a.art)
     if not a.windowed and not os.environ.get("SDL_VIDEODRIVER") and os.environ.get("WAYLAND_DISPLAY"):
         os.environ["SDL_VIDEODRIVER"] = "wayland"
-    pygame.init()
+    init_pygame()
     flags = 0 if a.windowed else pygame.FULLSCREEN
     screen = pygame.display.set_mode((480, 640), flags)
     pygame.display.set_caption("Owl avatar")
