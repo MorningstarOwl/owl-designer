@@ -53,6 +53,23 @@ public class NyxService extends Service {
         // type). Tts.load() is a no-op when it is already loading or ready; ACTION_EARS adds the ears and the
         // wake word later, when the home screen shows.
         house.owl.nyx.voice.Tts.get(this).load();
+        // Her alarms too: after a crash Android restarts this service, sometimes long before the home screen (or
+        // without it), and the conductor, which also re-arms them, only starts with the ears.
+        house.owl.nyx.brain.Timers.get(this).rearm();
+        new android.os.Handler(getMainLooper()).postDelayed(() -> showHome(this), HOME_AFTER_MS);
+    }
+
+    private static final long HOME_AFTER_MS = 8000;
+
+    /** The home screen, if it isn't up: after a crash the system doesn't always bring it back, and an alarm needs it. */
+    public static void showHome(Context c) {
+        if (HomeActivity.isShown()) return;
+        Log.i(Owner.TAG, "the home screen isn't up; opening it");
+        try {
+            c.startActivity(new Intent(c, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            Log.w(Owner.TAG, "couldn't open the home screen", e);
+        }
     }
 
     @Override

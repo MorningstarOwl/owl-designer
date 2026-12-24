@@ -204,9 +204,25 @@ public final class Mind {
      * conductor's face and captions). With her voice not loaded the reply is still written (Reply.text) for a caption.
      */
     public Reply answer(String heard, Tts.Listener l) {
-        Timers.get(ctx).hush();                       // anything said to her stops a ringing timer
+        Reply r = reply(heard, l);
+        if (Rules.goodNight(heard)) {                 // said good night, and now she's the clock on the nightstand
+            Hands.ClockMode was = Hands.clockMode(null);
+            if (was != null && was.allowed && !was.on) Hands.clockMode(true);
+        }
+        return r;
+    }
+
+    private Reply reply(String heard, Tts.Listener l) {
+        Timers.get(ctx).quiet();                      // anything said to her stops a ringing timer, and snoozes an alarm
         Reply r = new Reply();
         Memory mem = Memory.get(ctx);
+        String toAlarm = toAlarm(heard);
+        if (toAlarm != null) {
+            r.route = "reflex";
+            Reply done = speak(toAlarm, heard, l, r);
+            mem.turn(heard, done.text, done.route);
+            return done;
+        }
         r.moves = byRules(heard, mem);
         BigBrain bb = BigBrain.get(ctx);
         if (r.moves.isEmpty() && bb.primary && bb.online() && bb.configured()) {
@@ -250,6 +266,21 @@ public final class Mind {
         Reply done = act(heard, l, r);
         mem.turn(heard, done.text, done.route);
         return done;
+    }
+
+    /** "Stop", "I'm up" or "snooze" to an alarm that just rang: done, and what she says. Null: it's about something else. */
+    private String toAlarm(String heard) {
+        Timers t = Timers.get(ctx);
+        AlarmTimes.Word w = t.snoozing() == null ? null : AlarmTimes.word(Rules.clean(heard));
+        if (w == null || w == AlarmTimes.Word.STOP && !t.answering()) return null;
+        if (w == AlarmTimes.Word.SNOOZE) {
+            Integer secs = Rules.duration(Rules.clean(heard).replaceAll("\\b(?:more|another)\\s+", ""));
+            // "a few more minutes" is the usual nine
+            if (secs != null && secs >= 60 && secs <= 3 * 3600 && !heard.toLowerCase(Locale.US).contains("few")) t.snoozeFor(secs);
+            return Lines.get(ctx).pick("alarm_snooze", "when", Say.when(Hands.local(t.snoozing().at)));
+        }
+        t.endSnooze();
+        return Lines.get(ctx).pick(w == AlarmTimes.Word.UP ? "alarm_up" : "alarm_stop");
     }
 
     private static final java.util.regex.Pattern STALL = java.util.regex.Pattern.compile("\\b(?:let me (?:think|check|look|see|find|ask|figure)"

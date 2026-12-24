@@ -9,6 +9,8 @@ import android.media.AudioManager;
 import android.provider.Settings;
 import android.util.Log;
 
+import house.owl.nyx.face.FaceView;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -54,6 +56,7 @@ public final class Hands {
             case "get_time":
             case "timer":
             case "alarm":
+            case "clock_mode":
             case "flashlight":
             case "set_volume":
             case "set_brightness":
@@ -79,6 +82,8 @@ public final class Hands {
                     return timer(m);
                 case "alarm":
                     return alarm(m);
+                case "clock_mode":
+                    return clockModeDone(Boolean.TRUE.equals(m.args.get("on")));
                 case "flashlight":
                     return flashlight(Boolean.TRUE.equals(m.args.get("on")) || "true".equals(m.str("on")));
                 case "set_volume":
@@ -227,34 +232,237 @@ public final class Hands {
 
     Done alarm(Move m) {
         Timers t = Timers.get(ctx);
-        String action = m.str("action");
-        String at = m.str("time");
-        if ("set".equals(action) && at != null) {
-            long when = Timers.nextAt(at);
-            t.add("alarm", when, 0, "");
-            Done d = new Done(lines.pick("alarm_set", "when", Say.when(local(when))));
-            d.fact = "alarm set for " + local(when);
-            return d;
+        String action = m.str("action"), at = m.str("time");
+        Integer secs = num(m, "seconds"), said = num(m, "days");
+        int days = said == null ? 0 : said;
+        boolean repeat = Boolean.TRUE.equals(m.args.get("repeat"));
+        switch (action == null ? "" : action) {
+            case "cant":
+                return new Done(lines.pick("alarm_cant"));
+            case "need_time":
+                return new Done(lines.pick("alarm_need_time"));
+            case "snooze":                                   // one that rang is answered before this (Mind.toAlarm)
+                return new Done(lines.pick("alarm_snooze_none"));
+            case "set":
+                if (at != null || secs != null) return setAlarm(t, at, secs, days, repeat);
+                return new Done(lines.pick("alarm_need_time"));
+            case "change":
+                return changeAlarm(t, m, at, days, repeat);
+            case "on":
+                return alarmOn(t, at, days, repeat);
+            case "cancel":
+                return cancelAlarm(t, at, days, repeat, Boolean.TRUE.equals(m.args.get("once")));
+            default:
         }
         List<Timers.Item> all = t.list("alarm");
-        if ("cancel".equals(action)) {
-            if (t.hush() && all.isEmpty()) return new Done(lines.pick("alarm_cancel_many", "n", "1"));
-            if (all.isEmpty()) return new Done(lines.pick("alarm_cancel_none"));
-            List<Timers.Item> which = new ArrayList<>();
-            if (at != null) for (Timers.Item i : all) if (local(i.at).toLocalTime().equals(LocalTime.parse(at))) which.add(i);
-            if (which.isEmpty()) which = all;
-            for (Timers.Item i : which) t.remove(i.id);
-            if (which.size() > 1) return new Done(lines.pick("alarm_cancel_many", "n", String.valueOf(which.size())));
-            return new Done(lines.pick("alarm_cancel", "when", Say.when(local(which.get(0).at))));
+        if (days != 0) {                                     // "do I have an alarm tomorrow?"
+            LocalDate d = date(days);
+            List<Timers.Item> then = new ArrayList<>();
+            for (Timers.Item i : all) if (rings(i, d)) then.add(i);
+            if (then.isEmpty()) return new Done(lines.pick("alarm_day_none", "day", Say.day(d)));
+            StringBuilder b = new StringBuilder();
+            for (Timers.Item i : then) b.append(b.length() > 0 ? " and " : "").append(Say.clock(local(i.at).toLocalTime()));
+            return new Done(lines.pick("alarm_day", "day", Say.day(d), "list", b.toString()));
+        }
+        if (all.isEmpty()) return new Done(lines.pick(t.alarms().isEmpty() ? "alarm_none" : "alarm_all_off"));
+        if (all.size() == 1) return new Done(lines.pick("alarm_list", "when", when(all.get(0))));
+        return many(all);
+    }
+
+    private Done setAlarm(Timers t, String at, Integer secs, int days, boolean repeat) {
+        List<String> set = new ArrayList<>();
+        if (repeat && at != null) {
+            int minute = minute(at);
+            Timers.Item same = null;
+            for (Timers.Item i : t.alarms()) if (i.days == days && i.minute == minute) same = i;      // said twice: still one
+            Timers.Item i = t.setAlarm(same == null ? 0 : same.id, minute, days);
+            Done d = new Done(lines.pick("alarm_set_repeat", "when", when(i), "day", Say.day(local(i.at).toLocalDate())));
+            d.fact = "alarm set for " + when(i) + ", first " + local(i.at);
+            return d;
+        }
+        for (int bit = 1; bit <= 64; bit <<= 1) {            // once on each date said ("this weekend" is two)
+            if (days != 0 && (days & bit) == 0) continue;
+            long when = secs != null ? System.currentTimeMillis() + secs * 1000L
+                    : days == 0 ? Timers.nextAt(at) : AlarmTimes.next(minute(at), bit, System.currentTimeMillis(), ZoneId.systemDefault());
+            boolean there = false;
+            for (Timers.Item i : t.list("alarm")) there |= i.days == 0 && !i.snooze && i.at == when;
+            if (!there) t.add("alarm", when, 0, "");
+            set.add(Say.when(local(when)));
+            if (days == 0) break;
+        }
+        Done d = new Done(lines.pick("alarm_set", "when", String.join(" and ", set)));
+        d.fact = "alarm set for " + String.join(" and ", set);
+        return d;
+    }
+
+    private Done cancelAlarm(Timers t, String at, int days, boolean repeat, boolean once) {
+        List<Timers.Item> all = t.list("alarm");
+        // one that's ringing or snoozing is the one that's meant, not the ones set for other days
+        if (at == null && days == 0 && (t.hush() | t.endSnooze())) return new Done(lines.pick("alarm_stop"));
+        if (all.isEmpty()) return new Done(lines.pick(t.alarms().isEmpty() ? "alarm_cancel_none" : "alarm_all_off"));
+        List<Timers.Item> which = new ArrayList<>();
+        for (Timers.Item i : all) if (at == null || !i.snooze && i.minute == minute(at)) which.add(i);
+        if (days != 0) {
+            List<Timers.Item> same = new ArrayList<>();
+            if (!once) for (Timers.Item i : which) if (i.days == days) same.add(i);
+            if (same.isEmpty() && !repeat) return skipAlarm(t, all, which, days);
+            if (same.isEmpty()) return new Done(lines.pick("alarm_miss", "list", list(all)));
+            which = same;
+        }
+        if (which.isEmpty() && all.size() > 1) return many(all);
+        if (which.isEmpty()) which = all;
+        String first = when(which.get(0));
+        for (Timers.Item i : which) t.cancel(i);
+        if (which.size() > 1) return new Done(lines.pick("alarm_cancel_many", "n", String.valueOf(which.size())));
+        return new Done(lines.pick(which.get(0).days != 0 && !which.get(0).snooze ? "alarm_cancel_repeat" : "alarm_cancel", "when", first));
+    }
+
+    /** "Cancel tomorrow's alarm": one set for that date goes, one that repeats only skips it. */
+    private Done skipAlarm(Timers t, List<Timers.Item> all, List<Timers.Item> which, int days) {
+        List<String> off = new ArrayList<>();
+        Timers.Item kept = null;
+        LocalDate d = null;
+        for (int bit = 1; bit <= 64; bit <<= 1) {
+            if ((days & bit) == 0) continue;
+            d = date(bit);
+            for (Timers.Item i : which) {
+                if (i.snooze || !rings(i, d)) continue;
+                off.add(Say.clock(LocalTime.of(i.minute / 60, i.minute % 60)) + " " + Say.day(d));
+                if (i.days == 0) t.remove(i.id);
+                else {
+                    t.skip(i.id, d.toString());
+                    kept = i;
+                }
+            }
+        }
+        if (off.isEmpty()) {
+            return new Done(Integer.bitCount(days) == 1 ? lines.pick("alarm_day_none", "day", Say.day(d))
+                    : lines.pick("alarm_miss", "list", list(all)));
+        }
+        String what = String.join(" and ", off);
+        Done done = new Done(kept == null ? lines.pick("alarm_cancel_date", "when", what)
+                : lines.pick("alarm_skip", "when", what, "next", Say.when(local(kept.at))));
+        done.fact = "no alarm " + what;
+        return done;
+    }
+
+    private Done alarmOn(Timers t, String at, int days, boolean repeat) {
+        List<Timers.Item> off = new ArrayList<>(), match = new ArrayList<>();
+        for (Timers.Item i : t.alarms()) {
+            if (!i.off && i.skip.isEmpty()) continue;
+            off.add(i);
+            if ((at == null || i.minute == minute(at)) && (days == 0 || i.days == days || !repeat && (i.days & days) == days)) match.add(i);
+        }
+        if (match.isEmpty() && at != null) return setAlarm(t, at, null, days, repeat);      // "turn on an alarm for 7"
+        if (off.isEmpty()) return new Done(lines.pick("alarm_on_none"));
+        if (match.size() != 1) return new Done(lines.pick("alarm_on_which", "list", list(match.isEmpty() ? off : match)));
+        Timers.Item i = match.get(0);
+        t.setOn(i.id, true);
+        return new Done(lines.pick("alarm_on", "when", when(i), "day", Say.day(local(i.at).toLocalDate())));
+    }
+
+    private Done changeAlarm(Timers t, Move m, String at, int days, boolean repeat) {
+        String from = m.str("from");
+        Integer fromDays = num(m, "from_days");
+        List<Timers.Item> all = t.alarms(), match = new ArrayList<>();
+        for (Timers.Item i : all) {
+            if (from != null && i.minute % 720 != minute(from) % 720) continue;
+            if (fromDays != null && i.days != fromDays && !(i.days == 0 && rings(i, date(fromDays)))) continue;
+            match.add(i);
         }
         if (all.isEmpty()) return new Done(lines.pick("alarm_none"));
-        if (all.size() == 1) return new Done(lines.pick("alarm_list", "when", Say.when(local(all.get(0).at))));
+        if (match.size() != 1) return new Done(lines.pick("alarm_which", "list", list(match.isEmpty() ? all : match)));
+        Timers.Item i = match.get(0);
+        int minute = at == null ? i.minute : minute(at);
+        // "to eleven" stays in the same half of the day
+        if (at != null && Boolean.TRUE.equals(m.args.get("either"))) minute = minute % 720 + (i.minute >= 720 ? 720 : 0);
+        String hhmm = String.format(Locale.US, "%02d:%02d", minute / 60, minute % 60);
+        if (days != 0 || i.days == 0) {
+            LocalDateTime then = local(i.at).toLocalDate().atTime(LocalTime.parse(hhmm));
+            int bit = days != 0 ? days : i.off || !then.isAfter(LocalDateTime.now()) ? 0 : AlarmWords.bit(then.toLocalDate());
+            if (days == 0 || !repeat) {                      // once: on the date it had, or the one said
+                t.remove(i.id);
+                return setAlarm(t, hhmm, null, bit, false);
+            }
+        }
+        i = t.setAlarm(i.id, minute, days != 0 ? days : i.days);
+        return new Done(lines.pick("alarm_set_repeat", "when", when(i), "day", Say.day(local(i.at).toLocalDate())));
+    }
+
+    private static Integer num(Move m, String k) {
+        Object o = m.args.get(k);
+        return o instanceof Number ? (Integer) ((Number) o).intValue() : null;
+    }
+
+    private static int minute(String hhmm) {
+        LocalTime t = LocalTime.parse(hhmm);
+        return t.getHour() * 60 + t.getMinute();
+    }
+
+    /** The first date from today on one of `days`. */
+    private static LocalDate date(int days) {
+        LocalDate d = LocalDate.now();
+        while ((AlarmWords.bit(d) & days) == 0) d = d.plusDays(1);
+        return d;
+    }
+
+    /** Whether an alarm that's on goes off that day (and hasn't already). */
+    private static boolean rings(Timers.Item i, LocalDate d) {
+        if (i.snooze || i.days == 0) return local(i.at).toLocalDate().equals(d);
+        return (i.days & AlarmWords.bit(d)) != 0 && !i.skip.contains(d.toString())
+                && d.atTime(i.minute / 60, i.minute % 60).isAfter(LocalDateTime.now());
+    }
+
+    /** "6:30 AM tomorrow", "6:30 AM every weekday". */
+    private static String when(Timers.Item i) {
+        if (i.snooze || i.days == 0) return Say.when(local(i.at));
+        return Say.clock(LocalTime.of(i.minute / 60, i.minute % 60)) + " " + AlarmTimes.spoken(i.days);
+    }
+
+    private static String list(List<Timers.Item> all) {
         StringBuilder b = new StringBuilder();
         for (int k = 0; k < all.size(); k++) {
             if (k > 0) b.append(k == all.size() - 1 ? " and " : ", ");
-            b.append(Say.when(local(all.get(k).at)));
+            b.append(when(all.get(k)));
         }
-        return new Done(lines.pick("alarm_many", "n", String.valueOf(all.size()), "list", b.toString()));
+        return b.toString();
+    }
+
+    private Done many(List<Timers.Item> all) {
+        return new Done(lines.pick("alarm_many", "n", String.valueOf(all.size()), "list", list(all)));
+    }
+
+    // ------------------------------------------------------------------ the alarm clock on her screen
+
+    static final class ClockMode {
+        boolean on, shown, allowed;
+    }
+
+    /** Clock mode on or off (null: only asks), on the screen's own thread. Null if her screen isn't up. */
+    static ClockMode clockMode(Boolean on) {
+        java.util.function.Function<String, String> hook = FaceView.clockHook;
+        if (hook == null) return null;
+        java.util.concurrent.FutureTask<String> f = new java.util.concurrent.FutureTask<>(() -> hook.apply(on == null ? "status" : on ? "on" : "off"));
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(f);
+        try {
+            org.json.JSONObject j = new org.json.JSONObject(f.get(3, java.util.concurrent.TimeUnit.SECONDS));
+            ClockMode c = new ClockMode();
+            c.on = j.getBoolean("on");
+            c.shown = !j.getString("show").equals("OFF");
+            c.allowed = j.getBoolean("allowed");
+            return c;
+        } catch (Exception e) {
+            Log.w(Mind.TAG, "clock mode", e);
+            return null;
+        }
+    }
+
+    Done clockModeDone(boolean on) {
+        ClockMode was = clockMode(null);
+        ClockMode c = was == null || on && !was.allowed ? null : clockMode(on);
+        if (c == null || c.on != on) return new Done(lines.pick("clock_fail")).fail("clock mode isn't available");
+        if (on && !c.shown) return new Done(lines.pick("clock_turn"));          // upright: the clock is a landscape thing
+        return new Done(lines.pick(was.on == on ? (on ? "clock_already" : "clock_off_already") : on ? "clock_on" : "clock_off"));
     }
 
     static LocalDateTime local(long epochMs) {

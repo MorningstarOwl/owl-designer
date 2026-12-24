@@ -49,6 +49,29 @@ record of what's done.
   switch: `files/face.json` `{"landscape": false}`; test hooks: `tools/nyx face layout
   auto|portrait|landscape|status`, `tools/nyx face panel home|menu|emotes|transcript|clock [alarms|timers|
   stopwatch]`, and `tools/nyx face transcript selftest`. Desk tests: `tests/posture.sh`.
+- Alarm clock mode (0.8.50): the Clock bubble on the landscape home page swaps her for a full-screen clock: pink Fredoka
+  digits on black, the date, next alarm and running timer, and a line-art owl that sleeps when it's dark. A tap splits
+  the screen with a dark menu (Alarms, Timers, Music, Stopwatch, Chat, Nyx); a tap on the clock, or 30 s untouched (45 s
+  on a page, 5 min on Music Assistant), fills the screen again. The Nyx bubble brings her back; upright shows her until
+  it's turned again; a restart keeps the mode. "Hey Nyx" works as usual, tap-to-talk doesn't. In a dark room (the
+  light sensor at 0 for a minute) the window goes to 2%, in the night hours with a light on 10%: `files/face.json`
+  `{"clock_dark": 0.02, "clock_evening": 0.10}`; `{"clock": false}` turns the mode off. Tests: `tools/nyx face clock
+  on|off|full|split|"tap X Y"|status`, `tools/nyx face ambient 0`, `tests/clock.sh`. Plan: `docs/alarm-clock-plan.md`.
+- Automatic clock (0.8.51): the "Automatic clock" strip under both menus sets when the clock comes on by itself and when
+  she comes back (or never); off to begin with. It acts at those two moments only, so a choice made in between stands,
+  and it waits while she's talking, an alarm rings or Music Assistant is open. Test: `tools/nyx face clock "auto 22:00
+  07:00"` (or `HH:MM never`, `auto off`). In clock mode the glittery listening edge now starts at once and goes round
+  the whole window (`face/NeonOverlay`).
+- Alarms repeat and snooze (0.8.52): days, an on/off switch and an editor on the Alarms tab. A ringing alarm has Snooze
+  (9 min) and Stop; a touch anywhere else, or just "Hey Nyx", snoozes; Stop, "stop" (within 30 s) or "I'm up" ends it.
+  Unanswered it rings for 10 min, snoozes itself three times, then gives up. "Cancel my alarm" switches a repeating one
+  off and deletes a one-time one. Alarms are re-armed as soon as the service starts, and it reopens the home screen if a
+  crash took it. Tests: `tools/nyx brain timers "alarm HH:MM DAYS"|snooze|quiet|hush|"remove ID"|"pace SNOOZE_S RING_S
+  VOLUME"` (shorter and quieter until a restart).
+- Clock and alarms by voice (0.8.53): "clock mode" / "come back", "good night" (her usual reply, then the clock), "wake
+  me every weekday at 6:30", "change my weekday alarm to 7", "cancel tomorrow's alarm" (a repeating one skips that date),
+  "turn my 6:30 alarm back on", "snooze for twenty minutes". Rules, no model: `brain/AlarmWords`, `Rules.clockMode`.
+  Tests: `tests/clock.sh`, `tools/nyx brain route "SENTENCE"` (decides, does nothing).
 - Animated scenes (0.8.48): her idle scenes play as video, from frames in `files/clips` (owl-avatar's
   `art/clip_frames.py` builds them, `tools/nyx clips push` sends them, about 700 MB; not in git or the APK). Drawn on
   her usual canvas where the scene's picture goes, so the ribbon, effects, neon border and alarms stay on top, in both

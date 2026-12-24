@@ -20,6 +20,8 @@
 #                                   layout auto|on|off|portrait|landscape|status,
 #                                   panel home|menu|emotes|transcript|clock [alarms|timers|stopwatch],
 #                                   transcript selftest,
+#                                   clock on|off|full|split|"tap X Y"|"auto HH:MM HH:MM|never"|"auto off"|status (alarm clock mode; tap: a touch
+#                                   on the window; auto: when it comes on by itself),
 #                                   night on|off|auto, say TEXT, heard TEXT, says TEXT, capdone,
 #                                   music open|close|status|"js CODE"|result (Music Assistant: half-screen in landscape)
 #   nyx voice CMD [ARG]             the voice loop: status; ears on|off (her face listens while she hears

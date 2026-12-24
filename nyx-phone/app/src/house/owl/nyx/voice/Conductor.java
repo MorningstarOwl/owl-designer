@@ -199,7 +199,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     private void listen(String why, double p, long fromFrame) {
         if (!state.equals("idle")) return;
         Tts.get(ctx).clearStop();
-        house.owl.nyx.brain.Timers.get(ctx).hush();       // "Hey Nyx" stops a ringing timer
+        house.owl.nyx.brain.Timers.get(ctx).quiet();      // "Hey Nyx" stops a ringing timer, and snoozes an alarm
         state = "listening";
         turnAck = "";
         this.why = why;

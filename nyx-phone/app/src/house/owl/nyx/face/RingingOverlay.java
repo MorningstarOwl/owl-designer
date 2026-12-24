@@ -21,7 +21,7 @@ public final class RingingOverlay extends View {
 
     public void sync() {
         AlarmUi a = face.alarmUi();
-        boolean on = face.waistUp() && a != null && a.ringing();
+        boolean on = (face.waistUp() || face.clockShown()) && a != null && a.ringing();
         setVisibility(on ? VISIBLE : GONE);
         if (on) {
             bringToFront();

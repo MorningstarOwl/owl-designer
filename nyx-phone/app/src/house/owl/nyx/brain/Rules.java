@@ -31,12 +31,24 @@ public final class Rules {
 
     private static final Pattern WAKE = Pattern.compile("^(?:(?:hey|hi|okay|ok)[, ]+)?(?:nyx|nix|nicks|nick|knicks)\\b[,.!]?\\s*");
 
+    /** The recognizer writes a time as "six-thirty" ("twenty-five" keeps its hyphen). */
+    private static final Pattern SPOKEN_TIME = Pattern.compile("\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)-"
+            + "(oh|o|ten|eleven|twelve|\\w+teen|twenty|thirty|forty|fifty)\\b");
+
+    /** The end of "Nyx" heard as a word in front of a command: "S clock mode", "It's cancel my alarm". */
+    private static final Pattern TAIL_OF_NYX = Pattern.compile("^(?:'?s|x|ks|its|it's|next)[,.]? +(?=(?:(?:alarm )?clock mode|show(?:nicks|nyx|nix)?|wake me|set|cancel(?:led)?|good ?night"
+            + "|turn|switch|snooze|change|skip|go|stop|what)\\b)");
+
     /** Lower case, plain apostrophes, no "Hey Nyx," in front, no closing punctuation, digit commas gone. */
     public static String clean(String s) {
         String t = s.toLowerCase(Locale.US).replace('’', '\'').replace('‘', '\'').trim();
         t = t.replaceAll("(\\d),(\\d{3})", "$1$2");
         t = WAKE.matcher(t).replaceFirst("");
         t = t.replaceAll("[\"“”]", "");
+        t = t.replaceAll("\\bto-(morrow|night|day)\\b", "to$1");
+        t = t.replaceAll("\\bweek-(days?|ends?)\\b", "week$1");
+        t = SPOKEN_TIME.matcher(t).replaceAll("$1 $2");
+        t = TAIL_OF_NYX.matcher(t).replaceFirst("").replaceFirst("^cancelled (?=(?:my|the|all|to|mon|tue|wed|thu|fri|sat|sun))", "cancel ");
         t = t.replaceAll("[.!?]+$", "").replaceAll("\\s+", " ").trim();
         return t;
     }
@@ -59,6 +71,12 @@ public final class Rules {
         // two requests in one: "set a timer for 3 minutes and turn on the kitchen lights"
         String[] parts = SPLIT.split(t);
         if (parts.length >= 2) {
+            // "wake me at 7 on weekdays and 9 on weekends": the second time is another alarm
+            for (int i = 1; i < parts.length; i++) {
+                String p = parts[i].trim().replaceFirst("^(?:(?:another|one|another one|a second one) )?(?:at|for) ", "");
+                if (has(ALARM, parts[i - 1]) && !has(ALARM, p) && p.matches("\\S+.*") && clock("at " + p) != null
+                        && one(p) == null && "set".equals(alarmAction(parts[i - 1]))) parts[i] = "wake me at " + p;
+            }
             List<Move> all = new ArrayList<>();
             boolean ok = true;
             for (String part : parts) {
@@ -81,6 +99,9 @@ public final class Rules {
     /** One request, or null for the model. */
     static Move one(String t) {
         Move m;
+        // "schedule an alarm" is an alarm, not one of the house's schedules
+        if (has(ALARM, t)) t = t.replaceFirst("^((?:(?:please|can you|could you) )*)schedule\\b", "$1set");
+        if ((m = clockMode(t)) != null) return m;
         if ((m = explicitBig(t)) != null) return m;
         if ((m = camera(t)) != null) return m;
         if ((m = emergency(t)) != null) return m;
@@ -97,6 +118,45 @@ public final class Rules {
         if ((m = bigTopics(t)) != null) return m;
         if ((m = hush(t)) != null) return m;
         return null;
+    }
+
+    // ---- the alarm clock on her screen, and herself back
+    private static final String ASK = "^(?:(?:please|can you|could you|would you|will you|go ahead and|let's|okay|ok|hey|now|just|"
+            + "i want(?: you)? to|i'd like(?: you)? to)[, ]+)*";
+    private static final String DONE = "(?:[, ]+(?:please|now|thanks|thank you|nyx|for me|again|instead))*$";
+    private static final String FACE = " (?:mode|face|screen|view|display)", HER = "(?:nyx|nix|nicks|nick|knicks)";
+    private static final Pattern CLOCK_ON = p(ASK + "(?:(?:(?:go|switch|change|turn|get|go back|switch back)(?: over| back)? (?:in)?to|show|open|"
+            + "start|enter|use|activate|enable|turn on|switch on|put on|bring up|bring back|be|become|do|display)(?: me)? )?"
+            + "(?:the |your |my |an? )?(?:alarm |bedside |night )?clock(?:" + FACE + ")?(?: on| up)?" + DONE
+            + "|" + ASK + "(?:turn|switch|put) (?:the |your )?(?:alarm )?clock(?:" + FACE + ")? (?:back )?on" + DONE);
+    // "turn off the alarm clock" means the alarm; "turn off alarm clock mode" and "turn off the clock" mean the screen
+    private static final Pattern CLOCK_OFF = p(ASK + "(?:turn off|switch off|exit|leave|close|stop|end|quit|hide|get rid of|get out of|no more|disable) "
+            + "(?:the |your )?(?:(?:alarm |bedside |night )?clock" + FACE + "|clock)" + DONE
+            + "|" + ASK + "(?:turn|switch) (?:the |your )?(?:(?:alarm )?clock" + FACE + "|clock) off" + DONE
+            + "|" + ASK + "(?:show|bring back|bring up|(?:switch |go |change |turn )?(?:back )?to|return to|get)(?: me)? " + HER + "(?: back)?(?: mode)?" + DONE
+            + "|" + ASK + "show" + HER + DONE + "|" + ASK + "bring " + HER + " back" + DONE
+            + "|" + ASK + "(?:show|let) (?:me )?(?:see )?(?:yourself|you|your face)" + DONE + "|^i want to see (?:you|your face)" + DONE
+            + "|" + ASK + "(?:(?:go |switch )?(?:back )?to )?(?:" + HER + "|avatar|normal) mode" + DONE
+            + "|" + ASK + "(?:come back|be yourself)" + DONE + "|^mode$");       // "Nyx mode", her name taken off
+
+    // what the recognizer makes of two short words (five voices, 2026-12-23): "Pluck mode", "Fluke mode", "Chonix"
+    private static final Pattern HEARD_CLOCK = p("\\b[cpfbg]l[oua]c?ke? (?:mode|mood|mowed|moad|mold|mod|mote)\\b");
+    private static final Pattern HEARD_SHOW = p("^(?:(?:ch|sh)o ?n[iey]x|show ?n[aeiy]\\w{0,2}(?:x|xt|ks|kes|ck|cks|cs|ck's|k's))(?= |$)");
+
+    static Move clockMode(String t) {
+        t = HEARD_CLOCK.matcher(t).replaceAll("clock mode");
+        t = HEARD_SHOW.matcher(t).replaceFirst("show nyx");
+        if (has(CLOCK_OFF, t)) return new Move("clock_mode").arg("on", false);
+        return has(CLOCK_ON, t) ? new Move("clock_mode").arg("on", true) : null;
+    }
+
+    private static final Pattern GOOD_NIGHT = p("^(?:(?:okay|ok|alright|all right|well|and|so|oh|thanks|thank you|that's all|i'm going to bed|"
+            + "time for bed|bed time|bedtime)[,. ]+)*(?:good ?night|night[, ]+night|nighty[- ]night)\\b(?!'s| (?:moon|sleep|routine|scene|story|gesture))"
+            + "|[,.] (?:good ?night|night night)(?:[, ]+" + HER + ")?$");
+
+    /** "Good night": she answers it as she always does, and then becomes the clock (Mind). */
+    public static boolean goodNight(String heard) {
+        return has(GOOD_NIGHT, clean(heard));
     }
 
     private static Move big(String why) {
@@ -208,19 +268,18 @@ public final class Rules {
     }
 
     // ---- alarms
+    private static String alarmAction(String t) {
+        Move m = alarm(t);
+        return m == null ? null : m.str("action");
+    }
+
     private static final Pattern ALARM = p("\\balarms?\\b|\\bwake me\\b|\\bget me up\\b");
     private static final Pattern NOT_MY_ALARM = p("\\b(?:alarm system|security alarm|burglar alarm|smoke alarm|fire alarm|car alarm|co alarm|arm|disarm)\\b");
 
     static Move alarm(String t) {
+        if (t.contains("snooze") && AlarmTimes.word(t) == AlarmTimes.Word.SNOOZE) return new Move("alarm").arg("action", "snooze");
         if (!has(ALARM, t) || has(NOT_MY_ALARM, t)) return null;
-        String at = clock(t);
-        if (has(CANCEL, t)) return new Move("alarm").arg("action", "cancel").arg("time", at);
-        if (at != null) {
-            Move m = new Move("alarm").arg("action", "set").arg("time", at);
-            if (t.contains("tomorrow")) m.arg("day", "tomorrow");
-            return m;
-        }
-        return new Move("alarm").arg("action", "list");
+        return AlarmWords.move(t, java.time.LocalDateTime.now());
     }
 
     // ---- the clock
@@ -444,6 +503,7 @@ public final class Rules {
                 String x = w[j].replaceAll("[^a-z-]", "");
                 String[] hy = x.split("-");
                 if (hy.length == 2 && TENS.containsKey(hy[0]) && SMALL.containsKey(hy[1])) {
+                    if (any && cur % 100 != 0) break;               // "six forty-five": two numbers
                     cur += TENS.get(hy[0]) + SMALL.get(hy[1]);
                 } else if (TENS.containsKey(x)) {
                     if (any && cur % 100 != 0) break;               // "six thirty": two numbers
@@ -520,7 +580,7 @@ public final class Rules {
     static String clock(String t0) {
         String t = t0.replace("noon", "12 pm").replace("midnight", "12 am");
         t = t.replaceAll("\\bhalf past (\\w+)", "$1 30").replaceAll("\\bquarter past (\\w+)", "$1 15");
-        t = digits(t);
+        t = digits(t.replaceAll("\\b(oh|o)-(?=\\w)", "$1 ")).replaceAll("\\b(\\d{1,2}) (?:oh|o) (\\d)\\b", "$1 0$2");      // "six oh five"
         Matcher m = CLOCK.matcher(t);
         while (m.find()) {
             int h = Integer.parseInt(m.group(1));

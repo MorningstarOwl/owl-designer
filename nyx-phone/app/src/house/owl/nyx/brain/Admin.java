@@ -109,13 +109,24 @@ public final class Admin {
                 return "{\"big_primary\":" + bb.primary + "}";
             }
             case "timers":
+                // tests: pace SNOOZE_S RING_S VOLUME (0 0 -1 = as usual), alarm HH:MM DAYS (AlarmTimes' bits), remove ID
                 if (arg.equals("hush")) Timers.get(ctx).hush();
+                else if (arg.equals("snooze")) Timers.get(ctx).snooze();
+                else if (arg.equals("quiet")) Timers.get(ctx).quiet();
+                else if (arg.startsWith("pace ")) {
+                    String[] p = arg.split("\\s+");
+                    Timers.get(ctx).pace(Integer.parseInt(p[1]), Integer.parseInt(p[2]), Float.parseFloat(p[3]));
+                } else if (arg.startsWith("alarm ")) {
+                    String[] p = arg.split("\\s+");
+                    java.time.LocalTime at = java.time.LocalTime.parse(p[1]);
+                    Timers.get(ctx).setAlarm(0, at.getHour() * 60 + at.getMinute(), Integer.parseInt(p[2]));
+                } else if (arg.startsWith("remove ")) Timers.get(ctx).remove(Integer.parseInt(arg.substring(7).trim()));
                 return "{\"timers\":" + Timers.get(ctx).json() + "}";
             case "lines":
                 Lines.reload();
                 return "{\"ok\":true}";
             default:
-                return "{\"error\":" + Json.str("cmd = status, ask, route, test (reset), memory [recall Q], escalations [N], big [ROUTES], primary [on|off], offline [result], timers [hush] or lines (reload)") + "}";
+                return "{\"error\":" + Json.str("cmd = status, ask, route, test (reset), memory [recall Q], escalations [N], big [ROUTES], primary [on|off], offline [result], timers [hush|snooze|quiet|pace SNOOZE_S RING_S VOLUME|alarm HH:MM DAYS|remove ID] or lines (reload)") + "}";
         }
     }
 }

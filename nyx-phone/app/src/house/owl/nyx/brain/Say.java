@@ -50,7 +50,16 @@ public final class Say {
         String c = clock(at.toLocalTime());
         if (at.toLocalDate().equals(today)) return c;
         if (at.toLocalDate().equals(today.plusDays(1))) return c + " tomorrow";
+        if (!at.toLocalDate().isBefore(today.plusDays(7))) return c + " next " + at.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.US);
         return c + " on " + at.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.US);
+    }
+
+    /** "today", "tomorrow", "on Friday", "next Friday". */
+    public static String day(LocalDate d) {
+        LocalDate today = LocalDate.now();
+        if (d.equals(today)) return "today";
+        if (d.equals(today.plusDays(1))) return "tomorrow";
+        return (d.isBefore(today.plusDays(7)) ? "on " : "next ") + d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.US);
     }
 
     /** Friday, December 11th. */
