@@ -315,6 +315,14 @@ frames are built) and swings the earring about its top; her face never bends. It
 parliament while something moves, and nothing when she's still. Two pictures of a scene (a dance step) cross-fade
 in 0.05 s, nearly a cut.
 
+## The Whisplay speaker's buffer
+
+`host/51-whisplay-speaker.conf` (WirePlumber, `~/.config/wireplumber/wireplumber.conf.d/` on parliament) gives the
+Whisplay speaker 1024 frames (~21 ms) of headroom. Without it the speaker ran dry about every 25 s, and each time its
+driver froze a CPU core for ~50 ms and the hub's outgoing audio skipped (`max_resync, resetting` in the
+`owl-node-audio-1` log). `install.sh` does not copy it. It is read when WirePlumber starts; after restarting WirePlumber
+on parliament, always `docker restart owl-node-audio-1` too, or the living room voice stays deaf.
+
 ## Night: dimming the backlight
 
 The Whisplay overlay drives the backlight as on/off by default, so the app can only darken the picture. The
