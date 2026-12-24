@@ -29,25 +29,23 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Her big brain (plan.md §3 tier 3; docs/remote-brain.md R2–R4): the `nyx-phone` Hermes profile on WiseOwl
+ * Her big brain (plan.md §3 tier 3; docs/remote-brain.md R2–R4): the `nyx-bedroom` Hermes profile on WiseOwl
  * (DeepSeek, Home Assistant, the web), streamed back into her voice.
  *
- * Routes, in order:
- * 1. the tunnel, https://nyx.schumannmedia.net/p/nyx-phone/v1/… (Cloudflare Access service token + the profile's
- *    key): the same path at home and away;
- * 2. the LAN, http://192.168.1.212:8642/p/nyx-phone/v1/… (the key alone), if the tunnel fails before any answer;
- * 3. a direct cloud model: not set up (plan.md §10 decision 3 is the user's);
- * 4. none: she says plainly that she can't reach her big brain. She never makes up an answer.
+ * One route, the home network: http://192.168.1.212:8642/p/nyx-bedroom/v1/… with the profile's key. She never leaves
+ * the bedroom, so the tunnel (nyx.schumannmedia.net) isn't hers any more: it belongs to the carried phone's Nyx,
+ * profile `nyx-phone`. If it fails she says plainly that she can't reach her big brain. She never makes up an answer.
  *
- * Credentials are pushed to files/secrets/ (hermes.key; cf-access.env with CF_ACCESS_CLIENT_ID and
- * CF_ACCESS_CLIENT_SECRET) and never logged. One Hermes session per conversation: X-Hermes-Session-Id is sent back
+ * Every question starts with the room she stands in (files/brain.json "room"), as Hermes gets it from the other Nyx:
+ * "[room: Master Bedroom] …". Her SOUL is shared, so nothing else tells Hermes where she is.
+ *
+ * The key is pushed to files/secrets/hermes.key and never logged. One Hermes session per conversation: X-Hermes-Session-Id is sent back
  * while she's talked to within 5 minutes. Every escalation goes to files/escalations.jsonl: what was sent, by
  * which route, how long it took, and what came back.
  */
 public final class BigBrain {
     static final String TAG = "NyxBigBrain";
-    static final String TUNNEL = "https://nyx.schumannmedia.net/p/nyx-phone/v1/chat/completions";
-    static final String LAN = "http://192.168.1.212:8642/p/nyx-phone/v1/chat/completions";
+    static final String LAN = "http://192.168.1.212:8642/p/nyx-bedroom/v1/chat/completions";
     static final int CONNECT_MS = 3000;
     /** Hermes may look things up before it writes (web, HA): it gets this long for its first word. */
     static final long FIRST_TOKEN_MS = 20_000, TOTAL_MS = 60_000;
@@ -58,10 +56,13 @@ public final class BigBrain {
     private final ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor();
     private String session;
     private long sessionAt;
-    /** Routes to try, in order (files/brain.json "big_routes" overrides, for tests: ["lan"], ["tunnel"], []). */
-    private volatile List<String> routes = new ArrayList<>(List.of("tunnel", "lan"));
+    /** Routes to try, in order (files/brain.json "big_routes" overrides, for tests: ["lan"], []). */
+    private volatile List<String> routes = new ArrayList<>(List.of("lan"));
     /** The big brain answers whatever the rules and the phone's tools don't (brain.json "big_primary", default on). */
     public volatile boolean primary = true;
+
+    /** Where she stands, or "" (brain.json "room"). */
+    private String room = "";
 
     private BigBrain(Context c) {
         ctx = c.getApplicationContext();
@@ -70,10 +71,11 @@ public final class BigBrain {
             if (f.isFile()) {
                 JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
                 primary = o.optBoolean("big_primary", true);
+                room = o.optString("room", "").strip();
                 JSONArray a = o.optJSONArray("big_routes");
                 if (a != null) {
                     List<String> r = new ArrayList<>();
-                    for (int i = 0; i < a.length(); i++) r.add(a.getString(i));
+                    for (int i = 0; i < a.length(); i++) if (a.getString(i).equals("lan")) r.add("lan");
                     routes = r;
                 }
             }
@@ -87,10 +89,10 @@ public final class BigBrain {
         return instance;
     }
 
-    /** For tests: which routes to try ("tunnel,lan", "lan", "none"). */
+    /** For tests: which routes to try ("lan", "none"). */
     public void setRoutes(String csv) {
         List<String> r = new ArrayList<>();
-        for (String s : csv.split(",")) if (s.trim().equals("tunnel") || s.trim().equals("lan")) r.add(s.trim());
+        for (String s : csv.split(",")) if (s.trim().equals("lan")) r.add("lan");
         routes = r;
     }
 
@@ -134,6 +136,7 @@ public final class BigBrain {
         Result r = new Result();
         long t0 = SystemClock.elapsedRealtime();
         String content = context == null || context.isBlank() ? question : context + "\n\nNow: " + question;
+        if (!room.isEmpty()) content = "[room: " + room + "] " + content;
         r.sentChars = content.length();
         if (!configured()) {
             r.error = "no credentials in files/secrets";
@@ -163,9 +166,9 @@ public final class BigBrain {
         try {
             String key = new String(Files.readAllBytes(new File(ctx.getFilesDir(), "secrets/hermes.key").toPath()),
                     StandardCharsets.UTF_8).trim();
-            JSONObject body = new JSONObject().put("model", "nyx-phone").put("stream", true)
+            JSONObject body = new JSONObject().put("model", "nyx-bedroom").put("stream", true)
                     .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", content)));
-            c = (HttpURLConnection) new URL(route.equals("tunnel") ? TUNNEL : LAN).openConnection();
+            c = (HttpURLConnection) new URL(LAN).openConnection();
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setConnectTimeout(CONNECT_MS);
@@ -173,15 +176,6 @@ public final class BigBrain {
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("Accept", "text/event-stream");
             c.setRequestProperty("Authorization", "Bearer " + key);
-            if (route.equals("tunnel")) {
-                for (String line : Files.readAllLines(new File(ctx.getFilesDir(), "secrets/cf-access.env").toPath())) {
-                    int eq = line.indexOf('=');
-                    if (eq < 0) continue;
-                    String k = line.substring(0, eq).trim(), v = line.substring(eq + 1).trim().replaceAll("^\"|\"$", "");
-                    if (k.equals("CF_ACCESS_CLIENT_ID")) c.setRequestProperty("CF-Access-Client-Id", v);
-                    if (k.equals("CF_ACCESS_CLIENT_SECRET")) c.setRequestProperty("CF-Access-Client-Secret", v);
-                }
-            }
             synchronized (this) {
                 if (session != null && System.currentTimeMillis() - sessionAt < SESSION_IDLE_MS)
                     c.setRequestProperty("X-Hermes-Session-Id", session);
@@ -202,7 +196,7 @@ public final class BigBrain {
             int code = c.getResponseCode();
             r.connectMs = SystemClock.elapsedRealtime() - t0;
             if (code != 200) {
-                // a 302 means Cloudflare Access didn't take the service token; 401 the key
+                // 401: the key; 404: no such profile
                 r.error = route + " answered " + code;
                 cap.cancel(false);
                 return;
@@ -272,8 +266,7 @@ public final class BigBrain {
                     .put("why", why == null ? "" : why)
                     .put("context", context == null ? "" : context)
                     .put("sent_chars", r.sentChars)
-                    .put("to", r.route.equals("tunnel") ? "Hermes nyx-phone via nyx.schumannmedia.net"
-                            : r.route.equals("lan") ? "Hermes nyx-phone on the LAN (192.168.1.212)" : "nobody")
+                    .put("to", r.route.equals("lan") ? "Hermes nyx-bedroom on the LAN (192.168.1.212)" : "nobody")
                     .put("route", r.route)
                     .put("tried", new JSONArray(r.tried))
                     .put("session", r.session == null ? JSONObject.NULL : r.session)
