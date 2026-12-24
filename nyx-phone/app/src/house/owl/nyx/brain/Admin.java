@@ -83,7 +83,7 @@ public final class Admin {
             case "escalations":
                 return "{\"escalations\":" + BigBrain.get(ctx).recent(arg.isEmpty() ? 10 : Integer.parseInt(arg.trim())) + "}";
             case "big": {
-                // for tests: which routes the big brain tries ("tunnel,lan", "lan", "tunnel", "none")
+                // for tests: which routes the big brain tries ("lan", "none")
                 BigBrain bb = BigBrain.get(ctx);
                 if (!arg.isEmpty()) bb.setRoutes(arg);
                 return "{\"routes\":" + new org.json.JSONArray(bb.routes()) + ",\"online\":" + bb.online()

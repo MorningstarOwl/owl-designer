@@ -9,6 +9,13 @@ Status (2026-12-11): **R0 and R1 done**: the `nyx-phone` Hermes profile and `nyx
 Cloudflare Access. The phone side (R2 on) waits for Phase 3's conversation milestone (M5), because the phase3 work
 owns ApiServer.java, tools/nyx and the app version numbers.
 
+
+> **Since 2026-12-24** (Grace's call) the Hermes agents are named for the room a Nyx stands in. The kiosk's profile is
+> **`nyx-bedroom`** and she reaches it over the home network only, with `[room: Master Bedroom]` in front of every
+> question. The name `nyx-phone`, the tunnel route below and its Access policies now belong to the personal Nyx on the
+> carried phone (`nyx-personal/`), which uses them from its Phase 3. The rest of this page is the record of how the
+> kiosk's remote path was built.
+
 ## What was already true (checked 2026-12-10)
 
 - **Hermes on WiseOwl (192.168.1.212):** one gateway (`hermes-gateway.service`) with `gateway.multiplex_profiles: true`.

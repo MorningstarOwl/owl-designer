@@ -36,7 +36,7 @@
 #   nyx brain CMD [ARG]             her mind (Phase 4): status; ask TEXT (a whole turn, as if she heard it: spoken,
 #                                   with the route and timings); route TEXT (her first moves, decided, not done);
 #                                   test TEXT|reset (route with the test memory); memory [recall Q];
-#                                   escalations [N] (what went to the big brain); big [tunnel,lan|lan|none];
+#                                   escalations [N] (what went to the big brain); big [lan|none];
 #                                   timers [hush]; lines (reload a pushed files/brain/lines.json)
 #
 # NYX_HOST (default 192.168.1.247) picks the phone (127.0.0.1 over USB after `adb forward tcp:8370 tcp:8370`); the token is ~/.config/nyx-phone/api.token, made by build.sh.
