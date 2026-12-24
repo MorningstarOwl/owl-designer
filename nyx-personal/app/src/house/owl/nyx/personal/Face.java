@@ -65,6 +65,7 @@ final class Face extends View {
         c.getSharedPreferences("look", 0).edit().putString("set", set).apply();
         forget();
         Widget.draw(c);
+        Bar.draw(c);
     }
 
     void set(Mood m) {

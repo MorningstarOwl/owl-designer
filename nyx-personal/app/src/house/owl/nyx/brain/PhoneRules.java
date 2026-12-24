@@ -339,7 +339,7 @@ public final class PhoneRules {
         // facts and lost things aren't places
         if (what.matches("(?:anywhere|somewhere|a place|any place) to charge (?:my|the|a) car.*")) what = "car charging station";
         if (what.matches("(?:my|your) .*") || t.matches("^(?:any|is there|are there|do you know)\\b.*") && !has(NEAR, t)) return null;
-        what = NEAR.matcher(what).replaceAll("").trim().replaceFirst("(?: (?:that's|that are))?(?: still)? (?:open|open now)(?: right(?: now)?| late| tonight| today)?$", "").replaceFirst("^(?:still )?open\\b.*$", "restaurants").replaceFirst("^(?:a|an|the|some|any) ", "")
+        what = NEAR.matcher(what).replaceAll("").trim().replaceFirst("(?: (?:that's|that is|that are|which is|which are))?(?: still)? (?:open|open now)(?: right(?: now)?| late| tonight| today)?$", "").replaceFirst("^(?:still )?open\\b.*$", "restaurants").replaceFirst("^(?:a|an|the|some|any) ", "")
                 .replaceAll("\\s+", " ").trim();
         return what.isEmpty() ? null : new Move("find").arg("what", what);
     }

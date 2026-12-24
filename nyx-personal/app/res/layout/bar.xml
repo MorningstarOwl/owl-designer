@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- her head looks out over the edge (60 dp in all, which fits a low row; Bar makes it larger in a higher one), so the bar itself is lower than its row; naming the whole row the background, with
+     its own outline, keeps a launcher from cutting everything to the bar's shape -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:clipToOutline="true">
+    <LinearLayout android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="46dp" android:layout_gravity="center_vertical"
+        android:layout_marginStart="4dp" android:layout_marginTop="14dp" android:layout_marginEnd="4dp" android:gravity="center_vertical" android:paddingStart="80dp" android:paddingEnd="8dp"
+        android:background="@drawable/bar_back" android:foreground="@drawable/bar_touch" android:contentDescription="Type to Nyx">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end"
+            android:text="Ask Nyx" android:textColor="#E6FFFFFF" android:textSize="17sp" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/find" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/bar_find"
+            android:background="@drawable/bar_dot" android:contentDescription="Find a place" />
+        <ImageView android:id="@+id/rundown" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/bar_sun"
+            android:background="@drawable/bar_dot" android:contentDescription="Your rundown" />
+        <ImageView android:id="@+id/mic" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/bar_mic"
+            android:background="@drawable/bar_dot" android:contentDescription="Talk to Nyx" />
+    </LinearLayout>
+    <ImageView android:id="@+id/nyx" android:layout_width="60dp" android:layout_height="60dp" android:layout_gravity="center_vertical|start"
+        android:layout_marginStart="17dp" android:src="@drawable/bar_nyx" android:importantForAccessibility="no" />
+</FrameLayout>

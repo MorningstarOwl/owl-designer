@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_about">Tap Nyx and start talking.</string>
+    <string name="bar_about">Type to Nyx, talk to her, find a place or get your rundown.</string>
 </resources>

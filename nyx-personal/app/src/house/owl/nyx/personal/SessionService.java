@@ -44,7 +44,10 @@ public final class SessionService extends VoiceInteractionSessionService {
         public void onShow(Bundle args, int flags) {
             super.onShow(args, flags);
             String words = args == null ? null : args.getString("words"), tell = args == null ? null : args.getString("tell");
+            String how = args == null ? null : args.getString("how");
             if (tell != null) panel.told(tell);
+            else if (Bar.TYPE.equals(how)) panel.type(SystemClock.elapsedRealtime());
+            else if (Bar.FIND.equals(how)) panel.find(SystemClock.elapsedRealtime());
             else if (args != null && args.getBoolean("called")) panel.called(SystemClock.elapsedRealtime());
             else if (words == null) panel.start(SystemClock.elapsedRealtime());
             else panel.given(words);

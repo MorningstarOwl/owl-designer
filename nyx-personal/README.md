@@ -132,6 +132,17 @@ are written in short sentences, and her mouth waits for the sound. Names her dic
 Two by two on the home screen: `Widget.java`, `res/layout/widget.xml`, picture from `app/tools/widget-art.py`. A tap opens `TalkActivity`, which
 shows nothing and brings her up listening, like the side button. It holds nothing of Grace's. Setup has "Put her on your home screen".
 
+### Her bar on the home screen
+
+`Bar` is a four by one widget in place of Google's search bar: tap it to type, or use its map pin (she asks what to look
+for), sun (the rundown) or microphone. Samsung's home screen only puts Google's widget in the spot above the dock (the
+override is read on Samsung's test phones only), so hers takes a row of icons, on the one page it is on. Google's goes away under Home
+screen settings > Show search on Home screen > Search. Samsung gives a low row about 64 dp, hence the two sizes.
+
+When you type, she answers in writing, without voice or microphone, and the box stays for an answer or the next request;
+tapping her or the microphone goes back to talking. For tests: `ShellReceiver --es how type` or `find`, and `--es aloud`
+together with `--es how find` for a spoken place.
+
 ## Phase 3: Hermes (started 2026-12-24)
 
 What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl. Grace approved the house on 2026-12-24,
