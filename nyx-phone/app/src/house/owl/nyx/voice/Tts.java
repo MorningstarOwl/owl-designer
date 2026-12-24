@@ -592,14 +592,22 @@ public final class Tts {
         }
     }
 
+    /**
+     * On a phone someone carries (nyx-personal) she plays as an assistant does: at its volume, through the headset or
+     * the car if there is one. The bedroom phone leaves this off: loudspeaker, on the echo canceller's path.
+     */
+    public static volatile boolean carried;
+
     private AudioTrack track() {
-        AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+        AudioAttributes attrs = new AudioAttributes.Builder().setUsage(carried
+                        ? AudioAttributes.USAGE_ASSISTANT : AudioAttributes.USAGE_VOICE_COMMUNICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         AudioFormat fmt = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                 .setSampleRate(PLAY_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
         int min = AudioTrack.getMinBufferSize(PLAY_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT);
         AudioTrack t = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(fmt)
                 .setBufferSizeInBytes(Math.max(min, PLAY_RATE * 4 / 5)).setTransferMode(AudioTrack.MODE_STREAM).build();
+        if (carried) return t;
         // voice-communication audio goes to the earpiece unless told otherwise
         AudioManager am = ctx.getSystemService(AudioManager.class);
         for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
@@ -609,6 +617,21 @@ public final class Tts {
             }
         }
         return t;
+    }
+
+    /** Gives her voice's memory back (nyx-personal, when she has been quiet a while); load() brings it back. */
+    public void unload() {
+        synchronized (speakLock) {
+            synchronized (this) {
+                if (!state.equals("ready")) return;
+                OfflineTts old = tts;
+                tts = null;
+                state = "off";
+                fillers = new java.util.HashMap<>();
+                acks = new float[0][];
+                if (old != null) old.release();          // not while the load thread makes an ack with it
+            }
+        }
     }
 
     /** Reloads with n threads (a test: which cores ONNX Runtime lands on matters on the 8 Gen 2). */
