@@ -167,6 +167,16 @@ TTS = os.environ.get("OWL_VOICE_TTS") or ""                                 # ho
 TTS_VOICE = os.environ.get("OWL_VOICE_TTS_VOICE") or ""
 ENGINE_URL = f"http://127.0.0.1:{os.environ.get('OWL_DSP_PORT') or 8362}"  # this engine (the Sound player's controls)
 WAKE_ENGINE = (os.environ.get("OWL_VOICE_WAKE_ENGINE") or "local").lower()   # local (on this box) | ha (HA's wake stage)
+# The detector fires a moment after the wake word ends, and somebody who runs straight on ("Hey Nyx, stop") has begun the
+# command by then: "stop" reached speech to text as "top", "snooze for" as "news for" (2026-12-23). So the last moment
+# of the mic before the detection goes to HA first. Not more than that: 0.6 s brings the end of her name along, and
+# "Hey Nyx, stop" comes back as "Next, stop".
+PREROLL_S = max(0.0, min(2.0, float(os.environ.get("OWL_VOICE_PREROLL") or 0.3)))
+# While an alarm rings the wake word needs only this score (microWakeWord): the music's echo costs recall. Measured with
+# 5 Piper voices over alarm-africa.mp3's residue: 57-60 % heard at 0.95, 81-86 % at 0.7, 97-99 % at 0.6. The alarm sounds
+# themselves score 0.14 at most; non-stop speech wakes her about twice in ten minutes at 0.6, and that only snoozes.
+RING_CUTOFF = float(os.environ.get("OWL_VOICE_RING_CUTOFF") or 0.6)
+PREROLL_BYTES = int(PREROLL_S * MIC_RATE) * MIC_CH * MIC_WIDTH
 WAKE_THRESHOLD = float(os.environ.get("OWL_VOICE_WAKE_THRESHOLD") or 0.5)      # openWakeWord's default, as HA's add-on
 WAKE_REFRACTORY_S = 2.0
 DEFAULT_WAKE_MODEL = os.environ.get("OWL_VOICE_WAKE_MODEL") or "hey_mycroft"
@@ -590,11 +600,13 @@ class LocalWake:
             else:
                 yield from self.model.process_streaming(feats)
 
-    def process(self, pcm):
+    def process(self, pcm, cutoff=None):
+        """cutoff: a lower bar for this chunk than the model's own (an alarm is ringing)."""
+        bar = self.threshold if cutoff is None else min(self.threshold, cutoff)
         hit = False
         for p in self._probs(pcm):
             self.peak = max(self.peak, p)
-            if p > self.threshold and time.monotonic() - self.last >= WAKE_REFRACTORY_S:
+            if p > bar and time.monotonic() - self.last >= WAKE_REFRACTORY_S:
                 self.last, self.score, hit = time.monotonic(), p, True
         return hit
 
@@ -624,10 +636,10 @@ class WakeSet:
         for d in self.dets:
             d.reset()
 
-    def process(self, pcm):
+    def process(self, pcm, cutoff=None):
         self.hit = None
         for d in self.dets:
-            if d.process(pcm) and self.hit is None:
+            if d.process(pcm, cutoff) and self.hit is None:
                 self.hit = d
         return self.hit is not None
 
@@ -1380,6 +1392,7 @@ class Voice(threading.Thread):
                     self.wake_model, self.wake_model_2 = DEFAULT_WAKE_MODEL, NO_WAKE_MODEL
                 return
         if self._play is not None:
+            self._pre = b""                 # her own voice is no part of the next command
             return
         if self.state in ("processing", "responding"):
             # A run is in flight (command sent, reply not back yet). A wake word now would start a new run, and HA
@@ -1387,12 +1400,23 @@ class Voice(threading.Thread):
             # repeated the wake word 2 s after the command; run 1 died mid-STT, run 2 never got audio). The watchdog
             # ends a run with no reply after RUN_TIMEOUT_S, so this cannot lock the wake word out for longer.
             self._wake_stale = True
+            self._pre = b""
             return
         if getattr(self, "_wake_stale", False):
             self._wake_stale = False
             det.reset()                    # don't score across the gap
-        if det.process(buf):
-            self._local_detected(det)
+        self._pre = (getattr(self, "_pre", b"") + buf)[-PREROLL_BYTES:] if PREROLL_BYTES else b""
+        if det.process(buf, RING_CUTOFF) if self._ringing() else det.process(buf):
+            pre, self._pre = self._pre, b""
+            self._local_detected(det, pre)
+
+    def _ringing(self):
+        """An alarm sounds in this room now: the hub's Sound player (alarm_ringing, set by the server) or a timer."""
+        alarm, hub = getattr(self, "_alarm", None), getattr(self, "alarm_ringing", None)
+        try:
+            return bool((alarm is not None and alarm.ringing()) or (hub is not None and hub()))
+        except Exception:
+            return False
 
     def _tap_ok(self):
         """In wake-word mode (lock held): True when a tap may start a command run now, a result dict when there is
@@ -1419,7 +1443,7 @@ class Voice(threading.Thread):
             raise RuntimeError(self.last_error or "could not start the run")
         return {"ok": True, "state": "listening", "run": self.runs, "via": "wake"}
 
-    def _local_detected(self, det):
+    def _local_detected(self, det, pre=b""):
         det = getattr(det, "hit", None) or det      # a WakeSet: the model that heard its word
         if settling(self):
             self._log("wake word heard while the cancelled run is still finishing: ignored (say it again)")
@@ -1427,10 +1451,11 @@ class Voice(threading.Thread):
         with self.lock:
             self.wake_detections += 1
         self._log(f"wake word {det.id!r} heard on this device (score {det.score:.2f}); streaming the command to HA")
-        self._start_command(det.id)
+        self._start_command(det.id, pre)
 
-    def _start_command(self, name):
-        """Wake-word mode: switch the pump to the command phase and start HA's pipeline at speech to text."""
+    def _start_command(self, name, pre=b""):
+        """Wake-word mode: switch the pump to the command phase and start HA's pipeline at speech to text, with the
+        moment of mic before the detection first (`pre`; a tap has none)."""
         now = time.time()
         with self.lock:
             self.run_started = now
@@ -1442,6 +1467,9 @@ class Voice(threading.Thread):
             self._send("run-pipeline", {"start_stage": "asr", "end_stage": "tts", "restart_on_end": False,
                                         "snd_format": {"rate": 22050, "width": 2, "channels": 1}})
             self._send("audio-start", {"rate": MIC_RATE, "width": MIC_WIDTH, "channels": MIC_CH, "timestamp": 0})
+            for k in range(0, len(pre), CHUNK):
+                self._send("audio-chunk", {"rate": MIC_RATE, "width": MIC_WIDTH, "channels": MIC_CH, "timestamp": 0},
+                           pre[k:k + CHUNK])     # a burst longer than AUDIO_BACKLOG: never droppable
         except ConnectionError as e:
             self._phase = "wake"
             self._set(last_error=f"wake word heard but HA is not connected ({e})")

@@ -137,6 +137,7 @@ class Player:
     def __init__(self, dep, library, log=print, on_change=None):
         self.dep, self.lib, self.log, self.on_change = dep, library, log, on_change
         self.lock = threading.Lock()
+        self.ended = {}                   # block id -> when it last went quiet (a "stop" said just after is about it)
         self.playing = {}                 # block id -> {"p": Popen, "sound", "since", "loop", "stop": Event}
 
     def _block(self, bid):
@@ -234,7 +235,14 @@ class Player:
         with self.lock:
             return {bid: {"sound": r["sound"], "since": r["since"], "loop": r["loop"]} for bid, r in self.playing.items()}
 
+    def quiet_since(self):
+        """{block id: when it last went quiet}, for the blocks that are quiet now."""
+        with self.lock:
+            return {bid: t for bid, t in self.ended.items() if bid not in self.playing}
+
     def _changed(self, bid, playing, source):
+        if not playing:
+            self.ended[bid] = time.time()
         if self.on_change:
             try:
                 self.on_change(bid, playing, source)

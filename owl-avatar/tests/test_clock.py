@@ -43,8 +43,8 @@ class Words(unittest.TestCase):
 
     def test_answers(self):
         for want, ts in (("snooze", ("Snooze.", "Snooze for twenty minutes", "Five more minutes", "snooze for half an hour",
-                                     "It's news for twenty minutes", "Not yet", "snooze for twenty-five minutes")),
-                         ("stop", ("Stop.", "Turn off the alarm", "Stop the alarm, please", "Shut up", "It's up!")),
+                                     "It's news for twenty minutes", "Snews for 20 minutes.", "Not yet", "snooze for twenty-five minutes")),
+                         ("stop", ("Stop.", "Turn off the alarm", "Stop the alarm, please", "Shut up", "It's up!", "Top.")),
                          ("up", ("I'm up.", "Okay, I'm awake", "I am up now")),
                          (None, ("Stop the music", "Turn off the lights", "I'm up for a movie", "What's snooze?"))):
             for t in ts:

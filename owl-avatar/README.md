@@ -184,6 +184,10 @@ The screen acts on the engine's transcript itself; her brain hears the same sent
 `profiles/nyx.SOUL.md`). Setting and changing alarms by voice is her brain's: wiseowl-local 2.4.0's `timer_set` (repeating:
 a cron schedule) and `timer_adjust` (change, off, on, skip the next ring; hermes-timers' `POST /api/jobs/ID/skip`).
 
+Her brain can't hear the alarm, and once answered "stop" by turning the TV off. So when a sentence is only such a word
+and the hub's alarm rings or went quiet in the last minute (`quiet_since` in `GET /api/dsp/sounds`), wiseowl-local
+2.5.0 (`tools/alarm_words.py`) tells her what it was about and refuses every tool call of that turn.
+
 `python3 -m unittest discover -s tests` checks the rules (it needs pygame, no screen, and rings nothing); `--shots` writes
 `alarm-clock*.png`; the command file takes `clock on|off|split`.
 

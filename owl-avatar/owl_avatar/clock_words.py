@@ -40,12 +40,12 @@ _SNOOZE = re.compile(
     _LEAD + r"(?:snooze(?: it| the alarm| that| my alarm)?(?: for)?(?: another)?"
     r"(?: (?:[\w-]+|an|half an|[\w-]+ [\w-]+) (?:more )?(?:minutes?|hours?))?"
     r"|(?:(?:just|give me|a few|five|ten|nine|\d+|some)[ ]*)+more (?:minutes|time)|let me sleep(?: in)?|not yet"
-    r"|(?:it's |s )?(?:news|snoozed|snows|sneeze) for (?:another )?[\w-]+ (?:more )?minutes)" + _TAIL)
+    r"|(?:it's |s )?(?:news|snews|snoozed|snows|sneeze) for (?:another )?[\w-]+ (?:more )?minutes)" + _TAIL)
 _STOP = re.compile(
     _LEAD + r"(?:(?:stop|cancel|dismiss|end|kill|silence|turn off|shut off)"
     r"(?: (?:it|that|the alarm|my alarm|this alarm|alarm))?|turn (?:it|that|the alarm|my alarm) off|shut up|quiet|"
     r"be quiet|hush|enough|that's enough|alarm off|off"
-    r"|(?:it's |its )(?:up|stop|top))" + _TAIL)               # "Stop." as it's sometimes heard over the music
+    r"|top|(?:it's |its )(?:up|stop|top))" + _TAIL)           # "Stop." as it's sometimes heard over the music
 
 _ONES = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
