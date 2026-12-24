@@ -1,0 +1,316 @@
+package house.owl.nyx.personal;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+import house.owl.nyx.brain.HermesWords;
+
+/**
+ * Her big brain: the Hermes agent `nyx-phone` on WiseOwl, always through https://nyx.schumannmedia.net, at home too, so
+ * her key never crosses anyone's Wi-Fi in the clear. What leaves the phone: the words you said, the date and the time.
+ * Never a message, a contact, your calendar or where you are. Each one is kept in files/sent.jsonl for you to read.
+ */
+final class Hermes {
+    static final String PASS_ID = "hermes_pass_id", PASS = "hermes_pass", KEY = "hermes_key";
+    static final String URL_ = "https://nyx.schumannmedia.net/p/nyx-phone/v1/responses";
+    private static final long KEEP_MS = 5 * 60_000, TOTAL_MS = 90_000, KEEP_LOG = 500_000;
+    private static final ExecutorService many = Executors.newCachedThreadPool();
+    private static final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    /** A relay on the connected computer; only ever on the emulator. */
+    private static volatile String pretend;
+    /** The conversation has read something from the web: a word to the house starts a new one, so no page can speak to the house. */
+    private static boolean web;
+    private static String last;
+    private static long lastAt;
+
+    /** `error` is null, or "offline", "key" (pass or key refused), "slow", "model" (it answered with an error). */
+    record Answer(HermesWords.Reply reply, Models.Model model, String error) {
+    }
+
+    interface Listener {
+        /** She is looking something up: "searx_search", "read_webpage", "get_weather"… */
+        void doing(String tool);
+
+        void got(Answer a);
+    }
+
+    /** A question on its way; `stop` hangs up. */
+    static final class Call {
+        private volatile HttpURLConnection h;
+        private volatile boolean stopped;
+
+        void stop() {
+            stopped = true;
+            HttpURLConnection x = h;
+            if (x != null) many.execute(x::disconnect);
+        }
+    }
+
+    private Hermes() {
+    }
+
+    static void pretend(String url) {
+        if (Build.HARDWARE.equals("ranchu")) pretend = url.isEmpty() ? null : url;
+    }
+
+    static boolean ready(Context c) {
+        return pretend != null || Keys.has(c, KEY) && Keys.has(c, PASS) && Keys.has(c, PASS_ID);
+    }
+
+    /** Is the last answer recent enough for "and tomorrow?" to be about it? */
+    static synchronized boolean talking() {
+        return last != null && SystemClock.elapsedRealtime() - lastAt < KEEP_MS;
+    }
+
+    static synchronized void forget() {
+        last = null;
+    }
+
+    /** The house listens only while this is true; phone-guard on WiseOwl reads it. A phone without a PIN is never "unlocked". */
+    private static boolean unlocked(Context c) {
+        android.app.KeyguardManager k = c.getSystemService(android.app.KeyguardManager.class);
+        return k.isDeviceSecure() && !k.isKeyguardLocked() && !k.isDeviceLocked();
+    }
+
+    static Call ask(Context c, String heard, Listener l) {
+        Context app = c.getApplicationContext();
+        Call call = new Call();
+        Models.Model m = Models.now(app);
+        many.execute(() -> {
+            long t0 = SystemClock.elapsedRealtime();
+            long[] first = {-1};
+            Answer a = ask(app, heard, m, l, call, first);
+            if (call.stopped) return;
+            Journal.put(app, "hermes", "model", m.id(), "error", a.error, "first_ms", first[0], "ms", SystemClock.elapsedRealtime() - t0, "action", a.reply != null && a.reply.action() != null);
+            main.post(() -> {
+                if (!call.stopped) l.got(a);
+            });
+        });
+        return call;
+    }
+
+    private static HttpURLConnection post(String to) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(to != null ? to : URL_).openConnection();
+        h.setConnectTimeout(5_000);
+        h.setReadTimeout(30_000);                         // it sends a sign of life every ten seconds
+        h.setInstanceFollowRedirects(false);              // a refused pass is a redirect to a login page
+        h.setRequestMethod("POST");
+        h.setDoOutput(true);
+        h.setRequestProperty("Content-Type", "application/json");
+        return h;
+    }
+
+    /** Puts her pass and key on the request; false when one is missing. */
+    private static boolean let(Context c, HttpURLConnection h) {
+        String key = Keys.get(c, KEY), id = Keys.get(c, PASS_ID), pass = Keys.get(c, PASS);
+        if (key == null || id == null || pass == null) return false;
+        h.setRequestProperty("Authorization", "Bearer " + key);
+        h.setRequestProperty("CF-Access-Client-Id", id);
+        h.setRequestProperty("CF-Access-Client-Secret", pass);
+        return true;
+    }
+
+    /**
+     * One message for the door plugin on WiseOwl, which answers it before any model. `note` is what "What went to Hermes" shows.
+     * Anything but its own JSON (no plugin, say) is an exception. Not on the main thread.
+     */
+    static JSONObject door(Context c, String message, String note) throws IOException, JSONException {
+        String to = pretend;
+        HttpURLConnection h = post(to);
+        try {
+            if (to == null && !let(c, h)) throw new IOException("no key");
+            Models.Model home = Models.all(c).get(0);
+            if (note != null) sent(c, note, home);
+            h.getOutputStream().write(new JSONObject().put("input", message).put("store", false).put("provider", home.provider()).put("model", home.id()).toString().getBytes(StandardCharsets.UTF_8));
+            if (h.getResponseCode() != 200) throw new IOException("answer " + h.getResponseCode());
+            JSONArray out = new JSONObject(new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).getJSONArray("output");
+            for (int i = 0; i < out.length(); i++) {
+                JSONArray parts = out.getJSONObject(i).optJSONArray("content");
+                if (parts != null && parts.length() > 0) return new JSONObject(parts.getJSONObject(0).getString("text"));
+            }
+            throw new IOException("no answer");
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    /**
+     * Work on your email for WiseOwl's own model, through the plugin phone-mail and never through the agent: sealed here, opened only there,
+     * so the tunnel, Hermes and what it stores hold nothing readable. Not on the main thread.
+     */
+    static JSONObject mail(Context c, JSONObject work, String note) throws IOException, JSONException {
+        long t0 = SystemClock.elapsedRealtime();
+        String id = door(c, "[[mail start " + Seal.up(c, work.toString()) + "]]", "[email] " + note + ", encrypted, for WiseOwl's own model").optString("id");
+        if (!id.matches("[\\w-]{10,40}")) throw new IOException("mail refused");
+        while (SystemClock.elapsedRealtime() - t0 < TOTAL_MS) {
+            JSONObject a = door(c, "[[mail get " + id + "]]", null);
+            if (a.optBoolean("wait")) continue;                       // the plugin already took its time before saying so
+            if (!a.has("box")) throw new IOException("mail " + a.optString("error"));
+            Journal.put(c, "mail worked on", "do", work.optString("do"), "ms", SystemClock.elapsedRealtime() - t0);
+            return new JSONObject(Seal.down(c, a.getString("box")));
+        }
+        throw new IOException("mail slow");
+    }
+
+    static void background(Runnable r) {
+        many.execute(r);
+    }
+
+    private static Answer ask(Context c, String heard, Models.Model m, Listener l, Call call, long[] first) {
+        String words = HermesWords.safe(heard), to = pretend;
+        String before;
+        synchronized (Hermes.class) {
+            before = talking() && !(web && HermesWords.house(heard) != null) ? last : null;
+            if (before == null) web = false;
+        }
+        ScheduledFuture<?> dog = null;
+        boolean[] late = {false};
+        long t0 = SystemClock.elapsedRealtime();
+        try {
+            JSONObject q = new JSONObject().put("input", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("'[phone:' EEEE, d MMMM yyyy, h:mm a zzz", Locale.US)) + (unlocked(c) ? "; unlocked]\n" : "]\n") + words)
+                    .put("stream", true).put("provider", m.provider()).put("model", m.id()).put("model_options", new JSONObject().put("reasoning_effort", "low"));
+            if (before != null) q.put("previous_response_id", before);
+            HttpURLConnection h = call.h = post(to);
+            if (call.stopped) return new Answer(null, m, "offline");
+            h.setRequestProperty("Accept", "text/event-stream");
+            h.setRequestProperty("User-Agent", "Nyx");
+            if (to == null && !let(c, h)) return new Answer(null, m, "key");
+            dog = clock.schedule(() -> {
+                late[0] = true;
+                h.disconnect();
+            }, TOTAL_MS, TimeUnit.MILLISECONDS);
+            sent(c, words, m);
+            h.getOutputStream().write(q.toString().getBytes(StandardCharsets.UTF_8));
+            int code = h.getResponseCode();
+            if (code != 200) {
+                Journal.put(c, "hermes refused", "code", code);
+                // an old answer it has thrown away: start over, once
+                if (code == 404 && before != null) {
+                    forget();
+                    return ask(c, heard, m, l, call, first);
+                }
+                return new Answer(null, m, code == 401 || code == 403 || code / 100 == 3 ? "key" : code >= 502 ? "offline" : "model");
+            }
+            StringBuilder text = new StringBuilder();
+            String id = null, bad = null;
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), StandardCharsets.UTF_8))) {
+                for (String s; (s = r.readLine()) != null; ) {
+                    if (!s.startsWith("data: ") || s.endsWith("[DONE]")) continue;
+                    JSONObject o = new JSONObject(s.substring(6));
+                    switch (o.optString("type")) {
+                        case "response.output_text.delta" -> {
+                            if (first[0] < 0) first[0] = SystemClock.elapsedRealtime() - t0;
+                            text.append(o.optString("delta"));
+                        }
+                        case "response.output_item.added" -> {
+                            JSONObject item = o.optJSONObject("item");
+                            if (item != null && item.optString("type").equals("function_call")) {
+                                String tool = item.optString("name");
+                                if (tool.equals("searx_search") || tool.equals("read_webpage")) synchronized (Hermes.class) {
+                                    web = true;
+                                }
+                                // what it wrote before looking something up isn't the answer
+                                text.setLength(0);
+                                main.post(() -> {
+                                    if (!call.stopped) l.doing(tool);
+                                });
+                            }
+                        }
+                        case "response.completed", "response.failed", "response.incomplete" -> {
+                            JSONObject e = o.optJSONObject("response");
+                            if (e == null) break;
+                            id = e.optString("id", null);
+                            JSONObject err = e.optJSONObject("error"), use = e.optJSONObject("usage");
+                            if (err != null || o.optString("type").endsWith("failed")) bad = "model";
+                            if (use != null) Models.used(c, m, use.optLong("input_tokens"), use.optLong("output_tokens"));
+                        }
+                        default -> {
+                        }
+                    }
+                }
+            }
+            if (bad != null || text.toString().isBlank()) return new Answer(null, m, late[0] ? "slow" : "model");
+            synchronized (Hermes.class) {
+                last = id;
+                lastAt = SystemClock.elapsedRealtime();
+            }
+            return new Answer(HermesWords.reply(text.toString()), m, null);
+        } catch (IOException e) {
+            if (!call.stopped) Journal.put(c, "hermes failed", "error", e.getClass().getSimpleName());
+            return new Answer(null, m, late[0] || e instanceof java.net.SocketTimeoutException && first[0] < 0 && SystemClock.elapsedRealtime() - t0 > 10_000 ? "slow" : "offline");
+        } catch (JSONException | RuntimeException e) {
+            Journal.put(c, "hermes failed", "error", e.getClass().getSimpleName());
+            return new Answer(null, m, "model");
+        } finally {
+            if (dog != null) dog.cancel(false);
+            if (call.h != null) call.h.disconnect();
+        }
+    }
+
+    // ------------------------------------------------------------------ what was sent, for you to read
+
+    private static synchronized void sent(Context c, String words, Models.Model m) {
+        File f = new File(c.getFilesDir(), "sent.jsonl");
+        try {
+            if (f.length() > KEEP_LOG) {
+                List<String> all = Files.readAllLines(f.toPath());
+                Files.write(f.toPath(), all.subList(all.size() / 2, all.size()));
+            }
+            try (FileWriter w = new FileWriter(f, StandardCharsets.UTF_8, true)) {
+                w.write(new JSONObject().put("at", LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString()).put("model", m.name()).put("where", m.where()).put("words", words) + "\n");
+            }
+        } catch (IOException | JSONException e) {
+            Journal.put(c, "sent list not kept", "error", e.getClass().getSimpleName());
+        }
+    }
+
+    /** The newest first. */
+    static synchronized String sent(Context c, int n) {
+        StringBuilder b = new StringBuilder();
+        try {
+            List<String> all = Files.readAllLines(new File(c.getFilesDir(), "sent.jsonl").toPath());
+            for (int k = all.size() - 1; k >= 0 && n-- > 0; k--) {
+                JSONObject o = new JSONObject(all.get(k));
+                b.append(LocalDateTime.parse(o.getString("at")).format(DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US))).append(" · ").append(o.getString("model"))
+                        .append(o.getString("where").equals("home") ? " on WiseOwl" : " in the cloud").append('\n').append(o.getString("words")).append("\n\n");
+            }
+        } catch (IOException | JSONException e) {
+            // nothing sent yet
+        }
+        return b.toString().strip();
+    }
+
+    static synchronized void clearSent(Context c) {
+        //noinspection ResultOfMethodCallIgnored
+        new File(c.getFilesDir(), "sent.jsonl").delete();
+    }
+}

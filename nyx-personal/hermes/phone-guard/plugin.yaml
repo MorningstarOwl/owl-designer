@@ -1,0 +1,7 @@
+name: phone-guard
+version: 1.0.0
+description: "The personal Nyx's house rules, in code: house commands only while the phone says it is unlocked, never a lock, and never in a turn that read the web."
+kind: standalone
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call

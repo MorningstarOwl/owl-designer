@@ -1,0 +1,103 @@
+# Phase 1's exam: what is said <TAB> what should happen. Written before the rules (2026-12-24). NOW is Thursday 2026-12-24, 3:00 AM.
+Set a timer for ten minutes	timer set 600
+Timer for 45 seconds.	timer set 45
+Can you set a 20 minute timer?	timer set 1200
+Start a timer for an hour and a half	timer set 5400
+Hey Nyx, set a pasta timer for nine minutes	timer set 540
+Give me five minutes on the clock	timer set 300
+Count down from 30 seconds	timer set 30
+Remind me in 15 minutes to check the oven	timer set 900
+Set a timer for two and a half minutes	timer set 150
+Set a timer	timer need_time
+How much time is left on my timer?	timer show
+Cancel the timer	timer show
+Pause my timer	timer show
+Set an alarm for 7 AM	alarm set 07:00
+Wake me up at 6:30	alarm set 06:30
+Set an alarm for quarter past eight in the morning	alarm set 08:15
+Set an alarm for 9 PM tonight	alarm set 21:00
+Wake me up every weekday at 6	alarm set 06:00 days=31
+Set an alarm for 10 on weekends	alarm set 10:00 days=96
+I need to get up at five forty five	alarm set 05:45
+Wake me in twenty minutes	alarm set +1200
+Set an alarm	alarm need_time
+What time is my alarm set for?	alarm list
+Do I have any alarms?	alarm list
+Turn off my 7 AM alarm	alarm cancel 07:00
+Cancel my alarm	alarm cancel
+Snooze	alarm snooze
+What time is it?	time
+What's today's date?	time
+What day is it	time
+How much battery do I have left?	battery
+Is my phone charged?	battery
+Turn on the flashlight	flashlight on
+Flashlight off	flashlight off
+I need some light	flashlight on
+Turn the volume up	volume up
+Turn it down a bit	volume down
+Set the volume to 40 percent	volume 40
+Mute the phone	volume 0
+Volume all the way up	volume 100
+Pause the music	media pause
+Stop the music	media pause
+Pause	media pause
+Resume	media play
+Play	media play
+Skip this song	media next
+Next track please	media next
+Go back a song	media previous
+Play some jazz	play some jazz
+Play Fleetwood Mac on Spotify	play fleetwood mac @spotify
+Put on my workout playlist	play my workout playlist
+Play music	media play
+Open Spotify	open spotify
+Launch the camera	open camera
+Open up my calendar	open calendar
+Start YouTube	open youtube
+Pull up Google Photos	open google photos
+Can you open the settings app?	open settings
+Go to Instagram	open instagram
+Open Chrome please	open chrome
+Bring up the calculator	open calculator
+Call Mom	call mom
+Call Sam Lee on speaker	call sam lee speaker
+Phone my dentist	call my dentist
+Give Rachel a call	call rachel
+Can you ring Uncle Bob	call uncle bob
+Dial 555 0142	call 5550142
+Call 1-800-555-0199	call 18005550199
+Call Alex mobile	call alex mobile
+Call Dad at work	call dad work
+Get Jamie on the phone	call jamie
+Call 911	call 911
+Make a phone call to Grandma	call grandma
+Find tacos near me	find tacos
+Find me a coffee shop	find coffee shop
+Where's the nearest gas station?	find gas station
+Is there a pharmacy nearby?	find pharmacy
+Any good sushi places around here?	find good sushi places
+Show me Italian restaurants in Salt Lake City	find italian restaurants in salt lake city
+I'm hungry for pizza	find pizza
+Search for a hardware store	find hardware store
+Look up Target on the map	find target
+Where can I get my car washed?	find car wash
+What's a good place for breakfast	find breakfast
+Where is the Natural History Museum	find natural history museum
+Take me home	navigate home
+Navigate to the airport	navigate airport
+Directions to 12 Main Street	navigate 12 main street
+How do I get to Costco?	navigate costco
+Drive to work	navigate work
+Take me to the nearest gas station	navigate nearest gas station
+Get me walking directions to the library	navigate library walking
+Bike to Liberty Park	navigate liberty park bicycling
+Let's go to Trader Joe's	navigate trader joe's
+I want to go to the post office	navigate post office
+Never mind	stop
+Stop	stop
+Thanks, that's all	stop
+Tell me a joke	chat
+How are you feeling today?	chat
+What's the capital of France?	chat
+Who won the game last night?	not_yet

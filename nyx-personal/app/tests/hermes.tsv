@@ -1,0 +1,101 @@
+# Phone or Hermes? Phase 3's hundred. Nothing is done or sent: tests/hermes.py
+what's the capital of Mongolia	hermes
+why do cats purr	hermes
+how long do I boil an egg	hermes
+who won the last Formula One race	hermes
+what's the weather tomorrow	hermes
+do I need an umbrella today	hermes
+is it going to snow this weekend	hermes
+explain quantum computing like I'm five	hermes
+write me a haiku about owls	hermes
+what's a good substitute for buttermilk	hermes
+how do you say thank you in Japanese	hermes
+tell me a story about a dragon	hermes
+what should I make for Christmas dinner	hermes
+who is the governor of Utah	hermes
+what's the news today	hermes
+did the Jazz win last night	hermes
+how many ounces are in a gallon	hermes
+convert 350 Fahrenheit to Celsius	hermes
+what movies are coming out in January	hermes
+search the web for sourdough recipes	hermes
+look up the best hiking boots	hermes
+give me a gift idea for my brother	hermes
+help me think of a name for a black cat	hermes
+what's the tallest mountain in Utah	hermes
+who wrote Pride and Prejudice	hermes
+how do I get red wine out of a carpet	hermes
+is it safe to eat raw cookie dough	hermes
+what does ephemeral mean	hermes
+translate good morning into Spanish	hermes
+recommend a good fantasy book	hermes
+what time is it in Tokyo	hermes
+how old is Harrison Ford	hermes
+when is Easter next year	hermes
+what's the price of gold	hermes
+summarize the plot of Hamlet	hermes
+how do I tie a bow tie	hermes
+remember that I'm allergic to walnuts	hermes
+what's nine times seventeen	hermes
+why is my sourdough so dense	hermes
+which is healthier, butter or margarine	hermes
+tell me a joke	hermes
+I had a rough day	hermes
+do you like rice balls	hermes
+what are you wearing	hermes
+define serendipity	hermes
+what's the population of Denver	hermes
+how far is the moon	hermes
+can dogs eat grapes	hermes
+who sings Dancing Queen	hermes
+compare the Galaxy S25 Edge and the Pixel 11	hermes
+set a timer for ten minutes	timer
+wake me up at seven tomorrow morning	alarm
+what time is it	time
+what's my battery at	battery
+should I charge my phone	battery
+turn on the flashlight	flashlight
+turn it up a bit	volume
+I can't hear a word	volume
+skip this song	media
+pause the music	media
+play some jazz on YouTube Music	play
+open YouTube	open
+call Mom	call
+text Jessica I'm on my way	text
+read my messages	read_messages
+did I miss any texts	read_messages
+what did Mom say	read_messages
+reply saying sounds good	reply
+what's on my calendar tomorrow	calendar
+am I free Friday at three	calendar
+schedule lunch with Sam Tuesday at noon	calendar
+how packed is my Thursday	calendar
+when is my dentist appointment	calendar
+cancel my three o'clock	calendar
+what's Jessica's number	contact
+find tacos near me	find
+what's for dinner nearby	find
+where's the closest gas station	find
+is Costco open on Christmas	find
+what time does Target close	find
+I'm dying for a smoothie	find
+take me to the airport	navigate
+how do I get home	navigate
+directions to the library	navigate
+never mind	stop
+that's all thanks	stop
+turn off the kitchen lights	house
+lock the front door	lock
+set the thermostat to 68	house
+use Haiku	model
+switch to the WiseOwl model	model
+which model are you using	model
+change your model	model
+Jessica is my sister	learn
+let Emma know I'm running late	text
+any new messages	read_messages
+the cookies come out in 12 minutes	timer
+is there a pharmacy open near me	find
+turn the volume down	volume
+tell Sam I'll be there at six	text

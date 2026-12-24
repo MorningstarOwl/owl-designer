@@ -1,0 +1,183 @@
+package house.owl.nyx.personal;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.speech.RecognitionListener;
+import android.speech.SpeechRecognizer;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+
+import house.owl.nyx.brain.HermesWords;
+import house.owl.nyx.brain.Move;
+import house.owl.nyx.brain.PhoneRules;
+
+/**
+ * Lets the connected computer ask her something, for tests: only the shell and the system hold the DUMP permission this
+ * asks for. A call to a new number and a text still need a tap.
+ */
+public final class ShellReceiver extends BroadcastReceiver {
+    private static String shown(Move m) {
+        return m.json();
+    }
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        String now = i.getStringExtra("now");             // an exam written for one day
+        if (now != null) {
+            java.time.LocalDateTime day = java.time.LocalDateTime.parse(now);
+            long until = android.os.SystemClock.elapsedRealtime() + 15_000;           // and then it is today again
+            PhoneRules.clock = () -> android.os.SystemClock.elapsedRealtime() < until ? day : java.time.LocalDateTime.now();
+        } else PhoneRules.clock = java.time.LocalDateTime::now;
+        String hear = i.getStringExtra("hear");
+        if (hear != null) {
+            // a recording (16 kHz, 16-bit, mono, no header) from files/hear, through her real ears; then as "judge"
+            PendingResult r = goAsync();
+            hear(c, hear, r);
+            return;
+        }
+        if (i.hasExtra("pretend")) Places.pretend(i.getStringExtra("pretend"));           // does nothing on a real phone
+        if (i.hasExtra("hermes")) Hermes.pretend(i.getStringExtra("hermes"));               // nor this
+        if (i.hasExtra("gmail")) Gmail.pretend(i.getStringExtra("gmail"));                  // nor this
+        if (i.hasExtra("offer")) Rundown.offer(c);                                          // the rundown's notification, now
+        if (i.hasExtra("wake")) {                                                           // a recording from files/hear, as if the microphone heard it: she does what it says
+            WakeService.pretend(new File(recordings(c), new File(i.getStringExtra("wake")).getName()));
+            setResultData(WakeService.listening() ? "playing" : "not listening: " + WakeService.why(c));
+            return;
+        }
+        if (i.hasExtra("wrong")) {                                                          // what you marked as wrong
+            setResultData(Trial.mistakes(c).toString());
+            return;
+        }
+        if (i.hasExtra("door")) {
+            // the public half of the door key, for the computer on the cable; it opens nothing by itself
+            String k = Door.key();
+            setResultData(k == null ? "no door key" : "door key " + k + " " + Door.level());
+            return;
+        }
+        String judge = i.getStringExtra("judge");
+        if (judge != null && HermesWords.model(judge) == null && HermesWords.house(judge) != null) {
+            setResultData("rule " + HermesWords.house(judge) + (HermesWords.house(judge).equals("lock") ? " " + HermesWords.door(judge) : ""));
+            return;
+        }
+        if (judge != null) {
+            // what would she do? Nothing is done.
+            Move m = HermesWords.model(judge) != null ? HermesWords.model(judge) : i.hasExtra("route") && HermesWords.first(judge) ? new Move("chat") : PhoneRules.parse(judge);
+            if (!m.tool.equals("chat") || HermesWords.direct(judge) || i.hasExtra("route") && HermesWords.first(judge) || !Mind.get(c).there()) {
+                setResultData("rule " + shown(m));
+                return;
+            }
+            PendingResult r = goAsync();
+            // "route": only phone or Hermes, without making up small talk
+            Mind.get(c).ask(judge, false, i.hasExtra("route"), a -> {
+                r.setResultData("model " + (a.move() != null ? shown(a.move()) : a.text() != null ? "chat {" + a.text() + "}" : a.error() == null ? "chat" : a.error()));
+                r.finish();
+            });
+            return;
+        }
+        String say = i.getStringExtra("say");
+        if (say != null) setResultData(Assistant.ask(say) ? "asked" : "she isn't the phone's assistant");
+    }
+
+    /** Where the test recordings go: the app has to make the folder itself to be able to read it. */
+    static File recordings(Context c) {
+        File f = new File(c.getExternalFilesDir(null), "hear");
+        f.mkdirs();
+        return f;
+    }
+
+    private static void hear(Context c, String name, PendingResult r) {
+        ParcelFileDescriptor[] pipe;
+        try {
+            byte[] all = Files.readAllBytes(new File(recordings(c), new File(name).getName()).toPath());
+            pipe = ParcelFileDescriptor.createPipe();        // the recognizer isn't allowed to read the file itself
+            ParcelFileDescriptor in = pipe[1];
+            new Thread(() -> {
+                try (OutputStream o = new ParcelFileDescriptor.AutoCloseOutputStream(in)) {
+                    for (int at = 0; at < all.length; at += 3200) {        // a tenth of a second at a time, as from a microphone
+                        o.write(all, at, Math.min(3200, all.length - at));
+                        Thread.sleep(100);
+                    }
+                } catch (IOException | InterruptedException e) {
+                    // it had heard enough
+                }
+            }, "nyx-hear").start();
+        } catch (IOException e) {
+            r.setResultData("error no recording");
+            r.finish();
+            return;
+        }
+        ParcelFileDescriptor sound = pipe[0];
+        SpeechRecognizer ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(c.getApplicationContext());
+        ears.setRecognitionListener(new RecognitionListener() {
+            private void end(String s) {
+                r.setResultData(s);
+                r.finish();
+                ears.destroy();
+                try {
+                    sound.close();
+                } catch (IOException e) {
+                    // only a test
+                }
+            }
+
+            private String heard = "", last = "";
+
+            @Override
+            public void onSegmentResults(Bundle b) {
+                heard = (heard + " " + Panel.first(b)).trim();
+                last = "";
+            }
+
+            @Override
+            public void onPartialResults(Bundle b) {
+                last = Panel.first(b);
+            }
+
+            @Override
+            public void onEndOfSegmentedSession() {
+                judge();
+            }
+
+            @Override
+            public void onResults(Bundle b) {
+                String s = Panel.first(b);
+                if (!s.isEmpty()) heard = s;
+                judge();
+            }
+
+            private void judge() {
+                String s = heard.isEmpty() ? last : heard;
+                if (s.isEmpty()) {
+                    end("error nothing heard");
+                    return;
+                }
+                Move m = PhoneRules.parse(s);
+                String head = "heard {" + s + "} ";
+                if (!m.tool.equals("chat") || !Mind.get(c).there()) end(head + "rule " + shown(m));
+                else Mind.get(c).ask(s, false, a -> end(head + "model "
+                        + (a.move() != null ? shown(a.move()) : a.text() != null ? "chat {" + a.text() + "}" : a.error())));
+            }
+
+            @Override
+            public void onError(int code) {
+                if (code == SpeechRecognizer.ERROR_NO_MATCH && !(heard + last).isBlank()) judge();     // as the panel does
+                else end("error recognizer " + code);
+            }
+
+            @Override public void onReadyForSpeech(Bundle b) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float v) {}
+            @Override public void onBufferReceived(byte[] b) {}
+            @Override public void onEndOfSpeech() {}
+
+            @Override public void onEvent(int t, Bundle b) {}
+        });
+        ears.startListening(Panel.request(sound));
+    }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_back" android:foreground="@drawable/widget_touch" android:clipToOutline="true"
+    android:contentDescription="Talk to Nyx">
+    <ImageView android:id="@+id/nyx" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="4dp"
+        android:src="@drawable/widget_nyx" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="10dp" android:background="@drawable/widget_pill" android:drawableStart="@drawable/widget_mic" android:drawablePadding="4dp"
+        android:gravity="center" android:paddingStart="11dp" android:paddingEnd="14dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+        android:maxLines="1" android:text="Ask Nyx" android:textColor="#2B1B33" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+        android:importantForAccessibility="no" />
+</FrameLayout>

@@ -97,8 +97,9 @@ public final class TextNorm {
     private static final Pattern URL = Pattern.compile("\\bhttps?://\\S+|\\bwww\\.\\S+");
     private static final Pattern MD_LINK = Pattern.compile("\\[([^\\]]+)\\]\\([^)]*\\)");
     private static final Pattern TIME = Pattern.compile(
-            "\\b(\\d{1,2}):(\\d{2})(?:\\s*([aApP])\\.?\\s?[mM]\\.?)?(?![\\w:])");
-    private static final Pattern HOUR_AMPM = Pattern.compile("\\b(\\d{1,2})\\s*([aApP])\\.?\\s?[mM]\\b\\.?");
+            "\\b(\\d{1,2}):(\\d{2})(?:\\s*([aApP])(?:\\.\\s?[mM]\\b\\.?|\\s?[mM]\\b))?(?![\\w:])");
+    // the dot of "2 p.m." goes with it; the one after "2 PM" ends the sentence
+    private static final Pattern HOUR_AMPM = Pattern.compile("\\b(\\d{1,2})\\s*([aApP])(?:\\.\\s?[mM]\\b\\.?|\\s?[mM]\\b)");
     private static final Pattern MONEY = Pattern.compile("([$£€])\\s?((?:\\d{1,3}(?:,\\d{3})+|\\d+))(?:\\.(\\d{1,2}))?(\\s?(?:k|K|million|billion)\\b)?");
     private static final Pattern DEGREES = Pattern.compile("(-?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s?°\\s?([FC])?\\b|(-?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s?°");
     private static final Pattern PERCENT = Pattern.compile("(-?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s?%");
@@ -237,6 +238,9 @@ public final class TextNorm {
         return b.toString().replaceAll("\\s+", " ").trim();
     }
 
+    /** Another way to say a word nothing else fits, before it is spelled out; null: none (the bedroom phone). */
+    public static volatile java.util.function.BiFunction<String, Set<String>, String> unknown;
+
     static String fixWord(String w, Set<String> words) {
         String t = w.replaceAll("^['\\-]+|['\\-]+$", "");
         if (t.isEmpty()) return "";
@@ -265,6 +269,8 @@ public final class TextNorm {
             if (words.contains(core.substring(0, i)) && words.contains(core.substring(i)))
                 return core.substring(0, i) + " " + core.substring(i);
         }
+        String named = unknown == null ? null : unknown.apply(t, words);
+        if (named != null) return named;
         // spell it out (letters are all in the dictionary)
         StringBuilder b = new StringBuilder();
         for (char c : core.toCharArray()) {

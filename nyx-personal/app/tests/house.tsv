@@ -1,0 +1,62 @@
+# House or phone? Nothing is done. HermesExam reads it.
+turn off the living room lights	house
+turn on the Christmas tree	house
+turn the kitchen lights off	house
+dim the bedroom lamp to 30 percent	house
+set the thermostat to 68	house
+turn up the heat	house
+turn on the fan	house
+is the thermostat on	house
+what's the thermostat set to	house
+is the dryer done	house
+is the laundry finished	house
+did I leave the lights on	house
+is the back door open	house
+is the garage door open	house
+who's home	house
+is anyone home	house
+what's the temperature in the living room	house
+how warm is it inside	house
+turn off the TV	house
+pause the living room TV	house
+play some jazz in the living room	house
+play music on the bedroom speakers	house
+turn on the sprinklers	house
+turn off everything in the kitchen	house
+Hey Nyx, turn on the porch light please	house
+can you turn off the hallway lights	house
+how's the freezer doing	house
+are the outdoor lights on	house
+lock the front door	lock
+unlock the front door	lock
+is the front door locked	lock
+is the door unlocked	lock
+did I lock the door	lock
+lock up the house	lock
+can you lock the front door please	lock
+turn on the flashlight	-
+turn the volume down	-
+pause	-
+turn it up	-
+set a timer for the dryer for 40 minutes	-
+remind me to turn off the lights at ten	-
+set an alarm for 7 AM	-
+find a lamp store near me	-
+what's the best TV under 500 dollars	-
+how do I fix a dryer that won't heat	-
+how do I unlock a car door	-
+text Sam to lock the door	-
+open the calculator	-
+play some jazz on YouTube Music	-
+is Costco open on Christmas	-
+take me home	-
+call home	-
+what's the temperature tomorrow	-
+how much does a new fridge cost	-
+what time is it	-
+who won the game last night	-
+schedule dinner in the living room tomorrow at 6	-
+turn on do not disturb	-
+read my messages	-
+open the TV app	-
+tell Sam the front door is unlocked	-

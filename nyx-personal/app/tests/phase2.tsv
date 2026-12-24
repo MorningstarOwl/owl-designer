@@ -1,0 +1,111 @@
+# Written while making the rules. Thursday 24 December 2026, 9:30 in the morning.
+# A name she can only end with your contact list ("text Sam check your email") is finished on the phone: Folks.text.
+what's on my calendar today	cal read 2026-12-24
+What's on my calendar tomorrow?	cal read 2026-12-25
+what do I have on Monday	cal read 2026-12-28
+what's my schedule for next Friday	cal read 2027-01-01
+what does my week look like	cal read 2026-12-24..2026-12-27
+what's my day look like tomorrow	cal read 2026-12-25
+do I have anything going on this weekend	cal read 2026-12-26..2026-12-27
+do I have any meetings tomorrow afternoon	cal read 2026-12-25 afternoon
+what are my plans for tonight	cal read 2026-12-24 evening
+anything on Saturday	cal read 2026-12-26
+what's on my calendar next week	cal read 2026-12-28..2027-01-03
+show me my calendar for January 5th	cal read 2027-01-05
+what am I doing on New Year's Eve	cal read 2026-12-31
+what's next on my calendar	cal next
+when's my next meeting	cal next
+what's my next appointment	cal next
+when is my dentist appointment	cal when dentist appointment |
+what time is my meeting with Sam tomorrow	cal when meeting with sam | 2026-12-25
+where is my lunch on Friday	cal when lunch | 2026-12-25
+do I have a dentist appointment next week	cal when dentist appointment | 2026-12-28..2027-01-03
+am I free on Friday	cal free 2026-12-25
+am I free tomorrow at 3	cal free 2026-12-25 15:00
+am I busy Saturday night	cal free 2026-12-26 evening
+do I have time on Tuesday morning	cal free 2026-12-29 morning
+am I free Monday from 2 to 4	cal free 2026-12-28 14:00
+add dentist to my calendar on Friday at 3	cal add Dentist | 2026-12-25 15:00
+Add dentist appointment to my calendar for January 5th at 10:30 AM	cal add Dentist appointment | 2027-01-05 10:30
+schedule lunch with Sam tomorrow at noon	cal add Lunch with Sam | 2026-12-25 12:00
+schedule a meeting with Jessica Smith Monday at 9	cal add Meeting with Jessica Smith | 2026-12-28 09:00
+put soccer practice on my calendar Tuesday from 5 to 6:30	cal add Soccer practice | 2026-12-29 17:00 +90
+put dinner with Mom on the calendar for Sunday at 7	cal add Dinner with Mom | 2026-12-27 19:00
+create an event called Movie Night on Saturday at 8 p.m.	cal add Movie Night | 2026-12-26 20:00
+I have a haircut on Wednesday at 4:15	cal add Haircut | 2026-12-30 16:15
+new appointment Thursday at 2 p.m.	cal add Appointment | 2026-12-24 14:00
+add vacation to my calendar on March 3rd all day	cal add Vacation | 2027-03-03 all day
+book a call with Linda tomorrow at 11 for 30 minutes	cal add Call with Linda | 2026-12-25 11:00 +30
+add an event to my calendar	cal add null |
+schedule a dentist appointment	cal add Dentist appointment |
+add oil change to my calendar the day after tomorrow at 8:30	cal add Oil change | 2026-12-26 08:30
+set up a meeting with the roofers next Tuesday at quarter to four	cal add Meeting with the roofers | 2026-12-29 15:45
+add pick up the cake to my calendar at 5 today	cal add Pick up the cake | 2026-12-24 17:00
+schedule a workshop	cal add Workshop |
+move my dentist appointment to Thursday at 4	cal move dentist appointment | > 2026-12-24 16:00
+move my 3 o'clock to 4	cal move null | 15:00 > 16:00
+reschedule lunch with Sam to Saturday	cal move lunch with sam | > 2026-12-26
+push my meeting back an hour	cal move meeting | > 60
+move tomorrow's haircut to 5 p.m.	cal move haircut | 2026-12-25 > 17:00
+push back my 2 o'clock by 30 minutes	cal move null | 14:00 > 30
+move my meeting up 15 minutes	cal move meeting | > -15
+cancel my dentist appointment	cal remove dentist appointment |
+delete lunch with Sam from my calendar	cal remove lunch with sam |
+cancel my 3 o'clock tomorrow	cal remove null | 2026-12-25 15:00
+remove movie night on Saturday from my calendar	cal remove movie night | 2026-12-26
+clear my calendar on Friday	chat
+open my calendar	open calendar
+cancel my timer	timer show
+cancel	stop
+move over	chat
+cancel the pizza order	chat
+read my messages	messages unread
+any new messages	messages unread
+who texted me	messages unread
+read my last text from Jessica	messages Jessica
+what did Mom say	messages Mom
+did Sam text me back	messages Sam
+any messages from Dad	messages Dad
+read me the last three texts from Emma	messages Emma x3
+what's the latest message from my sister	messages my sister
+read Jessica's last text	messages Jessica
+what did I last text Mom	messages to Mom
+read me my latest message	messages
+reply saying I'll be there in ten minutes	reply: I'll be there in ten minutes
+reply on my way	reply: on my way
+text her back that I'm running late	reply: I'm running late
+tell him I said thanks	reply: I said thanks
+text back sounds good	reply: sounds good
+reply to Sam saying yes please	reply Sam: yes please
+reply	reply: null
+text Mom I'm on my way	text Mom: I'm on my way
+tell Jessica the meeting moved to four	text Jessica: the meeting moved to four
+let Emma know dinner is at 7 tomorrow	text Emma: dinner is at 7 tomorrow
+text Sam that my dentist appointment is at 3	text Sam: my dentist appointment is at 3
+what's Jessica's number	contact Jessica number
+what's Sam's address	contact Sam address
+when is Mom's birthday	contact Mom birthday
+where does Linda live	contact Linda address
+what's the phone number for Dr. Patel	contact Dr. Patel number
+Jessica is my sister	learn sister = Jessica
+my wife is Dana	learn wife = Dana
+my boss is calling	chat
+my sister is coming over	chat
+who's my sister	contact my sister name
+call my sister	call my sister
+answer the phone	chat
+reply I will be there at 5 p.m.	reply: I will be there at 5 p.m.
+text Dad see you at quarter to seven	text Dad: see you at quarter to seven
+Tell Emma happy birthday!	text Emma: happy birthday!
+message my sister the code is 4 5 2 1	text my sister: the code is 4 5 2 1
+did anybody email me	mail unread
+send an email to Dana	mail write Dana
+delete that photo	not_yet
+delete my last text	not_yet
+what is the email for Ben	contact Ben email
+open my email	open email
+text Sam check your email	text Sam check your email: null
+use a different calendar	cal choose
+change my default calendar	cal choose
+which calendar do you use	cal choose
+switch to my calendar	open calendar

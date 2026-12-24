@@ -1,0 +1,362 @@
+[
+ {
+  "provider": "ollama-launch",
+  "id": "inkling-2-mini-64k",
+  "where": "home",
+  "note": null,
+  "first": true,
+  "from": "WiseOwl"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-haiku-5-5",
+  "where": "cloud",
+  "note": null,
+  "first": true,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-sonnet-5-5",
+  "where": "cloud",
+  "note": null,
+  "first": true,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.8-flash",
+  "where": "cloud",
+  "note": null,
+  "first": true,
+  "from": "Google"
+ },
+ {
+  "provider": "ollama-launch",
+  "id": "mistral-5-nano-64k:latest",
+  "where": "home",
+  "note": null,
+  "first": false,
+  "from": "WiseOwl"
+ },
+ {
+  "provider": "ollama-launch",
+  "id": "nemotron-3.5-bolt:latest",
+  "where": "home",
+  "note": null,
+  "first": false,
+  "from": "WiseOwl"
+ },
+ {
+  "provider": "ollama-launch",
+  "id": "qwen4-uncensored-64k:latest",
+  "where": "home",
+  "note": "Too big for WiseOwl's graphics memory: slow, and it can crash WiseOwl",
+  "first": false,
+  "from": "WiseOwl"
+ },
+ {
+  "provider": "ollama-launch",
+  "id": "qwen4-64k:latest",
+  "where": "home",
+  "note": "Too big for WiseOwl's graphics memory: slow, and it can crash WiseOwl",
+  "first": false,
+  "from": "WiseOwl"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-fable-5-2",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-fable-5-1",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-fable-5",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-5-5",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-5",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-sonnet-5",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-4-8",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-4-7",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-4-6",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-sonnet-4-6",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-4-5-20251101",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-sonnet-4-5-20250929",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-opus-4-20250514",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-sonnet-4-20250514",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-haiku-4-5-20251001",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-4-hydrogen",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-2.5-flash",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-helium",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-4-argon",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-4-carbon",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-2.5-pro",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-flash-latest",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.5-flash",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3-flash-preview",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-2.5-flash-lite",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.5-flash-lite",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.1-pro-preview",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.1-flash-lite",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-flash-lite-latest",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-pro-latest",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-4-neon",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.6-flash",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.7-flash",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3-pro-preview",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.1-flash-lite-preview",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "ollama-launch",
+  "id": "ergo:cloud",
+  "where": "cloud",
+  "note": "Through Ollama's cloud; not for anything personal",
+  "first": false,
+  "from": "Ollama cloud"
+ },
+ {
+  "provider": "ollama-launch",
+  "id": "deepseek-v4.1-flash:cloud",
+  "where": "cloud",
+  "note": "Through Ollama's cloud; not for anything personal",
+  "first": false,
+  "from": "Ollama cloud"
+ }
+]

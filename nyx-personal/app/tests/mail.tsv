@@ -1,0 +1,68 @@
+# Email and the rundown, written while making the rules. Thursday 24 December 2026, 9:30 in the morning.
+any new email	mail unread
+Do I have any new emails?	mail unread
+check my email	mail unread
+read my emails	mail unread
+what's in my inbox	mail unread
+summarize my email	mail unread
+anything important in my email	mail unread
+did anyone email me today	mail unread
+how many unread emails do I have	mail unread
+read my latest email	mail latest
+read me my last email	mail latest
+what does that email say	mail latest
+any emails from Dana	mail from Dana
+did Dana email me	mail from Dana
+read the last email from my sister	mail from my sister
+read Dana's email	mail from Dana
+read me Dana's latest email	mail from Dana
+what did Sam email me about	mail from Sam
+what does Dana's email say	mail from Dana
+has the dentist emailed me back	mail from the dentist
+find the email about the lease	mail about the lease
+search my email for flight confirmation	mail about flight confirmation
+do I have any emails about the potluck	mail about the potluck
+email Dana	mail write Dana
+email Dana I'll be late	mail write Dana: I'll be late
+email Sam that I'm running ten minutes late	mail write Sam: I'm running ten minutes late
+email Dana Reed saying I'll sign it tomorrow	mail write Dana Reed: I'll sign it tomorrow
+send an email to my sister about Christmas dinner saying we'll bring dessert	mail write my sister about Christmas dinner: we'll bring dessert
+send Sam an email saying thanks for the photos	mail write Sam: thanks for the photos
+write an email to Dana asking if Friday still works	mail write Dana: asking if Friday still works
+draft an email to my landlord about the leaky sink	mail write my landlord about the leaky sink
+send an email	mail write
+write an email to Priya	mail write Priya
+email my boss and ask if I can leave early	mail write my boss: ask if I can leave early
+email Sam and let him know the package came	mail write Sam: let him know the package came
+email Mom happy birthday	mail write Mom: happy birthday
+reply to that email	mail reply
+reply to that email saying sounds good	mail reply: sounds good
+reply to Dana's email	mail reply Dana
+reply to the email from Dana saying I'll be there	mail reply Dana: I'll be there
+email her back saying thank you	mail reply: thank you
+answer that email and tell him I agree	mail reply: I agree
+delete that email	not_yet
+unsubscribe from this	not_yet
+forward that email to Sam	not_yet
+open my email	open email
+open Gmail	open gmail
+what's Sam's email	contact Sam email
+what's Sam's email address	contact Sam email
+what is the email for Dana	contact Dana email
+text Dana that I emailed her	text Dana: I emailed her
+reply saying I'm on my way	reply: I'm on my way
+read my messages	messages unread
+remind me in 10 minutes to email Dana	timer set 600
+good morning	rundown give
+good morning Nyx	rundown give
+give me my morning rundown	rundown give
+what's my rundown	rundown give
+morning rundown please	rundown give
+rundown	rundown give
+set my morning rundown for 7:30	rundown set 07:30
+give me my rundown at 6 every morning	rundown set 06:00
+move my rundown to quarter to seven	rundown set 06:45
+turn off my morning rundown	rundown off
+wake me up in the morning at 7	alarm set 07:00
+what's on my calendar tomorrow morning	cal read 2026-12-25 morning
+good night	chat

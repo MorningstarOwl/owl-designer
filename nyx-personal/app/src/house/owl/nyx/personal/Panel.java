@@ -1,0 +1,759 @@
+package house.owl.nyx.personal;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+import house.owl.nyx.brain.WakeWords;
+
+/**
+ * Small Nyx: her face, what she heard, what she says, and a card when something needs your eyes. She listens with the
+ * phone's own on-device recognizer (quick, no memory of ours, and it can be told your contacts' names).
+ */
+@SuppressWarnings("deprecation")
+final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
+    interface Host {
+        void open(Intent i);
+
+        void dismiss();
+
+        void unlock(String heard);
+
+        void allow(String heard, String[] permissions);
+    }
+
+    private static final long LINGER_MS = 5000, SOON_MS = 3000;
+    private static List<String> names = List.of();
+
+    private final Host host;
+    private final Face face;
+    private final TextView heard, line;
+    private final LinearLayout card;
+    private final Hands hands;
+    private final AudioManager audio;
+    private final AudioFocusRequest focus;
+    private final Runnable away = this::quiet;
+    private Runnable pending;
+    private SpeechRecognizer ears;
+    private Consumer<String> answerTo;
+    private long shownAt, doneAt;
+    private boolean retried;
+    /** What she has caught so far: with people talking nearby, the recognizer can give up on words it already had. */
+    private String partly = "";
+    private final PowerManager.WakeLock awake;
+
+    Panel(Context c, Host h) {
+        super(c);
+        host = h;
+        hands = new Hands(c, this);
+        audio = c.getSystemService(AudioManager.class);
+        // the lock screen goes dark after five seconds whatever a window asks for; this holds it, two minutes at most
+        awake = c.getSystemService(PowerManager.class).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "nyx:panel");
+        awake.setReferenceCounted(false);
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
+
+        LinearLayout sheet = new LinearLayout(c);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFA35284F, 0xFA1F1830});
+        bg.setCornerRadius(dp(28));
+        bg.setStroke(dp(1), 0x66F39AC7);
+        sheet.setBackground(bg);
+        sheet.setClipToOutline(true);
+        sheet.setPadding(0, 0, dp(16), 0);
+        LinearLayout top = new LinearLayout(c);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        face = new Face(c);
+        face.setOnClickListener(v -> {
+            if (Voice.talking()) {
+                Voice.stop();
+                linger();
+            } else {
+                start(SystemClock.elapsedRealtime());
+            }
+        });
+        top.addView(face, new LinearLayout.LayoutParams(dp(132), dp(132)));
+        LinearLayout words = new LinearLayout(c);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(8), dp(12), 0, dp(12));
+        heard = text(14, 0xB3FFFFFF);
+        words.addView(heard);
+        line = text(18, 0xFFFFFFFF);
+        line.setMaxLines(14);
+        words.addView(line);
+        top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        sheet.addView(top);
+        card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), 0, 0, 0);
+        sheet.addView(card);
+        LayoutParams at = new LayoutParams(-1, -2, Gravity.BOTTOM);
+        at.setMargins(dp(10), 0, dp(10), dp(10));
+        addView(sheet, at);
+        setOnApplyWindowInsetsListener((v, in) -> {
+            // clear of the navigation bar, and of the keyboard if one is up
+            LayoutParams p = (LayoutParams) sheet.getLayoutParams();
+            int below = in.getInsets(WindowInsets.Type.navigationBars() | WindowInsets.Type.ime()).bottom + dp(10);
+            if (p.bottomMargin != below) {
+                p.bottomMargin = below;
+                sheet.setLayoutParams(p);
+            }
+            return in;
+        });
+    }
+
+    /** Where the sheet begins: touches above it belong to the app behind. */
+    int sheetTop() {
+        return getChildAt(0).getTop();
+    }
+
+    private TextView text(int sp, int colour) {
+        TextView t = new TextView(getContext());
+        t.setTextSize(sp);
+        t.setTextColor(colour);
+        return t;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    // ------------------------------------------------------------------ listening
+
+    void start(long at) {
+        begin(at);
+        listen();
+    }
+
+    private void begin(long at) {
+        answerTo = null;
+        retried = false;
+        clear();
+        shownAt = at;
+        audio.requestAudioFocus(focus);
+        awake.acquire(120_000);
+        Voice.warm(getContext());
+        if (Mind.get(getContext()).there()) Mind.get(getContext()).warm();
+    }
+
+    // ------------------------------------------------------------------ "Hey Nyx"
+
+    private static final long PAUSE_MS = 1100, NOBODY_MS = 6000;
+    /** She was called by name and the sound comes from WakeService: whole sentences so far, or null. */
+    private String called;
+    private ParcelFileDescriptor sound;
+    private final Runnable enough = () -> {
+        waited = true;
+        WakeService.enough();
+        postDelayed(this::settle, 1500);
+    };
+
+    /** You said her name, and perhaps the rest with it: the recognizer gets that sound, from just before her name on. */
+    void called(long at) {
+        ParcelFileDescriptor from = WakeService.take();
+        begin(at);
+        Trial.count(getContext(), "called");
+        sound = from;
+        if (sound == null || !SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext())) {
+            listen();
+            return;
+        }
+        WakeService.hold();
+        called = "";
+        partly = "";
+        again = 0;
+        waited = false;
+        follow();
+        postDelayed(enough, NOBODY_MS);
+    }
+
+    private int again;
+    /** It was she who ended it, after the pause or when nobody said anything. */
+    private boolean waited;
+
+    private void follow() {
+        if (ears != null) ears.destroy();
+        ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext());
+        ears.setRecognitionListener(this);
+        ears.startListening(request(sound));
+    }
+
+    /** The recognizer's request for sound that comes through a pipe. */
+    static Intent request(ParcelFileDescriptor sound) {
+        return request().putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, sound)
+                .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)     // or it ends without the words
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000);
+    }
+
+    private String request;
+
+    /** More words: a pause after them means you're done. */
+    private void more() {
+        String s = WakeWords.strip((called + " " + partly).strip());
+        if (s.isEmpty() || WakeWords.stray(s)) {
+            // only her name so far, or half of it
+            if (request == null) return;
+            request = null;
+            removeCallbacks(enough);
+            postDelayed(enough, Math.max(PAUSE_MS, shownAt + NOBODY_MS - SystemClock.elapsedRealtime()));
+            return;
+        }
+        if (s.equals(request)) return;
+        request = s;
+        show(s);
+        removeCallbacks(enough);
+        postDelayed(enough, PAUSE_MS);
+    }
+
+    private void settle() {
+        if (called == null) return;
+        String s = WakeWords.strip((called + " " + partly).strip());
+        if (!waited && (s.isEmpty() || WakeWords.stray(s)) && again++ < 6) {
+            // the recognizer was done after her name, but you may only be taking a breath: on with the same sound
+            ParcelFileDescriptor more = WakeService.again();
+            Journal.put(getContext(), "called, again", "n", again, "sound", more != null, "stray", !s.isEmpty());
+            if (more != null) {
+                close(sound);
+                sound = more;
+                called = "";
+                partly = "";
+                follow();
+                return;
+            }
+        }
+        uncall();
+        if (ears != null) ears.destroy();
+        ears = null;
+        if (!s.isEmpty() && WakeWords.stray(s)) {
+            clear();                                    // her ordinary ears, for whatever comes next
+            listen();
+            return;
+        }
+        if (!s.isEmpty()) {
+            took(s);
+            return;
+        }
+        // nobody was talking to her: gone again, without a word
+        Trial.count(getContext(), "idle");
+        Journal.put(getContext(), "called for nothing");
+        quiet();
+    }
+
+    private void uncall() {
+        if (called == null) return;
+        called = null;
+        request = null;
+        removeCallbacks(enough);
+        WakeService.enough();
+        close(sound);
+        sound = null;
+    }
+
+    private static void close(ParcelFileDescriptor p) {
+        if (p == null) return;
+        try {
+            p.close();
+        } catch (java.io.IOException e) {
+            // the recognizer has its own copy
+        }
+    }
+
+    @Override
+    public void onSegmentResults(Bundle b) {
+        if (called == null) return;
+        called = (called + " " + first(b)).strip();
+        partly = "";
+        more();
+    }
+
+    @Override
+    public void onEndOfSegmentedSession() {
+        settle();
+    }
+
+    /** Words from the connected computer, as if heard. */
+    void given(String words) {
+        Consumer<String> answer = offering ? answerTo : null;
+        WakeService.hold();
+        clear();
+        answerTo = answer;
+        audio.requestAudioFocus(focus);
+        awake.acquire(120_000);
+        Voice.warm(getContext());
+        took(words);
+    }
+
+    /** Something finished while she was away. */
+    void told(String s) {
+        WakeService.hold();
+        answerTo = null;
+        clear();
+        heard.setText("");
+        audio.requestAudioFocus(focus);
+        awake.acquire(120_000);
+        say(s);
+    }
+
+    private void clear() {
+        asked++;
+        hands.hangUp();
+        offering = false;
+        removeCallbacks(away);
+        if (pending != null) removeCallbacks(pending);
+        pending = null;
+        hush();
+        card.removeAllViews();
+        card.setPadding(dp(16), 0, 0, 0);
+        heard.setText("");
+        heard.setVisibility(View.GONE);
+    }
+
+    private void hush() {
+        uncall();
+        if (ears != null) ears.destroy();
+        ears = null;
+        Voice.stop();
+    }
+
+    private void listen() {
+        WakeService.hold();
+        if (ears != null) ears.destroy();
+        ears = null;
+        Context c = getContext();
+        if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            line.setText("Open the Nyx app and let me use the microphone first.");
+            return;
+        }
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
+            line.setText("This phone has no on-device speech recognition.");
+            return;
+        }
+        ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(c);
+        ears.setRecognitionListener(this);
+        partly = "";
+        ears.startListening(request());
+    }
+
+    /** What the recognizer is asked for; the spoken exam asks for the same. */
+    static Intent request() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        if (!names.isEmpty()) i.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, new ArrayList<>(names));
+        return i;
+    }
+
+    /** Your contacts' and apps' names, so the recognizer expects them. Read in the background. */
+    static void learnNames(Context c) {
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            List<String> all = new ArrayList<>(List.of("Nyx"));
+            all.addAll(People.names(app, 150));
+            for (Apps.App a : Apps.all(app)) if (all.size() < 300) all.add(a.name());
+            names = all;
+        }, "nyx-names").start();
+    }
+
+    @Override
+    public void onReadyForSpeech(Bundle b) {
+        Journal.put(getContext(), "listening", "ms_after_panel", SystemClock.elapsedRealtime() - shownAt);
+        performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+        face.set(Face.Mood.LISTEN);
+        if (answerTo == null) line.setText("I'm listening…");
+    }
+
+    @Override
+    public void onPartialResults(Bundle b) {
+        String s = first(b);
+        if (s.isEmpty()) return;
+        partly = s;
+        if (called != null) more();
+        else show(s);
+    }
+
+    private void show(String s) {
+        heard.setVisibility(View.VISIBLE);
+        heard.setText(s);
+    }
+
+    @Override
+    public void onResults(Bundle b) {
+        String s = first(b);
+        if (called != null) {
+            if (!s.isEmpty()) partly = s;
+            settle();
+            return;
+        }
+        if (s.isEmpty()) s = partly;
+        if (s.isEmpty()) missed();
+        else took(s);
+    }
+
+    static String first(Bundle b) {
+        List<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        return r == null || r.isEmpty() ? "" : r.get(0);
+    }
+
+    private void took(String s) {
+        offering = false;
+        doneAt = SystemClock.elapsedRealtime();
+        show(s);
+        line.setText("");
+        face.set(Face.Mood.THINK);
+        Consumer<String> a = answerTo;
+        answerTo = null;
+        if (a != null && !"stop".equals(house.owl.nyx.brain.PhoneRules.parse(s).tool)) a.accept(s);
+        else hands.run(WakeWords.polite(s));
+    }
+
+    private void missed() {
+        answerTo = null;
+        face.set(Face.Mood.REST);
+        if (offering) {
+            offering = false;
+            return;
+        }
+        Trial.count(getContext(), "missed");
+        line.setText("I didn't catch that. Tap me to try again.");
+        linger();
+    }
+
+    @Override
+    public void onError(int code) {
+        Journal.put(getContext(), "recognizer error", "code", code);
+        if (called != null) {
+            boolean words = !WakeWords.strip((called + " " + partly).strip()).isEmpty();
+            if (words || code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) settle();
+            else {
+                uncall();                               // then her ordinary ears, from here on
+                listen();
+            }
+            return;
+        }
+        if (code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+            if (partly.isEmpty()) missed();
+            else took(partly);
+        } else if (!retried) {
+            retried = true;                              // it is sometimes still busy with the last turn
+            postDelayed(() -> {
+                if (isAttachedToWindow()) listen();
+            }, 300);
+        } else {
+            face.set(Face.Mood.REST);
+            line.setText("My ears aren't working right now. Tap me to try again.");
+            linger();
+        }
+    }
+
+    // ------------------------------------------------------------------ what Hands asks for
+
+    @Override
+    public void say(String s) {
+        card.removeAllViews();
+        speak(s, this::linger);
+    }
+
+    private void speak(String s, Runnable then) {
+        removeCallbacks(away);
+        line.setText(s);
+        // her mouth moves with the sound, not while she is still working out how to say it
+        Voice.say(getContext(), s, doneAt, () -> face.set(Face.Mood.TALK), () -> {
+            face.set(Face.Mood.REST);
+            if (then != null) then.run();
+        });
+    }
+
+    private void linger() {
+        audio.abandonAudioFocusRequest(focus);
+        face.set(Face.Mood.REST);
+        removeCallbacks(away);
+        postDelayed(away, LINGER_MS);
+    }
+
+    @Override
+    public void ask(String s, List<Hands.Choice> choices) {
+        card.removeAllViews();
+        for (Hands.Choice ch : choices) button(ch.label(), false, ch.then());
+        button("Cancel", false, this::quiet);
+        speak(s, null);
+    }
+
+    @Override
+    public void part(String s, Runnable then) {
+        card.removeAllViews();
+        int mine = ++asked;
+        speak(s, () -> {
+            if (mine == asked && isAttachedToWindow()) then.run();
+        });
+    }
+
+    @Override
+    public void after(String s, List<Hands.Choice> choices) {
+        card.removeAllViews();
+        for (Hands.Choice ch : choices) button(ch.label(), false, ch.then());
+        button("Done", false, this::quiet);
+        speak(s, null);
+    }
+
+    /** An offer is on the card: silence, or a word she didn't catch, leaves it there. */
+    private boolean offering;
+
+    @Override
+    public void offer(String shown, String spoken, String credit, List<Hands.Choice> choices, Consumer<String> answer) {
+        card.removeAllViews();
+        int mine = ++asked;
+        for (Hands.Choice ch : choices) {
+            button(ch.label(), false, () -> {
+                asked++;
+                offering = false;
+                answerTo = null;
+                hush();
+                ch.then().run();
+            });
+        }
+        button("Done", false, this::quiet);
+        credit(credit);
+        speak(spoken, () -> {
+            if (mine != asked || !isAttachedToWindow()) return;
+            answerTo = answer;
+            offering = true;
+            shownAt = SystemClock.elapsedRealtime();
+            retried = false;
+            listen();
+        });
+        line.setText(shown);
+    }
+
+    /** Google's terms: its name stays with what came from it, 12 sp or larger, unchanged. For Hermes: which model it was. */
+    private void credit(String s) {
+        face.got();                                     // every answer from a model has its small print
+        TextView t = text(12, 0xFFFFFFFF);
+        t.setText(s);
+        t.setSingleLine();
+        t.setPadding(0, 0, 0, dp(8));
+        card.addView(t);
+    }
+
+    @Override
+    public void tell(String s, String credit) {
+        card.removeAllViews();
+        credit(credit);
+        speak(s, () -> {
+            linger();
+            removeCallbacks(away);
+            postDelayed(away, 2 * LINGER_MS);
+        });
+    }
+
+    @Override
+    public void working(String s) {
+        line.setText(s);
+    }
+
+    @Override
+    public int wait(String s) {
+        card.removeAllViews();
+        removeCallbacks(away);
+        line.setText(s);
+        face.set(Face.Mood.THINK);
+        return ++asked;
+    }
+
+    @Override
+    public boolean waiting(int ticket) {
+        return ticket == asked && isAttachedToWindow();
+    }
+
+    @Override
+    public void soon(String s, String detail, Runnable then) {
+        card.removeAllViews();
+        detail(detail);
+        pending = () -> {
+            pending = null;
+            card.removeAllViews();
+            then.run();
+        };
+        Button b = button("Cancel (3)", false, this::cancel);
+        for (int k = 1; k < 3; k++) {
+            int left = 3 - k;
+            b.postDelayed(() -> b.setText("Cancel (" + left + ")"), k * 1000L);
+        }
+        speak(s, null);
+        postDelayed(pending, SOON_MS);
+    }
+
+    private void cancel() {
+        if (pending != null) removeCallbacks(pending);
+        pending = null;
+        Journal.put(getContext(), "cancelled");
+        say("Okay, I won't.");
+    }
+
+    @Override
+    public void listenFor(String question, Consumer<String> answer) {
+        card.removeAllViews();
+        // listen only once she has finished asking, or she would hear herself
+        speak(question, () -> {
+            answerTo = answer;
+            shownAt = SystemClock.elapsedRealtime();
+            retried = false;
+            audio.requestAudioFocus(focus);
+            listen();
+        });
+    }
+
+    @Override
+    public void review(String title, String detail, String yes, Runnable send) {
+        card.removeAllViews();
+        detail(detail);
+        button(yes, true, () -> {
+            card.removeAllViews();
+            send.run();
+        });
+        button("Cancel", false, () -> say("Okay, I won't."));
+        speak(title, null);
+    }
+
+    @Override
+    public void open(Intent i, String s) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (s != null) Voice.say(getContext(), s, doneAt, () -> audio.abandonAudioFocusRequest(focus));
+        else audio.abandonAudioFocusRequest(focus);
+        leaving = true;
+        host.open(i);
+    }
+
+    private boolean leaving;
+    /** Counts questions to the model, so a late answer to an old one is dropped. */
+    private int asked;
+
+    @Override
+    public void quiet() {
+        host.dismiss();
+    }
+
+    @Override
+    public void unlock(String words) {
+        host.unlock(words);
+    }
+
+    @Override
+    public void allow(String words, String[] permissions) {
+        host.allow(words, permissions);
+    }
+
+    @Override
+    public void think(String words, boolean hermes) {
+        Mind mind = Mind.get(getContext());
+        if (!mind.there()) {
+            if (hermes) hands.hermes(words);
+            else say("I don't know how to do that one yet.");
+            return;
+        }
+        int mine = ++asked;
+        removeCallbacks(away);
+        line.setText("…");
+        mind.ask(words, !hermes, hermes, a -> {
+            // put away, or asked something else meanwhile
+            if (mine != asked || !isAttachedToWindow()) return;
+            if (a.move() != null) hands.run(a.move(), words);
+            else if (hermes) hands.hermes(words);
+            else say(a.text() != null ? a.text() : "I lost my train of thought. Say that again?");
+        });
+    }
+
+    private void detail(String s) {
+        TextView t = text(16, 0xFFFFFFFF);
+        t.setText(s);
+        t.setPadding(0, 0, 0, dp(8));
+        card.addView(t);
+    }
+
+    private Button button(String label, boolean main, Runnable r) {
+        Button b = new Button(getContext());
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(main ? 0xFF2B1B33 : 0xFFFFFFFF);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(22));
+        g.setColor(main ? 0xFFF7A9CF : 0x33FFFFFF);
+        b.setBackground(g);
+        b.setOnClickListener(v -> r.run());
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, label.contains("\n") || label.length() > 34 ? -2 : dp(46));
+        b.setMinimumHeight(dp(46));
+        p.bottomMargin = dp(8);
+        card.addView(b, p);
+        card.setPadding(dp(16), 0, 0, dp(8));
+        return b;
+    }
+
+    /** The panel is gone: everything stops, except her last line when she opened something. */
+    void stop() {
+        awake.release();
+        hands.hangUp();
+        uncall();
+        WakeService.letGo();
+        boolean finish = leaving;
+        asked++;
+        leaving = false;
+        answerTo = null;
+        removeCallbacks(away);
+        if (pending != null) removeCallbacks(pending);
+        pending = null;
+        if (ears != null) ears.destroy();
+        ears = null;
+        if (!finish) {
+            Voice.stop();
+            audio.abandonAudioFocusRequest(focus);
+        }
+        face.set(Face.Mood.REST);
+    }
+
+    // the recognizer's other calls
+    @Override
+    public void onBeginningOfSpeech() {
+    }
+
+    @Override
+    public void onRmsChanged(float v) {
+    }
+
+    @Override
+    public void onBufferReceived(byte[] b) {
+    }
+
+    @Override
+    public void onEndOfSpeech() {
+    }
+
+    @Override
+    public void onEvent(int t, Bundle b) {
+    }
+}

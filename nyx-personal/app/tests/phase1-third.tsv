@@ -1,0 +1,52 @@
+# A third exam (2026-12-24): looser everyday wording, for the rules and the on-phone model together (tests/on-phone.py).
+# Written after the rules were last changed. "a | b" means either is right.
+my pasta needs nine minutes	timer set 540
+give me a heads up in a quarter of an hour	timer set 900
+the laundry will be done in 40 minutes, keep track of that	timer set 2400
+start counting down from ten minutes	timer set 600
+i can't sleep past 6:30 tomorrow	alarm set 06:30
+make sure i'm up by seven am	alarm set 07:00
+get my butt out of bed at 8:15 in the morning	alarm set 08:15
+am i getting woken up tomorrow	alarm list
+it's pitch black in here	flashlight on
+i dropped my keys and can't see anything	flashlight on
+okay i can see now, turn that light off	flashlight off
+am i about to run out of juice	battery
+do i need to plug my phone in	battery
+crank it up	volume up
+i can barely hear this	volume up
+my ears are bleeding, bring it down	volume down
+this song sucks	media next
+ugh, not this one again	media next
+hang on, stop the music a second	media pause
+okay, carry on with the music	media play
+go back one song	media previous
+throw on some fleetwood mac	play fleetwood mac
+i'm in the mood for some jazz	play jazz
+let me hear bohemian rhapsody	play bohemian rhapsody
+i need to check instagram	open instagram
+get spotify up for me	open spotify
+can i see my calculator	open calculator
+get mom on the horn	call mom
+i should really call my sister	call sister | call my sister
+could you dial up the pharmacy	call pharmacy
+i'm starving	find food | find restaurants | find places to eat | find restaurant
+i could really use a coffee	find coffee | find coffee shop | find coffee shops
+my tank is almost empty	find gas | find gas station | find gas stations
+where's a good spot for sushi	find sushi
+i need somewhere to get my tire patched	find tire repair | find tire shop | find tire shops | find tire patch
+is there a bathroom anywhere close	find bathroom | find restroom | find bathrooms | find public restroom | find public bathroom
+how do i get over to temple square	navigate temple square
+i'm heading to costco, show me the way	navigate costco
+let's go to the zoo	navigate zoo
+i want to walk over to the library	navigate library walking
+what's on my schedule today	cal read*
+did anybody email me	not_yet
+is it going to snow tonight	not_yet
+turn off the living room lights	not_yet
+who won the jazz game last night	not_yet
+tell me a joke	chat
+i'm feeling kind of lonely tonight	chat
+what's your favorite color	chat
+you're pretty cute, you know that	chat
+what's the capital of france	chat
