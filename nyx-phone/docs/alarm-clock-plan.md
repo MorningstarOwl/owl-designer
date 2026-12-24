@@ -182,3 +182,27 @@ Checked on the phone: a typed sentence of nearly every kind above (the rest at t
 voices through the wake word for the screen commands, "good night", setting and skipping an alarm, a 20-minute snooze
 and "I'm up". A skipped day survives a restart. "Good night" was tested with the big brain switched off, so the
 house couldn't act on it. Desk tests: `tests/clock.sh`, 214 checks. Not checked: real voices.
+
+## Answering over the ringing (0.8.54, 2026-12-23)
+
+"Hey Nyx, stop" did nothing while a timer or alarm rang: the music plays beside the microphone, so her name rarely
+reached the wake word's 0.95. Measured with five synthetic voices mixed into a recording of a real ring:
+
+| Voice at the microphone | 0.95 (before) | 0.6 | 0.6 with the music dipped 20 dB |
+|---|---|---|---|
+| loud (-20 dB) | 60% | 90% | 100% |
+| normal (-28 dB) | 36% | 76% | 100% |
+| quiet (-36 dB) | 3% | 33% | 90% |
+
+- **While something rings** 0.6 is a wake (also while she says "Time's up"). From 0.2 it may have been her name: the
+  music dips for 4 s, and "stop", "snooze" or "I'm up" counts by itself; anything else does nothing. The music alone
+  scored 0.016. Subtracting the known music was tried and gives 4 dB at best.
+- **Listening starts 0.8 s before the wake** then, so a one-breath "stop" isn't cut; her name is taken off the front.
+- **A pause after her name** is fine: a segment that ends with the wake is only her name, and she listens on.
+- **Garbled** ("Duff thee alone"): read again without its start; if it still means nothing she says how the alarm
+  stands instead of asking her brain. A garbled answer stops a timer but only snoozes an alarm.
+- "Stop", "turn it off" and "stop the timer" within 30 s of a timer she was called over are about that timer.
+- "Wakey" was spelled out letter by letter (not in Kokoro's dictionary); added in `tools/grow-lexicon.py`.
+
+Checked on the phone with injected clips on quiet rings, and the owner's voice over real rings (0.645 and 0.720, both
+under the old bar). Not checked: a ring at full volume from across the room, and an alarm ended with a clear "stop".

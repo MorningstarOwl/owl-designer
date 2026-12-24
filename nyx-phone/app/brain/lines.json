@@ -201,6 +201,10 @@
     "Okay, alarm's off.",
     "Alarm's off."
   ],
+  "timer_stop": [
+    "Okay, timer's off.",
+    "Timer's off."
+  ],
   "alarm_up": [
     "Good, you're up! Alarm's off.",
     "Morning! Alarm's off."

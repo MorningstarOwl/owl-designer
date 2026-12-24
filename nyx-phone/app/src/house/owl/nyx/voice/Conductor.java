@@ -72,6 +72,8 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     private static final java.util.regex.Pattern WAKE_TAIL = java.util.regex.Pattern.compile(
             "^(?:hey[,.]?\\s+)?(?:(?:nyx|nix|nicks|knicks|nick|next)[,.!]|(?:x|ex)[,.!]?)\\s+(?=\\S)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern JUST_HER_NAME = java.util.regex.Pattern.compile(
+            "\\W*(?:(?:hey|hay|hi|a)\\W+)?(?:nyx|nix|nicks|knicks|nick|next|necks|x|ex)?\\W*", java.util.regex.Pattern.CASE_INSENSITIVE);
     private volatile String lastTurn = "{}";
     /** Live transcript listeners (the landscape panel); called after a turn is logged. */
     private final java.util.List<Transcript.Listener> turnListeners = new java.util.ArrayList<>();
@@ -117,16 +119,126 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     public void onWake(double p, long frame) {
         String st = state;
         if (st.equals("thinking") || st.equals("speaking")) {
-            if (p < bargeCutoff) {
+            // while she says "Time's up" the bar is the ringing's own
+            if (p < (house.owl.nyx.brain.Timers.ringingNow ? WakeWord.RING_CUTOFF : bargeCutoff)) {
                 Log.i(TAG, String.format(Locale.US, "a wake (%.3f) while %s, under the barge-in cutoff", p, st));
                 return;
             }
             wakeFrame = frame;
-            barge("wake", () -> listen("barge", p, frame - rewindMs / 10));
+            long from = rewound(frame);
+            barge("wake", () -> listen("barge", p, from));
             return;
         }
         wakeFrame = frame;
-        worker.execute(() -> listen("wake", p, frame - rewindMs / 10));
+        long from = rewound(frame);
+        worker.execute(() -> listen("wake", p, from));
+    }
+
+    /**
+     * Where listening begins after a wake on `frame`. Over a ringing alarm further back: said in one breath, "Hey Nyx,
+     * stop" is half over when the wake fires, and the rest of "stop" is too short for the VAD. Her name is in it then,
+     * and AlarmTimes.overRing() takes it off.
+     */
+    private long rewound(long frame) {
+        overRing = house.owl.nyx.brain.Timers.ringingNow;
+        wokeAt = SystemClock.elapsedRealtime();
+        return frame - (overRing ? OVER_RING_REWIND_MS : rewindMs) / 10;
+    }
+
+    /**
+     * What's for the alarm in a segment that made no sense whole ("Duff thee alone" for "stop the alarm"): its start,
+     * with her name and the loudest of the music, is cut off and the rest read again. Null: still nothing.
+     */
+    private String withoutHerName(float[] samples) {
+        for (int ms : new int[]{350, 550, 750}) {
+            int cut = ms * 16;
+            if (samples.length - cut < 16 * 400) return null;                     // too little left to be a word
+            Stt.Result again = Stt.get(ctx).transcribe(java.util.Arrays.copyOfRange(samples, cut, samples.length));
+            String said = again.error != null ? null : forAlarm(again.text);
+            Log.i(TAG, "read again from " + ms + " ms: \"" + again.text + "\" → " + said);
+            if (said != null) return said;
+        }
+        return null;
+    }
+
+    private static final int OVER_RING_REWIND_MS = 800;
+    private volatile long wokeAt;
+    private volatile boolean overRing;                 // this listen began over a ringing timer or alarm
+
+    /** The words for the alarm in `heard` as she'd have heard them in quiet ("Stop"), or null: not for the alarm. */
+    private static String forAlarm(String heard) {
+        house.owl.nyx.brain.AlarmTimes.Word w = house.owl.nyx.brain.AlarmTimes.overRing(heard);
+        if (w == null) return null;
+        return w == house.owl.nyx.brain.AlarmTimes.Word.STOP ? "Stop" : w == house.owl.nyx.brain.AlarmTimes.Word.UP ? "I'm up"
+                : heard.replaceFirst("^.*?(?i)\\b(?=snooze|news|sneeze|not yet|let me|give me|just|a few|five|ten|nine|some|\\d)", "");
+    }
+
+    // ------------------------------------------------------------------ half heard over the ringing
+
+    /** How long the music stays down after a "maybe", and how long she listens for a word to the alarm. */
+    private static final long MAYBE_MS = 4000;
+    private long maybeUntil;                           // worker only; 0: not listening for one
+    private double maybeP;
+    private final Ears.SegmentListener maybe = this::onMaybe;
+
+    /**
+     * That may have been "Hey Nyx" under the alarm's music. The music dips at once, so her name said again is heard
+     * plainly (onWake), and "stop", "snooze" or "I'm up" said right after it counts by itself. Anything else, or
+     * nothing: the music comes back and nothing has happened.
+     */
+    @Override
+    public void onHint(double p, long frame) {
+        house.owl.nyx.brain.Timers.get(ctx).dip(MAYBE_MS);
+        long at = SystemClock.elapsedRealtime();
+        worker.execute(() -> {
+            if (!state.equals("idle") || !house.owl.nyx.brain.Timers.ringingNow) return;
+            if (SystemClock.elapsedRealtime() - at > 1500) return;            // she was busy: too late for it
+            if (maybeUntil == 0) Ears.get(ctx).wantVad(maybe, frame - OVER_RING_REWIND_MS / 10);
+            maybeUntil = at + MAYBE_MS;
+            maybeP = p;
+            worker.schedule(this::maybeOver, MAYBE_MS + 50, TimeUnit.MILLISECONDS);
+        });
+    }
+
+    private void maybeOver() {
+        if (maybeUntil == 0 || SystemClock.elapsedRealtime() < maybeUntil) return;
+        if (Ears.get(ctx).speaking() && SystemClock.elapsedRealtime() < maybeUntil + 3000) {      // mid-sentence
+            worker.schedule(this::maybeOver, 250, TimeUnit.MILLISECONDS);
+            return;
+        }
+        endMaybe();
+    }
+
+    private void endMaybe() {
+        if (maybeUntil == 0) return;
+        maybeUntil = 0;
+        Ears.get(ctx).doneVad(maybe);
+    }
+
+    private void onMaybe(Ears.Segment s) {
+        long poppedAt = SystemClock.elapsedRealtime();
+        worker.execute(() -> {
+            if (maybeUntil == 0 || !state.equals("idle")) return;
+            if (!house.owl.nyx.brain.Timers.ringingNow) {
+                endMaybe();
+                return;
+            }
+            Stt.Result r = Stt.get(ctx).transcribe(s.samples);
+            String text = r.error != null ? null : forAlarm(r.text);
+            if (text == null && r.error == null) text = withoutHerName(s.samples);
+            Log.i(TAG, "over the ringing: \"" + r.text + "\" → " + text);
+            if (text == null) return;                      // not for the alarm; keep listening until the time is up
+            endMaybe();
+            house.owl.nyx.brain.Timers.get(ctx).quiet();
+            why = "ring";
+            wakeP = maybeP;
+            turnAck = "";
+            listenSince = SystemClock.elapsedRealtime();
+            long endToText = s.endpointLagMs() + (SystemClock.elapsedRealtime() - poppedAt);
+            finish(respond(text, String.format(Locale.US, "{\"at\":%d,\"why\":\"ring\",\"wake_p\":%.3f,\"ack\":null,\"heard\":true,"
+                            + "\"speech_s\":%.2f,\"endpoint_lag_ms\":%d,\"stt_ms\":%d,\"speech_end_to_text_ms\":%d,\"text\":%s}",
+                    System.currentTimeMillis(), wakeP, s.durationS(), s.endpointLagMs(), r.ms, endToText, house.owl.nyx.Json.str(text)), endToText));
+        });
     }
 
     /**
@@ -193,11 +305,13 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     /** A tap, or a test: listen without the wake word. */
     public void listenNow() {
+        overRing = false;
         worker.execute(() -> listen("tap", 1, -1));
     }
 
     private void listen(String why, double p, long fromFrame) {
         if (!state.equals("idle")) return;
+        endMaybe();
         Tts.get(ctx).clearStop();
         house.owl.nyx.brain.Timers.get(ctx).quiet();      // "Hey Nyx" stops a ringing timer, and snoozes an alarm
         state = "listening";
@@ -274,6 +388,19 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
             face("processing");
             Stt.Result r = Stt.get(ctx).transcribe(s.samples);
             String text = WAKE_TAIL.matcher(r.text).replaceFirst("");
+            if (overRing) {
+                String said = forAlarm(r.text);
+                // it ended about when the wake fired: that was only her name, however it was read ("Inix?")
+                boolean onlyName = s.poppedAtMs - s.endpointLagMs() < wokeAt + 250;
+                if (said == null && !onlyName) said = withoutHerName(s.samples);
+                if (said != null) text = said;
+                else if (onlyName || JUST_HER_NAME.matcher(text).matches()) text = "";       // the rewind brought it: listen on
+                else if (house.owl.nyx.brain.AlarmTimes.garbled(text)) {
+                    Log.i(TAG, "garbled over the ringing: \"" + r.text + "\"");
+                    // the ringing has stopped already: "Snooze" and "Stop" only have her say so
+                    text = house.owl.nyx.brain.Timers.get(ctx).snoozing() != null ? "Snooze" : "Stop";
+                }
+            }
             // a segment that began before her ack ended has her ack word in it ("Sup? Turn off the lights.")
             long segStartMs = s.poppedAtMs - s.endpointLagMs() - Math.round(s.durationS() * 1000);
             if (!turnAck.isEmpty() && segStartMs < ackUntilMs) {

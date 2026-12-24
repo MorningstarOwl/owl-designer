@@ -100,6 +100,37 @@ public final class AlarmTimes {
             + "(?: (?:it|that|the alarm|my alarm|this alarm|alarm))?|turn (?:it|that|the alarm|my alarm) off|shut up|quiet|be quiet"
             + "|hush|enough|that's enough|alarm off|off)" + TAIL);
 
+    private static final Pattern NAME = Pattern.compile("^(?:.{0,24}?\\b)?(?:hey |hay |a )?(?:nyx|nix|nicks|nick|knicks|next|necks|mix|mick|x)\\b[,.!?]* *",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * What was said over the ringing when her name was only half heard: a word for the alarm, or null (then nothing
+     * happens). Up to her name goes ("Hey Nyx, stop", "Nix. Stop!"), and so does the full stop.
+     */
+    public static Word overRing(String heard) {
+        String t = heard.trim().toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+        t = NAME.matcher(t).replaceFirst("").replaceAll("[.!?]+$", "").replaceAll("[.!?]+ ", ", ").trim();
+        if (t.equals("top")) return Word.STOP;                 // its first sound is lost in the music
+        return toTimer(t);
+    }
+
+    private static final Pattern ASKS = Pattern.compile("^(?:what|who|when|where|why|how|which|is|are|am|do|does|did|will|can|could|should|"
+            + "turn|play|pause|set|start|cancel|add|call|tell|show|open|close|lock|unlock|dim|wake|remind|good|thanks|thank|clock|come|go|next|skip|volume|louder|quieter)\\b");
+
+    /**
+     * A word or three heard over the ringing that asks for nothing she knows ("Duff thee alone", "Sears"): the music
+     * got into it. She says how the alarm stands then, and doesn't send it to her brain.
+     */
+    public static boolean garbled(String heard) {
+        String t = NAME.matcher(heard.trim().toLowerCase(java.util.Locale.US)).replaceFirst("").replaceAll("[^a-z0-9' ]", "").trim();
+        return toTimer(t) == null && t.split(" +").length <= 3 && !ASKS.matcher(t).find();
+    }
+
+    /** word(), when what rings or just rang may be a timer: "stop the timer" too. */
+    public static Word toTimer(String t) {
+        return word(t.replaceAll("\\btimers?\\b", "alarm"));
+    }
+
     /** `t` as Rules.clean() leaves it; null when it's about something else. */
     public static Word word(String t) {
         if (UP.matcher(t).find()) return Word.UP;

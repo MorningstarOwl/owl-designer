@@ -25,14 +25,23 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * model's input, 3 = 30 ms) are quantized to the model's int8 input and run through the streaming model, which
  * keeps its own state between calls. The mean of the last `sliding_window_size` probabilities (5) above
  * `probability_cutoff` (0.95, from hey_nyx.json) is a wake; then 2 s of refractory, as the house's tests score it.
+ *
+ * While a timer or alarm rings, its music comes out of the speaker next to the microphone and few wakes reach 0.95 (a
+ * voice a metre off: 3 to 36 %). Then RING_CUTOFF is enough, and from HINT_CUTOFF she may have been called: onHint. The
+ * music by itself scores 0.14 at most.
  */
 public final class WakeWord implements Ears.Listener {
     public static final String TAG = "NyxWake";
     private static final long REFRACTORY_MS = 2000;
+    static final double RING_CUTOFF = 0.6, HINT_CUTOFF = 0.2;
 
     public interface Listener {
         /** On the capture thread: hand work off. `frame`: the capture frame the wake fired on. */
         void onWake(double probability, long frame);
+
+        /** Something rings, and that may have been her name. Same thread and frame as onWake, which may still follow. */
+        default void onHint(double probability, long frame) {
+        }
     }
 
     private static volatile WakeWord instance;
@@ -58,7 +67,7 @@ public final class WakeWord implements Ears.Listener {
     private volatile long wakes, inferences, inferNanos, lastWakeAt;
     private volatile double lastWakeP, maxRecent;
     private volatile long maxRecentAt;
-    private long refractoryUntil;
+    private long refractoryUntil, hintAgainAt;
     private volatile boolean tracing;
     private final List<Float> trace = new ArrayList<>();
     private volatile boolean armed;
@@ -163,7 +172,19 @@ public final class WakeWord implements Ears.Listener {
             maxRecent = mean;
             maxRecentAt = now;
         }
-        if (mean > cutoff && now >= refractoryUntil) {
+        boolean ringing = house.owl.nyx.brain.Timers.ringingNow;
+        if (ringing && mean > HINT_CUTOFF && now >= refractoryUntil && now >= hintAgainAt) {
+            hintAgainAt = now + 1000;
+            Log.i(TAG, String.format(Locale.US, "%s? (%.3f, ringing)", phrase, mean));
+            for (Listener l : listeners) {
+                try {
+                    l.onHint(mean, frameIndex);
+                } catch (RuntimeException e) {
+                    Log.e(TAG, "wake listener failed", e);
+                }
+            }
+        }
+        if (mean > (ringing ? Math.min(cutoff, RING_CUTOFF) : cutoff) && now >= refractoryUntil) {
             refractoryUntil = now + REFRACTORY_MS;
             wakes++;
             lastWakeAt = System.currentTimeMillis();
