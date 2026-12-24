@@ -111,7 +111,7 @@ class Upload(unittest.TestCase):
         lib = S.Library(tempfile.mkdtemp(prefix="owl-snd-"))
         events = []
         server.Handler.sounds = lib
-        server.Handler.player = SimpleNamespace(status=lambda: {}, stop_sound=lambda n: None)
+        server.Handler.player = SimpleNamespace(status=lambda: {}, quiet_since=lambda: {}, stop_sound=lambda n: None)
         server.Handler.ctl = SimpleNamespace(refresh=lambda force=False: None, version=1, bus=SimpleNamespace(publish=events.append))
         server.Handler.dep = SimpleNamespace(design=None)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
