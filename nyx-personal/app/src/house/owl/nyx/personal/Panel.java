@@ -36,7 +36,7 @@ import house.owl.nyx.brain.WakeWords;
  * phone's own on-device recognizer (quick, no memory of ours, and it can be told your contacts' names).
  */
 @SuppressWarnings("deprecation")
-final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
+final class Panel extends FrameLayout implements Hands.Ui {
     interface Host {
         void open(Intent i);
 
@@ -62,7 +62,12 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
     private SpeechRecognizer ears;
     private Consumer<String> answerTo;
     private long shownAt, doneAt;
-    private boolean retried;
+    /** Times the recognizer was still busy since she last began to listen. */
+    private int busy;
+    private static final int BUSY_TRIES = 6, BUSY_MS = 250;
+    private final Runnable relisten = this::relisten;
+    /** What she had asked when she missed the answer, so a tap goes on from there. */
+    private Consumer<String> unanswered;
     /** What she has caught so far: with people talking nearby, the recognizer can give up on words it already had. */
     private String partly = "";
     private final PowerManager.WakeLock awake;
@@ -94,7 +99,9 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
                 Voice.stop();
                 linger();
             } else {
+                Consumer<String> question = unanswered;
                 start(SystemClock.elapsedRealtime());
+                answerTo = question;                     // still what she had asked
             }
         });
         top.addView(face, new LinearLayout.LayoutParams(dp(132), dp(132)));
@@ -152,7 +159,7 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
 
     private void begin(long at) {
         answerTo = null;
-        retried = false;
+        unanswered = null;
         clear();
         shownAt = at;
         audio.requestAudioFocus(focus);
@@ -197,10 +204,7 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
     private boolean waited;
 
     private void follow() {
-        if (ears != null) ears.destroy();
-        ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext());
-        ears.setRecognitionListener(this);
-        ears.startListening(request(sound));
+        hear(request(sound));
     }
 
     /** The recognizer's request for sound that comes through a pipe. */
@@ -249,8 +253,7 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
             }
         }
         uncall();
-        if (ears != null) ears.destroy();
-        ears = null;
+        deafen();
         if (!s.isEmpty() && WakeWords.stray(s)) {
             clear();                                    // her ordinary ears, for whatever comes next
             listen();
@@ -285,17 +288,20 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
         }
     }
 
-    @Override
-    public void onSegmentResults(Bundle b) {
-        if (called == null) return;
+    private void segment(Bundle b) {
+        if (called == null) {
+            partly = first(b);                          // a test's recording
+            return;
+        }
         called = (called + " " + first(b)).strip();
         partly = "";
         more();
     }
 
-    @Override
-    public void onEndOfSegmentedSession() {
-        settle();
+    private void segmentsDone() {
+        if (called != null) settle();
+        else if (partly.isEmpty()) missed();
+        else took(partly);
     }
 
     /** Words from the connected computer, as if heard. */
@@ -337,15 +343,24 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
 
     private void hush() {
         uncall();
-        if (ears != null) ears.destroy();
-        ears = null;
+        deafen();
         Voice.stop();
     }
 
     private void listen() {
+        busy = 0;
+        open();
+    }
+
+    private void relisten() {
+        if (!isAttachedToWindow()) return;
+        if (called != null) follow();
+        else open();
+    }
+
+    private void open() {
         WakeService.hold();
-        if (ears != null) ears.destroy();
-        ears = null;
+        deafen();
         Context c = getContext();
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             line.setText("Open the Nyx app and let me use the microphone first.");
@@ -355,10 +370,34 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
             line.setText("This phone has no on-device speech recognition.");
             return;
         }
-        ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(c);
-        ears.setRecognitionListener(this);
         partly = "";
-        ears.startListening(request());
+        hear(aloud.isEmpty() ? request() : recorded(aloud.poll()));
+    }
+
+    private void hear(Intent what) {
+        deafen();
+        ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext());
+        ears.setRecognitionListener(new Ear(ears));
+        ears.startListening(what);
+    }
+
+    /** Lets the recognizer go. The phone has room for one at a time, so also as soon as it has the words. */
+    private void deafen() {
+        removeCallbacks(relisten);
+        SpeechRecognizer old = ears;
+        ears = null;
+        if (old != null) old.destroy();
+    }
+
+    /** For tests from the connected computer: recordings she hears in place of the microphone, one each time she listens. */
+    static final java.util.Deque<String> aloud = new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    private Intent recorded(String name) {
+        try {
+            return request(ShellReceiver.playing(getContext(), name));
+        } catch (java.io.IOException e) {
+            return request();
+        }
     }
 
     /** What the recognizer is asked for; the spoken exam asks for the same. */
@@ -381,16 +420,76 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
         }, "nyx-names").start();
     }
 
-    @Override
-    public void onReadyForSpeech(Bundle b) {
+    /**
+     * What one recognizer reports, for as long as it is the one she listens with: a finished one still says "disconnected"
+     * on its way out, which is no news about the one that took its place.
+     */
+    private final class Ear implements RecognitionListener {
+        private final SpeechRecognizer of;
+
+        Ear(SpeechRecognizer of) {
+            this.of = of;
+        }
+
+        @Override
+        public void onReadyForSpeech(Bundle b) {
+            if (ears == of) ready();
+        }
+
+        @Override
+        public void onPartialResults(Bundle b) {
+            if (ears == of) partial(b);
+        }
+
+        @Override
+        public void onSegmentResults(Bundle b) {
+            if (ears == of) segment(b);
+        }
+
+        @Override
+        public void onEndOfSegmentedSession() {
+            if (ears == of) segmentsDone();
+        }
+
+        @Override
+        public void onResults(Bundle b) {
+            if (ears == of) results(b);
+        }
+
+        @Override
+        public void onError(int code) {
+            if (ears == of) failed(code);
+        }
+
+        @Override
+        public void onBeginningOfSpeech() {
+        }
+
+        @Override
+        public void onRmsChanged(float v) {
+        }
+
+        @Override
+        public void onBufferReceived(byte[] b) {
+        }
+
+        @Override
+        public void onEndOfSpeech() {
+        }
+
+        @Override
+        public void onEvent(int t, Bundle b) {
+        }
+    }
+
+    private void ready() {
         Journal.put(getContext(), "listening", "ms_after_panel", SystemClock.elapsedRealtime() - shownAt);
         performHapticFeedback(HapticFeedbackConstants.CONFIRM);
         face.set(Face.Mood.LISTEN);
         if (answerTo == null) line.setText("I'm listening…");
     }
 
-    @Override
-    public void onPartialResults(Bundle b) {
+    private void partial(Bundle b) {
         String s = first(b);
         if (s.isEmpty()) return;
         partly = s;
@@ -403,8 +502,7 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
         heard.setText(s);
     }
 
-    @Override
-    public void onResults(Bundle b) {
+    private void results(Bundle b) {
         String s = first(b);
         if (called != null) {
             if (!s.isEmpty()) partly = s;
@@ -422,6 +520,7 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
     }
 
     private void took(String s) {
+        deafen();
         offering = false;
         doneAt = SystemClock.elapsedRealtime();
         show(s);
@@ -434,6 +533,8 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
     }
 
     private void missed() {
+        deafen();
+        if (!offering) unanswered = answerTo;
         answerTo = null;
         face.set(Face.Mood.REST);
         if (offering) {
@@ -445,30 +546,21 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
         linger();
     }
 
-    @Override
-    public void onError(int code) {
+    private void failed(int code) {
         Journal.put(getContext(), "recognizer error", "code", code);
-        if (called != null) {
-            boolean words = !WakeWords.strip((called + " " + partly).strip()).isEmpty();
-            if (words || code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) settle();
-            else {
-                uncall();                               // then her ordinary ears, from here on
-                listen();
-            }
-            return;
-        }
-        if (code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+        boolean silence = code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+        if (called != null && (silence || !WakeWords.strip((called + " " + partly).strip()).isEmpty())) settle();
+        else if (silence) {
             if (partly.isEmpty()) missed();
             else took(partly);
-        } else if (!retried) {
-            retried = true;                              // it is sometimes still busy with the last turn
-            postDelayed(() -> {
-                if (isAttachedToWindow()) listen();
-            }, 300);
+        } else if (busy++ < BUSY_TRIES) {
+            deafen();                                    // it may still be busy with the last turn
+            if (called != null && code != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) uncall();       // then her ordinary ears, from here on
+            postDelayed(relisten, BUSY_MS);
         } else {
-            face.set(Face.Mood.REST);
+            uncall();
+            missed();
             line.setText("My ears aren't working right now. Tap me to try again.");
-            linger();
         }
     }
 
@@ -545,7 +637,6 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
             answerTo = answer;
             offering = true;
             shownAt = SystemClock.elapsedRealtime();
-            retried = false;
             listen();
         });
         line.setText(shown);
@@ -623,7 +714,6 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
         speak(question, () -> {
             answerTo = answer;
             shownAt = SystemClock.elapsedRealtime();
-            retried = false;
             audio.requestAudioFocus(focus);
             listen();
         });
@@ -727,33 +817,11 @@ final class Panel extends FrameLayout implements RecognitionListener, Hands.Ui {
         removeCallbacks(away);
         if (pending != null) removeCallbacks(pending);
         pending = null;
-        if (ears != null) ears.destroy();
-        ears = null;
+        deafen();
         if (!finish) {
             Voice.stop();
             audio.abandonAudioFocusRequest(focus);
         }
         face.set(Face.Mood.REST);
-    }
-
-    // the recognizer's other calls
-    @Override
-    public void onBeginningOfSpeech() {
-    }
-
-    @Override
-    public void onRmsChanged(float v) {
-    }
-
-    @Override
-    public void onBufferReceived(byte[] b) {
-    }
-
-    @Override
-    public void onEndOfSpeech() {
-    }
-
-    @Override
-    public void onEvent(int t, Bundle b) {
     }
 }

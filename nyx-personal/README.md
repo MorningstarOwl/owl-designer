@@ -49,6 +49,11 @@ does nothing it is told. Only a first score is a fair one; after it the rules we
 
 Phase 1 is done at 95 of 100, spoken, on the phone. **Not reached yet.**
 
+**One recognizer at a time.** Android's has room for one, and a finished one still reports "disconnected" (error 11) when it is let go.
+Until 0.8.2 she took that for the next one failing and restarted it, so after a question of hers ("What should it say?") she lost the first
+words or gave up. Now each has its own listener (`Panel.Ear`) and goes as soon as it has the words. `app/tests/follow-up.sh` checks it on
+the phone: none of 8 visits reached the review card before, 6 of 6 after. Grace confirmed it by voice.
+
 The spoken exam: `app/tests/spoken-make.py` has 28 made-up voices say the list (half in quiet, a quarter over road noise,
 a quarter over other people talking), and `app/tests/spoken.py` streams that into the phone's own speech recognition and
 asks what she would do. Nothing is done, and it leaves the microphone out, so your own voice is still the last word. The

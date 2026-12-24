@@ -50,6 +50,12 @@ public final class ShellReceiver extends BroadcastReceiver {
             setResultData(WakeService.listening() ? "playing" : "not listening: " + WakeService.why(c));
             return;
         }
+        if (i.hasExtra("aloud")) {                                                          // recordings from files/hear, one for each time she listens in this visit
+            Panel.aloud.clear();
+            Panel.aloud.addAll(java.util.List.of(i.getStringExtra("aloud").split(",")));
+            setResultData(Assistant.listen() ? "playing" : "she isn't the phone's assistant");
+            return;
+        }
         if (i.hasExtra("wrong")) {                                                          // what you marked as wrong
             setResultData(Trial.mistakes(c).toString());
             return;
@@ -91,28 +97,33 @@ public final class ShellReceiver extends BroadcastReceiver {
         return f;
     }
 
-    private static void hear(Context c, String name, PendingResult r) {
-        ParcelFileDescriptor[] pipe;
-        try {
-            byte[] all = Files.readAllBytes(new File(recordings(c), new File(name).getName()).toPath());
-            pipe = ParcelFileDescriptor.createPipe();        // the recognizer isn't allowed to read the file itself
-            ParcelFileDescriptor in = pipe[1];
-            new Thread(() -> {
-                try (OutputStream o = new ParcelFileDescriptor.AutoCloseOutputStream(in)) {
-                    for (int at = 0; at < all.length; at += 3200) {        // a tenth of a second at a time, as from a microphone
-                        o.write(all, at, Math.min(3200, all.length - at));
-                        Thread.sleep(100);
-                    }
-                } catch (IOException | InterruptedException e) {
-                    // it had heard enough
+    /** A recording from files/hear, as slowly as from a microphone: the recognizer isn't allowed to read the file itself. */
+    static ParcelFileDescriptor playing(Context c, String name) throws IOException {
+        byte[] all = Files.readAllBytes(new File(recordings(c), new File(name).getName()).toPath());
+        ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+        new Thread(() -> {
+            try (OutputStream o = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                for (int at = 0; at < all.length; at += 3200) {        // a tenth of a second at a time
+                    o.write(all, at, Math.min(3200, all.length - at));
+                    Thread.sleep(100);
                 }
-            }, "nyx-hear").start();
+            } catch (IOException | InterruptedException e) {
+                // it had heard enough
+            }
+        }, "nyx-hear").start();
+        return pipe[0];
+    }
+
+    private static void hear(Context c, String name, PendingResult r) {
+        ParcelFileDescriptor from;
+        try {
+            from = playing(c, name);
         } catch (IOException e) {
             r.setResultData("error no recording");
             r.finish();
             return;
         }
-        ParcelFileDescriptor sound = pipe[0];
+        ParcelFileDescriptor sound = from;
         SpeechRecognizer ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(c.getApplicationContext());
         ears.setRecognitionListener(new RecognitionListener() {
             private void end(String s) {
