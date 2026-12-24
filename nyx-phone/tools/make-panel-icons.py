@@ -121,6 +121,19 @@ def heart():
     save(im, "ic_nyx_heart.png")
 
 
-for fn in (emotes, music, alarm, timer, stopwatch, chat, menu, heart):
+def owl():
+    """The clock's owl, small: its face, ears and eyes."""
+    im, d = canvas()
+    d.rounded_rectangle(tuple(v * S for v in (46, 62, 210, 216)), radius=72 * S, fill=(255, 255, 255, 255))
+    d.polygon([(48 * S, 34 * S), (112 * S, 68 * S), (48 * S, 128 * S)], fill=(255, 255, 255, 255))
+    d.polygon([(208 * S, 34 * S), (144 * S, 68 * S), (208 * S, 128 * S)], fill=(255, 255, 255, 255))
+    for x in (92, 164):
+        ellipse(d, (x - 31, 91, x + 31, 153), fill=(0, 0, 0, 0))
+        ellipse(d, (x - 16, 106, x + 16, 138), fill=(255, 255, 255, 255))
+    d.polygon([(118 * S, 150 * S), (138 * S, 150 * S), (128 * S, 170 * S)], fill=(0, 0, 0, 0))
+    save(im, "ic_nyx_owl.png")
+
+
+for fn in (emotes, music, alarm, timer, stopwatch, chat, menu, heart, owl):
     fn()
 print("wrote icons to", OUT)

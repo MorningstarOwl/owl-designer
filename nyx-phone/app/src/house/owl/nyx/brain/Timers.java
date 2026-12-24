@@ -39,6 +39,11 @@ import java.util.concurrent.TimeUnit;
  * at the alarm volume until it's stopped (a timer for TIMER_MUSIC_S at most); without the file it's voice and buzz.
  * Since 0.8.41 a timer can be paused (it keeps what was left, and isn't armed), resumed, and given more time
  * (pause/resume/addTime: her words, the Timers tab's buttons).
+ *
+ * <p>Since 0.8.52 an alarm can repeat (days), be switched off and kept, and snooze. When one goes off the set alarm moves
+ * on to its next day (one that rings once is done with) and a second item, `snooze`, does the ringing: it stays in the
+ * file until the alarm is really stopped, so a restart in the middle rings again. The wake word, a stray touch and
+ * RING_TIMES with no answer only snooze it (quiet, snooze); Stop, "stop" and "I'm up" end it (hush, endSnooze).
  */
 public final class Timers {
     static final String TAG = "NyxTimers";
@@ -58,6 +63,14 @@ public final class Timers {
         public int seconds;          // a timer's length, as it was set
         public boolean paused;       // a paused timer: `left` holds what's left, `at` means nothing
         public long left;            // ms left on a paused timer
+        public int minute = -1;      // an alarm's time of day, minutes after midnight
+        public int days;             // the days it repeats on (AlarmTimes; 0: once)
+        public boolean off;          // a set alarm that's switched off
+        public boolean snooze;       // not a set alarm: one that went off, and rings (again) at `at`
+        public int of;               // ... the set alarm it came from
+        public int unanswered;       // ... times in a row it rang out with nobody there
+        public boolean sounding;     // ... it's ringing now: after a restart it goes on at once
+        public final List<String> skip = new ArrayList<>();   // dates (2026-12-24) a repeating alarm stays quiet on
 
         /** Ms left as of now (a paused one stands still). */
         public long leftMs(long now) {
@@ -66,7 +79,9 @@ public final class Timers {
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("kind", kind).put("label", label).put("at", at).put("seconds", seconds)
-                    .put("paused", paused).put("left", left);
+                    .put("paused", paused).put("left", left).put("minute", minute).put("days", days).put("off", off)
+                    .put("snooze", snooze).put("of", of).put("unanswered", unanswered).put("sounding", sounding)
+                    .put("skip", new JSONArray(skip));
         }
 
         static Item of(JSONObject j) {
@@ -78,6 +93,16 @@ public final class Timers {
             i.seconds = j.optInt("seconds");
             i.paused = j.optBoolean("paused");
             i.left = j.optLong("left");
+            i.minute = j.optInt("minute", -1);
+            i.days = j.optInt("days");
+            i.off = j.optBoolean("off");
+            i.snooze = j.optBoolean("snooze");
+            i.of = j.optInt("of");
+            i.unanswered = j.optInt("unanswered");
+            i.sounding = j.optBoolean("sounding");
+            JSONArray sk = j.optJSONArray("skip");
+            if (sk != null) for (int k = 0; k < sk.length(); k++) i.skip.add(sk.optString(k));
+            if (i.kind.equals("alarm") && i.minute < 0) i.minute = AlarmTimes.minute(i.at, ZoneId.systemDefault());  // before 0.8.52
             return i;
         }
     }
@@ -141,6 +166,7 @@ public final class Timers {
         i.at = at;
         i.seconds = seconds;
         i.label = label == null ? "" : label;
+        if (kind.equals("alarm")) i.minute = AlarmTimes.minute(at, ZoneId.systemDefault());
         items.add(i);
         arm(i);
         save();
@@ -149,12 +175,113 @@ public final class Timers {
         return i;
     }
 
+    /** What's going to ring, soonest first: timers, or alarms that are on (one that's snoozing too). */
     public synchronized List<Item> list(String kind) {
         List<Item> out = new ArrayList<>();
         long now = System.currentTimeMillis();
-        for (Item i : items) if (i.kind.equals(kind) && (i.paused || i.at > now - 1000)) out.add(i);
+        for (Item i : items) if (i.kind.equals(kind) && !i.off && !i.sounding && (i.paused || i.at > now - 1000)) out.add(i);
         out.sort((a, b) -> Long.compare(a.leftMs(now), b.leftMs(now)));
         return out;
+    }
+
+    /** The set alarms, on or off, by time of day. */
+    public synchronized List<Item> alarms() {
+        List<Item> out = new ArrayList<>();
+        for (Item i : items) if (i.kind.equals("alarm") && !i.snooze) out.add(i);
+        out.sort((a, b) -> a.minute != b.minute ? a.minute - b.minute : a.id - b.id);
+        return out;
+    }
+
+    /** The alarm that's snoozing (the soonest), or null. */
+    public synchronized Item snoozing() {
+        for (Item i : list("alarm")) if (i.snooze) return i;
+        return null;
+    }
+
+    /** A new alarm (id 0), or a set one changed; it's switched on. */
+    public synchronized Item setAlarm(int id, int minute, int days) {
+        long at = AlarmTimes.next(minute, days, System.currentTimeMillis(), ZoneId.systemDefault());
+        Item i = find(id);
+        if (i == null || !i.kind.equals("alarm") || i.snooze) {
+            i = new Item();
+            i.id = nextId++;
+            i.kind = "alarm";
+            items.add(i);
+        }
+        i.minute = minute;
+        i.days = days;
+        i.skip.clear();
+        i.off = false;
+        i.at = at;
+        dropSnoozes(i.id);
+        arm(i);
+        save();
+        Log.i(TAG, "alarm " + i.id + " " + AlarmTimes.name(days) + ", next at " + at);
+        changed();
+        return i;
+    }
+
+    /** A repeating alarm's next time, past the days it's to skip (dates gone by are forgotten). */
+    private static long upNext(Item i, long now) {
+        String today = Hands.local(now).toLocalDate().toString();
+        i.skip.removeIf(d -> d.compareTo(today) < 0);
+        return AlarmTimes.next(i.minute, i.days, now, ZoneId.systemDefault(), i.skip);
+    }
+
+    /** "Cancel tomorrow's alarm": a repeating one stays quiet on that date (2026-12-24) and carries on after it. */
+    public synchronized boolean skip(int id, String date) {
+        Item i = find(id);
+        if (i == null || !i.kind.equals("alarm") || i.snooze || i.days == 0) return false;
+        if (!i.skip.contains(date)) i.skip.add(date);
+        i.at = upNext(i, System.currentTimeMillis());
+        if (!i.off) arm(i);
+        save();
+        Log.i(TAG, "alarm " + id + " skips " + date + ", next at " + i.at);
+        changed();
+        return true;
+    }
+
+    /** "Snooze for twenty minutes": the alarm that's snoozing rings again that long from now. */
+    public synchronized void snoozeFor(int seconds) {
+        Item i = snoozing();
+        if (i == null) return;
+        i.at = System.currentTimeMillis() + seconds * 1000L;
+        arm(i);
+        save();
+        Log.i(TAG, "alarm " + i.id + " snoozed for " + seconds + " s, until " + i.at);
+        changed();
+    }
+
+    /** Switches a set alarm on or off; off, it's kept but doesn't ring. */
+    public synchronized boolean setOn(int id, boolean on) {
+        Item i = find(id);
+        if (i == null || !i.kind.equals("alarm") || i.snooze) return false;
+        if (on) {
+            setAlarm(id, i.minute, i.days);
+            return true;
+        }
+        i.off = true;
+        disarm(i);
+        dropSnoozes(id);
+        save();
+        Log.i(TAG, "alarm " + id + " off");
+        changed();
+        return true;
+    }
+
+    /** "Cancel my alarm": one that repeats is switched off and kept, one that rings once goes. */
+    public synchronized void cancel(Item i) {
+        if (!i.snooze && i.days != 0) setOn(i.id, false);
+        else remove(i.id);
+    }
+
+    private void dropSnoozes(int of) {
+        for (Item i : new ArrayList<>(items)) {
+            if (i.snooze && i.of == of && i != rang) {
+                items.remove(i);
+                disarm(i);
+            }
+        }
     }
 
     private Item find(int id) {
@@ -212,6 +339,7 @@ public final class Timers {
             if (i.id == id) {
                 items.remove(i);
                 disarm(i);
+                if (i.kind.equals("alarm") && !i.snooze) dropSnoozes(id);
                 save();
                 changed();
                 return true;
@@ -248,10 +376,26 @@ public final class Timers {
         long now = System.currentTimeMillis();
         List<Item> late = new ArrayList<>();
         for (Item i : new ArrayList<>(items)) {
-            if (i.paused) continue;                      // stands still until resumed
-            if (i.at > now) arm(i);
-            else if (now - i.at < LATE_OK_MS) late.add(i);
-            else items.remove(i);
+            if (i.paused || i.off || i == rang) continue;   // stands still until resumed; switched off; ringing already
+            boolean repeats = i.kind.equals("alarm") && !i.snooze && i.days != 0;
+            if (i.sounding) {                            // she went down while it rang: go on, unless that's long ago
+                if (now - i.at < LATE_OK_MS) {
+                    i.at = now;
+                    i.sounding = false;
+                    late.add(i);
+                } else items.remove(i);
+            } else if (i.at > now) {
+                // the clock may have been changed (another time zone) since it was worked out
+                if (repeats) i.at = upNext(i, now);
+                arm(i);
+            } else if (now - i.at < LATE_OK_MS) {
+                late.add(i);
+            } else if (repeats) {                        // missed: on to its next day
+                i.at = upNext(i, now);
+                arm(i);
+            } else {
+                items.remove(i);
+            }
         }
         save();
         for (Item i : late) ringer.schedule(() -> fired(i.id), 5, TimeUnit.SECONDS);
@@ -264,18 +408,68 @@ public final class Timers {
             for (Item i : items) if (i.id == id) it = i;
             if (it == null) return;              // already rung, or cancelled
             // paused, or given more time since this was armed (the in-process backstop can't be taken back)
-            if (it.paused || it.at > System.currentTimeMillis() + 500) return;
-            items.remove(it);
+            long now = System.currentTimeMillis();
+            if (it.paused || it.off || it.at > now + 500 || it == rang) return;
+            Log.i(TAG, it.kind + " " + id + " went off");
+            if (it.kind.equals("alarm")) {
+                if (!it.snooze) {
+                    Item r = new Item();
+                    r.id = nextId++;
+                    r.kind = "alarm";
+                    r.label = it.label;
+                    r.minute = it.minute;
+                    r.days = it.days;
+                    r.snooze = true;
+                    r.of = it.id;
+                    if (it.days == 0) {
+                        items.remove(it);
+                    } else {
+                        it.at = upNext(it, now);
+                        arm(it);
+                    }
+                    items.add(r);
+                    it = r;
+                }
+                // it's off the lists while it rings; if she goes down now, this brings her (and it) back
+                it.sounding = true;
+                stillRinging(it);
+            } else {
+                items.remove(it);
+            }
             save();
         }
-        Log.i(TAG, it.kind + " " + id + " went off");
         ring(it);
     }
 
     // ------------------------------------------------------------------ ringing
 
+    // for tests (`nyx brain timers pace`): seconds of snooze and of an alarm's ringing, and its volume; 0 = as usual
+    private int testSnoozeS, testRingS;
+    private float volume = ALARM_VOLUME;
+
+    /** Shorter and quieter alarms until the app restarts, so a test needn't take 40 minutes or wake the house. */
+    synchronized void pace(int snoozeS, int ringS, float vol) {
+        testSnoozeS = snoozeS;
+        testRingS = ringS;
+        volume = vol < 0 ? ALARM_VOLUME : vol;
+    }
+
+    /** Pushed on while it rings: if she goes down, Android's alarm brings her and it back within this. */
+    private static final long STILL_RINGING_MS = 75_000;
+
+    private synchronized void stillRinging(Item it) {
+        if (!it.sounding) return;
+        it.at = System.currentTimeMillis() + STILL_RINGING_MS;
+        arm(it);
+    }
+
+    private long snoozeMs() {
+        return testSnoozeS > 0 ? testSnoozeS * 1000L : AlarmTimes.SNOOZE_MIN * 60_000L;
+    }
+
     private synchronized void ring(Item it) {
-        hush();
+        if (rang != null && rang.snooze) snooze();       // a timer or another alarm comes on top: this one waits
+        else hush();
         rang = it;
         Lines lines = Lines.get(ctx);
         String text;
@@ -286,15 +480,19 @@ public final class Timers {
         }
         int every = it.kind.equals("alarm") ? ALARM_RING_EVERY_S : TIMER_RING_EVERY_S;
         final boolean music = new File(ctx.getFilesDir(), ALARM_SOUND).isFile();
-        int times = it.kind.equals("alarm") ? ALARM_RING_TIMES : music ? TIMER_MUSIC_S / every : TIMER_RING_TIMES;
+        final boolean alarm = it.kind.equals("alarm");
+        if (alarm && testRingS > 0) every = Math.max(1, testRingS / 2);
+        int times = alarm ? (testRingS > 0 ? 2 : ALARM_RING_TIMES) : music ? TIMER_MUSIC_S / every : TIMER_RING_TIMES;
         int[] n = {0};
         final String said = text;
         ringing = ringer.scheduleWithFixedDelay(() -> {
             if (n[0]++ >= times) {
-                hush();
+                if (alarm) unanswered(it);
+                else hush();
                 return;
             }
             buzz();
+            if (alarm) stillRinging(it);
             Voice v = voice;
             if (music && n[0] == 1) {                       // with the sound: her line once, then the music
                 if (v != null) v.announceThen(said, this::startSound);
@@ -305,6 +503,7 @@ public final class Timers {
         }, 0, every, TimeUnit.SECONDS);
         if (music) ringer.schedule(this::startSound, SOUND_BACKSTOP_S, TimeUnit.SECONDS);
         changed();
+        if (alarm) house.owl.nyx.NyxService.showHome(ctx);
     }
 
     private synchronized void startSound() {
@@ -312,7 +511,7 @@ public final class Timers {
         try {
             AudioManager am = ctx.getSystemService(AudioManager.class);
             int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
-            am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * ALARM_VOLUME)), 0);
+            am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * volume)), 0);
             MediaPlayer p = new MediaPlayer();
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
@@ -327,8 +526,76 @@ public final class Timers {
         }
     }
 
-    /** Stops a ringing timer or alarm. True if one was ringing. */
+    /** Rang out with nobody there: it snoozes by itself, and after the third time in a row it's over. */
+    private synchronized void unanswered(Item it) {
+        if (rang != it) return;
+        int n = it.unanswered + 1;
+        Log.i(TAG, "nobody answered (" + n + ")");
+        if (n > AlarmTimes.UNANSWERED_MAX) {
+            hush();
+            return;
+        }
+        snooze();
+        it.unanswered = n;
+        save();
+    }
+
+    /** Quiet for now: an alarm rings again in 9 minutes. False if no alarm was ringing. */
+    public synchronized boolean snooze() {
+        Item it = rang;
+        if (ringing == null || it == null || !it.snooze) return false;
+        silence();
+        it.sounding = false;
+        it.unanswered = 0;
+        it.at = System.currentTimeMillis() + snoozeMs();
+        arm(it);
+        save();
+        Log.i(TAG, "alarm " + it.id + " snoozed until " + it.at);
+        changed();
+        return true;
+    }
+
+    private long quietedAt;                          // when her wake word last snoozed an alarm (elapsed time)
+
+    /** Something was said to her: a timer is stopped, an alarm only snoozes until it's clear what was meant. */
+    public synchronized void quiet() {
+        if (snooze()) quietedAt = android.os.SystemClock.elapsedRealtime();
+        else hush();
+    }
+
+    /** An alarm was quieted by voice in the last half minute: "stop" now is about that. */
+    public synchronized boolean answering() {
+        return quietedAt > 0 && android.os.SystemClock.elapsedRealtime() - quietedAt < 30_000 && snoozing() != null;
+    }
+
+    /** "I'm up": what's snoozing won't ring again (a repeating alarm still does on its next day). */
+    public synchronized boolean endSnooze() {
+        boolean any = false;
+        for (Item i : list("alarm")) if (i.snooze) any |= remove(i.id);
+        quietedAt = 0;
+        if (any) Log.i(TAG, "snooze ended");
+        return any;
+    }
+
+    /** Stops a ringing timer or alarm for good. True if one was ringing. */
     public synchronized boolean hush() {
+        if (ringing == null) {
+            silence();
+            return false;
+        }
+        Item it = rang;
+        silence();
+        if (it != null && it.snooze) {
+            items.remove(it);
+            disarm(it);
+            save();
+        }
+        Log.i(TAG, "hushed");
+        changed();
+        return true;
+    }
+
+    private void silence() {
         if (sound != null) {
             try {
                 sound.stop();
@@ -337,13 +604,9 @@ public final class Timers {
             sound.release();
             sound = null;
         }
-        if (ringing == null) return false;
-        ringing.cancel(false);
+        if (ringing != null) ringing.cancel(false);
         ringing = null;
         rang = null;
-        Log.i(TAG, "hushed");
-        changed();
-        return true;
     }
 
     public synchronized boolean isRinging() {

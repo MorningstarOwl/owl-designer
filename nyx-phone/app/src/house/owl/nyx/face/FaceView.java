@@ -56,12 +56,19 @@ public final class FaceView extends View {
     /** Runtime kill switch, from files/face.json {"landscape": false}; true by default. */
     public static volatile boolean landscapeAllowed = true;
 
+    /** Alarm clock mode's kill switch, from files/face.json {"clock": false}; true by default. */
+    public static volatile boolean clockAllowed = true;
+
     /** The phone panel's live state. All callbacks are on the main thread. */
     public interface PanelBridge {
         default void night(float dim) {}
         default void caption(String heard, String caption) {}
         default void status(String clock, String weather, String mood, boolean night) {}
         default void alarmsChanged() {}
+        /** Clock mode's own tick, once a second or more. */
+        default void clockTick(double now) {}
+        /** She started listening in clock mode: the glittery edge. */
+        default void listening() {}
     }
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -102,6 +109,8 @@ public final class FaceView extends View {
     public static volatile java.util.function.Function<String, String> musicHook;
     /** Test/orientation hook: HomeActivity owns the activity's requested orientation. */
     public static volatile java.util.function.Function<String, String> layoutHook;
+    /** Clock mode: on|off|full|split|status (HomeActivity). */
+    public static volatile java.util.function.Function<String, String> clockHook;
     /** Test hook for the landscape panel's pages (HomeActivity). */
     public static volatile java.util.function.Function<String, String> panelHook;
     private String ribbonKey;
@@ -138,6 +147,12 @@ public final class FaceView extends View {
     private float lastPanelDim = -1;
     private String lastPanelStatus = "", lastPanelCaption = "";
     private boolean clock24;
+    /** Clock mode: the clock on screen instead of her (null: she is), and whether the menu is beside it. */
+    private ClockFace clockFace;
+    private boolean clockMenu;
+    /** The clock's window brightness in the dark, and in the night hours with a light on. */
+    private float clockDark = 0.02f, clockEvening = 0.10f;
+    private static final float CLOCK_MENU = 0.12f;
     /** The room's light, dimming her on top of the clock's night hours (null: files/face.json says no). */
     private Ambient ambient;
 
@@ -151,6 +166,9 @@ public final class FaceView extends View {
             JSONObject cfg = config(c);
             landscapeAllowed = cfg.optBoolean("landscape", true);
             clock24 = cfg.optBoolean("clock24", false);
+            clockAllowed = cfg.optBoolean("clock", true);
+            clockDark = (float) Math.max(0.005, Math.min(1, cfg.optDouble("clock_dark", clockDark)));
+            clockEvening = (float) Math.max(clockDark, Math.min(1, cfg.optDouble("clock_evening", clockEvening)));
             Avatar a = Avatar.load(c.getAssets());
             avatar = a;
             rig = new Rig(c.getAssets(), a);
@@ -228,6 +246,97 @@ public final class FaceView extends View {
         return alarms;
     }
 
+    /**
+     * Clock mode: `v` is on screen instead of her (null: she's back). Her tick runs on for the captions, the alarms, the
+     * neon border and the dimming, but nothing of hers is posed, decoded or drawn meanwhile.
+     */
+    public void setClock(ClockFace v) {
+        if (clockFace == v) return;
+        clockFace = v;
+        if (alarms != null) {
+            alarms.show(false, now());
+            alarms.setSkin(v != null);
+        }
+        if (menuOpen) openMenu(false, now());
+        lastBrightness = null;
+        lastPanelDim = -1;
+        lastPanelStatus = "";
+        lastPanelCaption = "";
+        lastKey = null;
+        invalidate();
+        tickNow();
+    }
+
+    /** The next tick now, not at the end of the current wait. */
+    private void tickNow() {
+        if (!running) return;
+        h.removeCallbacks(tick);
+        h.post(tick);
+    }
+
+    /** She's listening, thinking or talking, or an alarm rings: not the moment to change the screen. */
+    public boolean engaged() {
+        return talking(now()) || alarms != null && (alarms.ringing() || alarms.held());
+    }
+
+    boolean clockShown() {
+        return clockFace != null;
+    }
+
+    /** The menu came up beside the clock, or went: it needs a little more light. */
+    public void setClockMenu(boolean open) {
+        clockMenu = open;
+        if (!open && alarms != null && clockFace != null) alarms.show(false, now());
+        if (clockFace != null) tickNow();
+    }
+
+    /** She's wanted back: awake, even in the night hours. */
+    public void greet() {
+        if (director != null) director.tapped(now());
+    }
+
+    /** An alarm page is in use (AlarmUi.held). */
+    public boolean alarmsHeld() {
+        return alarms != null && alarms.held();
+    }
+
+    public boolean clock24() {
+        return clock24;
+    }
+
+    /** How dark it is for the clock: 0 day, 1 the night hours with a light on, 2 a dark room. */
+    int clockLevel() {
+        Ambient a = ambient;
+        if (a != null && (a.black(SystemClock.elapsedRealtime()) || a.dark())) return 2;
+        boolean night = director != null && director.night != null && director.night.at(now());
+        return !night ? 0 : a != null && a.enabled && a.present() ? 1 : 2;
+    }
+
+    /** The quiet line under the time: the date, the next alarm, a timer or the stopwatch while they run. */
+    String clockLine(double now) {
+        StringBuilder b = new StringBuilder(ClockFace.date());
+        if (alarms != null) {
+            String next = alarms.nextAlarm(), timer = alarms.nextTimer(now), watch = alarms.stopwatch(now);
+            if (next != null) b.append(alarms.snoozing() ? "  ·  snoozing to " : "  ·  alarm ").append(next);
+            if (timer != null) b.append("  ·  timer ").append(timer);
+            if (watch != null) b.append("  ·  stopwatch ").append(watch);
+        }
+        return b.toString();
+    }
+
+    /** What's being said, for the clock ("": nothing). */
+    CharSequence clockCaption(double now) {
+        return showing(now) ? ClockFace.words(heard, caption, clockLevel()) : "";
+    }
+
+    boolean neonActive(double now) {
+        return neon.active(now);
+    }
+
+    void drawNeon(Canvas c, double now, int w, int hgt) {
+        neon.draw(c, now, w, hgt, clockFace == null ? 0 : cornerRadius(clockFace));
+    }
+
     /** Re-read files/face.json's landscape kill switch. */
     public void reloadLandscapeAllowed() {
         landscapeAllowed = config(getContext()).optBoolean("landscape", true);
@@ -301,15 +410,67 @@ public final class FaceView extends View {
         }
     }
 
+    /** Clock mode's tick: everything of the usual one but her. Returns the ticks a second it wants. */
+    private int clockTick(ClockFace clock) {
+        double now = now();
+        PanelBridge b = panelBridge;
+        if (alarms.tick(now) && b != null) b.alarmsChanged();
+        if ((caption != null || heard != null) && now >= captionUntil + 0.6) {
+            caption = null;
+            heard = null;
+        }
+        int level = clockLevel();
+        float lit = level == 2 ? clockDark : level == 1 ? clockEvening : -1f;
+        if (alarms.ringing()) lit = -1f;                                       // a ringing alarm: full brightness
+        else if (lit >= 0 && (clockMenu || talking(now) || showing(now))) lit = Math.max(lit, CLOCK_MENU);
+        light(lit);
+        if (b != null) {
+            if (lastPanelDim != 0) {
+                lastPanelDim = 0;
+                b.night(0);                                                    // its colours are dark already
+            }
+            String key = (long) (now / 60) + "|" + weather.condition() + "|" + weather.temperature();
+            if (!key.equals(lastPanelStatus)) {
+                lastPanelStatus = key;
+                panelStatus(b, now, "");
+            }
+            notifyCaption(b);
+            b.clockTick(now);
+        }
+        return clock.tick(now);
+    }
+
+    /** The window's brightness (0..1, or -1 for the system's own), passed on when it changes. */
+    private void light(float b) {
+        if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
+            lastBrightness = b;
+            brightness.accept(b);
+        }
+    }
+
+    private void panelStatus(PanelBridge bridge, double now, String mood) {
+        java.util.Calendar cal = Director.calendar(now);
+        int hh = cal.get(java.util.Calendar.HOUR_OF_DAY), mm = cal.get(java.util.Calendar.MINUTE);
+        String clock = clock24 ? String.format(Locale.US, "%02d:%02d", hh, mm)
+                : String.format(Locale.US, "%d:%02d", hh % 12 == 0 ? 12 : hh % 12, mm);
+        String wc = weather.condition();
+        Double t = weather.temperature();
+        String weatherLine = t == null ? (wc == null ? "" : wc)
+                : (wc == null ? "" : wc + " · ") + Math.round(t) + "°";
+        bridge.status(clock, weatherLine.trim(), mood, director.night != null && director.night.at(now));
+    }
+
     private void tick() {
         if (!running) return;
         int fps = 1;
-        if (director != null) {
+        if (director != null && clockFace != null) {
+            fps = clockTick(clockFace);
+        } else if (director != null) {
             double now = now();
             String[] s = snapshot(now);
             pose = director.pose(now, s[0], s[0] != null && Boolean.parseBoolean(s[1]), s[2]);
             if (menuOpen && now - menuTouched > MENU_IDLE_S) openMenu(false, now);   // left open: it goes
-            alarms.tick(now);
+            if (alarms.tick(now) && panelBridge != null) panelBridge.alarmsChanged();   // the panel's page goes too
             if (!pose.mood.equals(lastMood)) {
                 Log.i(Rig.TAG, "mood " + pose.mood + " (assistant " + (s[0] == null ? "unreachable" : s[0]) + ")");
                 lastMood = pose.mood;
@@ -341,10 +502,7 @@ public final class FaceView extends View {
             else if (alarms.counting() && b >= 0) b = Math.max(b, 0.2f);       // a timer's countdown stays readable
             if (alarms.counting()) fps = Math.max(fps, 4);                     // every second of it
             if (Avatar.isClip(pose.frame)) fps = Math.max(fps, 48);            // a clip's 24 frames a second, on time
-            if (brightness != null && (lastBrightness == null || Math.abs(lastBrightness - b) > 0.005f)) {
-                lastBrightness = b;
-                brightness.accept(b);
-            }
+            light(b);
             PanelBridge bridge = panelBridge;
             if (bridge != null) {
                 float dim = waistUp ? pose.dim : 0f;
@@ -355,16 +513,7 @@ public final class FaceView extends View {
                 if (waistUp) {
                     if (!rk.equals(lastPanelStatus)) {
                         lastPanelStatus = rk;
-                        java.util.Calendar cal = Director.calendar(now);
-                        int hh = cal.get(java.util.Calendar.HOUR_OF_DAY), mm = cal.get(java.util.Calendar.MINUTE);
-                        String clock = clock24 ? String.format(Locale.US, "%02d:%02d", hh, mm)
-                                : String.format(Locale.US, "%d:%02d", hh % 12 == 0 ? 12 : hh % 12, mm);
-                        String wc = weather.condition();
-                        Double t = weather.temperature();
-                        String weatherLine = t == null ? (wc == null ? "" : wc)
-                                : (wc == null ? "" : wc + " · ") + Math.round(t) + "°";
-                        bridge.status(clock, weatherLine.trim(), pose.mood,
-                                director.night != null && director.night.at(now));
+                        panelStatus(bridge, now, pose.mood);
                     }
                     notifyCaption(bridge);
                 }
@@ -466,7 +615,11 @@ public final class FaceView extends View {
 
     /** The display's rounded corners (px), for the neon border. */
     private int cornerRadius() {
-        WindowInsets wi = getRootWindowInsets();
+        return cornerRadius(this);
+    }
+
+    private static int cornerRadius(View v) {
+        WindowInsets wi = v.getRootWindowInsets();
         android.view.RoundedCorner rc = wi == null ? null : wi.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
         return rc == null ? 0 : rc.getRadius();
     }
@@ -791,6 +944,7 @@ public final class FaceView extends View {
     }
 
     private void notifyCaption() {
+        if (clockFace != null) tickNow();
         PanelBridge b = panelBridge;
         if (b != null) notifyCaption(b);
     }
@@ -836,6 +990,10 @@ public final class FaceView extends View {
                 error = "";
                 if ("listening".equals(state)) neon.start(now);
                 else neon.stop(now);
+                if (clockFace != null) {                          // now: the clock's own tick is a second long
+                    if ("listening".equals(state) && panelBridge != null) panelBridge.listening();
+                    tickNow();
+                }
                 if (talking(now)) closeMusic("conversation");      // her face for the conversation
                 break;
             case "error":
@@ -883,8 +1041,9 @@ public final class FaceView extends View {
                         return "{\"error\":\"ambient LUX|auto|on|off\"}";
                     }
                 }
+                if (a.present()) a.sample(Math.max(0f, a.lux()), SystemClock.elapsedRealtime());   // now, not at the next change
                 lastKey = null;
-                return "{\"ok\":true," + a.describe() + ",\"dim\":"
+                return "{\"ok\":true," + a.describe() + ",\"black\":" + a.black(SystemClock.elapsedRealtime()) + ",\"dim\":"
                         + String.format(Locale.US, "%.2f", director.dimNow()) + "}";
             }
             case "say":
@@ -949,6 +1108,10 @@ public final class FaceView extends View {
                 java.util.function.Function<String, String> l = layoutHook;
                 return l == null ? "{\"error\":\"no layout hook\"}" : l.apply(arg);
             }
+            case "clock": {                         // clock on|off|full|split|status
+                java.util.function.Function<String, String> l = clockHook;
+                return l == null ? "{\"error\":\"no clock hook\"}" : l.apply(arg);
+            }
             case "transcript": {                    // transcript selftest: parser checks on the phone
                 if (arg.equals("selftest")) {
                     return "{\"result\":" + house.owl.nyx.Json.str(
@@ -961,7 +1124,7 @@ public final class FaceView extends View {
                 return p == null ? "{\"error\":\"no panel hook\"}" : p.apply(arg);
             }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, ambient, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, panel, transcript or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, ambient, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, clock, panel, transcript or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;
@@ -971,7 +1134,7 @@ public final class FaceView extends View {
                         + "\"fps\":%d,\"draw_ms\":%d,\"dim\":%.2f}",
                 house.owl.nyx.Json.str(p == null ? "" : p.mood), house.owl.nyx.Json.str(p == null || p.scene == null ? "" : p.scene),
                 house.owl.nyx.Json.str(director.emote == null ? "" : director.emote), menuOpen,
-                house.owl.nyx.Json.str(rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame),
+                house.owl.nyx.Json.str(rig.outfit == null ? "" : rig.outfit), house.owl.nyx.Json.str(p == null || p.frame == null ? "" : p.frame),
                 ph.chest.x, ph.chest.y, ph.hair.x, ph.hair.y, Math.toDegrees(ph.theta), fpsNow(), drawMs,
                 director.dimNow());
     }

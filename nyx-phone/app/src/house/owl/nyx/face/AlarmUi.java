@@ -8,6 +8,7 @@ import android.graphics.RectF;
 import android.text.TextPaint;
 import android.util.Log;
 
+import house.owl.nyx.brain.AlarmTimes;
 import house.owl.nyx.brain.Timers;
 
 import java.time.Instant;
@@ -24,14 +25,16 @@ import java.util.Locale;
  * Her clock screen (the phone's own lists, brain/Timers), like parliament's owl-avatar clock_screen.py: a button in
  * the bottom-left corner (the running stopwatch, else the next alarm) opens a card with tabs across the top:
  * <ul>
- * <li><b>Alarms</b>: each alarm with ✕ to cancel it, "+ Add" with a time picker, Done.</li>
+ * <li><b>Alarms</b>: each alarm with its days and an on/off switch; a tap on one, or "+ Add", opens the editor (time,
+ * days, Delete). One that's snoozing is on top, with Stop.</li>
  * <li><b>Timers</b>: each timer with Pause/Resume, +1 min and Cancel; "+ New" (presets, or hours, minutes and
  * seconds); "Cancel all" when there are several.</li>
  * <li><b>Stopwatch</b>: tenths, Start/Stop, Lap/Reset, the laps newest first. Kept in memory (an app restart resets
  * it); it runs on when the screen closes, and the screen doesn't idle shut on its tab while it runs.</li>
  * </ul>
  * Running timers get a card each above the button: a ring that empties, the label, the time left; a tap on one opens
- * the Timers tab. While one rings, a big card with Stop covers everything ("Time's up!" for a timer). Not on the
+ * the Timers tab. While one rings it covers everything: a timer's card stops wherever it's touched, an alarm has Snooze
+ * and Stop, and anywhere but Stop snoozes. Not on the
  * ribbon. Drawn on FaceView's canvas, above the night's dimming; FaceView gives it touches first.
  */
 final class AlarmUi {
@@ -41,8 +44,8 @@ final class AlarmUi {
     private static final String[] TAB_NAMES = {"Alarms", "Timers", "Stopwatch"};
     private static final int[] PRESETS = {60, 300, 600, 900, 1800};
     private static final double IDLE_S = 45;
-    private static final int INK = 0xFF3A3150, SOFT = 0xFF8A7F99, CARD = 0xFFFFF4FA, PINK = 0xFFE07AB0,
-            PALE = 0xFFEDE6F2, WHITE = 0xFFFFFFFF;
+    /** Its colours: the day's, or the clock's own on black (setSkin). */
+    private Skin skin = Skin.LIGHT_ALARMS;
 
     private final Context ctx;
     private final Timers timers;
@@ -76,6 +79,10 @@ final class AlarmUi {
     private boolean pickingTimer;
     private int newSecs = 600;
     private double openedAt;
+    private boolean editing;                                      // the alarm editor: editId 0 is a new one
+    private int editId, editMinute = 7 * 60, editDays;
+    private int page;                                             // of the alarm list, when they don't all fit
+    private boolean picking;                                      // the time picker (its own window) is up
 
     // the stopwatch (this screen's own, in memory)
     private boolean swRunning;
@@ -87,8 +94,47 @@ final class AlarmUi {
         timers = Timers.get(c);
         this.clock24 = clock24;
         this.redraw = redraw;
-        text.setColor(INK);
+        text.setColor(skin.ink);
         ring.setStyle(Paint.Style.STROKE);
+    }
+
+    /** Clock mode's dark colours and its font, or the usual ones. */
+    void setSkin(boolean dark) {
+        skin = dark ? Skin.DARK : Skin.LIGHT_ALARMS;
+        text.setTypeface(dark ? Skin.fredoka(ctx, true) : null);
+    }
+
+    /** Someone is in the middle of something here: the time picker is up, or they're watching the stopwatch run. */
+    boolean held() {
+        return picking || (open && tab.equals(STOPWATCH) && swRunning);
+    }
+
+    /** "6:30 AM", "Sat 9:00 AM" when it's more than a day off, or null with none set. */
+    String nextAlarm() {
+        List<Timers.Item> all = timers.list("alarm");
+        if (all.isEmpty()) return null;
+        long at = all.get(0).at;
+        return (at - System.currentTimeMillis() < 24 * 3600_000L ? "" : Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("EEE ", Locale.US))) + clock(at);
+    }
+
+    /** The next one to ring is an alarm that's snoozing. */
+    boolean snoozing() {
+        List<Timers.Item> all = timers.list("alarm");
+        return !all.isEmpty() && all.get(0).snooze;
+    }
+
+    /** The soonest timer's time left ("4:32", "paused"), or null with none running. */
+    String nextTimer(double now) {
+        List<Timers.Item> all = timers.list("timer");
+        if (all.isEmpty()) return null;
+        Timers.Item t = all.get(0);
+        return t.paused ? "paused" : fmtLeft(secsLeft(t, (long) (now * 1000)));
+    }
+
+    /** The running stopwatch, or null. */
+    String stopwatch(double now) {
+        return swRunning ? fmtWatch(swElapsed(now), false) : null;
     }
 
     private double swElapsed(double now) {
@@ -102,6 +148,11 @@ final class AlarmUi {
         StringBuilder b = new StringBuilder(open ? "open" + tab + pickingTimer + newSecs : "shut")
                 .append(r == null ? "" : "ringing" + r.id);
         for (Timers.Item i : timers.list("alarm")) b.append('|').append(i.id).append('@').append(i.at);
+        if (open && tab.equals(ALARMS)) {
+            for (Timers.Item i : timers.alarms()) b.append("|a").append(i.id).append(i.off ? "-" : "+").append(i.minute).append('d').append(i.days);
+            b.append("|p").append(page);
+            if (editing) b.append("|e").append(editId).append(':').append(editMinute).append('d').append(editDays);
+        }
         if (open) b.append('|').append((long) (now / 60));
         for (Timers.Item i : timers.list("timer"))
             b.append("|t").append(i.id).append(i.paused ? "p" : "").append(':').append(secsLeft(i, ms));
@@ -142,17 +193,24 @@ final class AlarmUi {
     void show(boolean on, double now) {
         open = on;
         openedAt = now;
-        if (!on) pickingTimer = false;
+        if (!on) {
+            pickingTimer = editing = false;
+            page = 0;
+        }
     }
 
     void show(String which, double now) {
-        if (!which.equals(tab)) pickingTimer = false;
+        if (!which.equals(tab)) pickingTimer = editing = false;
         tab = which;
         show(true, now);
     }
 
-    void tick(double now) {
-        if (open && now - openedAt > IDLE_S && !(tab.equals(STOPWATCH) && swRunning)) show(false, now);
+    /** True if the screen just closed itself, left alone. */
+    boolean tick(double now) {
+        if (held()) openedAt = Math.max(openedAt, picking ? now : openedAt);
+        if (!open || held() || now - openedAt <= IDLE_S) return false;
+        show(false, now);
+        return true;
     }
 
     // ------------------------------------------------------------------ words
@@ -162,12 +220,24 @@ final class AlarmUi {
         return t.format(DateTimeFormatter.ofPattern(clock24 ? "H:mm" : "h:mm a", Locale.US));
     }
 
+    /** A time of day given as minutes after midnight, as the phone shows times. */
+    private String clock12(int minute) {
+        return LocalTime.of(minute / 60, minute % 60)
+                .format(DateTimeFormatter.ofPattern(clock24 ? "H:mm" : "h:mm a", Locale.US));
+    }
+
     private static String day(long ms) {
         ZonedDateTime z = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault());
         LocalDate d = z.toLocalDate(), today = LocalDate.now();
         if (d.equals(today)) return "Today";
         if (d.equals(today.plusDays(1))) return "Tomorrow";
         return z.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US));
+    }
+
+    /** As day(), inside a sentence: "tomorrow", "Sat, Dec 26". */
+    private static String soon(long ms) {
+        String d = day(ms);
+        return d.startsWith("To") ? d.toLowerCase(Locale.US) : d;
     }
 
     private static String cap(String s) {
@@ -211,9 +281,10 @@ final class AlarmUi {
         c.drawText(s, x, cy - (fm.ascent + fm.descent) / 2, text);
     }
 
-    private static int dimmed(int color) {
-        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
-        return 0xFF000000 | ((r * 55 + 255 * 45) / 100) << 16 | ((g * 55 + 255 * 45) / 100) << 8 | (b * 55 + 255 * 45) / 100;
+    /** Washed out towards the card's own light or dark: a button that can't be pressed. */
+    private int dimmed(int color) {
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF, to = (skin.dark ? 0 : 255) * 45;
+        return 0xFF000000 | ((r * 55 + to) / 100) << 16 | ((g * 55 + to) / 100) << 8 | (b * 55 + to) / 100;
     }
 
     private void pill(Canvas c, RectF r, String label, int bg, int ink, float size, boolean dim) {
@@ -249,7 +320,7 @@ final class AlarmUi {
             drawScreen(c, now, w, hgt, bottomInset);
         }
         text.setAlpha(255);
-        text.setColor(INK);
+        text.setColor(skin.ink);
     }
 
     /** Landscape's full-window ringing card: no corner button or timer cards, so it can sit above everything. */
@@ -261,7 +332,7 @@ final class AlarmUi {
         alpha = 255;
         drawRinging(c, now, w, hgt, rang);
         text.setAlpha(255);
-        text.setColor(INK);
+        text.setColor(skin.ink);
     }
 
     /** The clock page hosted in the landscape panel: no corner button or timer cards behind the card. */
@@ -270,7 +341,7 @@ final class AlarmUi {
         alpha = 255;
         if (open) drawScreen(c, now, w, hgt, bottomInset);
         text.setAlpha(255);
-        text.setColor(INK);
+        text.setColor(skin.ink);
     }
 
     private void drawButton(Canvas c, double now, int w, int hgt, int bottomInset, int a, Timers.Item next) {
@@ -280,27 +351,73 @@ final class AlarmUi {
         float tw = t == null ? 0 : text.measureText(t) + r * 0.7f;
         RectF pill = new RectF(cx - r, cy - r, cx + r + tw, cy + r);
         button.set(pill.left - r * 0.3f, pill.top - r * 0.3f, pill.right + r * 0.3f, pill.bottom + r * 0.3f);
-        fill.setColor(CARD);
+        fill.setColor(skin.card);
         fill.setAlpha(a * 4 / 5);
         fill.setShadowLayer(w * 0.012f, 0, w * 0.004f, 0x55000000);
         c.drawRoundRect(pill, r, r, fill);
         fill.clearShadowLayer();
         ring.setStrokeWidth(w * 0.005f);
-        ring.setColor(t != null || open ? PINK : 0xFFE8B4D0);
+        ring.setColor(t != null || open ? skin.pink : 0xFFE8B4D0);
         ring.setAlpha(a);
         c.drawRoundRect(pill, r, r, ring);
         text.setAlpha(a);
-        centered(c, swRunning ? "⏱" : "⏰", cx, cy, r * 0.95f, INK);
+        centered(c, swRunning ? "⏱" : "⏰", cx, cy, r * 0.95f, skin.ink);
         if (t != null) {
             text.setAlpha(a);
-            left(c, t, cx + r * 0.95f, cy, w * 0.046f, INK);
+            left(c, t, cx + r * 0.95f, cy, w * 0.046f, skin.ink);
         }
         text.setAlpha(255);
         if (!ringing()) hit(button, "button", 0);
     }
 
+    /** An alarm: the time, why, a big Snooze and a smaller Stop. Landscape uses the whole window. */
+    private void drawAlarmRinging(Canvas c, double now, int w, int hgt, Timers.Item it) {
+        boolean wide = w > hgt;
+        fill.setColor(skin.dark ? 0xFF000000 : wide ? skin.card : 0xB0141020);
+        c.drawRect(0, 0, w, hgt, fill);
+        float u = wide ? hgt : w;                                 // everything is sized from the short side
+        if (wide) card.set(0, 0, w, hgt);
+        else card.set(w * 0.06f, hgt * 0.42f - w * 0.55f, w * 0.94f, hgt * 0.42f + w * 0.55f);
+        float round = wide ? u * 0.09f : u * 0.06f;
+        if (!wide) {
+            fill.setColor(skin.card);
+            c.drawRoundRect(card, round, round, fill);
+        }
+        float pulse = (float) (0.5 + 0.5 * Math.sin(now * Math.PI * 2 * 1.2));
+        float sw = u * (0.010f + 0.008f * pulse);
+        ring.setStrokeWidth(sw);
+        ring.setColor(skin.pink);
+        ring.setAlpha((int) (140 + 115 * pulse));
+        RectF edge = new RectF(card);
+        edge.inset(sw / 2, sw / 2);
+        c.drawRoundRect(edge, round, round, ring);
+        float cx = card.centerX(), ch = card.height();
+        String t = LocalTime.now().format(DateTimeFormatter.ofPattern(clock24 ? "H:mm" : "h:mm", Locale.US));
+        centered(c, t, cx, card.top + ch * (wide ? 0.32f : 0.2f), u * (wide ? 0.42f : 0.26f), skin.ink);
+        String sub = it.days == 0 ? "Alarm" : AlarmTimes.name(it.days);
+        if (!it.label.isEmpty()) sub = cap(it.label);
+        centered(c, sub + "  ·  " + clock12(it.minute), cx, card.top + ch * (wide ? 0.58f : 0.38f), u * 0.055f, skin.soft);
+        RectF snooze, stop;
+        if (wide) {
+            float x = w * 0.09f, xr = w * 0.91f, y = hgt * 0.69f, yb = hgt * 0.88f, gap = w * 0.03f;
+            snooze = new RectF(x, y, x + (xr - x) * 0.66f, yb);
+            stop = new RectF(snooze.right + gap, y, xr, yb);
+        } else {
+            float x = card.left + u * 0.07f, xr = card.right - u * 0.07f, y = card.top + ch * 0.5f;
+            snooze = new RectF(x, y, xr, y + u * 0.22f);
+            stop = new RectF(x + u * 0.14f, snooze.bottom + u * 0.05f, xr - u * 0.14f, snooze.bottom + u * 0.19f);
+        }
+        pill(c, snooze, "Snooze " + AlarmTimes.SNOOZE_MIN + " min", skin.pink, skin.white, u * 0.08f, false);
+        pill(c, stop, "Stop", skin.pale, skin.ink, u * 0.065f, false);
+        hit(stop, "stop", 0);
+    }
+
     private void drawRinging(Canvas c, double now, int w, int hgt, Timers.Item it) {
-        fill.setColor(0xB0141020);
+        if (it.kind.equals("alarm")) {
+            drawAlarmRinging(c, now, w, hgt, it);
+            return;
+        }
+        fill.setColor(skin.dark ? 0xFF000000 : 0xB0141020);
         c.drawRect(0, 0, w, hgt, fill);
         // Portrait uses the width as before. In landscape the width alone would make the card taller than the
         // screen, so size it from a width that also fits the height and centre it.
@@ -308,28 +425,27 @@ final class AlarmUi {
         float cw = rw * 0.84f, ch = rw * 0.95f, left = (w - cw) / 2;
         float top = rw == w ? hgt * 0.42f - ch / 2 : (hgt - ch) / 2;
         card.set(left, top, left + cw, top + ch);
-        fill.setColor(CARD);
+        fill.setColor(skin.card);
         c.drawRoundRect(card, rw * 0.06f, rw * 0.06f, fill);
         float pulse = (float) (0.5 + 0.5 * Math.sin(now * Math.PI * 2 * 1.2));
         ring.setStrokeWidth(rw * (0.008f + 0.008f * pulse));
-        ring.setColor(PINK);
+        ring.setColor(skin.pink);
         ring.setAlpha((int) (140 + 115 * pulse));
         c.drawRoundRect(card, rw * 0.06f, rw * 0.06f, ring);
         text.setAlpha(255);
         text.setTextAlign(Paint.Align.CENTER);
         float cx = card.centerX();
         text.setTextSize(rw * 0.16f);
-        text.setColor(INK);
+        text.setColor(skin.ink);
         c.drawText("⏰", cx, top + ch * 0.25f, text);
-        boolean alarm = it.kind.equals("alarm");
         text.setTextSize(rw * 0.12f);
-        c.drawText(alarm ? clock(it.at) : "Time's up!", cx, top + ch * 0.47f, text);
+        c.drawText("Time's up!", cx, top + ch * 0.47f, text);
         text.setTextSize(rw * 0.05f);
-        String sub = alarm ? (it.label.isEmpty() ? "Alarm" : it.label) : (it.label.isEmpty() ? "Timer" : cap(it.label) + " timer");
+        String sub = (it.label.isEmpty() ? "Timer" : cap(it.label) + " timer");
         c.drawText(sub, cx, top + ch * 0.58f, text);
         float bw = cw * 0.7f, bh = rw * 0.17f;
         RectF stop = new RectF(cx - bw / 2, top + ch * 0.68f, cx + bw / 2, top + ch * 0.68f + bh);
-        pill(c, stop, "Stop", PINK, WHITE, rw * 0.075f, false);
+        pill(c, stop, "Stop", skin.pink, skin.white, rw * 0.075f, false);
     }
 
     /** The running timers' cards, stacked up from just above the button (soonest at the bottom), at most 3. */
@@ -405,18 +521,18 @@ final class AlarmUi {
     }
 
     private void drawScreen(Canvas c, double now, int w, int hgt, int bottomInset) {
-        fill.setColor(0xB0141020);
+        fill.setColor(skin.dark ? 0xFF000000 : 0xB0141020);
         c.drawRect(0, 0, w, hgt, fill);
         float m = w * 0.06f;
         boolean wide = hgt < w;
         card.set(m, hgt * (wide ? 0.06f : 0.12f), w - m,
                 hgt - bottomInset - w * (wide ? 0.03f : 0.24f));
-        fill.setColor(CARD);
+        fill.setColor(skin.card);
         c.drawRoundRect(card, w * 0.05f, w * 0.05f, fill);
         hits.add(new Hit(new RectF(0, 0, w, hgt), "close", 0));        // beside the card: closes it (checked last)
         hits.add(0, new Hit(new RectF(card), "inside", 0));
         RectF bar = new RectF(card.left + w * 0.035f, card.top + w * 0.035f, card.right - w * 0.035f, card.top + w * 0.155f);
-        fill.setColor(PALE);
+        fill.setColor(skin.pale);
         c.drawRoundRect(bar, bar.height() / 2, bar.height() / 2, fill);
         float tw = bar.width() / TABS.length;
         for (int i = 0; i < TABS.length; i++) {
@@ -424,10 +540,10 @@ final class AlarmUi {
             boolean on = TABS[i].equals(tab);
             if (on) {
                 RectF in = new RectF(seg.left + w * 0.008f, seg.top + w * 0.008f, seg.right - w * 0.008f, seg.bottom - w * 0.008f);
-                fill.setColor(PINK);
+                fill.setColor(skin.pink);
                 c.drawRoundRect(in, in.height() / 2, in.height() / 2, fill);
             }
-            centered(c, TAB_NAMES[i], seg.centerX(), seg.centerY(), w * 0.045f, on ? WHITE : INK);
+            centered(c, TAB_NAMES[i], seg.centerX(), seg.centerY(), w * 0.045f, on ? skin.white : skin.ink);
             hit(seg, "tab:" + TABS[i], 0);
         }
         float top = bar.bottom + w * 0.04f;
@@ -440,93 +556,162 @@ final class AlarmUi {
                 drawStopwatch(c, now, w, top);
                 break;
             default:
-                drawAlarmsTab(c, w, top);
+                if (editing) drawEditor(c, w, top);
+                else drawAlarmsTab(c, w, top);
         }
     }
 
     private void drawAlarmsTab(Canvas c, int w, float top) {
-        List<Timers.Item> all = timers.list("alarm");
+        List<Timers.Item> all = timers.alarms();
+        Timers.Item nap = timers.snoozing();
+        if (nap != null) all.add(0, nap);
+        boolean wide = card.height() < w;
         float x = card.left + w * 0.07f, xr = card.right - w * 0.07f;
-        left(c, "on this phone: they ring here", x, top + w * 0.02f, w * 0.036f, SOFT);
-        float y = top + w * 0.06f, rowH = w * 0.17f;
-        RectF[] row = bottomRow(w, 2);
-        int fit = (int) Math.max(0, (row[0].top - w * 0.03f - y) / rowH);
-        if (all.isEmpty()) left(c, "No alarms set.", x, y + rowH * 0.45f, w * 0.05f, SOFT);
-        for (int i = 0; i < all.size() && i < fit; i++) {
-            Timers.Item it = all.get(i);
-            float ry = y + i * rowH;
+        if (!wide) left(c, "on this phone: they ring here", x, top + w * 0.02f, w * 0.036f, skin.soft);
+        float y = top + (wide ? 0 : w * 0.06f), bottom = bottomRow(w, 2)[0].top - w * 0.03f;
+        int fit = Math.max(1, (int) ((bottom - y) / (w * (wide ? 0.14f : 0.17f))));
+        float rowH = wide ? (bottom - y) / fit : w * 0.17f;
+        int pages = Math.max(1, (all.size() + fit - 1) / fit);
+        page = Math.min(page, pages - 1);
+        if (all.isEmpty()) left(c, "No alarms set.", x, y + w * 0.08f, w * 0.05f, skin.soft);
+        for (int i = 0; i < fit && page * fit + i < all.size(); i++) {
+            Timers.Item it = all.get(page * fit + i);
+            float ry = y + i * rowH, cy = ry + rowH / 2;
             if (i > 0) {
-                fill.setColor(PALE);
+                fill.setColor(skin.pale);
                 c.drawRect(x, ry, xr, ry + w * 0.003f, fill);
             }
-            left(c, clock(it.at), x, ry + rowH * 0.42f, w * 0.08f, INK);
-            left(c, day(it.at) + (it.label.isEmpty() ? "" : " · " + it.label), x, ry + rowH * 0.8f, w * 0.038f, SOFT);
-            float r = w * 0.05f, cx = xr - r, cy = ry + rowH / 2;
-            fill.setColor(PALE);
-            c.drawCircle(cx, cy, r, fill);
-            centered(c, "✕", cx, cy, r, INK);
-            hit(new RectF(cx - r * 1.6f, cy - r * 1.6f, cx + r * 1.6f, cy + r * 1.6f), "remove", it.id);
+            int ink = it.off ? skin.soft : skin.ink;
+            left(c, it.snooze ? clock(it.at) : clock12(it.minute), x, cy - rowH * 0.13f, w * 0.07f, ink);
+            String sub = it.snooze ? "Snoozing, rings again then" : it.off ? AlarmTimes.name(it.days) + "  ·  off"
+                    : it.days == 0 ? day(it.at) : AlarmTimes.name(it.days) + "  ·  next " + soon(it.at);
+            left(c, sub, x, cy + rowH * 0.27f, w * 0.034f, skin.soft);
+            if (it.snooze) {
+                RectF b = new RectF(xr - w * 0.2f, cy - w * 0.047f, xr, cy + w * 0.047f);
+                pill(c, b, "Stop", skin.pink, skin.white, w * 0.042f, false);
+                hit(b, "end_snooze", it.id);
+                continue;
+            }
+            hit(new RectF(x, ry, xr, ry + rowH), "edit", it.id);
+            RectF sw = new RectF(xr - w * 0.15f, cy - w * 0.042f, xr, cy + w * 0.042f);
+            fill.setColor(it.off ? skin.pale : skin.pink);
+            c.drawRoundRect(sw, sw.height() / 2, sw.height() / 2, fill);
+            fill.setColor(it.off ? skin.soft : skin.white);
+            float r = sw.height() * 0.38f;
+            c.drawCircle(it.off ? sw.left + sw.height() / 2 : sw.right - sw.height() / 2, cy, r, fill);
+            hit(new RectF(sw.left - w * 0.04f, ry, card.right, ry + rowH), it.off ? "on" : "off", it.id);
         }
-        if (all.size() > fit) left(c, "and " + (all.size() - fit) + " more", x, y + fit * rowH + w * 0.02f, w * 0.036f, SOFT);
-        pill(c, row[0], "+ Add", PINK, WHITE, w * 0.05f, false);
-        pill(c, row[1], "Done", PALE, INK, w * 0.05f, false);
+        RectF[] row = bottomRow(w, pages > 1 ? 3 : 2);
+        pill(c, row[0], "+ Add", skin.pink, skin.white, w * 0.05f, false);
         hit(row[0], "add", 0);
-        hit(row[1], "close", 0);
+        if (pages > 1) {
+            pill(c, row[1], "More " + (page + 1) + "/" + pages, skin.pale, skin.ink, w * 0.042f, false);
+            hit(row[1], "more", (page + 1) % pages);
+        }
+        pill(c, row[row.length - 1], "Done", skin.pale, skin.ink, w * 0.05f, false);
+        hit(row[row.length - 1], "close", 0);
+    }
+
+    private static final int[] DAY_SETS = {AlarmTimes.ONCE, AlarmTimes.WEEKDAYS, AlarmTimes.WEEKENDS, AlarmTimes.EVERY_DAY};
+    private static final String[] DAY_LETTERS = {"M", "T", "W", "T", "F", "S", "S"};
+
+    /** One alarm: its time (a tap opens the time picker), its days, and Save. */
+    private void drawEditor(Canvas c, int w, float top) {
+        float x = card.left + w * 0.07f, xr = card.right - w * 0.07f, gap = w * 0.02f;
+        RectF[] row = bottomRow(w, editId == 0 ? 2 : 3);
+        boolean wide = card.height() < w;
+        float room = row[0].top - w * 0.03f - top, k = wide ? 1f : 1.25f;
+        float th = w * 0.14f * k, sh = w * 0.085f * k, dw = (xr - x - 6 * gap) / 7, dh = Math.min(dw, w * 0.1f * k);
+        float space = Math.min(w * 0.06f, (room - th - sh - dh - w * 0.04f) / 2);
+        RectF time = new RectF(x, top, xr, top + th);
+        fill.setColor(skin.pale);
+        c.drawRoundRect(time, w * 0.04f, w * 0.04f, fill);
+        centered(c, clock12(editMinute), time.centerX(), time.centerY(), w * 0.1f, skin.ink);
+        hit(time, "pick", 0);
+        float y = time.bottom + space, sw = (xr - x - 3 * gap) / 4;
+        for (int i = 0; i < 4; i++) {
+            RectF r = new RectF(x + i * (sw + gap), y, x + i * (sw + gap) + sw, y + sh);
+            boolean on = editDays == DAY_SETS[i];
+            pill(c, r, AlarmTimes.name(DAY_SETS[i]), on ? skin.pink : skin.pale, on ? skin.white : skin.ink, w * 0.034f, false);
+            hit(r, "days", DAY_SETS[i]);
+        }
+        y += sh + space;
+        for (int i = 0; i < 7; i++) {
+            RectF r = new RectF(x + i * (dw + gap), y, x + i * (dw + gap) + dw, y + dh);
+            boolean on = (editDays >> i & 1) != 0;
+            pill(c, r, DAY_LETTERS[i], on ? skin.pink : skin.pale, on ? skin.white : skin.ink, w * 0.042f, false);
+            hit(r, "day", i);
+        }
+        long at = AlarmTimes.next(editMinute, editDays, System.currentTimeMillis(), ZoneId.systemDefault());
+        centered(c, (editDays == 0 ? "rings " : "next: ") + soon(at), card.centerX(),
+                y + dh + w * 0.03f, w * 0.034f, skin.soft);
+        pill(c, row[0], "Back", skin.pale, skin.ink, w * 0.048f, false);
+        hit(row[0], "edit_back", 0);
+        if (editId != 0) {
+            pill(c, row[1], "Delete", skin.pale, skin.ink, w * 0.048f, false);
+            hit(row[1], "remove", editId);
+        }
+        pill(c, row[row.length - 1], "Save", skin.pink, skin.white, w * 0.048f, false);
+        hit(row[row.length - 1], "save", 0);
     }
 
     private void drawTimersTab(Canvas c, double now, int w, float top) {
         List<Timers.Item> ts = timers.list("timer");
         long ms = (long) (now * 1000);
         float x = card.left + w * 0.07f, xr = card.right - w * 0.07f;
-        left(c, "on this phone: they ring here", x, top + w * 0.02f, w * 0.036f, SOFT);
+        left(c, "on this phone: they ring here", x, top + w * 0.02f, w * 0.036f, skin.soft);
         float y = top + w * 0.06f, rowH = w * 0.25f;
         RectF[] row = bottomRow(w, ts.size() > 1 ? 3 : 2);
         int fit = (int) Math.max(1, (row[0].top - w * 0.03f - y) / rowH);
-        if (ts.isEmpty()) left(c, "No timers running.", x, y + w * 0.08f, w * 0.05f, SOFT);
+        if (ts.isEmpty()) left(c, "No timers running.", x, y + w * 0.08f, w * 0.05f, skin.soft);
         for (int i = 0; i < ts.size() && i < fit; i++) {
             Timers.Item t = ts.get(i);
             float ry = y + i * rowH;
             if (i > 0) {
-                fill.setColor(PALE);
+                fill.setColor(skin.pale);
                 c.drawRect(x, ry, xr, ry + w * 0.003f, fill);
             }
             long secs = secsLeft(t, ms);
             float rad = w * 0.032f, cy = ry + w * 0.07f;
             drawRing(c, x + rad, cy, rad, w * 0.01f, t.seconds > 0 ? Math.min(1f, secs / (float) t.seconds) : 1f,
-                    t.paused ? SOFT : PINK, PALE, 255);
-            int ink = t.paused ? SOFT : INK;
+                    t.paused ? skin.soft : skin.pink, skin.pale, 255);
+            int ink = t.paused ? skin.soft : skin.ink;
             left(c, name(t) + (t.paused ? " · paused" : ""), x + rad * 2 + w * 0.03f, cy, w * 0.045f, ink);
             right(c, fmtLeft(secs), xr, cy, w * 0.08f, ink);
             float gap = w * 0.025f, bw = (xr - x - 2 * gap) / 3, bt = ry + w * 0.125f, bh = w * 0.1f;
             RectF b1 = new RectF(x, bt, x + bw, bt + bh), b2 = new RectF(b1.right + gap, bt, b1.right + gap + bw, bt + bh),
                     b3 = new RectF(b2.right + gap, bt, xr, bt + bh);
-            pill(c, b1, t.paused ? "Resume" : "Pause", PALE, INK, w * 0.042f, false);
-            pill(c, b2, "+1 min", PALE, INK, w * 0.042f, false);
-            pill(c, b3, "Cancel", PINK, WHITE, w * 0.042f, false);
+            pill(c, b1, t.paused ? "Resume" : "Pause", skin.pale, skin.ink, w * 0.042f, false);
+            pill(c, b2, "+1 min", skin.pale, skin.ink, w * 0.042f, false);
+            pill(c, b3, "Cancel", skin.pink, skin.white, w * 0.042f, false);
             hit(b1, t.paused ? "resume" : "pause", t.id);
             hit(b2, "plus", t.id);
             hit(b3, "cancel", t.id);
         }
-        if (ts.size() > fit) left(c, "and " + (ts.size() - fit) + " more", x, y + fit * rowH + w * 0.02f, w * 0.036f, SOFT);
-        pill(c, row[0], "+ New", PINK, WHITE, w * 0.048f, false);
+        if (ts.size() > fit) left(c, "and " + (ts.size() - fit) + " more", x, y + fit * rowH + w * 0.02f, w * 0.036f, skin.soft);
+        pill(c, row[0], "+ New", skin.pink, skin.white, w * 0.048f, false);
         hit(row[0], "new", 0);
         if (ts.size() > 1) {
-            pill(c, row[1], "Cancel all", PINK, WHITE, w * 0.042f, false);
+            pill(c, row[1], "Cancel all", skin.pink, skin.white, w * 0.042f, false);
             hit(row[1], "cancel_all", 0);
         }
-        pill(c, row[row.length - 1], "Done", PALE, INK, w * 0.048f, false);
+        pill(c, row[row.length - 1], "Done", skin.pale, skin.ink, w * 0.048f, false);
         hit(row[row.length - 1], "close", 0);
     }
 
     private void drawTimerPicker(Canvas c, int w, float top) {
         float x = card.left + w * 0.07f, xr = card.right - w * 0.07f;
-        left(c, "New timer", x, top + w * 0.02f, w * 0.036f, SOFT);
+        left(c, "New timer", x, top + w * 0.02f, w * 0.036f, skin.soft);
         float gap = w * 0.02f, cw = (xr - x - 4 * gap) / 5, pt = top + w * 0.07f, ph = w * 0.09f;
         for (int i = 0; i < PRESETS.length; i++) {
             RectF r = new RectF(x + i * (cw + gap), pt, x + i * (cw + gap) + cw, pt + ph);
             boolean on = PRESETS[i] == newSecs;
-            pill(c, r, PRESETS[i] / 60 + "m", on ? PINK : PALE, on ? WHITE : INK, w * 0.042f, false);
+            pill(c, r, PRESETS[i] / 60 + "m", on ? skin.pink : skin.pale, on ? skin.white : skin.ink, w * 0.042f, false);
             hit(r, "preset", PRESETS[i]);
+        }
+        if (card.height() < w) {
+            drawTimerPickerWide(c, w, x, xr, pt + ph);
+            return;
         }
         float cy = pt + ph + w * 0.3f, cx = card.centerX(), dx = w * 0.26f;
         int h = newSecs / 3600, mi = newSecs / 60 % 60, s = newSecs % 60;
@@ -538,18 +723,43 @@ final class AlarmUi {
             RectF dn = new RectF(colX - bw / 2, cy + off, colX + bw / 2, cy + off + bh);
             for (int k = 0; k < 2; k++) {
                 RectF r = k == 0 ? up : dn;
-                fill.setColor(PALE);
+                fill.setColor(skin.pale);
                 c.drawRoundRect(r, w * 0.04f, w * 0.04f, fill);
-                centered(c, k == 0 ? "▲" : "▼", r.centerX(), r.centerY(), w * 0.05f, INK);
+                centered(c, k == 0 ? "▲" : "▼", r.centerX(), r.centerY(), w * 0.05f, skin.ink);
                 hit(r, (k == 0 ? "up:" : "down:") + acts[i], 0);
             }
-            centered(c, vals[i], colX, cy, w * 0.12f, INK);
-            centered(c, units[i], colX, cy + off + bh + w * 0.04f, w * 0.032f, SOFT);
+            centered(c, vals[i], colX, cy, w * 0.12f, skin.ink);
+            centered(c, units[i], colX, cy + off + bh + w * 0.04f, w * 0.032f, skin.soft);
         }
-        for (int i = 0; i < 2; i++) centered(c, ":", cx + (i - 0.5f) * dx, cy - w * 0.01f, w * 0.12f, INK);
+        for (int i = 0; i < 2; i++) centered(c, ":", cx + (i - 0.5f) * dx, cy - w * 0.01f, w * 0.12f, skin.ink);
+        drawPickerRow(c, w);
+    }
+
+    /** Landscape hasn't the height for arrows above and below: hours, minutes and seconds each get − and + beside them. */
+    private void drawTimerPickerWide(Canvas c, int w, float x, float xr, float from) {
+        String[] units = {"hours", "min", "sec"}, acts = {"h", "m", "s"};
+        int[] vals = {newSecs / 3600, newSecs / 60 % 60, newSecs % 60};
+        float to = bottomRow(w, 2)[0].top, cy = from + (to - from) * 0.42f, col = (xr - x) / 3;
+        float bw = w * 0.07f, bh = Math.min(w * 0.12f, (to - from) * 0.42f);
+        for (int i = 0; i < 3; i++) {
+            float cx = x + (i + 0.5f) * col, off = col / 2 - bw / 2 - w * 0.006f;
+            for (int k = -1; k <= 1; k += 2) {
+                RectF r = new RectF(cx + k * off - bw / 2, cy - bh / 2, cx + k * off + bw / 2, cy + bh / 2);
+                fill.setColor(skin.pale);
+                c.drawRoundRect(r, w * 0.03f, w * 0.03f, fill);
+                centered(c, k < 0 ? "−" : "+", r.centerX(), r.centerY(), w * 0.055f, skin.ink);
+                hit(r, (k < 0 ? "down:" : "up:") + acts[i], 0);
+            }
+            centered(c, i == 0 ? String.valueOf(vals[i]) : String.format(Locale.US, "%02d", vals[i]), cx, cy, w * 0.064f, skin.ink);
+            centered(c, units[i], cx, cy + bh / 2 + w * 0.035f, w * 0.032f, skin.soft);
+        }
+        drawPickerRow(c, w);
+    }
+
+    private void drawPickerRow(Canvas c, int w) {
         RectF[] row = bottomRow(w, 2);
-        pill(c, row[0], "Back", PALE, INK, w * 0.05f, false);
-        pill(c, row[1], "Start", PINK, WHITE, w * 0.05f, newSecs <= 0);
+        pill(c, row[0], "Back", skin.pale, skin.ink, w * 0.05f, false);
+        pill(c, row[1], "Start", skin.pink, skin.white, w * 0.05f, newSecs <= 0);
         hit(row[0], "back", 0);
         if (newSecs > 0) hit(row[1], "start", 0);
     }
@@ -568,13 +778,13 @@ final class AlarmUi {
             // buttons and Done. Lay the content out in the space above the bottom row instead.
             float avail = Math.max(w * 0.1f, row[0].top - w * 0.03f - top);
             timeSize = Math.min(timeBase, avail * 0.30f);
-            centered(c, fmtWatch(t, true), card.centerX(), top + timeSize * 0.65f, timeSize, INK);
+            centered(c, fmtWatch(t, true), card.centerX(), top + timeSize * 0.65f, timeSize, skin.ink);
             bh = Math.min(w * 0.15f, avail * 0.23f);
             bt = top + avail * 0.44f;
             y = bt + bh + avail * 0.04f;
             rowH = avail * 0.12f;
         } else {
-            centered(c, fmtWatch(t, true), card.centerX(), top + w * 0.14f, timeBase, INK);
+            centered(c, fmtWatch(t, true), card.centerX(), top + w * 0.14f, timeBase, skin.ink);
             bt = top + w * 0.28f;
             bh = w * 0.15f;
             y = bt + bh + w * 0.05f;
@@ -583,13 +793,13 @@ final class AlarmUi {
         float bw = (xr - x - gap) / 2;
         RectF go = new RectF(x, bt, x + bw, bt + bh), other = new RectF(go.right + gap, bt, xr, bt + bh);
         float buttonText = Math.min(w * 0.058f, bh * 0.46f);
-        pill(c, go, swRunning ? "Stop" : t > 0 ? "Resume" : "Start", PINK, WHITE, buttonText, false);
+        pill(c, go, swRunning ? "Stop" : t > 0 ? "Resume" : "Start", skin.pink, skin.white, buttonText, false);
         hit(go, swRunning ? "sw_stop" : "sw_start", 0);
         if (swRunning) {
-            pill(c, other, "Lap", PALE, INK, buttonText, false);
+            pill(c, other, "Lap", skin.pale, skin.ink, buttonText, false);
             hit(other, "sw_lap", 0);
         } else {
-            pill(c, other, "Reset", PALE, INK, buttonText, t <= 0);
+            pill(c, other, "Reset", skin.pale, skin.ink, buttonText, t <= 0);
             if (t > 0) hit(other, "sw_reset", 0);
         }
         int fit = (int) Math.max(0, (row[0].top - w * 0.03f - y) / rowH);
@@ -600,24 +810,29 @@ final class AlarmUi {
             int n = (int) shown.get(i)[0];
             double total = shown.get(i)[1], split = total - (n >= 2 ? laps.get(n - 2) : 0);
             float cy = y + i * rowH + rowH / 2;
-            int ink = swRunning && i == 0 ? PINK : INK;
+            int ink = swRunning && i == 0 ? skin.pink : skin.ink;
             left(c, "Lap " + n, x, cy, w * 0.04f, ink);
             centered(c, fmtWatch(split, true), card.centerX() + w * 0.02f, cy, w * 0.045f, ink);
-            right(c, fmtWatch(total, true), xr, cy, w * 0.04f, SOFT);
-            fill.setColor(PALE);
+            right(c, fmtWatch(total, true), xr, cy, w * 0.04f, skin.soft);
+            fill.setColor(skin.pale);
             c.drawRect(x, y + (i + 1) * rowH, xr, y + (i + 1) * rowH + w * 0.002f, fill);
         }
         if (shown.isEmpty())
             centered(c, swRunning ? "Lap marks the time without stopping." : "Keeps running when you close this.",
-                    card.centerX(), y + w * 0.05f, w * 0.036f, SOFT);
-        pill(c, row[0], "Done", PALE, INK, w * 0.05f, false);
+                    card.centerX(), y + w * 0.05f, w * 0.036f, skin.soft);
+        pill(c, row[0], "Done", skin.pale, skin.ink, w * 0.05f, false);
         hit(row[0], "close", 0);
     }
 
     // ------------------------------------------------------------------ touch
 
     private Hit at(float x, float y) {
-        if (ringingShown) return new Hit(new RectF(), "stop", 0);        // ringing: anywhere stops it
+        if (ringingShown) {                                             // a timer stops anywhere; an alarm snoozes
+            Timers.Item it = timers.ringingItem();
+            if (it == null || !it.kind.equals("alarm")) return new Hit(new RectF(), "stop", 0);
+            for (Hit h : hits) if (h.act.equals("stop") && h.r.contains(x, y)) return h;
+            return new Hit(new RectF(), "snooze", 0);
+        }
         for (Hit h : hits) if (h.r.contains(x, y)) return h;
         return null;
     }
@@ -633,6 +848,11 @@ final class AlarmUi {
         down = null;
         if (what == null) return;
         Hit end = at(x, y);
+        if (what.act.equals("snooze") || end != null && end.act.equals("snooze")) {   // Stop takes the whole press
+            act("snooze", 0, now);
+            redraw.run();
+            return;
+        }
         boolean same = end != null && end.act.equals(what.act) && end.id == what.id;
         if (!same && !what.act.equals("stop") && !what.act.equals("close")) return;   // slid off it
         openedAt = now;
@@ -658,12 +878,58 @@ final class AlarmUi {
                 break;
             case "inside":
                 break;
+            case "snooze":
+                if (timers.snooze()) Log.i(TAG, "snoozed on the screen");
+                break;
+            case "end_snooze":
+                Log.i(TAG, "snooze ended on the screen");
+                timers.remove(id);
+                break;
             case "add":
-                pickAlarm();
+                editing = true;
+                editId = 0;
+                editMinute = 7 * 60;
+                editDays = AlarmTimes.ONCE;
+                pickTime();
+                break;
+            case "edit":
+                for (Timers.Item i : timers.alarms()) {
+                    if (i.id != id) continue;
+                    editing = true;
+                    editId = id;
+                    editMinute = i.minute;
+                    editDays = i.days;
+                }
+                break;
+            case "edit_back":
+                editing = false;
+                break;
+            case "pick":
+                pickTime();
+                break;
+            case "days":
+                editDays = id;
+                break;
+            case "day":
+                editDays ^= 1 << id;
+                break;
+            case "save": {
+                Timers.Item i = timers.setAlarm(editId, editMinute, editDays);
+                Log.i(TAG, "alarm " + i.id + " set on the screen for " + clock(i.at) + ", " + AlarmTimes.name(i.days));
+                editing = false;
+                break;
+            }
+            case "on":
+            case "off":
+                timers.setOn(id, act.equals("on"));
+                break;
+            case "more":
+                page = id;
                 break;
             case "remove":
-                Log.i(TAG, "alarm " + id + " cancelled on the screen");
+                Log.i(TAG, "alarm " + id + " deleted on the screen");
                 timers.remove(id);
+                editing = false;
                 break;
             case "pause":
                 timers.pause(id);
@@ -732,22 +998,21 @@ final class AlarmUi {
         newSecs = h * 3600 + m * 60 + s;
     }
 
-    private void pickAlarm() {
-        List<Timers.Item> all = timers.list("alarm");
-        LocalTime t = all.isEmpty() ? LocalTime.of(7, 0)
-                : Instant.ofEpochMilli(all.get(all.size() - 1).at).atZone(ZoneId.systemDefault()).toLocalTime();
+    /** The editor's time, in Android's time picker (a window of its own). */
+    private void pickTime() {
         try {
-            TimePickerDialog d = new TimePickerDialog(ctx, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert,
+            TimePickerDialog d = new TimePickerDialog(ctx, skin.dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert,
                     (v, hh, mm) -> {
-                        long at = Timers.nextAt(String.format(Locale.US, "%02d:%02d", hh, mm));
-                        Timers.Item it = timers.add("alarm", at, 0, "");
-                        Log.i(TAG, "alarm " + it.id + " set on the screen for " + clock(at));
-                        open = true;
+                        editMinute = hh * 60 + mm;
                         redraw.run();
-                    }, t.getHour(), t.getMinute(), clock24);
-            d.setTitle("New alarm");
+                    }, editMinute / 60, editMinute % 60, clock24);
+            d.setTitle(editId == 0 ? "New alarm" : "Alarm");
+            d.setOnDismissListener(x -> picking = false);
+            picking = true;
             d.show();
         } catch (RuntimeException e) {
+            picking = false;
             Log.w(TAG, "no time picker", e);
         }
     }

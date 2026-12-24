@@ -39,10 +39,19 @@ import java.util.Set;
 public final class LandscapePanel extends FrameLayout {
     public interface Actions {
         void music(boolean open);
+
+        /** Clock mode on (the clock instead of her) or off. */
+        void clock(boolean on);
+
+        /** When the clock comes on by itself; tell scheduleChanged after changing it. */
+        ClockSchedule schedule();
+
+        void scheduleChanged();
     }
 
-    private static final int INK = 0xFF3A3150, SOFT = 0xFF8A7F99, CARD = 0xFFFFFFFF,
-            PINK = 0xFFE07AB0, PALE = 0xFFF3E8F4, WHITE = 0xFFFFFFFF, BG = 0xFFFFF4FA;
+    private final Skin skin;
+    /** Beside the clock: its own menu, no home page and no emotes (she isn't on screen). */
+    private final boolean besideClock;
 
     private static final int[] BUBBLE_COLORS = {0xFFF29BC0, 0xFFB9A0E3, 0xFFFFAB82,
             0xFF7FC9BB, 0xFF80B9E8, 0xFFE78CAD, 0xFFB49AE2, 0xFFF2A3C0};
@@ -57,26 +66,39 @@ public final class LandscapePanel extends FrameLayout {
 
     private TextView captionView;
     private final List<TextView> statusViews = new ArrayList<>();
-    private View homePage, menuPage, emotePage, transcriptPage;
+    private View homePage, menuPage, emotePage, transcriptPage, autoPage;
     private View musicPage;
     private android.webkit.WebView musicWebView;
     private LinearLayout transcriptList;
     private ScrollView transcriptScroll;
     private ClockView clockView;
     private String page = "home";
+    private String lastStatus = "";
     private boolean transcriptLoaded;
+    private TextView alarmsSub, timersSub, watchSub;            // the clock menu's live lines
 
     public LandscapePanel(Context c, FaceView face, Actions actions) {
+        this(c, face, actions, false);
+    }
+
+    /** `besideClock`: the same pages in the clock's dark colours and font, with the clock's menu as its home. */
+    public LandscapePanel(Context c, FaceView face, Actions actions, boolean besideClock) {
         super(c);
+        this.besideClock = besideClock;
+        skin = besideClock ? Skin.DARK : Skin.LIGHT;
         this.face = face;
         this.actions = actions;
-        setBackgroundColor(BG);
+        setBackgroundColor(skin.bg);
         addView(host, new FrameLayout.LayoutParams(-1, -1));
-        homePage = buildHome();
-        menuPage = buildMenu();
-        emotePage = buildEmotes();
+        if (besideClock) {
+            homePage = menuPage = buildClockMenu();
+        } else {
+            homePage = buildHome();
+            menuPage = buildMenu();
+            emotePage = buildEmotes();
+        }
         transcriptPage = buildTranscript();
-        show(homePage, "home");
+        home();
     }
 
     private float dp(float v) {
@@ -88,8 +110,8 @@ public final class LandscapePanel extends FrameLayout {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create("sans-serif" + (bold ? "-medium" : ""),
-                bold ? Typeface.BOLD : Typeface.NORMAL));
+        t.setTypeface(besideClock ? Skin.fredoka(getContext(), bold)
+                : Typeface.create("sans-serif" + (bold ? "-medium" : ""), bold ? Typeface.BOLD : Typeface.NORMAL));
         return t;
     }
 
@@ -126,8 +148,8 @@ public final class LandscapePanel extends FrameLayout {
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER_HORIZONTAL);
         b.setPadding((int) dp(8), (int) dp(10), (int) dp(8), (int) dp(10));
-        GradientDrawable card = rounded(CARD, 24);
-        card.setStroke((int) dp(1), 0xFFF0DFEC);
+        GradientDrawable card = rounded(skin.card, 24);
+        card.setStroke((int) dp(1), skin.edge);
         b.setBackground(card);
         b.setClipToOutline(true);
         b.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22E07AB0), null, card));
@@ -146,13 +168,14 @@ public final class LandscapePanel extends FrameLayout {
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         bubble.addView(icon, new FrameLayout.LayoutParams((int) dp(38), (int) dp(38), Gravity.CENTER));
 
-        TextView name = text(label, 14, INK, true);
+        TextView name = text(label, 14, skin.ink, true);
         name.setGravity(Gravity.CENTER);
         name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(0, (int) dp(7), 0, 0);
         b.addView(name, new LinearLayout.LayoutParams(-1, -2));
-        TextView sub = text(subtitle, 11, SOFT, false);
+        TextView sub = text(subtitle, 11, skin.soft, false);
+        sub.setTag("sub");
         sub.setGravity(Gravity.CENTER);
         sub.setMaxLines(1);
         sub.setEllipsize(TextUtils.TruncateAt.END);
@@ -172,12 +195,12 @@ public final class LandscapePanel extends FrameLayout {
     }
 
     private TextView button(String label, OnClickListener click) {
-        TextView b = text(label, 17, INK, true);
+        TextView b = text(label, 17, skin.ink, true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight((int) dp(54));
         b.setPadding((int) dp(16), (int) dp(12), (int) dp(16), (int) dp(12));
-        GradientDrawable bg = rounded(CARD, 18);
-        bg.setStroke((int) dp(1), 0xFFF0DFEC);
+        GradientDrawable bg = rounded(skin.card, 18);
+        bg.setStroke((int) dp(1), skin.edge);
         b.setBackground(bg);
         b.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22E07AB0), null, bg));
         b.setOnClickListener(click);
@@ -206,19 +229,19 @@ public final class LandscapePanel extends FrameLayout {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding((int) dp(12), (int) dp(10), (int) dp(12), (int) dp(6));
         if (back != null) {
-            TextView b = text("‹ " + backLabel, 16, PINK, true);
+            TextView b = text("‹ " + backLabel, 16, skin.pink, true);
             b.setGravity(Gravity.CENTER);
             b.setPadding((int) dp(12), (int) dp(8), (int) dp(16), (int) dp(8));
-            b.setBackground(rounded(PALE, 20));
+            b.setBackground(rounded(skin.pale, 20));
             b.setOnClickListener(v -> back.run());
             bar.addView(b, new LinearLayout.LayoutParams(-2, -2));
         }
-        TextView t = text(title, 22, INK, true);
+        TextView t = text(title, 22, skin.ink, true);
         t.setPadding((int) dp(10), 0, 0, 0);
         t.setMaxLines(1);
         t.setEllipsize(TextUtils.TruncateAt.END);
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView status = text("", 12, SOFT, false);
+        TextView status = text(lastStatus, 12, skin.soft, false);
         status.setGravity(Gravity.END);
         status.setMaxLines(1);
         status.setEllipsize(TextUtils.TruncateAt.END);
@@ -227,16 +250,203 @@ public final class LandscapePanel extends FrameLayout {
         return bar;
     }
 
+    /** Where "back" ends: the home page, or the clock's menu. */
+    private void home() {
+        show(homePage, besideClock ? "menu" : "home");
+    }
+
+    /** What the way back is called on the pages one step from home. */
+    private String homeName() {
+        return besideClock ? "Menu" : "Nyx";
+    }
+
+    /** The menu beside the clock: two rows that fit without scrolling, with what's set under each name. */
+    private View buildClockMenu() {
+        LinearLayout page = new LinearLayout(getContext());
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setGravity(Gravity.CENTER_VERTICAL);
+        page.setPadding((int) dp(8), 0, (int) dp(14), 0);
+        View alarms = appBubble(R.drawable.ic_nyx_alarm, "Alarms", "none set", BUBBLE_COLORS[2],
+                v -> openClock(AlarmUi.ALARMS));
+        View timers = appBubble(R.drawable.ic_nyx_timer, "Timers", "none running", BUBBLE_COLORS[3],
+                v -> openClock(AlarmUi.TIMERS));
+        View watch = appBubble(R.drawable.ic_nyx_stopwatch, "Stopwatch", "lap the moment", BUBBLE_COLORS[4],
+                v -> openClock(AlarmUi.STOPWATCH));
+        alarmsSub = alarms.findViewWithTag("sub");
+        timersSub = timers.findViewWithTag("sub");
+        watchSub = watch.findViewWithTag("sub");
+        addBubbleRow(page, alarms, timers,
+                appBubble(R.drawable.ic_nyx_music, "Music", "listen together", BUBBLE_COLORS[1],
+                        v -> actions.music(true)));
+        addBubbleRow(page, watch,
+                appBubble(R.drawable.ic_nyx_chat, "Chat", "our conversation", BUBBLE_COLORS[5],
+                        v -> showTranscript()),
+                appBubble(R.drawable.ic_nyx_heart, "Nyx", "bring her back", BUBBLE_COLORS[0],
+                        v -> actions.clock(false)));
+        page.addView(autoStrip(), autoParams());
+        return page;
+    }
+
+    // ------------------------------------------------------------------ when the clock comes on by itself
+
+    private final List<TextView> autoLines = new ArrayList<>();
+    private TextView autoSwitch, autoFrom, autoTo, autoNever, autoNote;
+    private View autoTimes;
+    private boolean autoPicking;
+
+    /** The strip under a menu's bubbles: what the automatic clock is set to; a tap opens its page. */
+    private View autoStrip() {
+        TextView b = smallButton("", v -> showAuto());
+        b.setTextSize(14);
+        b.setMinHeight((int) dp(44));
+        autoLines.add(b);
+        refreshAuto();
+        return b;
+    }
+
+    private LinearLayout.LayoutParams autoParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins((int) dp(5), (int) dp(6), (int) dp(5), (int) dp(4));
+        return lp;
+    }
+
+    public void showAuto() {
+        if (autoPage == null) autoPage = buildAuto();
+        refreshAuto();
+        show(autoPage, "auto");
+    }
+
+    /** Its time picker (a window of its own) is up. */
+    public boolean held() {
+        return autoPicking;
+    }
+
+    private View buildAuto() {
+        LinearLayout page = new LinearLayout(getContext());
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(header("Auto clock", "Menu", () -> show(menuPage, "menu")));
+        autoSwitch = pill(v -> {
+            actions.schedule().on ^= true;
+            actions.scheduleChanged();
+        });
+        page.addView(row("Come on by itself", autoSwitch), buttonParams());
+        LinearLayout times = new LinearLayout(getContext());
+        times.setOrientation(LinearLayout.VERTICAL);
+        autoFrom = pill(v -> pickAuto(true));
+        times.addView(row("The clock comes on", autoFrom), buttonParams());
+        autoNever = pill(v -> {
+            ClockSchedule s = actions.schedule();
+            s.to = s.to == ClockSchedule.NEVER ? 7 * 60 : ClockSchedule.NEVER;
+            actions.scheduleChanged();
+        });
+        autoTo = pill(v -> pickAuto(false));
+        times.addView(row("Nyx comes back", autoNever, autoTo), buttonParams());
+        autoTimes = times;
+        page.addView(times, new LinearLayout.LayoutParams(-1, -2));
+        autoNote = text("", 14, skin.soft, false);
+        autoNote.setPadding((int) dp(26), (int) dp(8), (int) dp(26), 0);
+        page.addView(autoNote, new LinearLayout.LayoutParams(-1, -2));
+        return page;
+    }
+
+    private View row(String label, View... right) {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding((int) dp(16), (int) dp(8), (int) dp(10), (int) dp(8));
+        GradientDrawable bg = rounded(skin.card, 20);
+        bg.setStroke((int) dp(1), skin.edge);
+        r.setBackground(bg);
+        r.addView(text(label, 16, skin.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        for (View v : right) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, (int) dp(44));
+            lp.leftMargin = (int) dp(8);
+            r.addView(v, lp);
+        }
+        return r;
+    }
+
+    private TextView pill(OnClickListener click) {
+        TextView b = text("", 16, skin.ink, true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding((int) dp(18), 0, (int) dp(18), 0);
+        b.setMinWidth((int) dp(64));
+        b.setOnClickListener(click);
+        press(b);
+        return b;
+    }
+
+    private void paint(TextView pill, String s, boolean on) {
+        pill.setText(s);
+        pill.setTextColor(on ? skin.white : skin.ink);
+        pill.setBackground(rounded(on ? skin.pink : skin.pale, 22));
+    }
+
+    /** The strips and the page, from the schedule as it is now. */
+    public void refreshAuto() {
+        ClockSchedule s = actions.schedule();
+        boolean stays = s.to == ClockSchedule.NEVER;
+        String line = !s.on ? "Automatic clock: off  ›" : "Automatic clock: " + clock(s.from)
+                + (stays ? "" : " to " + clock(s.to)) + "  ›";
+        for (TextView v : autoLines) v.setText(line);
+        if (autoPage == null) return;
+        paint(autoSwitch, s.on ? "On" : "Off", s.on);
+        paint(autoFrom, clock(s.from), false);
+        paint(autoNever, "Never", stays);
+        paint(autoTo, clock(stays ? 7 * 60 : s.to), false);
+        autoTo.setVisibility(stays ? GONE : VISIBLE);
+        autoTimes.setAlpha(s.on ? 1f : 0.4f);
+        for (View v : new View[]{autoFrom, autoNever, autoTo}) v.setEnabled(s.on);
+        autoNote.setText(!s.on ? "The clock only comes on when you choose it."
+                : s.from == s.to ? "Those are the same time, so nothing happens."
+                : stays ? "Every day. The clock stays until you bring her back."
+                : "Every day. If you're using the phone just then, it waits until you're done.");
+    }
+
+    private String clock(int minute) {
+        return java.time.LocalTime.of(minute / 60, minute % 60).format(java.time.format.DateTimeFormatter
+                .ofPattern(face.clock24() ? "H:mm" : "h:mm a", java.util.Locale.US));
+    }
+
+    private void pickAuto(boolean from) {
+        ClockSchedule s = actions.schedule();
+        int now = from ? s.from : s.to;
+        android.app.TimePickerDialog d = new android.app.TimePickerDialog(getContext(), skin.dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert,
+                (v, hh, mm) -> {
+                    if (from) s.from = hh * 60 + mm;
+                    else s.to = hh * 60 + mm;
+                    actions.scheduleChanged();
+                }, now / 60, now % 60, face.clock24());
+        d.setTitle(from ? "The clock comes on" : "Nyx comes back");
+        d.setOnDismissListener(x -> autoPicking = false);
+        autoPicking = true;
+        d.show();
+    }
+
+    /** What's set, under the clock menu's names (HomeActivity's tick). */
+    public void refreshClockMenu(double now) {
+        AlarmUi a = face.alarmUi();
+        if (alarmsSub == null || a == null) return;
+        String next = a.nextAlarm(), timer = a.nextTimer(now), watch = a.stopwatch(now);
+        set(alarmsSub, next == null ? "none set" : (a.snoozing() ? "snoozing to " : "next ") + next);
+        set(timersSub, timer == null ? "none running" : timer);
+        set(watchSub, watch == null ? "lap the moment" : watch);
+    }
+
+    private static void set(TextView v, String s) {
+        if (!s.contentEquals(v.getText())) v.setText(s);
+    }
+
     private View buildHome() {
         LinearLayout page = new LinearLayout(getContext());
         page.setOrientation(LinearLayout.VERTICAL);
         page.addView(header("Nyx ♡", null, null));
-        captionView = text("Tap Nyx to talk, or open the chat.", 18, INK, false);
+        captionView = text("Tap Nyx to talk, or open the chat.", 18, skin.ink, false);
         captionView.setPadding((int) dp(18), (int) dp(16), (int) dp(18), (int) dp(16));
         captionView.setMaxLines(5);
         captionView.setEllipsize(TextUtils.TruncateAt.END);
-        GradientDrawable card = rounded(CARD, 22);
-        card.setStroke((int) dp(1), 0xFFF0DFEC);
+        GradientDrawable card = rounded(skin.card, 22);
+        card.setStroke((int) dp(1), skin.edge);
         captionView.setBackground(card);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1f);
         cp.setMargins((int) dp(14), (int) dp(8), (int) dp(14), (int) dp(8));
@@ -246,14 +456,17 @@ public final class LandscapePanel extends FrameLayout {
                 BUBBLE_COLORS[6], v -> show(menuPage, "menu"));
         View chat = appBubble(R.drawable.ic_nyx_chat, "Chat", "our conversation",
                 BUBBLE_COLORS[5], v -> showTranscript());
-        addBubbleRow(page, menu, chat);
+        View clock = appBubble(R.drawable.ic_nyx_owl, "Clock", "just the time",
+                BUBBLE_COLORS[4], v -> actions.clock(true));
+        if (FaceView.clockAllowed) addBubbleRow(page, menu, clock, chat);
+        else addBubbleRow(page, menu, chat);
         return page;
     }
 
     private View buildMenu() {
         LinearLayout page = new LinearLayout(getContext());
         page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(header("Menu", "Nyx", () -> show(homePage, "home")));
+        page.addView(header("Menu", "Nyx", () -> home()));
         LinearLayout items = new LinearLayout(getContext());
         items.setOrientation(LinearLayout.VERTICAL);
         items.setPadding((int) dp(6), (int) dp(4), (int) dp(6), (int) dp(10));
@@ -271,6 +484,7 @@ public final class LandscapePanel extends FrameLayout {
                         BUBBLE_COLORS[4], v -> openClock(AlarmUi.STOPWATCH)),
                 appBubble(R.drawable.ic_nyx_chat, "Chat", "our conversation",
                         BUBBLE_COLORS[5], v -> showTranscript()));
+        if (FaceView.clockAllowed) items.addView(autoStrip(), autoParams());
         ScrollView scroll = new ScrollView(getContext());
         scroll.setFillViewport(true);
         scroll.addView(items);
@@ -313,7 +527,7 @@ public final class LandscapePanel extends FrameLayout {
             list.addView(b, buttonParams());
         }
         if (list.getChildCount() == 0) {
-            TextView empty = text("No emotes are available in this outfit.", 17, SOFT, false);
+            TextView empty = text("No emotes are available in this outfit.", 17, skin.soft, false);
             empty.setPadding((int) dp(18), (int) dp(18), (int) dp(18), (int) dp(18));
             list.addView(empty);
         }
@@ -322,7 +536,7 @@ public final class LandscapePanel extends FrameLayout {
     private View buildTranscript() {
         LinearLayout page = new LinearLayout(getContext());
         page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(header("Chat transcript", "Nyx", () -> show(homePage, "home")));
+        page.addView(header("Chat transcript", homeName(), () -> home()));
         transcriptList = new LinearLayout(getContext());
         transcriptList.setOrientation(LinearLayout.VERTICAL);
         transcriptList.setPadding((int) dp(10), (int) dp(4), (int) dp(10), (int) dp(16));
@@ -387,8 +601,9 @@ public final class LandscapePanel extends FrameLayout {
         boolean atBottom = transcriptScroll == null || !transcriptScroll.canScrollVertically(1);
         transcriptList.removeAllViews();
         if (entries.isEmpty()) {
-            TextView empty = text("No conversation yet. Say “Hey Nyx” or tap her to talk.",
-                    17, SOFT, false);
+            TextView empty = text(besideClock ? "No conversation yet. Say “Hey Nyx”."
+                    : "No conversation yet. Say “Hey Nyx” or tap her to talk.",
+                    17, skin.soft, false);
             empty.setPadding((int) dp(18), (int) dp(22), (int) dp(18), (int) dp(22));
             transcriptList.addView(empty);
             return;
@@ -414,9 +629,9 @@ public final class LandscapePanel extends FrameLayout {
         LinearLayout box = new LinearLayout(getContext());
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding((int) dp(14), (int) dp(10), (int) dp(14), (int) dp(10));
-        box.setBackground(rounded(user ? PALE : CARD, 16));
-        TextView meta = text(who + " · " + time.format(new Date(at)), 12, SOFT, false);
-        TextView body = text(words, 17, INK, false);
+        box.setBackground(rounded(user ? skin.pale : skin.card, 16));
+        TextView meta = text(who + " · " + time.format(new Date(at)), 12, skin.soft, false);
+        TextView body = text(words, 17, skin.ink, false);
         body.setPadding(0, (int) dp(3), 0, 0);
         box.addView(meta);
         box.addView(body);
@@ -441,13 +656,14 @@ public final class LandscapePanel extends FrameLayout {
         String s = clock == null ? "" : clock;
         if (weather != null && !weather.isEmpty()) s += "  " + weather;
         if (mood != null && !mood.isEmpty()) s += "  ·  " + mood;
+        lastStatus = s;
         for (TextView v : statusViews) v.setText(s);
     }
 
     public void alarmsChanged() {
         h.post(() -> {
             if ("clock".equals(page) && (face.alarmUi() == null || !face.alarmUi().open)) {
-                show(homePage, "home");
+                home();
             } else if (clockView != null) {
                 clockView.invalidate();
             }
@@ -460,7 +676,7 @@ public final class LandscapePanel extends FrameLayout {
         AlarmUi alarms = face.alarmUi();
         if (alarms == null) return;
         alarms.show(tab, System.currentTimeMillis() / 1000.0);
-        if (clockView == null) clockView = new ClockView(getContext(), face);
+        if (clockView == null) clockView = new ClockView(getContext(), face, skin.bg);
         show(clockView, "clock");
     }
 
@@ -468,10 +684,10 @@ public final class LandscapePanel extends FrameLayout {
     private static final class ClockView extends View {
         private final FaceView face;
 
-        ClockView(Context c, FaceView face) {
+        ClockView(Context c, FaceView face, int bg) {
             super(c);
             this.face = face;
-            setBackgroundColor(BG);
+            setBackgroundColor(bg);
             setClickable(true);
         }
 
@@ -510,7 +726,7 @@ public final class LandscapePanel extends FrameLayout {
             LinearLayout page = new LinearLayout(getContext());
             page.setOrientation(LinearLayout.VERTICAL);
             page.setBackgroundColor(0xFF181818);
-            page.addView(header("Music Assistant", "Nyx", close));
+            page.addView(header("Music Assistant", homeName(), close));
             if (webView.getParent() instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) webView.getParent()).removeView(webView);
             }
@@ -535,7 +751,7 @@ public final class LandscapePanel extends FrameLayout {
         }
         musicPage = null;
         musicWebView = null;
-        if ("music".equals(page)) show(homePage, "home");
+        if ("music".equals(page)) home();
         return w;
     }
 
@@ -544,7 +760,7 @@ public final class LandscapePanel extends FrameLayout {
     }
 
     public void showHomePage() {
-        show(homePage, "home");
+        home();
     }
 
     public void showMenuPage() {
@@ -556,7 +772,7 @@ public final class LandscapePanel extends FrameLayout {
     }
 
     public void showEmotesPage() {
-        showEmotes();
+        if (emotePage != null) showEmotes();
     }
 
     public void openClockPage(String tab) {

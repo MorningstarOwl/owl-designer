@@ -50,6 +50,14 @@ public class HomeActivity extends Activity {
     private house.owl.nyx.face.Posture.Pose currentPose = house.owl.nyx.face.Posture.Pose.PORTRAIT;
     private boolean autoPosture = true;
     private boolean landscapeNow;
+    /** Alarm clock mode (0.8.50): the clock instead of her in landscape, and the clock's own dark panel. */
+    private final house.owl.nyx.face.ClockMode clock = new house.owl.nyx.face.ClockMode();
+    private house.owl.nyx.face.ClockFace clockFace;
+    private house.owl.nyx.face.LandscapePanel clockPanel;
+    private final java.util.function.Function<String, String> clockHook = this::clock;
+    private house.owl.nyx.face.NeonOverlay neonOverlay;
+    private final house.owl.nyx.face.ClockSchedule schedule = new house.owl.nyx.face.ClockSchedule();
+    private final Runnable scheduleTick = this::scheduleTick;
     private String lastPostureReason = "startup";
     private long noRelockUntil;
     private int cornerTaps;
@@ -63,18 +71,34 @@ public class HomeActivity extends Activity {
 
         @Override
         public void caption(String heard, String caption) {
-            if (landscapePanel != null) landscapePanel.setCaption(heard, caption);
+            if (panelNow() != null) panelNow().setCaption(heard, caption);
         }
 
         @Override
         public void status(String clock, String weather, String mood, boolean night) {
-            if (landscapePanel != null) landscapePanel.setStatus(clock, weather, mood, night);
+            if (panelNow() != null) panelNow().setStatus(clock, weather, mood, night);
         }
 
         @Override
         public void alarmsChanged() {
-            if (landscapePanel != null) landscapePanel.alarmsChanged();
+            if (panelNow() != null) panelNow().alarmsChanged();
             syncAlarmOverlay();
+        }
+
+        @Override
+        public void listening() {
+            neonOverlay.show();
+        }
+
+        @Override
+        public void clockTick(double now) {
+            if (clockPanel == null) return;
+            clockPanel.refreshClockMenu(now);
+            boolean held = face.alarmsHeld() || clockPanel.held();
+            if (clock.tick(SystemClock.uptimeMillis(), clockPanel.pageName(), held)) {
+                Log.i("NyxClock", "left alone: the full clock");
+                syncClock();
+            }
         }
     };
 
@@ -95,6 +119,8 @@ public class HomeActivity extends Activity {
         root.addView(modeHost, new android.widget.FrameLayout.LayoutParams(-1, -1));
         nightOverlay = new house.owl.nyx.face.NightOverlay(this);
         root.addView(nightOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        neonOverlay = new house.owl.nyx.face.NeonOverlay(this, face);
+        root.addView(neonOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
         ringingOverlay = new house.owl.nyx.face.RingingOverlay(this, face);
         root.addView(ringingOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -102,6 +128,7 @@ public class HomeActivity extends Activity {
         FaceView.musicHook = musicHook;
         FaceView.layoutHook = layoutHook;
         FaceView.panelHook = panelHook;
+        FaceView.clockHook = clockHook;
         postureSensor = new house.owl.nyx.face.PostureSensor(this, this::onPosture);
         // the room's light (files/face.json {"ambient": false} leaves her dimming to the clock alone)
         house.owl.nyx.face.Ambient roomLight = face.ambient();
@@ -109,7 +136,19 @@ public class HomeActivity extends Activity {
         if (ambientSensor != null && !ambientSensor.present()) {
             Log.w("NyxFace", "no light sensor on this device: night hours only");
         }
-        showPortrait();
+        schedule.on = prefs().getBoolean("auto_on", false);
+        schedule.from = prefs().getInt("auto_from", schedule.from);
+        schedule.to = prefs().getInt("auto_to", schedule.to);
+        schedule.handled = prefs().getLong("auto_handled", 0);
+        if (FaceView.clockAllowed && FaceView.landscapeAllowed && prefs().getBoolean("clock", false)) {
+            // she was a clock: a restart at night must not light up the room. If the phone is upright after all, the
+            // accelerometer turns it in half a second.
+            clock.turn(true);
+            postureSensor.posture().reset(house.owl.nyx.face.Posture.Pose.LANDSCAPE);
+            setPose(house.owl.nyx.face.Posture.Pose.LANDSCAPE, "startup in clock mode");
+        } else {
+            showPortrait();
+        }
         NyxService.start(this);
         Owner.apply(this);
         handleDev(getIntent());
@@ -134,13 +173,20 @@ public class HomeActivity extends Activity {
         NyxService.start(this, NyxService.ACTION_EARS);
         postureSensor.start();
         if (ambientSensor != null) ambientSensor.start();
+        h.removeCallbacks(scheduleTick);
+        h.postDelayed(scheduleTick, 2000);
         syncAlarmOverlay();
+    }
+
+    static boolean isShown() {
+        return shown.get() != null;
     }
 
     @Override
     protected void onPause() {
         if (shown.get() == this) shown = new WeakReference<>(null);
         face.pause();
+        h.removeCallbacks(scheduleTick);
         postureSensor.stop();
         if (ambientSensor != null) ambientSensor.stop();
         if (labView != null) labView.onPause();
@@ -157,6 +203,7 @@ public class HomeActivity extends Activity {
         if (FaceView.musicHook == musicHook) FaceView.musicHook = null;
         if (FaceView.layoutHook == layoutHook) FaceView.layoutHook = null;
         if (FaceView.panelHook == panelHook) FaceView.panelHook = null;
+        if (FaceView.clockHook == clockHook) FaceView.clockHook = null;
         face.release();
         super.onDestroy();
     }
@@ -180,6 +227,7 @@ public class HomeActivity extends Activity {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             long now = SystemClock.uptimeMillis();
             musicTouched = now;
+            clock.touch(now);
             float corner = getResources().getDisplayMetrics().widthPixels * 0.18f;
             if (e.getX() < corner && e.getY() < corner) {
                 if (now - cornerStart > 4000) {
@@ -432,8 +480,8 @@ public class HomeActivity extends Activity {
             else if (landscapeNow && !musicHalf) {
                 musicWantsPanel = true;
                 syncMusicForLayout();
-            } else if (musicHalf && landscapePanel != null) {
-                landscapePanel.showMusicPage(musicView, this::closeMusic);
+            } else if (musicHalf && panelNow() != null) {
+                panelNow().showMusicPage(musicView, this::closeMusic);
             }
             return "{\"ok\":true,\"music\":\"open\",\"half\":" + musicHalf + "}";
         }
@@ -543,12 +591,16 @@ public class HomeActivity extends Activity {
 
     private void openMusic() {
         closeLab();
+        if (landscapeNow && clock.on() && clock.show() != house.owl.nyx.face.ClockMode.Show.SPLIT) {
+            clock.split(true, SystemClock.uptimeMillis());          // it lives in the panel
+            syncClock();
+        }
         android.webkit.WebView w = newMusicWebView();
         musicView = w;
-        musicHalf = landscapeNow && landscapePanel != null;
+        musicHalf = landscapeNow && panelNow() != null;
         musicWantsPanel = musicHalf;
         if (musicHalf) {
-            landscapePanel.showMusicPage(w, this::closeMusic);
+            panelNow().showMusicPage(w, this::closeMusic);
         } else {
             musicBox = musicFrame(w);
             root.addView(musicBox, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -563,7 +615,7 @@ public class HomeActivity extends Activity {
     /** Keep Music Assistant usable across rotation: panel in landscape, full screen in portrait. */
     private void syncMusicForLayout() {
         if (musicView == null) return;
-        if (landscapeNow && landscapePanel != null) {
+        if (landscapeNow && panelNow() != null) {
             if (musicHalf || !musicWantsPanel) return;
             if (musicBox != null) {
                 root.removeView(musicBox);
@@ -571,12 +623,12 @@ public class HomeActivity extends Activity {
             }
             detach(musicView);
             musicHalf = true;
-            landscapePanel.showMusicPage(musicView, this::closeMusic);
+            panelNow().showMusicPage(musicView, this::closeMusic);
             syncMusicCompactStyle();
             if (shown.get() == this && labView == null) face.resume();
             Log.i("NyxMusic", "music moved to panel");
         } else if (musicHalf) {
-            android.webkit.WebView w = landscapePanel == null ? musicView : landscapePanel.detachMusicPage();
+            android.webkit.WebView w = panelNow() == null ? musicView : panelNow().detachMusicPage();
             if (w == null) w = musicView;
             musicHalf = false;
             musicBox = musicFrame(w);
@@ -591,7 +643,7 @@ public class HomeActivity extends Activity {
         if (musicView == null && musicBox == null) return;
         h.removeCallbacks(musicIdle);
         android.webkit.CookieManager.getInstance().flush();
-        if (landscapePanel != null) landscapePanel.closeMusicPage();
+        if (panelNow() != null) panelNow().closeMusicPage();
         if (musicBox != null) {
             root.removeView(musicBox);
             musicBox = null;
@@ -669,23 +721,29 @@ public class HomeActivity extends Activity {
 
     /** Test hook: open a landscape panel page without needing a physical tap. */
     private String panel(String arg) {
-        if (landscapePanel == null || !landscapeNow) return "{\"error\":\"not in landscape\"}";
+        house.owl.nyx.face.LandscapePanel p = panelNow();
+        if (p == null || !landscapeNow) return "{\"error\":\"not in landscape\"}";
         String a = arg.trim();
         if (a.equals("status")) {
-            return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(landscapePanel.pageName()) + "}";
+            return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(p.pageName()) + "}";
         }
-        if (a.equals("home")) landscapePanel.showHomePage();
-        else if (a.equals("menu")) landscapePanel.showMenuPage();
-        else if (a.equals("emotes")) landscapePanel.showEmotesPage();
-        else if (a.equals("transcript") || a.equals("chat")) landscapePanel.showTranscriptPage();
+        if (clock.on()) {
+            clock.split(true, SystemClock.uptimeMillis());
+            syncClock();
+        }
+        if (a.equals("home")) p.showHomePage();
+        else if (a.equals("menu")) p.showMenuPage();
+        else if (a.equals("emotes")) p.showEmotesPage();
+        else if (a.equals("transcript") || a.equals("chat")) p.showTranscriptPage();
         else if (a.equals("clock") || a.startsWith("clock ")) {
             String tab = a.equals("clock") ? "alarms" : a.substring(6).trim();
             if (!tab.equals("alarms") && !tab.equals("timers") && !tab.equals("stopwatch")) {
                 return "{\"error\":\"clock alarms|timers|stopwatch\"}";
             }
-            landscapePanel.openClockPage(tab);
-        } else return "{\"error\":\"panel home|menu|emotes|transcript|clock [alarms|timers|stopwatch]\"}";
-        return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(landscapePanel.pageName()) + "}";
+            p.openClockPage(tab);
+        } else if (a.equals("auto")) p.showAuto();
+        else return "{\"error\":\"panel home|auto|menu|emotes|transcript|clock [alarms|timers|stopwatch]\"}";
+        return "{\"ok\":true,\"page\":" + house.owl.nyx.Json.str(p.pageName()) + "}";
     }
 
     private void onPosture(house.owl.nyx.face.Posture.Pose pose, String why) {
@@ -719,8 +777,180 @@ public class HomeActivity extends Activity {
         Log.i(Owner.TAG, "layout: " + pose + " (" + why + ")");
     }
 
+    // ------------------------------------------------------------------ alarm clock mode (0.8.50)
+    /*
+     * The clock (face/ClockFace) instead of her, in landscape: the whole screen, or the left half with its own dark
+     * panel beside it after a tap (face/ClockMode decides; docs/alarm-clock-plan.md). FaceView is off screen meanwhile
+     * but keeps ticking. The choice is saved, so a restart comes back to it. `nyx face clock on|off|full|split|"tap X Y"|status`.
+     */
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("home", MODE_PRIVATE);
+    }
+
+    /** The panel in use: the clock's own in clock mode, else hers. */
+    private house.owl.nyx.face.LandscapePanel panelNow() {
+        return clock.on() ? clockPanel : landscapePanel;
+    }
+
+    private void setClock(boolean on) {
+        if (on && (!FaceView.clockAllowed || !FaceView.landscapeAllowed)) return;
+        if (on == clock.on()) return;
+        closeMusic();
+        clock.turn(on);
+        prefs().edit().putBoolean("clock", on).apply();
+        Log.i("NyxClock", on ? "clock mode" : "Nyx is back");
+        if (!on) face.greet();
+        if (landscapeNow) showLandscape();
+    }
+
+    // when it comes on by itself (ClockSchedule; the "Automatic clock" page under both menus)
+
+    /** Every few seconds while she's on screen: the schedule's latest moment, once nobody is using the phone. */
+    private void scheduleTick() {
+        h.postDelayed(scheduleTick, 3000);
+        if (!FaceView.clockAllowed || !FaceView.landscapeAllowed) return;
+        long now = System.currentTimeMillis();
+        Boolean want = schedule.due(now, java.time.ZoneId.systemDefault());
+        if (want == null) return;
+        if (want != clock.on()) {
+            boolean busy = face.engaged() || musicView != null || labView != null
+                    || panelNow() != null && panelNow().held()
+                    || SystemClock.uptimeMillis() - musicTouched < SCHEDULE_QUIET_MS && musicTouched > 0;
+            if (busy) return;                              // it stays due
+            Log.i("NyxClock", "by the schedule: " + (want ? "the clock" : "Nyx"));
+            setClock(want);
+        }
+        schedule.changed(now);
+        saveSchedule();
+    }
+
+    private static final long SCHEDULE_QUIET_MS = 30_000;
+
+    private void saveSchedule() {
+        prefs().edit().putBoolean("auto_on", schedule.on).putInt("auto_from", schedule.from)
+                .putInt("auto_to", schedule.to).putLong("auto_handled", schedule.handled).apply();
+    }
+
+    private void scheduleChanged() {
+        schedule.changed(System.currentTimeMillis());
+        saveSchedule();
+        if (landscapePanel != null) landscapePanel.refreshAuto();
+        if (clockPanel != null) clockPanel.refreshAuto();
+    }
+
+    /** The panel beside the clock, there or not, as ClockMode says. */
+    private void syncClock() {
+        if (clockPanel == null) return;
+        boolean split = clock.show() == house.owl.nyx.face.ClockMode.Show.SPLIT;
+        boolean was = clockPanel.getVisibility() == android.view.View.VISIBLE;
+        if (split == was) return;
+        if (!split && musicView != null) closeMusic();
+        if (split) {
+            clockPanel.showHomePage();                      // always from its menu
+            clockPanel.refreshClockMenu(System.currentTimeMillis() / 1000.0);
+            clockPanel.setAlpha(0f);
+            clockPanel.animate().alpha(1f).setDuration(180).start();
+        }
+        clockPanel.setVisibility(split ? android.view.View.VISIBLE : android.view.View.GONE);
+        face.setClockMenu(split);
+    }
+
+    private String clock(String arg) {
+        String a = arg.trim();
+        long now = SystemClock.uptimeMillis();
+        if (a.equals("on") || a.equals("off")) setClock(a.equals("on"));
+        else if (a.equals("full") || a.equals("split")) {
+            if (clock.show() == house.owl.nyx.face.ClockMode.Show.OFF) return "{\"error\":\"the clock isn't on screen\"}";
+            clock.split(a.equals("split"), now);
+            syncClock();
+        } else if (a.startsWith("auto ")) {                 // auto off | auto HH:MM HH:MM|never
+            String[] t = a.substring(5).trim().split("\\s+");
+            schedule.on = !t[0].equals("off");
+            if (schedule.on) {
+                schedule.from = minutes(t[0]);
+                schedule.to = t.length < 2 || t[1].equals("never") ? house.owl.nyx.face.ClockSchedule.NEVER : minutes(t[1]);
+            }
+            scheduleChanged();
+        } else if (a.startsWith("tap ")) {                  // tap X Y: a touch on the window there, the way a finger's goes
+            String[] xy = a.substring(4).trim().split("\\s+");
+            float x = Float.parseFloat(xy[0]), y = Float.parseFloat(xy[1]);
+            for (int act : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+                MotionEvent e = MotionEvent.obtain(now, now + (act == MotionEvent.ACTION_UP ? 60 : 0), act, x, y, 0);
+                dispatchTouchEvent(e);
+                e.recycle();
+            }
+        } else if (!a.isEmpty() && !a.equals("status")) return "{\"error\":\"clock on|off|full|split|auto off|auto HH:MM HH:MM|tap X Y|status\"}";
+        return "{\"ok\":true,\"on\":" + clock.on() + ",\"show\":" + house.owl.nyx.Json.str(clock.show().name())
+                + ",\"allowed\":" + FaceView.clockAllowed
+                + ",\"page\":" + house.owl.nyx.Json.str(clockPanel == null ? "" : clockPanel.pageName())
+                + ",\"auto\":" + schedule.on + ",\"auto_from\":" + schedule.from + ",\"auto_to\":" + schedule.to
+                + ",\"held\":" + face.alarmsHeld() + ",\"ringing\":" + (ringingOverlay.getVisibility() == android.view.View.VISIBLE)
+                + ",\"window_brightness\":" + getWindow().getAttributes().screenBrightness + "}";
+    }
+
+    private static int minutes(String hhmm) {
+        java.time.LocalTime t = java.time.LocalTime.parse(hhmm);
+        return t.getHour() * 60 + t.getMinute();
+    }
+
+    private void showClock() {
+        if (clockFace == null) {
+            clockFace = new house.owl.nyx.face.ClockFace(this, face, () -> {
+                clock.tap(SystemClock.uptimeMillis());
+                syncClock();
+            });
+            clockPanel = new house.owl.nyx.face.LandscapePanel(this, face, landscapeActions, true);
+        }
+        detach(clockFace);
+        detach(clockPanel);
+        modeHost.removeAllViews();
+        clockPanel.setVisibility(android.view.View.GONE);
+        android.widget.LinearLayout split = new android.widget.LinearLayout(this);
+        split.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        split.setBackgroundColor(0xFF000000);
+        split.addView(clockFace, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+        split.addView(clockPanel, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+        modeHost.addView(split, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        face.setWaistUp(false);
+        face.setClock(clockFace);
+        face.setClockMenu(false);
+        if (nightOverlay != null) nightOverlay.setDim(0);
+        if (musicView != null && musicWantsPanel) {         // it began in the panel: back beside the clock
+            clock.split(true, SystemClock.uptimeMillis());
+            syncClock();
+        }
+        syncMusicForLayout();
+        syncAlarmOverlay();
+        hideBars();
+    }
+
+    private final house.owl.nyx.face.LandscapePanel.Actions landscapeActions =
+            new house.owl.nyx.face.LandscapePanel.Actions() {
+                @Override
+                public void music(boolean open) {
+                    HomeActivity.this.music(open ? "open" : "close");
+                }
+
+                @Override
+                public void clock(boolean on) {
+                    setClock(on);
+                }
+
+                @Override
+                public house.owl.nyx.face.ClockSchedule schedule() {
+                    return schedule;
+                }
+
+                @Override
+                public void scheduleChanged() {
+                    HomeActivity.this.scheduleChanged();
+                }
+            };
+
     private void showPortrait() {
         landscapeNow = false;
+        clock.rotate(false);
+        face.setClock(null);
         face.setWaistUp(false);
         detach(face);
         modeHost.removeAllViews();
@@ -733,7 +963,13 @@ public class HomeActivity extends Activity {
 
     private void showLandscape() {
         landscapeNow = true;
+        clock.rotate(true);
         detach(face);
+        if (clock.on()) {
+            showClock();
+            return;
+        }
+        face.setClock(null);
         if (landscapePanel != null) detach(landscapePanel);
         modeHost.removeAllViews();
         android.widget.LinearLayout split = new android.widget.LinearLayout(this);
@@ -742,8 +978,7 @@ public class HomeActivity extends Activity {
         left.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
         split.addView(left, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
         if (landscapePanel == null) {
-            landscapePanel = new house.owl.nyx.face.LandscapePanel(this, face,
-                    open -> music(open ? "open" : "close"));
+            landscapePanel = new house.owl.nyx.face.LandscapePanel(this, face, landscapeActions);
         }
         split.addView(landscapePanel, new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
         modeHost.addView(split, new android.widget.FrameLayout.LayoutParams(-1, -1));

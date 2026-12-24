@@ -19,6 +19,8 @@ public final class AmbientMain {
         }
         System.out.println("-- the latch itself");
         forceAndEdges();
+        System.out.println("-- no light at all (the clock)");
+        black();
         System.out.println(failed == 0 ? "ambient: all checks passed" : "ambient: " + failed + " FAILED");
         if (failed != 0) System.exit(1);
     }
@@ -128,6 +130,35 @@ public final class AmbientMain {
     private static void run(Ambient x, float lux, long ms) {
         long t = x.lastSample();
         for (long d = 200; d <= ms; d += 200) x.sample(lux, t + d);
+    }
+
+    private static void black() {
+        Ambient x = new Ambient();
+        check("no reading yet is not black", !x.black(0));
+        x.sample(0f, 1000);
+        check("a room found black is black at once", x.black(1000));
+        x = new Ambient();
+        x.sample(6f, 1000);
+        check("a lit room is not black", !x.black(100_000));
+        x.sample(0f, 100_000);                              // one change, then silence: an on-change sensor
+        check("not black before a minute", !x.black(159_000));
+        check("black after a minute, with no further reading", x.black(160_000));
+        x.sample(1.5f, 200_000);
+        check("a glimmer doesn't undo it", x.black(300_000));
+        x.sample(6f, 300_000);
+        check("still black for a moment when a light comes on", x.black(303_000));
+        check("then not", !x.black(304_000));
+        x.sample(0f, 400_000);
+        x.sample(6f, 410_000);
+        check("a hand over the sensor is not a black room", !x.black(900_000));
+        // a slow dusk: dark() leaves her bright on purpose, the clock still notices
+        x = new Ambient();
+        long t = 0;
+        for (float l = 6f; l >= 0f; l -= 0.02f) x.sample(l, t += 30_000);
+        x.sample(0f, t += 30_000);
+        check("after a slow dusk the clock's room is black", x.black(t + 60_000) && !x.dark());
+        x.enabled = false;
+        check("switched off, it never is", !x.black(t + 90_000));
     }
 
     private static void check(String what, boolean ok) {

@@ -98,7 +98,7 @@
   ],
   "alarm_set": [
     "Alarm set for {when}.",
-    "Okay, I'll wake you {when}.",
+    "Okay, I'll wake you at {when}.",
     "Got it, {when}. Sweet dreams till then."
   ],
   "alarm_list": [
@@ -123,6 +123,87 @@
   "alarm_cancel_none": [
     "There's no alarm to cancel.",
     "You don't have any alarms set."
+  ],
+  "alarm_set_repeat": [
+    "Okay, {when}. The first one's {day}.",
+    "Got it, {when}, starting {day}."
+  ],
+  "alarm_need_time": [
+    "What time? Say it all at once, like: wake me at six thirty.",
+    "I need a time too, like: wake me every weekday at six thirty."
+  ],
+  "alarm_cant": [
+    "I can only do days of the week, like every Friday or on weekends."
+  ],
+  "alarm_day": [
+    "Yes, {list} {day}.",
+    "You've got {list} {day}."
+  ],
+  "alarm_day_none": [
+    "Nope, no alarm {day}.",
+    "There's no alarm {day}."
+  ],
+  "alarm_all_off": [
+    "Your alarms are all switched off."
+  ],
+  "alarm_which": [
+    "Which one? You've got {list}."
+  ],
+  "alarm_miss": [
+    "I don't have that one. You've got {list}."
+  ],
+  "alarm_on": [
+    "Okay, {when} is back on. It rings {day}."
+  ],
+  "alarm_on_none": [
+    "There's no alarm switched off."
+  ],
+  "alarm_on_which": [
+    "Which one? {list} could go back on."
+  ],
+  "alarm_skip": [
+    "Okay, I'll skip {when}. The next one's {next}."
+  ],
+  "alarm_cancel_date": [
+    "Okay, no alarm at {when}."
+  ],
+  "alarm_cancel_repeat": [
+    "Okay, I switched off {when}. It's still on the list if you want it back."
+  ],
+  "alarm_snooze_none": [
+    "Nothing's ringing right now."
+  ],
+  "clock_on": [
+    "Okay, clock mode.",
+    "Clock it is."
+  ],
+  "clock_off": [
+    "Here I am!",
+    "I'm back!"
+  ],
+  "clock_already": [
+    "I'm already your clock."
+  ],
+  "clock_off_already": [
+    "I'm right here!"
+  ],
+  "clock_turn": [
+    "Okay. Turn me on my side and you'll see the clock."
+  ],
+  "clock_fail": [
+    "I can't change the screen right now."
+  ],
+  "alarm_snooze": [
+    "Okay, I'll try again at {when}.",
+    "Snoozing till {when}."
+  ],
+  "alarm_stop": [
+    "Okay, alarm's off.",
+    "Alarm's off."
+  ],
+  "alarm_up": [
+    "Good, you're up! Alarm's off.",
+    "Morning! Alarm's off."
   ],
   "alarm_ring": [
     "Good morning! It's {time}, time to get up.",

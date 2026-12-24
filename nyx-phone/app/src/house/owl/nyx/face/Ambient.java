@@ -20,6 +20,9 @@ package house.owl.nyx.face;
  * {@link #DARKEN_HOLD_MS} of darkness before she dims, and a car's headlights must hold for
  * {@link #BRIGHTEN_HOLD_MS} before she comes back up. A plainly bright room ({@link #ABS_BRIGHT_LUX}) always
  * undims, whatever the reference says.
+ *
+ * <p>The alarm clock asks a second, simpler question ({@link #black}): is there no light at all? A clock may be dim
+ * in a black room however slowly it got there, so a dusk counts for it.
  */
 public final class Ambient {
     /** The most the room alone dims her by: past this the clock's night hours take over (1.0 = asleep). */
@@ -51,6 +54,12 @@ public final class Ambient {
     private boolean candidate;
     private long candidateSince;
 
+    /** No light at all, for the clock: below the first within a minute, and back above the second within seconds. */
+    static final float BLACK_LUX = 1f, NOT_BLACK_LUX = 2f;
+    static final long BLACK_HOLD_MS = 60_000, NOT_BLACK_HOLD_MS = 4000;
+    private boolean black, blackReading, blackSeen;
+    private long blackChanged;
+
     /** One light reading in lux, with a monotonic timestamp (SystemClock.elapsedRealtime). */
     public synchronized void sample(float reading, long nowMs) {
         if (Float.isNaN(reading)) return;
@@ -60,6 +69,7 @@ public final class Ambient {
         filtered = filtered < 0 ? l : ALPHA * filtered + (1 - ALPHA) * l;
 
         Float f = force;
+        seeBlack(f != null ? f : lux, nowMs, f != null);
         if (f != null) {                                  // a test asks for a value: no filter, no hold
             float fl = (float) Math.log10(Math.max(0f, f) + 1);
             apply(fl, nowMs, true);
@@ -109,6 +119,31 @@ public final class Ambient {
         candidate = dark;
         candidateSince = 0;
         if (!dark) ref = nextRef(ref, l, nowMs);
+    }
+
+    /** The sensor may only report changes, so a reading counts as holding until the next one (settleBlack by time). */
+    private void seeBlack(float v, long nowMs, boolean instant) {
+        settleBlack(nowMs);
+        boolean b = v < (blackReading ? NOT_BLACK_LUX : BLACK_LUX);
+        if (!blackSeen || instant) {                      // the room as we found it, or a test's value: at once
+            blackSeen = true;
+            black = blackReading = b;
+            blackChanged = nowMs;
+        } else if (b != blackReading) {
+            blackReading = b;
+            blackChanged = nowMs;
+        }
+    }
+
+    private void settleBlack(long nowMs) {
+        if (blackReading != black && nowMs - blackChanged >= (blackReading ? BLACK_HOLD_MS : NOT_BLACK_HOLD_MS))
+            black = blackReading;
+    }
+
+    /** No light at all in the room, for a minute now (the alarm clock's dimming). */
+    public synchronized boolean black(long nowMs) {
+        settleBlack(nowMs);
+        return present && enabled && black;
     }
 
     /** The reference follows the room only while she is bright: a dark room must not become its own reference. */

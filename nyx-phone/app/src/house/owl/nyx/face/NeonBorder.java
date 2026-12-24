@@ -67,7 +67,7 @@ final class NeonBorder {
             return;
         }
         if (width != w || height != h || cornerRadius != radius) layout(width, height, cornerRadius);
-        float s = w / 1080f;
+        float s = Math.min(w, h) / 1080f;
         double t = now - since;
         // the envelope: a quick bright flash, settling to a breathing glow; then the fade
         double env = t < 0.1 ? t / 0.1 : 0.5 + 0.5 * Math.exp(-(t - 0.1) / 0.28);
@@ -179,7 +179,7 @@ final class NeonBorder {
         w = width;
         h = height;
         radius = cornerRadius;
-        float in = 1.5f * (w / 1080f);
+        float in = 1.5f * (Math.min(w, h) / 1080f);
         r.set(in, in, w - in, h - in);
         float cr = Math.max(0, radius - in);
         edge.rewind();
