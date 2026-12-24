@@ -827,9 +827,11 @@ final class AlarmUi {
     // ------------------------------------------------------------------ touch
 
     private Hit at(float x, float y) {
+        Timers.Item it = timers.ringingItem();
+        // landscape's ringing card is hidden, not drawn again, when the ringing ends: only believe it while it rings
+        if (it == null) ringingShown = false;
         if (ringingShown) {                                             // a timer stops anywhere; an alarm snoozes
-            Timers.Item it = timers.ringingItem();
-            if (it == null || !it.kind.equals("alarm")) return new Hit(new RectF(), "stop", 0);
+            if (!it.kind.equals("alarm")) return new Hit(new RectF(), "stop", 0);
             for (Hit h : hits) if (h.act.equals("stop") && h.r.contains(x, y)) return h;
             return new Hit(new RectF(), "snooze", 0);
         }
