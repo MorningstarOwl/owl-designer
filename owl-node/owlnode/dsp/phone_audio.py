@@ -38,7 +38,6 @@ import signal
 import socket
 import stat
 import subprocess
-import sys
 import threading
 import time
 
