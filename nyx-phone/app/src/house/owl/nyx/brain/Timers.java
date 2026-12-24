@@ -501,6 +501,7 @@ public final class Timers {
                 v.announce(said);
             }
         }, 0, every, TimeUnit.SECONDS);
+        ringingNow = true;
         if (music) ringer.schedule(this::startSound, SOUND_BACKSTOP_S, TimeUnit.SECONDS);
         changed();
         if (alarm) house.owl.nyx.NyxService.showHome(ctx);
@@ -560,7 +561,14 @@ public final class Timers {
     /** Something was said to her: a timer is stopped, an alarm only snoozes until it's clear what was meant. */
     public synchronized void quiet() {
         if (snooze()) quietedAt = android.os.SystemClock.elapsedRealtime();
-        else hush();
+        else if (hush()) timerQuietedAt = android.os.SystemClock.elapsedRealtime();
+    }
+
+    private long timerQuietedAt;                     // when something said to her last stopped a ringing timer
+
+    /** A ringing timer was stopped by voice just now: "stop" or "turn it off" is about that, and it's done. */
+    public synchronized boolean timerAnswered() {
+        return timerQuietedAt > 0 && android.os.SystemClock.elapsedRealtime() - timerQuietedAt < 30_000;
     }
 
     /** An alarm was quieted by voice in the last half minute: "stop" now is about that. */
@@ -606,7 +614,30 @@ public final class Timers {
         }
         if (ringing != null) ringing.cancel(false);
         ringing = null;
+        ringingNow = false;
         rang = null;
+    }
+
+    /** Something rings or announces itself now. For the capture thread, which must not wait for this class's lock. */
+    public static volatile boolean ringingNow;
+
+    private static final float DIP = 0.1f;           // 20 dB down: her microphone sits next to the speaker
+    private long dipUntil;
+
+    /** She may just have been called: the music goes down for `ms` so she can hear what's said. Returns at once. */
+    public void dip(long ms) {
+        ringer.execute(() -> {
+            synchronized (this) {
+                if (sound == null) return;
+                dipUntil = android.os.SystemClock.elapsedRealtime() + ms;
+                sound.setVolume(DIP, DIP);
+            }
+            ringer.schedule(this::undip, ms + 20, TimeUnit.MILLISECONDS);
+        });
+    }
+
+    private synchronized void undip() {
+        if (sound != null && android.os.SystemClock.elapsedRealtime() >= dipUntil) sound.setVolume(1f, 1f);
     }
 
     public synchronized boolean isRinging() {

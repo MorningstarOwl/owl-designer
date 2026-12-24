@@ -42,6 +42,7 @@ y'all gonna wanna gotta kinda sorta dunno lemme gimme
 EXTRA = """
 tv tvs wifi app apps emoji emojis selfie selfies podcast podcasts livestream online offline smartphone smartphones
 playlist playlists chatbot chatbots wiseowl nyx hermes thermostat thermostats vibe vibes cozy comfy snuggly
+wakey sleepyhead sleepyheads snoozy yay yippee oopsie whoopsie
 """.split()
 
 # misaki 0.9.4 espeak.py, EspeakFallback.E2M (longest first)

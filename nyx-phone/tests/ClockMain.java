@@ -134,6 +134,15 @@ public final class ClockMain {
         word("turn off the alarm", "STOP"); word("I'm up!", "UP"); word("Okay, okay, I'm awake now", "UP");
         word("snooze", "SNOOZE"); word("Snooze the alarm", "SNOOZE"); word("five more minutes", "SNOOZE");
         word("just ten more minutes please", "SNOOZE"); word("not yet", "SNOOZE");
+        overRing("Stop.", "STOP"); overRing("Hey Nyx, stop.", "STOP"); overRing("Hey, Nix. Stop!", "STOP"); overRing("Top.", "STOP");
+        overRing("Nyx stop the timer", "STOP"); overRing("X, turn it off.", "STOP"); overRing("Hey Nicks, I'm up.", "UP");
+        overRing("Hey Nyx, snooze for twenty minutes.", "SNOOZE"); overRing("Hey Nyx.", null); overRing("", null);
+        overRing("Hey Nyx, turn off the lights", null); overRing("We should stop at the store", null);
+        for (String g : new String[]{"Duff thee alone.", "Sears.", "Be alarmed.", "Lawn,"}) ok(house.owl.nyx.brain.AlarmTimes.garbled(g), "garbled: " + g);
+        for (String g : new String[]{"Stop.", "What time is it?", "Hey Nyx, play music", "Turn off the lights", "So the 30 second timer", "Clock mode", "I'm up"})
+            ok(!house.owl.nyx.brain.AlarmTimes.garbled(g), "not garbled: " + g);
+        overRing("Mix stop.", "STOP"); overRing("Mix the batter", null);
+        overRing("What time is it?", null); overRing("Next stop.", "STOP");
         word("turn off the lights", null); word("stop the music", null); word("I'm up for pizza", null);
         word("what's the weather", null); word("turn off all my alarms", null); word("wake me at seven", null);
     }
@@ -256,6 +265,12 @@ public final class ClockMain {
 
     private static void next(String now, int minute, int days, String want, String what) {
         ok(house.owl.nyx.brain.AlarmTimes.next(minute, days, at(now), DENVER) == at(want), what);
+    }
+
+    /** Said over the music when her name was only half heard: a word for the alarm or timer, or nothing at all. */
+    private static void overRing(String said, String want) {
+        house.owl.nyx.brain.AlarmTimes.Word w = house.owl.nyx.brain.AlarmTimes.overRing(said);
+        ok(want == null ? w == null : w != null && w.name().equals(want), "over the ringing \"" + said + "\" is " + want + ", got " + w);
     }
 
     private static void word(String said, String want) {

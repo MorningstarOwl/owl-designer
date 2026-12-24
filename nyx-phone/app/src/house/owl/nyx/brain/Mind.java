@@ -271,6 +271,10 @@ public final class Mind {
     /** "Stop", "I'm up" or "snooze" to an alarm that just rang: done, and what she says. Null: it's about something else. */
     private String toAlarm(String heard) {
         Timers t = Timers.get(ctx);
+        if (t.timerAnswered() && t.snoozing() == null) {
+            AlarmTimes.Word d = AlarmTimes.toTimer(Rules.clean(heard));
+            if (d == AlarmTimes.Word.STOP || d == AlarmTimes.Word.UP) return Lines.get(ctx).pick("timer_stop");
+        }
         AlarmTimes.Word w = t.snoozing() == null ? null : AlarmTimes.word(Rules.clean(heard));
         if (w == null || w == AlarmTimes.Word.STOP && !t.answering()) return null;
         if (w == AlarmTimes.Word.SNOOZE) {
