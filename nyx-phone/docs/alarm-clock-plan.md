@@ -206,3 +206,10 @@ reached the wake word's 0.95. Measured with five synthetic voices mixed into a r
 
 Checked on the phone with injected clips on quiet rings, and the owner's voice over real rings (0.645 and 0.720, both
 under the old bar). Not checked: a ring at full volume from across the room, and an alarm ended with a clear "stop".
+
+## Dead buttons after a ring (0.8.55, 2026-12-23)
+
+In landscape, once an alarm or timer had rung, every tap on the clock pages did nothing until the app restarted, so a
+snoozed alarm couldn't be stopped there. The ringing card is a view of its own (RingingOverlay): it's hidden when the
+ringing ends, without a last drawing, and AlarmUi went on taking each tap as an answer to that card. Now it only does
+while something really rings. Checked on the phone with touches: ring, snooze, then the tabs, Stop and Done.
