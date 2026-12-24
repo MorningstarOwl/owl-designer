@@ -4,6 +4,15 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **"Hey Nyx, stop" in one breath.** The on-device wake word fires a moment after the word ends, and only the mic after
+  that went to speech to text, so a command said straight on lost its start: "stop" came back as "top", "snooze for"
+  as "news for". Now the last 0.3 s before the detection go first (`OWL_VOICE_PREROLL`, 0 turns it off; longer brings
+  the end of her name into the sentence). A tap has none.
+- **She listens harder while an alarm rings.** While a Sound player block plays (`alarm1`) or a timer rings, a
+  microWakeWord model needs a score of 0.6 (`OWL_VOICE_RING_CUTOFF`) in place of its own cutoff (0.95 for Hey Nyx). The
+  alarm sounds themselves score 0.14 at most; people talking all the time wake her about twice in ten minutes, which
+  snoozes the alarm. A Sound player block counts for the hub's original satellite only, a timer for its own.
+- `GET /api/dsp/sounds` also gives `quiet_since`: when each Sound player block last went quiet.
 - **A tap cancels her listening (`voice.cancel`).** A trigger control on every voice block: it ends the run now —
   closing the command stream, keeping the on-device wake word's mic open — and then drops what Home Assistant still
   sends for that run (`transcript`, `synthesize`, `audio-start/chunk/stop`, an error) for ten seconds or until the

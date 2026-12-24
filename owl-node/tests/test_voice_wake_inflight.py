@@ -23,7 +23,7 @@ class FakeDetector:
 
 class FakeVoice:
     _local_step = V.Voice._local_step
-    wake_ids = V.Voice.wake_ids
+    _ringing, wake_ids = V.Voice._ringing, V.Voice.wake_ids
 
     def __init__(self, state):
         self.lock = threading.RLock()
@@ -31,7 +31,7 @@ class FakeVoice:
         self._detector, self.wake_model, self.wake_model_2 = FakeDetector(), "hey_mycroft", "no_wake_word"
         self.detected = 0
 
-    def _local_detected(self, det):
+    def _local_detected(self, det, pre=b""):
         self.detected += 1
 
 

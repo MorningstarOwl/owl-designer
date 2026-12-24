@@ -45,7 +45,7 @@ class FakeWake:
     def __init__(self, model_id, hears=False):
         self.id, self.hears, self.score, self.closed = model_id, hears, 0.99, False
 
-    def process(self, pcm):
+    def process(self, pcm, cutoff=None):
         return self.hears
 
     def reset(self):

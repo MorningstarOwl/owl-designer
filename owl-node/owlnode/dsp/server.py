@@ -353,7 +353,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if p == "/api/dsp/inject":
                 return self._send(200, {"injections": self._injections()})
             if p == "/api/dsp/sounds":
-                return self._send(200, {"sounds": self.sounds.list(), "playing": self.player.status(),
+                return self._send(200, {"sounds": self.sounds.list(), "playing": self.player.status(), "quiet_since": self.player.quiet_since(),
                                         "limits": {"file_mb": SND.MAX_FILE // 2**20, "total_mb": SND.MAX_TOTAL // 2**20}})
             if p.startswith("/api/dsp/sounds/") and p.endswith("/file"):
                 return self._sound_file(unquote(p[len("/api/dsp/sounds/"):-len("/file")]))
@@ -858,6 +858,7 @@ def main():
     if os.environ.get("OWL_VOICE", "on") not in ("off", "0", "no"):
         voice = VoiceSet(cfg, dep, controls.bus)       # the original satellite + one per other room's Voice assistant
         controls.voice, controls.voices = voice.primary, voice
+        voice.primary.alarm_ringing = lambda: bool(player.status())    # she listens harder while an alarm rings
         voice.on_change = controls.voices_changed
         voice.sync(notify=False)                        # the restored design's rooms, before the first listing
         controls.refresh(force=True)
