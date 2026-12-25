@@ -101,14 +101,15 @@ final class Hermes {
         return k.isDeviceSecure() && !k.isKeyguardLocked() && !k.isDeviceLocked();
     }
 
-    static Call ask(Context c, String heard, Listener l) {
+    /** `shut`: the house stays out of it, however the phone is locked (in the car). */
+    static Call ask(Context c, String heard, boolean shut, Listener l) {
         Context app = c.getApplicationContext();
         Call call = new Call();
         Models.Model m = Models.now(app);
         many.execute(() -> {
             long t0 = SystemClock.elapsedRealtime();
             long[] first = {-1};
-            Answer a = ask(app, heard, m, l, call, first);
+            Answer a = ask(app, heard, shut, m, l, call, first);
             if (call.stopped) return;
             Journal.put(app, "hermes", "model", m.id(), "error", a.error, "first_ms", first[0], "ms", SystemClock.elapsedRealtime() - t0, "action", a.reply != null && a.reply.action() != null);
             main.post(() -> {
@@ -185,7 +186,7 @@ final class Hermes {
         many.execute(r);
     }
 
-    private static Answer ask(Context c, String heard, Models.Model m, Listener l, Call call, long[] first) {
+    private static Answer ask(Context c, String heard, boolean shut, Models.Model m, Listener l, Call call, long[] first) {
         String words = HermesWords.safe(heard), to = pretend;
         String before;
         synchronized (Hermes.class) {
@@ -196,7 +197,7 @@ final class Hermes {
         boolean[] late = {false};
         long t0 = SystemClock.elapsedRealtime();
         try {
-            JSONObject q = new JSONObject().put("input", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("'[phone:' EEEE, d MMMM yyyy, h:mm a zzz", Locale.US)) + (unlocked(c) ? "; unlocked]\n" : "]\n") + words)
+            JSONObject q = new JSONObject().put("input", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("'[phone:' EEEE, d MMMM yyyy, h:mm a zzz", Locale.US)) + (!shut && unlocked(c) ? "; unlocked]\n" : "]\n") + words)
                     .put("stream", true).put("provider", m.provider()).put("model", m.id()).put("model_options", new JSONObject().put("reasoning_effort", "low"));
             if (before != null) q.put("previous_response_id", before);
             HttpURLConnection h = call.h = post(to);
@@ -216,7 +217,7 @@ final class Hermes {
                 // an old answer it has thrown away: start over, once
                 if (code == 404 && before != null) {
                     forget();
-                    return ask(c, heard, m, l, call, first);
+                    return ask(c, heard, shut, m, l, call, first);
                 }
                 return new Answer(null, m, code == 401 || code == 403 || code / 100 == 3 ? "key" : code >= 502 ? "offline" : "model");
             }

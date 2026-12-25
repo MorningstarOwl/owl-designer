@@ -422,7 +422,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         sound = null;
     }
 
-    private static void close(ParcelFileDescriptor p) {
+    static void close(ParcelFileDescriptor p) {
         if (p == null) return;
         try {
             p.close();
@@ -884,7 +884,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     }
 
     @Override
-    public void review(String title, String detail, String yes, Runnable send) {
+    public void review(String title, String detail, String yes, Hands.Aloud aloud, Runnable send) {
         card.removeAllViews();
         detail(detail);
         button(yes, true, () -> {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail and her own Hermes, nothing else. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.personal"
-    android:versionCode="13" android:versionName="0.8.3">
+    android:versionCode="14" android:versionName="0.9.0">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -28,6 +28,7 @@
     <queries>
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.google.android.gm" />
+        <provider android:authorities="androidx.car.app.connection" />
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <intent><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" /></intent>
         <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
