@@ -298,6 +298,37 @@ choosing among alternatives can't help the spoken score.
 `am broadcast ... --es wake file.pcm` plays a recording from files/hear in place of the microphone (she does what it says); `--es wrong 1` lists
 the marked mistakes.
 
+## In the car (app 0.9.0)
+
+"Hey Nyx" with Android Auto connected and the phone dark, locked and out of reach. Android Auto has no place for another
+assistant: the button on the wheel and the car's own microphone stay Google's. So she listens through the phone's microphone and
+answers through the car's speakers, with nothing on any screen but the route in Google Maps.
+
+- **`Car.java`**: Android Auto itself says when it is connected (`content://androidx.car.app.connection`). The drive also has to be
+  yours: the phone unlocked no more than 30 minutes before the car connected, or during the drive, and no more than four hours ago.
+  Otherwise she does only what a locked phone allows. A restart forgets it.
+- **`Driver.java`**: the same `Hands` as on the screen, but every card becomes a question. Two soft notes mean it is your turn. She waits
+  for Maps to finish talking. "Hey Nyx" while she talks cuts her off.
+- **The driving list** (`Hands.driving`): directions, places, calls to contacts, texts, timers, alarms, play and pause, the time,
+  questions for Hermes. The house, the door, email, the calendar, contact cards, new numbers and apps wait until you're parked, even with
+  the phone unlocked. Hermes is never told the phone is unlocked, so its house tools stay shut.
+- **Texts**: she reads it back and sends it only on "send it" (`brain/CarWords.java`). "Yes" alone isn't enough. After silence or
+  two unclear answers it becomes a quiet notification that opens it in your messages app. She says who a message is from before she
+  reads it, and hides login codes. "Private mode" keeps texts quiet for the drive.
+
+Tests: `tests/car-exam.sh` (76 answers: what counts as a yes); `tests/drive.py` (26 talks, typed, on the emulator with a pretend car, phone locked
+and dark); `tests/drive-make.py` makes whole talks as recordings, played with `--es wake`. `--es rehearse on` goes with every
+test on a real phone: for ten minutes nothing is sent and nobody is called.
+
+**On the real phone (Android 17, Google's Desktop Head Unit, 2026-12-24):** Android Auto's connection is noticed, her voice goes to the car's
+guidance channel, and with the phone locked Maps opens on the car's screen, counts down and starts guiding. A loose name ("the
+airport") gets a list to tap there, so in the car she looks the place up herself, says which one and how far, and hands Maps that one
+(`Around.to`). Without the search (no key, or the day's 32 are used up) the list is what you get.
+
+**Not tried yet:** that lookup on the real phone (the day's searches were used up; the link it sends does start by itself), a real car, a
+real purse. In made-up recordings she hears her name through heavy muffling, or over road noise, but misses it in two of four that have
+both. The purse recording is one of the misses.
+
 ## Her looks and her thinking (app 0.8.0)
 
 Two sets of head-and-shoulders pictures, `app/faces/nyx` (colorful) and `app/faces/goth` (from Grace's style sheet, number 04). Changed under

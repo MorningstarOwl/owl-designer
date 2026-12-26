@@ -1,0 +1,77 @@
+# what was said	what it is asked as	wanted. "text"/"call": the answer to a read-back; "cancel": while she says "Calling Sam"; "pick": which of Sam Lee | Sam Park | Mom; "private"
+send it	text	YES
+Send it.	text	YES
+yes, send it	text	YES
+yes send it please	text	YES
+okay go ahead and send it	text	YES
+send that	text	YES
+send the text	text	YES
+perfect, send it off	text	YES
+yes	text	UNCLEAR
+yeah	text	UNCLEAR
+okay	text	UNCLEAR
+sounds good	text	UNCLEAR
+don't send it	text	NO
+no don't send it	text	NO
+do not send it	text	NO
+please don't send that	text	NO
+no	text	NO
+cancel	text	NO
+never mind	text	NO
+stop	text	NO
+wait	text	NO
+hold on	text	NO
+send it tomorrow	text	UNCLEAR
+did you send it	text	UNCLEAR
+send it to Dave	text	UNCLEAR
+I'll send it later	text	UNCLEAR
+they never send it on time	text	NO
+send	text	UNCLEAR
+sent it	text	UNCLEAR
+turn left here	text	UNCLEAR
+and then he said send it to the office by Friday	text	UNCLEAR
+change it	text	CHANGE
+no, change it	text	CHANGE
+that's not what I said	text	CHANGE
+start over	text	CHANGE
+yes	call	YES
+yeah sure	call	YES
+call him	call	YES
+yes call her please	call	YES
+no	call	NO
+don't call	call	NO
+who	call	UNCLEAR
+cancel	cancel	true
+no no stop	cancel	true
+wait	cancel	true
+wrong Sam	cancel	true
+nothing on the radio	cancel	false
+okay	cancel	false
+the first one	pick	0
+second	pick	1
+number three	pick	2
+the last one	pick	2
+Sam Park	pick	1
+Park	pick	1
+Sam	pick	-1
+mom please	pick	2
+call Sam Lee	pick	0
+nobody	pick	-1
+yes read it	yes	true
+sure	yes	true
+yes but later	yes	false
+private mode	private	true
+turn on private mode	private	true
+I'm not alone	private	true
+someone's with me	private	true
+don't read my texts	private	true
+private mode off	private	false
+I'm alone again	private	false
+read my texts	private	null
+is someone at the door	private	null
+Your verification code is 482913	code	Your verification code is a hidden code
+G-482913 is your Google verification code	code	a hidden code is your Google verification code
+Use 482 913 to log in	code	Use a hidden code to log in
+Dinner at 1900 on Friday	code	null
+The door code is 4471#	code	The door code is a hidden code#
+Meet me at 1200 Main Street	code	null

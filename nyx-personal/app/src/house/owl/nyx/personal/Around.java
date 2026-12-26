@@ -24,7 +24,7 @@ import house.owl.nyx.brain.Say;
 
 /** "Find tacos": three picks out loud, then directions, a call or a text with the address. Without a key, or when the search fails, Google Maps opens instead. */
 final class Around {
-    private static final String MAPS = "com.google.android.apps.maps";
+    static final String MAPS = "com.google.android.apps.maps";
     private static final long KEEP_MS = 10 * 60_000;
     // the places being talked about; in memory only, and only for a while
     private static List<Place> all = List.of();
@@ -83,7 +83,7 @@ final class Around {
                     return;
                 }
                 if (f.places().isEmpty()) {
-                    ui.after(open ? "I can't find any that are open right now." : "I couldn't find that around here.", List.of(new Hands.Choice("Look in Google Maps", () -> map(q, l, null))));
+                    ui.after(open ? "I can't find any that are open right now." : "I couldn't find that around here.", List.of(new Hands.Choice("Look in Google Maps", () -> map(q, l, null), true)));
                     return;
                 }
                 all = hours ? f.places().subList(0, 1) : PlaceWords.order(f.places(), near, PlaceWords.best(heard), l, LocalDateTime.now());
@@ -94,6 +94,25 @@ final class Around {
                 at = SystemClock.elapsedRealtime();
                 if (hours) hours(0, m.str("day"));
                 else offer();
+            });
+        });
+    }
+
+    /** Directions to a place by name, without a choice to make: the best match, and of a chain the one closest to you. `not`: when the search is no help. */
+    void to(String name, String mode, Runnable not) {
+        boolean near = name.matches("(?i)(?:the )?(?:nearest|closest) .*");
+        String q = name.replaceFirst("(?i)^(?:the )?(?:nearest|closest) ", "");
+        where(q, l -> {
+            int ticket = ui.wait("Looking…");
+            Places.search(c, q, false, near, l, f -> {
+                if (!ui.waiting(ticket)) return;
+                if (f.places().isEmpty()) {
+                    not.run();
+                    return;
+                }
+                Place x = PlaceWords.one(f.places(), l);
+                String far = l == null ? "" : PlaceWords.far(PlaceWords.miles(l, x));
+                go(x, mode, far.isEmpty() ? "" : ", " + far);
             });
         });
     }
@@ -134,7 +153,7 @@ final class Around {
             boolean twin = some.stream().filter(y -> y.name().equals(x.name())).count() > 1;
             list.add(new Hands.Choice(PlaceWords.label(x, here, t) + (twin ? "\n" + x.address().split(",")[0] : ""), () -> pick(n)));
         }
-        list.add(new Hands.Choice("Show on the map", () -> map(what, here, null)));
+        list.add(new Hands.Choice("Show on the map", () -> map(what, here, null), true));
         ui.offer("Which one?", PlaceWords.spoken(some, here, t) + " Which one?", "Google Maps", list, this::answer);
     }
 
@@ -164,7 +183,7 @@ final class Around {
         }
         at = SystemClock.elapsedRealtime();
         if (action.equals("others")) {
-            if (from + 3 >= all.size()) ui.after("That's all I found. Google Maps has more.", List.of(new Hands.Choice("Look in Google Maps", () -> map(what, here, null))));
+            if (from + 3 >= all.size()) ui.after("That's all I found. Google Maps has more.", List.of(new Hands.Choice("Look in Google Maps", () -> map(what, here, null), true)));
             else {
                 from += 3;
                 chosen = -1;
@@ -230,8 +249,12 @@ final class Around {
     }
 
     private void go(Place x, String mode) {
+        go(x, mode, "");
+    }
+
+    private void go(Place x, String mode, String far) {
         offered = -KEEP_MS;
-        ui.soon((mode == null ? "Directions to " : mode.equals("walking") ? "Walking to " : "Biking to ") + x.name() + ".", x.address() + "\nGoogle Maps", () ->
+        ui.soon((mode == null ? "Directions to " : mode.equals("walking") ? "Walking to " : "Biking to ") + x.name() + far + ".", x.address() + "\nGoogle Maps", () ->
                 open("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(x.name() + ", " + x.address()) + "&destination_place_id=" + Uri.encode(x.id())
                         + "&travelmode=" + (mode == null ? "driving" : mode) + "&dir_action=navigate", null));
     }
@@ -239,7 +262,7 @@ final class Around {
     private void call(Place x) {
         offered = -KEEP_MS;
         if (x.phone().isEmpty()) ui.say("Google has no number for " + x.name() + ".");
-        else ui.review("Call " + x.name() + "?", x.phone() + "\nGoogle Maps", "Call", () -> hands.dial(x.phone(), false));
+        else ui.review("Call " + x.name() + "?", x.phone() + "\nGoogle Maps", "Call", new Hands.Aloud("Call " + x.name() + "?", null, null), () -> hands.dial(x.phone(), false));
     }
 
     private void send(Place x, String who) {

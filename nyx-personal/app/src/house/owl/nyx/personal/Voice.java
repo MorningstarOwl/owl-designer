@@ -78,7 +78,8 @@ final class Voice {
         Context app = c.getApplicationContext();
         one.execute(() -> {
             long t0 = SystemClock.elapsedRealtime();
-            while (!t.ready() && turn.get() == mine && SystemClock.elapsedRealtime() - t0 < WAIT_MS) SystemClock.sleep(30);
+            boolean there = new File(folder(app), "model.fp32.onnx").canRead();             // else there is nothing to wait for
+            while (there && !t.ready() && turn.get() == mine && SystemClock.elapsedRealtime() - t0 < WAIT_MS) SystemClock.sleep(30);
             if (turn.get() != mine) return;
             long waited = SystemClock.elapsedRealtime() - t0;
             Tts.Said said = t.speakPlain(text, new Tts.Listener() {

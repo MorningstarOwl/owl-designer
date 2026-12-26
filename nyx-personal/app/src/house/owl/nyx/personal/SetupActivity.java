@@ -148,7 +148,7 @@ public final class SetupActivity extends Activity {
         String left = gone ? " The file is deleted." : " Please delete nyx-hermes.json from Downloads now.";
         note = "Trying it…" + left;
         Hermes.forget();
-        Hermes.ask(this, "Say hi in five words.", new Hermes.Listener() {
+        Hermes.ask(this, "Say hi in five words.", false, new Hermes.Listener() {
             @Override
             public void doing(String tool) {
             }

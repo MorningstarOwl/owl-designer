@@ -28,6 +28,7 @@ public final class ShellReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        if (i.hasExtra("rehearse")) Car.rehearse(i.getStringExtra("rehearse").equals("on"));   // first of all: nothing is sent and nobody called, for ten minutes
         String now = i.getStringExtra("now");             // an exam written for one day
         if (now != null) {
             java.time.LocalDateTime day = java.time.LocalDateTime.parse(now);
@@ -73,6 +74,16 @@ public final class ShellReceiver extends BroadcastReceiver {
             // the public half of the door key, for the computer on the cable; it opens nothing by itself
             String k = Door.key();
             setResultData(k == null ? "no door key" : "door key " + k + " " + Door.level());
+            return;
+        }
+        if (i.hasExtra("car")) Car.pretend(c, i.getStringExtra("car").equals("on"));        // does nothing on a real phone
+        if (i.hasExtra("drive")) {                                                          // as if said in the car, or as the answer she waits for; only in a rehearsal
+            if (Car.on() && Car.rehearsing()) Driver.given(c, i.getStringExtra("drive"));
+            setResultData(!Car.on() ? "no car" : Car.rehearsing() ? "said" : "not in a rehearsal");
+            return;
+        }
+        if (i.hasExtra("said")) {
+            setResultData((Car.on() ? "car " + (Car.yours(c) ? "yours" : "not yours") : "no car") + (Car.rehearsing() ? ": " + Driver.said() : ""));
             return;
         }
         String judge = i.getStringExtra("judge");
