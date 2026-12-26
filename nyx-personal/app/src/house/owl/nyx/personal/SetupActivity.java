@@ -52,6 +52,7 @@ public final class SetupActivity extends Activity {
         button(l, "Talk to Nyx", () -> {
             if (!Assistant.ask("what time is it")) status.setText("Do step 2 first: pick Nyx as the digital assistant app.");
         });
+        button(l, "Cast this phone to a room", () -> startActivity(new Intent(this, CastActivity.class)));
         button(l, "3. Give her a Google Maps key", this::key);
         button(l, "4. Connect her to Hermes", this::hermes);
         button(l, "5. Choose her model", () -> startActivity(new Intent(this, ModelsActivity.class)));
@@ -59,7 +60,7 @@ public final class SetupActivity extends Activity {
         button(l, "7. Connect your Gmail", this::gmail);
         button(l, "8. Morning rundown", this::rundown);
         button(l, "9. “Hey Nyx”", this::heyNyx);
-        button(l, "10. Your two weeks", this::weeks);
+        button(l, "10. What she got wrong", this::mistakes);
         button(l, "11. Her look", this::look);
         button(l, "Put her on your home screen", () -> {
             if (!Widget.pin(this)) android.widget.Toast.makeText(this, "Hold an empty spot on your home screen, then Widgets, then Nyx.", android.widget.Toast.LENGTH_LONG).show();
@@ -253,7 +254,7 @@ public final class SetupActivity extends Activity {
         d.show();
     }
 
-    // ------------------------------------------------------------------ "Hey Nyx" and the two weeks
+    // ------------------------------------------------------------------ "Hey Nyx" and her mistakes
 
     private void heyNyx() {
         String[] modes = {WakeService.OFF, WakeService.CHARGING, WakeService.OUT};
@@ -274,34 +275,17 @@ public final class SetupActivity extends Activity {
         }).setNegativeButton("Close", null).show();
     }
 
-    private void weeks() {
-        String line = Trial.line(this);
-        int n = Trial.mistakes(this).length();
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Your two weeks")
-                .setMessage((line == null ? "Two weeks with Nyx as your only assistant. She counts your requests and the ones she missed, and notices if another assistant takes over. The numbers stay on this phone." : line)
-                        + "\n\nWhen she gets something wrong, say “that was wrong”. She then keeps what she heard, on this phone only.").setNegativeButton("Close", null);
-        if (line == null) b.setPositiveButton("Start today", (d, w) -> {
-            Trial.begin(this);
-            Trial.role(this);
-            onResume();
-        });
-        else b.setPositiveButton("Start over", (d, w) -> new AlertDialog.Builder(this).setMessage("Start again at day 1?").setPositiveButton("Start over", (x, y) -> {
-            Trial.begin(this);
-            Trial.role(this);
-            onResume();
-        }).setNegativeButton("Keep going", null).show());
-        if (n > 0) b.setNeutralButton("Mistakes (" + n + ")", (d, w) -> mistakes());
-        b.show();
-    }
-
     private void mistakes() {
-        org.json.JSONArray all = Trial.mistakes(this);
+        org.json.JSONArray all = Mistakes.all(this);
         StringBuilder s = new StringBuilder();
         for (int k = all.length() - 1; k >= 0; k--) {
             org.json.JSONObject o = all.optJSONObject(k);
             s.append(o.optString("at").replace('T', ' ')).append("\n“").append(o.optString("heard")).append("”\n→ ").append(o.optString("did")).append("\n\n");
         }
-        new AlertDialog.Builder(this).setTitle("What she heard").setMessage(s.toString().strip()).setPositiveButton("Close", null).setNegativeButton("Delete all", (d, w) -> Trial.forget(this)).show();
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("What she got wrong")
+                .setMessage(s.length() == 0 ? "Nothing noted. When she gets something wrong, say “that was wrong”, and she keeps what she heard, on this phone only." : s.toString().strip()).setPositiveButton("Close", null);
+        if (s.length() > 0) b.setNegativeButton("Delete all", (d, w) -> Mistakes.forget(this));
+        b.show();
     }
 
     private void rundown() {
@@ -367,6 +351,8 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Cast.take(this);
+        if (Cast.room == null) Cast.unhush(this);              // she was stopped in the middle of a cast
         int missing = 0;
         for (String n : NEEDS) if (checkSelfPermission(n) != PackageManager.PERMISSION_GRANTED) missing++;
         boolean role = getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_ASSISTANT);
@@ -381,8 +367,6 @@ public final class SetupActivity extends Activity {
             String not = WakeService.why(this);
             status.append(WakeService.listening() ? "\n✓ Listening for “Hey Nyx”" : "\n• “Hey Nyx” is waiting: " + (not == null ? "starting" : not));
         }
-        String weeks = Trial.line(this);
-        if (weeks != null) status.append("\n✓ Your two weeks: " + weeks.substring(0, weeks.indexOf('.')).replaceFirst("^The two weeks are done", "done").toLowerCase(java.util.Locale.US));
         if (Gmail.ready(this)) {
             int n = Gmail.accounts(this).size();
             status.append("\n✓ She can read your Gmail" + (n > 1 ? " (" + n + " accounts)" : ""));

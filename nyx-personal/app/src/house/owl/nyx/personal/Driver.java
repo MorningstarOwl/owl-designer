@@ -74,12 +74,10 @@ final class Driver implements Hands.Ui {
         Driver d = get(c);
         ParcelFileDescriptor sound = WakeService.take();
         d.begin();
-        Trial.count(c, "called");
         Journal.put(c, "driving", "yours", Car.yours(c));
         d.hear(sound, true, NOBODY_MS, NOBODY_MS + 14_000, PAUSE_MS, null, s -> {
             if (s.isEmpty()) {
                 // nobody was talking to her: gone again, without a word
-                Trial.count(c, "idle");
                 Journal.put(c, "called for nothing");
                 d.end();
             } else d.took(s);

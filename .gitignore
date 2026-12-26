@@ -5,4 +5,5 @@ __pycache__/
 # the phone app builds here; 417 MB of APK intermediates must never be committed
 nyx-phone/app/build/
 nyx-personal/phase0/build/
+nyx-personal/cast-test/build/
 nyx-personal/app/build/

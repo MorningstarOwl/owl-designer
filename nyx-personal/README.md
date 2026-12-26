@@ -1,7 +1,7 @@
 # Personal Nyx
 
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
-Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built; two weeks as the only assistant are next.
+Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
 ## Phase 1: the assistant
 
@@ -220,6 +220,8 @@ Then open **Nyx** on the phone and do its steps. The signing key is in `~/.confi
 
 ## Phase 0: the test app
 
+Taken off the phone on 2026-12-26, with `cast-test`; `build.sh --install` puts either one back.
+
 `phase0/` asks the phone nine questions before anything else gets built. It has no internet permission. Results stay
 on the phone as counts, timings and yes or no: never a message, a number, what you said, or where you are.
 
@@ -271,7 +273,7 @@ To go back, choose Google as the digital assistant again, or uninstall the app. 
 adb -s <serial> exec-out run-as house.owl.nyxprobe cat files/results.jsonl
 ```
 
-## Phase 5: "Hey Nyx" and the two weeks (app 0.7.0)
+## Phase 5: "Hey Nyx" and her mistakes (app 0.7.0)
 
 **"Hey Nyx"** (`WakeService`, `voice/HeyNyx`, `brain/WakeWords`) is off until switched on in the app (button 9) or by voice while unlocked
 ("listen for hey nyx while charging / in the car", "stop listening for hey nyx"). Modes: while charging; or while charging and with a car, headset
@@ -285,10 +287,14 @@ or Bluetooth speaker connected. Off the charger it stops at 20% battery and in p
 - Phones write her name as Nicks, next, Mix, Phoenix, Paynex...; `WakeWords.strip` takes that off (`WakeExam`, in `test-mail.sh`).
 - Android's green microphone dot is lit all the while, and there is a quiet notification with Turn off.
 
-**Your two weeks** (`Trial`, button 10): requests, misses and false wakes per day, and whether another assistant took the role. "That was wrong"
-keeps the previous request's words on the phone, to read or delete there. **Battery** (`Drain`): stretches of 30+ minutes with the screen off and
+**"That was wrong"** (`Mistakes`, button 10) keeps the previous request's words on the phone, to read or delete there. The two-week test that
+counted requests and misses was closed on its third day, 2026-12-26, and left the app in 0.11.1: 34 requests, 1 she didn't catch, none marked
+wrong, 11 calls with "Hey Nyx" and none of them false.
+
+**Battery** (`Drain`): stretches of 30+ minutes with the screen off and
 no charger, with and without listening; shown under button 9 once there are three hours of either. This replaces the separate comparison night,
-but "without" fills up first: "with" needs a car or headset, away from the charger.
+but "without" fills up first: "with" needs a car or headset, away from the charger. On 2026-12-26: 0.9% an hour without listening (over 12 hours),
+against 1.8% in the one night with (Phase 0), so listening costs about 1% an hour.
 
 **Tested** on the emulator with recordings: name and request in one breath, with pauses of 0.3 and 0.6 s, name alone, speech without the name, a
 locked phone with the screen off, plugging in and out, a restart, switching assistants, both dialogs. **Not tested:** the S25's real microphone, a real
@@ -328,6 +334,35 @@ airport") gets a list to tap there, so in the car she looks the place up herself
 **Not tried yet:** that lookup on the real phone (the day's searches were used up; the link it sends does start by itself), a real car, a
 real purse. In made-up recordings she hears her name through heavy muffling, or over road noise, but misses it in two of four that have
 both. The purse recording is one of the misses.
+
+## Casting to a room (app 0.11.0)
+
+What other apps play on the phone goes to a room's speakers, through that room's own design: the *Phone cast* block of owl-node (`cast`) is wired
+where the music joins, so its volume, ducking and limiter apply. "Cast this phone to a room" is in the app, and *Nyx cast* is a tile for the
+quick settings.
+
+A room whose machine also has a TV (owl-node's *Screen* block) offers **screen and sound** too: `CastPicture` sends the screen as HEVC beside the
+sound, the TV switches to it, and goes back to what it showed when the cast ends. The phone stays awake for it, and locking it ends the cast.
+Notifications show on the TV as on the phone; Netflix and the like stay black.
+
+Android asks at every start, and its question speaks of the whole screen. With **sound only**, only the sound is taken: `CastService` never makes a virtual display,
+which is also why it goes on when the phone locks (`cast-test/README.md`). Spotify stays silent and Netflix refuses.
+
+- **The phone goes quiet, the room doesn't.** The sound is taken before the media volume, so the volume is set to 0 for the cast and put back after
+  it, unless you turned it up yourself. While she is open she gets it back, because she speaks at that volume too. The room has its own slider on the
+  Cast screen. The volume keys would turn the phone up as well.
+- **The way back.** A broken line is tried again for 30 seconds. If another phone takes the room over, this one stops and says so.
+- **The key.** Phone and node prove to each other that they have the same key. It comes over the cable and is never typed or shown; the app encrypts
+  it and deletes the file the next time it opens:
+
+      ssh NODE cat /etc/owl-node/cast.key | adb shell 'cat > /sdcard/Android/data/house.owl.nyx.personal/files/cast.key'
+
+`CastWire` is the line itself, without Android. Tests: `app/tests/cast-exam.py` runs it against owl-node's own receiver. On the emulator, whose
+network can't see the house, `am broadcast ... --es cast "Name,PORT[,SCREEN PORT]"` makes up a room on the computer; `--es cast state` and `--es cast stop` work on
+the phone too. Tried there: a tone with the phone muted and its screen off, a node that restarts, Nyx opened in the middle, another phone taking over. On the S25 with Loud-Owl, 2026-12-26: YouTube played in the
+living room, and a tone too quiet to hear arrived for 42 seconds without one break, the last 24 of them with the phone locked. Sleepy-Owl got its block the same day;
+the tone came through from the computer. **Not tried yet:** an
+hour or more with the phone locked, and Jellyfin and Symfonium through the cast itself (both can be captured, see `cast-test/README.md`).
 
 ## Her looks and her thinking (app 0.8.0)
 
