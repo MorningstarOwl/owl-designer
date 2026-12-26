@@ -18,13 +18,14 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import house.owl.nyx.brain.CalWords;
+import house.owl.nyx.brain.CarWords;
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.PeopleWords;
 import house.owl.nyx.brain.Say;
 
 /**
  * People: who is meant, their messages and what's on their card. She never settles between two people herself, and a
- * text leaves only from your tap on a card with the name, the number and every word.
+ * text leaves only from your tap on a card with the name, the number and every word; in the car, only on "send it" after she read it back.
  */
 final class Folks {
     private static final long FRESH_MS = 10 * 60_000;
@@ -35,9 +36,12 @@ final class Folks {
     private final Context c;
     private final Hands.Ui ui;
 
-    Folks(Context c, Hands.Ui ui) {
+    private final boolean car;
+
+    Folks(Context c, Hands.Ui ui, boolean car) {
         this.c = c;
         this.ui = ui;
+        this.car = car;
     }
 
     // ------------------------------------------------------------------ who
@@ -165,6 +169,10 @@ final class Folks {
     // ------------------------------------------------------------------ reading messages
 
     void read(Move m) {
+        if (car && Car.quiet) {
+            ui.say("Private mode is on, so your texts can wait.");
+            return;
+        }
         String who = m.str("who");
         boolean sent = Boolean.TRUE.equals(m.args.get("sent"));
         int many = m.args.get("count") instanceof Integer n ? Math.min(5, n) : 1;
@@ -187,7 +195,7 @@ final class Folks {
         } else if (Boolean.TRUE.equals(m.args.get("unread"))) {
             look(true, null, true, 40, this::unread);
         } else {
-            look(true, null, false, 1, all -> aloud(all, "I can't find any messages."));
+            look(true, null, false, 1, all -> maybe(all, "I can't find any messages."));
         }
     }
 
@@ -213,7 +221,7 @@ final class Folks {
             return;
         }
         if (all.size() <= 3) {
-            aloud(all, null);
+            maybe(all, null);
             return;
         }
         Map<String, List<Messages.Msg>> by = new LinkedHashMap<>();
@@ -226,7 +234,23 @@ final class Folks {
             list.add(new Hands.Choice(k.getKey() + " (" + k.getValue().size() + ")", () -> aloud(k.getValue().subList(0, Math.min(5, k.getValue().size())), null)));
         }
         if (by.size() > 4) b.append("And ").append(by.size() - 4).append(" others.");
-        ui.ask(b.toString().trim(), list);
+        ui.ask(car ? "You have " + (all.size() == 40 ? "at least 40" : all.size()) + " new messages. Whose shall I read?" : b.toString().trim(), list);
+    }
+
+    /** In the car she says who it is from before she says what: you may not be alone. */
+    private void maybe(List<Messages.Msg> all, String none) {
+        if (!car || all.isEmpty()) {
+            aloud(all, none);
+            return;
+        }
+        List<String> who = new ArrayList<>();
+        for (Messages.Msg g : all) if (!who.contains(g.from())) who.add(g.from());
+        String from = String.join(who.size() > 2 ? ", " : " and ", who);
+        ui.listenFor((all.size() == 1 ? "A message from " + from + ", " + when(all.get(0).at()) : all.size() + " messages, from " + from) + ". Want to hear " + (all.size() == 1 ? "it?" : "them?"), a -> {
+            if (CarWords.yes(a)) aloud(all, none);
+            else if (CarWords.no(a)) ui.say("Okay.");
+            else ui.say("I'll leave " + (all.size() == 1 ? "it" : "them") + " for later.");
+        });
     }
 
     /** Oldest first, as they were sent. The one you could answer is the newest. */
@@ -235,6 +259,7 @@ final class Folks {
             ui.say(none);
             return;
         }
+        if (car && all.size() > 3) all = all.subList(0, 3);
         StringBuilder b = new StringBuilder();
         String before = null;
         for (int i = all.size() - 1; i >= 0; i--) {
@@ -256,8 +281,9 @@ final class Folks {
         return g.who() != null && g.who().matches("[+\\d(][\\d\\s().-]{6,}");
     }
 
-    private static String body(Messages.Msg g) {
+    private String body(Messages.Msg g) {
         if (g.body() == null) return "a picture or an attachment.";
+        if (car) return CarWords.aloud(g.body());
         String b = g.body().length() > 400 ? g.body().substring(0, 400) + "… and it goes on." : g.body();
         return b.matches("(?s).*[.!?…]$") ? b : b + ".";
     }
@@ -280,13 +306,17 @@ final class Folks {
             ui.listenFor("Reply to who?", a -> text(a.strip().replaceAll("[.!?]+$", "").replaceFirst("(?i)^to ", ""), body));
         } else if (last.group()) {
             ui.ask("That was a group chat, and I can only text one person at a time.",
-                    List.of(new Hands.Choice("Open Messages", () -> ui.open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), null))));
+                    List.of(new Hands.Choice("Open Messages", () -> ui.open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), null), true)));
         } else if (!can(last)) {
             ui.say("That sender doesn't take replies.");
         } else {
-            compose(last.from(), last.who(), body);
+            if (car && last.name() == null) ui.say("That number isn't in your contacts, so that one can wait until you're parked.");
+            else compose(last.from(), last.who(), body);
         }
     }
+
+    private static final java.util.regex.Pattern NOT_NAME = java.util.regex.Pattern.compile(
+            "(?i)(.+?) ((?:this|these|those|it|its|it's|the|a|an|my|your|our|we|we're|you|you're|they|he|she|there|here|dinner|lunch|breakfast|happy|hey|hi|hello|thanks|please|sorry|good|traffic|everything|nobody|everyone)(?: .*)?)");
 
     void text(String who, String body) {
         List<People.Person> now = People.narrow(People.find(c, who), null);
@@ -297,6 +327,14 @@ final class Folks {
                 String name = String.join(" ", List.of(w).subList(0, n));
                 if (name.equalsIgnoreCase("my") || People.find(c, name).isEmpty()) continue;
                 text(name, String.join(" ", List.of(w).subList(n, w.length)));
+                return;
+            }
+        }
+        if (now.isEmpty() && body != null) {
+            // "text Mom this is a test" was split as Mom This: an ordinary word is no part of a name. A surname nobody has stays one, so it can't go to the wrong Sam
+            java.util.regex.Matcher m = NOT_NAME.matcher(who);
+            if (m.matches() && !People.find(c, m.group(1)).isEmpty()) {
+                text(m.group(1), m.group(2) + " " + body);
                 return;
             }
         }
@@ -317,13 +355,23 @@ final class Folks {
     }
 
     private void compose(String name, String number, String body) {
+        compose(name, number, body, true);
+    }
+
+    private void compose(String name, String number, String body, boolean change) {
+        if (car && Car.quiet) {
+            ui.say("Private mode is on, so I'm not sending texts.");
+            return;
+        }
         if (body == null) {
-            ui.listenFor("What should it say?", words -> compose(name, number, words));
+            ui.listenFor("What should it say?", words -> compose(name, number, words, change));
             return;
         }
         String words = body.substring(0, 1).toUpperCase(Locale.US) + body.substring(1);
         Journal.put(c, "text card");
         ui.review("Send this to " + name + "?", name + "\n" + number + "\n\n“" + words + "”", "Send",
+                new Hands.Aloud("To " + name + ": " + words + (words.matches("(?s).*[.!?…]$") ? "" : ".") + " Send it?", change ? () -> compose(name, number, null, false) : null,
+                        () -> Unsent.keep(c, name, number, words)),
                 () -> Messages.send(c.getApplicationContext(), number, words, ui::say));
     }
 }

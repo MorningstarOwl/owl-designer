@@ -156,8 +156,13 @@ final class Messages {
         Journal.put(c, "how it went", "rcs", rcs, "sms", sms, "mms", mms);
     }
 
-    /** Sends one text, only after your tap on a card that shows who and what. */
+    /** Sends one text, only after your tap on a card that shows who and what, or in the car your "send it" after she read it back. */
     static void send(Context c, String to, String text, Consumer<String> say) {
+        if (Car.rehearsing()) {
+            Journal.put(c, "text rehearsed");
+            say.accept("Only a rehearsal. Nothing was sent.");
+            return;
+        }
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override
             public void onReceive(Context x, Intent i) {
