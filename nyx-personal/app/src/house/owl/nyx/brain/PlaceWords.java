@@ -127,6 +127,13 @@ public final class PlaceWords {
     }
 
     /** As the crow flies: the drive is longer. */
+    /** Google's best match; when it's a chain, the closest of that name. */
+    public static Place one(List<Place> all, Here here) {
+        Place x = all.get(0);
+        if (here != null) for (Place y : all) if (y.name().equalsIgnoreCase(x.name()) && miles(here, y) < miles(here, x)) x = y;
+        return x;
+    }
+
     public static double miles(Here a, Place b) {
         double la = Math.toRadians(a.lat()), lb = Math.toRadians(b.lat()), dx = Math.toRadians(b.lng() - a.lng()), dy = lb - la;
         double h = Math.pow(Math.sin(dy / 2), 2) + Math.cos(la) * Math.cos(lb) * Math.pow(Math.sin(dx / 2), 2);
@@ -159,7 +166,7 @@ public final class PlaceWords {
         return s.endsWith(".0") ? s.substring(0, s.length() - 2) : s;
     }
 
-    static String far(double mi) {
+    public static String far(double mi) {
         if (mi > 50) return "";                          // asked about somewhere else
         if (mi < 0.15) return "right around the corner";
         if (mi < 0.38) return "about a quarter mile away";

@@ -47,9 +47,18 @@ import house.owl.nyx.brain.Say;
  * Does what was asked, within the proposal's safety rules: harmless things at once, a call or directions after three
  * seconds with a Cancel button, a text or a change to your calendar only from your tap. With the phone locked: timers, alarms, media, the light,
  * the time and calls to favourites; everything else asks you to unlock first.
+ * In the car (Driver) nothing can be tapped: there she goes by the driving list, and a text goes on a spoken "send it".
  */
 final class Hands {
-    record Choice(String label, Runnable then) {
+    /** `screen`: it only shows something, so there is no use for it in the car. */
+    record Choice(String label, Runnable then, boolean screen) {
+        Choice(String label, Runnable then) {
+            this(label, then, false);
+        }
+    }
+
+    /** A card said out loud, for the car. `change`: say it again, or null. `later`: keeps it for when you're parked, or null. */
+    record Aloud(String line, Runnable change, Runnable later) {
     }
 
     /** What the panel offers. */
@@ -86,8 +95,13 @@ final class Hands {
         /** Asks, then hands over the next thing that is said. */
         void listenFor(String question, Consumer<String> answer);
 
-        /** The whole thing on a card, with a button that says `yes`; `then` runs only from a tap on it. */
-        void review(String title, String detail, String yes, Runnable then);
+        /** The whole thing on a card, with a button that says `yes`; `then` runs only from a tap on it, or in the car from a clear yes to `aloud`. */
+        void review(String title, String detail, String yes, Aloud aloud, Runnable then);
+
+        /** One that takes your eyes: never in the car. */
+        default void review(String title, String detail, String yes, Runnable then) {
+            review(title, detail, yes, null, then);
+        }
 
         /** Opens something else and puts the panel away; her voice finishes. */
         void open(Intent i, String line);
@@ -113,16 +127,24 @@ final class Hands {
     private final Around around;
     private final Mail mail;
 
+    /** In the car she goes by a list of its own, whether the phone is locked or not. */
+    private final boolean car;
+
     Hands(Context c, Ui ui) {
+        this(c, ui, false);
+    }
+
+    Hands(Context c, Ui ui, boolean car) {
         this.c = c;
         this.ui = ui;
-        folks = new Folks(c, ui);
+        this.car = car;
+        folks = new Folks(c, ui, car);
         around = new Around(c, ui, this, folks);
         mail = new Mail(c, ui, folks);
     }
 
     void run(String heard) {
-        if (!locked() && mail.draft(heard)) return;
+        if (!car && !locked() && mail.draft(heard)) return;
         Move model = HermesWords.model(heard);
         if (model != null) {
             run(model, heard);
@@ -133,7 +155,8 @@ final class Hands {
             Journal.put(c, "asked", "tool", house, "by", "rule", "locked", locked());
             Trial.count(c, "asked");
             Trial.last(heard, house);
-            if (!Hermes.ready(c)) ui.say(notYet("home"));
+            if (car) ui.unlock(heard);
+            else if (!Hermes.ready(c)) ui.say(notYet("home"));
             else if (house.equals("lock")) door(heard);
             else hermes(heard);                      // which asks for your PIN first when the phone is locked
             return;
@@ -161,7 +184,7 @@ final class Hands {
     void run(Move m, String heard) {
         boolean locked = locked();
         Journal.put(c, "asked", "tool", m.tool, "action", m.str("action"), "by", m.by, "locked", locked);
-        if (locked && !fineWhileLocked(m)) {
+        if (car ? !(Car.yours(c) ? driving(m) : fineWhileLocked(m)) : locked && !fineWhileLocked(m)) {
             ui.unlock(heard);                        // and then she is asked again
             return;
         }
@@ -208,7 +231,8 @@ final class Hands {
                 case "not_yet" -> {
                     String what = m.str("what");
                     if (Hermes.ready(c) && ("web".equals(what) || "weather".equals(what) || "home".equals(what))) {
-                        if (locked) ui.unlock(heard);
+                        if (car && "home".equals(what)) ui.unlock(heard);
+                        else if (locked && !car) ui.unlock(heard);
                         else hermes(heard);
                     } else ui.say(notYet(what));
                 }
@@ -218,6 +242,14 @@ final class Hands {
             Journal.put(c, "failed", "tool", m.tool, "error", e.getClass().getSimpleName());
             ui.say("Hm, the phone wouldn't let me do that.");
         }
+    }
+
+    /** What she does in the car: useful on the road, and nothing that opens the house, your email or your cards. */
+    private static boolean driving(Move m) {
+        return fineWhileLocked(m) || switch (m.tool) {
+            case "find", "place", "navigate", "read_messages", "text", "reply", "play" -> true;
+            default -> false;
+        };
     }
 
     private boolean locked() {
@@ -302,6 +334,7 @@ final class Hands {
 
     /** Talk, or a question no rule knows. Locked, only the phone's own model answers: nothing goes out without you. */
     private void chat(String heard, boolean locked) {
+        if (car) locked = !Car.yours(c);
         if (!Hermes.ready(c)) ui.think(heard, false);
         else if (locked) {
             if (HermesWords.direct(heard)) ui.unlock(heard);
@@ -340,13 +373,13 @@ final class Hands {
     }
 
     void hermes(String heard) {
-        if (locked()) {
+        if (car ? !Car.yours(c) : locked()) {
             ui.unlock(heard);
             return;
         }
         hangUp();
         int ticket = ui.wait(pick("Let me think…", "Thinking…", "Mm, one moment…"));
-        call = Hermes.ask(c, heard, new Hermes.Listener() {
+        call = Hermes.ask(c, heard, car, new Hermes.Listener() {
             @Override
             public void doing(String tool) {
                 if (ui.waiting(ticket)) ui.working(switch (tool) {
@@ -473,7 +506,7 @@ final class Hands {
                 AlarmManager.AlarmClockInfo next = c.getSystemService(AlarmManager.class).getNextAlarmClock();
                 String line = next == null ? "You have no alarms coming up."
                         : "Your next alarm is " + Say.when(LocalDateTime.ofInstant(Instant.ofEpochMilli(next.getTriggerTime()), ZoneId.systemDefault())) + ".";
-                ui.ask(line, List.of(new Choice("Show my alarms", () -> show(AlarmClock.ACTION_SHOW_ALARMS, null))));
+                ui.ask(line, List.of(new Choice("Show my alarms", () -> show(AlarmClock.ACTION_SHOW_ALARMS, null), true)));
             }
             // dismissing opens the clock anyway (Phase 0, question 4), and there is no request that changes an alarm
             default -> show(AlarmClock.ACTION_SHOW_ALARMS, time == null ? "Here are your alarms. You can switch it off there."
@@ -499,7 +532,7 @@ final class Hands {
         if (bits != 0 && !repeat && (bits & AlarmWords.bit(at.toLocalDate())) == 0) {
             // the clock rings a one-time alarm at its next such time and takes no date
             ui.ask("The Samsung clock won't take a one-time alarm for that day from me. You can set it there.",
-                    List.of(new Choice("Open the clock", () -> show(AlarmClock.ACTION_SHOW_ALARMS, null))));
+                    List.of(new Choice("Open the clock", () -> show(AlarmClock.ACTION_SHOW_ALARMS, null), true)));
             return;
         }
         Intent i = new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, at.getHour())
@@ -538,7 +571,8 @@ final class Hands {
     }
 
     private void show(String action, String line) {
-        if (locked()) ui.say("Unlock the phone and I'll show you.");
+        if (car) ui.open(new Intent(action), null);
+        else if (locked()) ui.say("Unlock the phone and I'll show you.");
         else ui.open(new Intent(action), line);
     }
 
@@ -597,6 +631,10 @@ final class Hands {
     }
 
     private void play(String what, String app) {
+        if (car) {
+            ui.say("Your music app wants a tap for that one. I can press play, pause or skip.");
+            return;
+        }
         Intent i = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                 .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(SearchManager.QUERY, what);
         PackageManager pm = c.getPackageManager();
@@ -668,6 +706,12 @@ final class Hands {
     private void call(Move m, boolean locked) {
         String number = m.str("number"), who = m.str("who");
         boolean speaker = Boolean.TRUE.equals(m.args.get("speaker"));
+        if (car) locked = !Car.yours(c);
+        if (car && number != null) {
+            if (emergency(number)) ui.say("I can't place that call. Use the car's emergency call, or the phone's, right now.");
+            else ui.unlock("call " + number);
+            return;
+        }
         if (number != null) {
             if (emergency(number) && locked) {
                 // an ordinary dialer would open behind the lock screen
@@ -704,12 +748,15 @@ final class Hands {
             Runnable go = () -> dial(p.number(), speaker);
             String detail = p.name() + ", " + p.label().toLowerCase(Locale.US) + "\n" + p.number();
             // the model's guess at what you meant waits for your tap; your own plain words don't
-            if (Boolean.TRUE.equals(m.args.get("ask"))) ui.review("Call " + p.name() + "?", detail, "Call", go);
+            if (Boolean.TRUE.equals(m.args.get("ask"))) ui.review("Call " + p.name() + "?", detail, "Call", new Aloud("Call " + p.name() + "?", null, null), go);
             else ui.soon("Calling " + p.name() + ".", detail, go);
         } else {
             List<Choice> list = new ArrayList<>();
             for (People.Person p : all.subList(0, Math.min(5, all.size())))
-                list.add(new Choice(p.name() + ", " + p.label().toLowerCase(Locale.US) + ", " + p.number(), () -> dial(p.number(), speaker)));
+                list.add(new Choice(p.name() + ", " + p.label().toLowerCase(Locale.US) + ", " + p.number(), () -> {
+                    if (car) ui.soon("Calling " + p.name() + ".", p.number(), () -> dial(p.number(), speaker));
+                    else dial(p.number(), speaker);
+                }));
             ui.ask("Which one?", list);
         }
     }
@@ -734,6 +781,11 @@ final class Hands {
         }
         Bundle b = new Bundle();
         b.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, speaker);
+        if (Car.rehearsing()) {
+            Journal.put(c, "call rehearsed");
+            ui.say("Only a rehearsal. Nobody was called.");
+            return;
+        }
         ui.quiet();
         c.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", number, null), b);
         Journal.put(c, "call placed", "speaker", speaker);
@@ -748,11 +800,20 @@ final class Hands {
     }
 
     private void go(String where, String mode) {
+        // on the car's screen Maps answers a loose name with a list to tap, so she settles on one place herself
+        if (car && !"transit".equals(mode) && !where.matches("(?i)(?:my )?(?:home|work)|\\d+ .*") && Places.ready(c)) {
+            around.to(where, mode, () -> straight(where, mode));
+            return;
+        }
+        straight(where, mode);
+    }
+
+    private void straight(String where, String mode) {
         String how = mode == null ? "Directions to " : mode.equals("walking") ? "Walking to " : mode.equals("bicycling") ? "Biking to " : "Transit to ";
         ui.soon(how + where + ".", "Google Maps", () -> {
             if (where.matches("(?i)(?:nearest|closest) .*") || "transit".equals(mode)) {
                 // Maps picks the place, or the departure
-                around.open("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(where) + "&travelmode=" + (mode == null ? "driving" : mode), null);
+                around.open("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(where) + "&travelmode=" + (mode == null ? "driving" : mode) + (car ? "&dir_action=navigate" : ""), null);
             } else {
                 around.open("google.navigation:q=" + Uri.encode(where) + "&mode=" + ("walking".equals(mode) ? "w" : "bicycling".equals(mode) ? "b" : "d"), null);
             }

@@ -119,6 +119,7 @@ public final class WakeService extends Service {
     }
 
     private static boolean connected(Context c) {
+        if (Car.on()) return true;
         for (AudioDeviceInfo d : c.getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
             switch (d.getType()) {
                 case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADSET,
@@ -175,6 +176,20 @@ public final class WakeService extends Service {
         ParcelFileDescriptor p = k.read;
         k.read = null;
         return p;
+    }
+
+    /** In the car: what is said from now on, for the answer to something she asked. The microphone is open anyway. */
+    static ParcelFileDescriptor open() {
+        if (me == null) return null;
+        enough();
+        Call k = new Call(SystemClock.elapsedRealtime());
+        try {
+            k.open();
+        } catch (IOException e) {
+            return null;
+        }
+        call = k;
+        return take();
     }
 
     /** The recognizer stopped too soon: the same sound for a new one, from just before now on. */
