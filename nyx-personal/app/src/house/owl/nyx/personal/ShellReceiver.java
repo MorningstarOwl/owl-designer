@@ -67,13 +67,21 @@ public final class ShellReceiver extends BroadcastReceiver {
             return;
         }
         if (i.hasExtra("wrong")) {                                                          // what you marked as wrong
-            setResultData(Trial.mistakes(c).toString());
+            setResultData(Mistakes.all(c).toString());
             return;
         }
         if (i.hasExtra("door")) {
             // the public half of the door key, for the computer on the cable; it opens nothing by itself
             String k = Door.key();
             setResultData(k == null ? "no door key" : "door key " + k + " " + Door.level());
+            return;
+        }
+        if (i.hasExtra("cast")) {                                                           // "stop", "state" (also takes a new key from files/cast.key), or a made-up room on the emulator
+            Cast.take(c);
+            String s = i.getStringExtra("cast");
+            if (s.equals("stop")) Cast.stop(c);
+            else if (!s.equals("state")) Cast.pretend(s);
+            setResultData(Cast.state() + (Keys.has(c, "cast") ? "" : ", no key"));
             return;
         }
         if (i.hasExtra("car")) Car.pretend(c, i.getStringExtra("car").equals("on"));        // does nothing on a real phone

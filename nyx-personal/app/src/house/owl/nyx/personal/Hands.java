@@ -153,8 +153,7 @@ final class Hands {
         String house = HermesWords.house(heard);
         if (house != null) {
             Journal.put(c, "asked", "tool", house, "by", "rule", "locked", locked());
-            Trial.count(c, "asked");
-            Trial.last(heard, house);
+            Mistakes.last(heard, house);
             if (car) ui.unlock(heard);
             else if (!Hermes.ready(c)) ui.say(notYet("home"));
             else if (house.equals("lock")) door(heard);
@@ -163,8 +162,7 @@ final class Hands {
         }
         if (Hermes.ready(c) && HermesWords.first(heard)) {
             Journal.put(c, "asked", "tool", "hermes", "by", "rule", "locked", locked());
-            Trial.count(c, "asked");
-            Trial.last(heard, "hermes");
+            Mistakes.last(heard, "hermes");
             hermes(heard);
             return;
         }
@@ -189,8 +187,7 @@ final class Hands {
             return;
         }
         if (!m.tool.equals("wrong") && !m.tool.equals("stop")) {
-            Trial.count(c, "asked");
-            Trial.last(heard, m.tool);
+            Mistakes.last(heard, m.tool);
         }
         try {
             switch (m.tool) {
@@ -218,7 +215,7 @@ final class Hands {
                 }
                 case "mail" -> mail.run(m);
                 case "rundown" -> rundown(m, heard);
-                case "wrong" -> ui.say(Trial.wrong(c) ? "Sorry about that. I wrote it down on this phone, under Your two weeks." : "I don't remember what I last did, so I can't note it down.");
+                case "wrong" -> ui.say(Mistakes.keep(c) ? "Sorry about that. I wrote it down on this phone, in my settings." : "I don't remember what I last did, so I can't note it down.");
                 case "look" -> look(m.str("which"));
                 case "wake" -> wake(m.str("mode"), heard);
                 case "contact" -> folks.contact(m.str("who"), m.str("what"));

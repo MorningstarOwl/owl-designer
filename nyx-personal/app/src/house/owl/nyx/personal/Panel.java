@@ -305,6 +305,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         unanswered = null;
         clear();
         shownAt = at;
+        Cast.aside(getContext(), true);
         audio.requestAudioFocus(focus);
         awake.acquire(120_000);
         Voice.warm(getContext());
@@ -327,7 +328,6 @@ final class Panel extends FrameLayout implements Hands.Ui {
     void called(long at) {
         ParcelFileDescriptor from = WakeService.take();
         begin(at);
-        Trial.count(getContext(), "called");
         sound = from;
         if (sound == null || !SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext())) {
             listen();
@@ -407,7 +407,6 @@ final class Panel extends FrameLayout implements Hands.Ui {
             return;
         }
         // nobody was talking to her: gone again, without a word
-        Trial.count(getContext(), "idle");
         Journal.put(getContext(), "called for nothing");
         quiet();
     }
@@ -686,7 +685,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
             offering = false;
             return;
         }
-        Trial.count(getContext(), "missed");
+        Journal.put(getContext(), "missed");
         line.setText("I didn't catch that. Tap me to try again.");
         linger();
     }
@@ -975,6 +974,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         uncall();
         WakeService.letGo();
         boolean finish = leaving;
+        Cast.aside(getContext(), false);
         typing(false);
         asked++;
         leaving = false;

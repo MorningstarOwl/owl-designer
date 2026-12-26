@@ -116,7 +116,7 @@ public final class Assistant extends VoiceInteractionService {
         me = this;
         Journal.put(this, "ready");
         Panel.learnNames(this);
-        Trial.role(this);
+        Mistakes.tidy(this);
         IntentFilter f = new IntentFilter();
         for (String s : new String[]{Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED, Intent.ACTION_BATTERY_LOW, Intent.ACTION_BATTERY_OKAY,
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT}) f.addAction(s);
@@ -136,7 +136,6 @@ public final class Assistant extends VoiceInteractionService {
         }
         me = null;
         WakeService.check(this);
-        Trial.role(this);
         super.onShutdown();
     }
 

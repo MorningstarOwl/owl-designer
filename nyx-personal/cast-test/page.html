@@ -1,0 +1,7 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>Cast test page</title>
+<body style="margin:0;background:#c33"><button id=b style="width:100vw;height:100vh;font-size:12vw;background:#c33;color:#fff;border:0">Tone</button>
+<script>
+// a quiet 440 Hz tone, started by the tap Chrome insists on
+b.onclick = async () => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = .05;
+  o.connect(g).connect(c.destination); await c.resume(); o.start(); o.stop(c.currentTime + 12); b.textContent = "playing"; }
+</script>
