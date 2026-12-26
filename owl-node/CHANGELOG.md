@@ -4,6 +4,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The recorder behind her listening runs with real-time priority.** `pw-record` (`owl-voice-mic`) ran as an ordinary
+  process, so the audio blocks pushed it aside and it missed about nine 2.7 ms cycles a minute on the hub, each a gap in
+  what she hears; at priority 70, below the blocks' 83, it missed none in 7 minutes. Without the right to it, it logs one line and listens as
+  before.
 - **"Hey Nyx, stop" in one breath.** The on-device wake word fires a moment after the word ends, and only the mic after
   that went to speech to text, so a command said straight on lost its start: "stop" came back as "top", "snooze for"
   as "news for". Now the last 0.3 s before the detection go first (`OWL_VOICE_PREROLL`, 0 turns it off; longer brings
