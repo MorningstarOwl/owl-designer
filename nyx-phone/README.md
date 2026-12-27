@@ -68,6 +68,11 @@ record of what's done.
   off and deletes a one-time one. Alarms are re-armed as soon as the service starts, and it reopens the home screen if a
   crash took it. Tests: `tools/nyx brain timers "alarm HH:MM DAYS"|snooze|quiet|hush|"remove ID"|"pace SNOOZE_S RING_S
   VOLUME"` (shorter and quieter until a restart).
+- Sturdier alarms (0.8.57): set as Android's own alarm-clock kind (never put off; other apps can read "next alarm"), a
+  list a crash can't tear (`brain/SafeFile`), a built-in sound when `alarm.mp3` is missing or won't play
+  (`brain/Chime`), and a spare bell in a process of its own (`brain/Bell`): if she hasn't started ringing 20 s after an
+  alarm's time, or stops ringing without an answer, it rings with Snooze and Stop on the screen until she's back. Tests:
+  `tests/bell-desk.sh`, and on a virtual phone (never the S23+) `tests/bell.sh`; `tools/nyx brain timers "in SECONDS"`.
 - Clock and alarms by voice (0.8.53): "clock mode" / "come back", "good night" (her usual reply, then the clock), "wake
   me every weekday at 6:30", "change my weekday alarm to 7", "cancel tomorrow's alarm" (a repeating one skips that date),
   "turn my 6:30 alarm back on", "snooze for twenty minutes". Rules, no model: `brain/AlarmWords`, `Rules.clockMode`.
@@ -82,6 +87,14 @@ record of what's done.
   Remotely: `tools/nyx dev unlock` (and `dev lock`). From adb:
   `adb shell am broadcast -n house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd unlock`.
 - If USB adb needs authorizing again, the kiosk hides the Allow prompt: `tools/nyx dev unlock`, tap Allow, `dev lock`.
+- Hand the phone to another app without a reset (0.8.57, `Owner.handOver`): the other app needs its own package, a
+  device-admin receiver with `<support-transfer-ownership />`, and `dpm set-active-admin`. Then over adb: `am broadcast -n
+  house.owl.nyx/.DevReceiver -a house.owl.nyx.DEV --es cmd handover --es to PACKAGE/.RECEIVER`. Her alarms go along, she
+  stops arming her own, and is hidden with her data kept. Back again: the other app shows her, `--es cmd ready` to her,
+  `dpm set-active-admin house.owl.nyx/.NyxAdminReceiver`, and it hands over the same way. The app that gives the phone
+  away must switch its own admin receiver off (`Owner.adminOn`), or Android neither hides nor uninstalls it; the one that
+  gets it must drop every claim on Home before setting its own (`Owner.takeOver`). Tried on a virtual phone (Android 14)
+  only: `tests/handover.sh`.
 - Give up device ownership (the phone becomes ordinary and can be reset from Settings): `tools/nyx dev release`.
 - Re-enable something `phase0.sh` disabled: `adb shell pm enable <package>`; the list is in the run's log in
   `~/.cache/nyx-phone/`.

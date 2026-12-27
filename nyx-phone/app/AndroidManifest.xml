@@ -5,8 +5,8 @@
      to give up device ownership use POST /admin/dev?cmd=release (see README). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="house.owl.nyx"
-    android:versionCode="80"
-    android:versionName="0.8.56">
+    android:versionCode="81"
+    android:versionName="0.8.57">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
 
@@ -25,6 +25,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- her timers and alarms ring on time, offline (Phase 4) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the spare bell (brain/Bell): its own service and screen -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:label="Nyx"
@@ -86,6 +90,36 @@
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <receiver android:name=".brain.Timers$Receiver" android:exported="false" />
+
+        <!-- The spare bell: a process of its own, without her voice, models or native code. It rings an alarm she
+             can't, and sets her alarms again after a restart even if she doesn't come up. -->
+        <receiver android:name=".brain.Bell$Receiver" android:exported="false" android:process=":bell">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".brain.Bell$Ringer"
+            android:exported="false"
+            android:process=":bell"
+            android:foregroundServiceType="systemExempted|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Rings the alarm clock" />
+        </service>
+        <activity
+            android:name=".brain.Bell$Screen"
+            android:exported="false"
+            android:process=":bell"
+            android:launchMode="singleInstance"
+            android:taskAffinity=".bell"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|density"
+            android:lockTaskMode="if_whitelisted"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
         <service
             android:name=".NyxService"

@@ -73,6 +73,80 @@ final class Owner {
         }, "nyx-reboot").start();
     }
 
+    static final String FROM = "from", TIMERS = "timers";       // what goes along with a handover
+
+    /**
+     * Hands the phone to another app that can take it (a device administrator with support-transfer-ownership in its
+     * own package), with her alarms. Android does it in one step, and if it fails she still has the phone. Everything
+     * she set up as the owner moves along; the other app points Home at itself and hides her. Her data stays, and it
+     * hands the phone back the same way (NyxAdminReceiver.onTransferOwnershipComplete). From adb only (DevReceiver).
+     */
+    static String handOver(Context c, ComponentName to) {
+        if (!isOwner(c)) return "she isn't the device owner";
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        if (!dpm.isAdminActive(to)) return to.flattenToShortString() + " isn't a device administrator yet";
+        try {
+            android.os.PersistableBundle along = new android.os.PersistableBundle();
+            along.putString(FROM, admin(c).flattenToString());
+            along.putString(TIMERS, house.owl.nyx.brain.Timers.get(c).kept());
+            dpm.transferOwnership(admin(c), to, along);
+        } catch (Exception e) {
+            Log.e(TAG, "handover failed", e);
+            return "failed, she still " + (isOwner(c) ? "has" : "doesn't have") + " the phone: " + e.getMessage();
+        }
+        if (isOwner(c)) return "Android kept her as the owner";
+        house.owl.nyx.brain.Timers.get(c).standDown();
+        adminOn(c, false);
+        Log.i(TAG, "the phone is " + to.flattenToShortString() + "'s now");
+        return "ok";
+    }
+
+    /**
+     * Switches her administrator receiver on or off. A handover leaves entries in Android's list of administrators, and
+     * it won't hide an app that has one; it drops them when the receiver is off. So whoever gives the phone away
+     * switches its own off, and on again (DevReceiver "ready") before `dpm set-active-admin` and taking it back.
+     */
+    static void adminOn(Context c, boolean on) {
+        if (!on && isOwner(c)) return;
+        c.getPackageManager().setComponentEnabledSetting(admin(c), on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP);
+    }
+
+    /** The phone is hers again: her setup, her alarms (as the other app hands them back), her face. */
+    static void takeOver(Context c, android.os.PersistableBundle along) {
+        String from = along == null ? null : along.getString(FROM);
+        ComponentName was = from == null ? null : ComponentName.unflattenFromString(from);
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        if (was != null) {
+            try {
+                // Android's "you're an administrator" comes first and has set Home to her already (onEnabled, apply),
+                // beside the other app's claim, which Android then no longer finds by name. Dropping hers drops every
+                // claim on Home; apply sets hers again.
+                dpm.clearPackagePersistentPreferredActivities(admin(c), was.getPackageName());
+                dpm.clearPackagePersistentPreferredActivities(admin(c), c.getPackageName());
+            } catch (RuntimeException e) {
+                Log.w(TAG, "couldn't take Home back", e);
+            }
+        }
+        apply(c);
+        if (was != null) {
+            // a moment later, so the other app gets to finish what it was doing
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    // shown first: Android skips a setting it has on record, even if the app was installed anew since
+                    dpm.setApplicationHidden(admin(c), was.getPackageName(), false);
+                    if (!dpm.setApplicationHidden(admin(c), was.getPackageName(), true)) Log.w(TAG, "Android won't hide " + was.getPackageName());
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "couldn't hide " + was.getPackageName(), e);
+                }
+            }, 4000);
+        }
+        house.owl.nyx.brain.Timers.get(c).takeUp(along == null ? null : along.getString(TIMERS));
+        NyxService.start(c);
+        NyxService.showHome(c);
+        Log.i(TAG, "she has the phone");
+    }
+
     /**
      * Give up device ownership: the phone becomes an ordinary phone with Nyx as an ordinary app, and can then
      * be factory-reset from Settings. Since v0.2 is not testOnly, this is the only way short of a reset.

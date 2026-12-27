@@ -10,4 +10,10 @@ public class NyxAdminReceiver extends DeviceAdminReceiver {
     public void onEnabled(Context c, Intent intent) {
         Owner.apply(c);
     }
+
+    /** Another app handed the phone (back) to her. */
+    @Override
+    public void onTransferOwnershipComplete(Context c, android.os.PersistableBundle along) {
+        Owner.takeOver(c, along);
+    }
 }
