@@ -36,9 +36,9 @@ import house.owl.nyx.brain.Say;
  */
 final class Today {
     static final int MOST = 5;
-    static final String PROBLEM = "problem", TIMER = "timer", ALARM = "alarm", EVENT = "event", RUNDOWN = "rundown", CAST = "cast", TEXTS = "texts";
+    static final String PROBLEM = "problem", TIMER = "timer", ALARM = "alarm", EVENT = "event", RUNDOWN = "rundown", CAST = "cast", TEXTS = "texts", HOUSE = "house";
     /** In the order they come, until you move one up. A problem always comes first. */
-    static final List<String> KINDS = List.of(TIMER, ALARM, EVENT, RUNDOWN, CAST, TEXTS);
+    static final List<String> KINDS = List.of(TIMER, ALARM, EVENT, HOUSE, RUNDOWN, CAST, TEXTS);
     private static final int SOON_HOURS = 12;
 
     /** `id` changes when there is something new to say, so that one you put away stays away until then. `go`: the word on it. */
@@ -56,6 +56,7 @@ final class Today {
             case RUNDOWN -> "Your rundown";
             case CAST -> "Casting";
             case TEXTS -> "New texts";
+            case HOUSE -> "Lights left on";
             default -> "Problems";
         };
     }
@@ -103,6 +104,7 @@ final class Today {
                 case EVENT -> event(c, out);
                 case RUNDOWN -> rundown(c, out);
                 case CAST -> cast(out);
+                case HOUSE -> house(out);
                 case TEXTS -> texts(out);
                 default -> {
                 }
@@ -131,6 +133,7 @@ final class Today {
         else if (Hermes.lost(c)) add(out, "address " + day, "I need Hermes's address", "Type it once, in setup", "Fix", setup);
         else if (Hermes.ready(c) && Health.refused(c, Health.HERMES)) add(out, "hermes " + day, "Hermes won't let me in", "The phone's own things still work", "Fix", setup);
         else if (Gmail.ready(c) && Health.refused(c, Health.GMAIL)) add(out, "gmail " + day, "Gmail: sign in again", "Everything else works", "Fix", setup);
+        else if (House.ready(c) && Health.refused(c, Health.HOUSE)) add(out, "house " + day, "Home Assistant: sign in again", "Everything else works", "Fix", setup);
         else if (Rundown.at(c) != null && !Rundown.allowed(c)) add(out, "notes " + day, "I can't offer your rundown", "Notifications are off", "Allow", h -> h.allow(null, new String[]{Manifest.permission.POST_NOTIFICATIONS}));
     }
 
@@ -180,6 +183,18 @@ final class Today {
             Cast.stop(h);
             h.soon();
         }));
+    }
+
+    /** When you're out, or late in the evening. It turns off just these, not whatever is on by then. */
+    private static void house(List<Card> out) {
+        List<house.owl.nyx.brain.HouseGate.Thing> on = House.left;
+        if (on == null) return;
+        Set<String> rooms = new LinkedHashSet<>();
+        for (house.owl.nyx.brain.HouseGate.Thing t : on) rooms.add(t.room().isEmpty() ? t.name() : t.room());
+        List<String> some = new ArrayList<>(rooms);
+        StringBuilder id = new StringBuilder("house");
+        for (house.owl.nyx.brain.HouseGate.Thing t : on) id.append(' ').append(t.id());
+        out.add(new Card(HOUSE, id + " " + LocalDate.now(), R.drawable.ui_home, on.size() == 1 ? "1 light left on" : on.size() + " lights left on", some.size() > 3 ? String.join(", ", some.subList(0, 2)) + " and " + (some.size() - 2) + " more" : String.join(", ", some), "Turn off", h -> h.lightsOff(on)));
     }
 
     private void texts(List<Card> out) {

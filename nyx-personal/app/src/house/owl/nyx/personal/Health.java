@@ -12,7 +12,7 @@ final class Health {
     static final String[] NEEDS = {Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
             Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR,
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
-    static final String HERMES = "hermes", GMAIL = "gmail";
+    static final String HERMES = "hermes", GMAIL = "gmail", HOUSE = "house";
 
     private Health() {
     }
@@ -46,6 +46,6 @@ final class Health {
 
     /** How many things on her setup page need you. */
     static int problems(Context c) {
-        return (missing(c) > 0 ? 1 : 0) + (assistant(c) ? 0 : 1) + (voice(c) ? 0 : 1) + (Hermes.lost(c) || Hermes.ready(c) && refused(c, HERMES) ? 1 : 0) + (Gmail.ready(c) && refused(c, GMAIL) ? 1 : 0);
+        return (missing(c) > 0 ? 1 : 0) + (assistant(c) ? 0 : 1) + (voice(c) ? 0 : 1) + (Hermes.lost(c) || Hermes.ready(c) && refused(c, HERMES) ? 1 : 0) + (Gmail.ready(c) && refused(c, GMAIL) ? 1 : 0) + (House.ready(c) && refused(c, HOUSE) ? 1 : 0);
     }
 }

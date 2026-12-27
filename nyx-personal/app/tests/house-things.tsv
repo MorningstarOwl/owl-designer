@@ -1,0 +1,94 @@
+# Which things, and what to do with them? HouseExam reads it; its house is written there. "-": not hers, so Hermes gets it.
+turn off the kitchen lights	off island,kitchen_ceiling
+turn the kitchen lights off	off island,kitchen_ceiling
+kitchen lights off	off island,kitchen_ceiling
+Hey Nyx, turn off the kitchen lights please	off island,kitchen_ceiling
+can you turn on the reading lamp	on living_lamp
+turn on the lamp	on living_lamp
+turn off the kitchen light	off island,kitchen_ceiling
+turn on the living room light	on living_main
+turn on the living room lights	on living_lamp,living_main
+turn off the bedroom lights	off bed
+turn off the guest bedroom light	off guest
+turn off the lights in the kitchen	off island,kitchen_ceiling
+turn off all the lights	off bed,guest,island,kitchen_ceiling,living_lamp,living_main,porch
+turn off the lights	off which? 4
+turn on the island	on island
+turn on the Christmas tree	on tree
+turn off the xmas tree	off tree
+turn on the coffee maker	on coffee
+turn on the porch light	on porch
+turn on the fan	on bed
+turn off the TV	off tv
+turn off the living room television	off tv
+turn off everything in the living room	off living_lamp,living_main,tv
+turn off everything	-
+turn on everything in the living room	-
+dim the bedroom light to 30 percent	level 30 bed
+set the kitchen lights to 50%	level 50 island,kitchen_ceiling
+dim the kitchen lights	step -25 island,kitchen_ceiling
+make the reading lamp brighter	step 25 living_lamp
+set the living room lights to blue	color blue living_lamp,living_main
+make the bedroom light warm white	color warm white bed
+set the thermostat to 68	degrees 68 main
+set the heat to 70 degrees	degrees 70 main
+set the thermostat to sixty eight	degrees 68 main
+turn up the heat	step 25 main
+turn the heat down	step -25 main
+pause the living room TV	pause tv
+mute the TV	mute 1 tv
+unmute the TV	mute 0 tv
+set the TV volume to 30	level 30 tv
+close the bedroom blinds	close bed
+open the blinds	open bed
+raise the bedroom blinds	open bed
+set the bedroom blinds to 50%	level 50 bed
+is the TV on	state tv
+is the back door open	state back
+did I leave the reading lamp on	state living_lamp
+are the kitchen lights on	state island,kitchen_ceiling
+what lights are on	state bed,guest,island,kitchen_ceiling,living_lamp,living_main,porch
+did I leave the lights on	state bed,guest,island,kitchen_ceiling,living_lamp,living_main,porch
+what's the temperature in the living room	warmth living_t
+how warm is it inside	warmth living_t,main
+what's the humidity in the bathroom	damp bath_h
+what's the bathroom humidity	damp bath_h
+# not one simple thing to do now
+turn off the kitchen lights in 10 minutes	-
+turn off the kitchen lights at 10 pm	-
+turn off the lights and lock the door	-
+turn off the kitchen lights and the TV	-
+turn off all the lights except the kitchen	-
+don't turn off the kitchen lights	-
+turn on the porch light at sunset	-
+turn on the porch light when I get home	-
+turn off the kitchen lights for an hour	-
+# not hers
+turn off the bathroom light	-
+turn off the garage lights	-
+play some jazz in the living room	-
+play music on the bedroom speakers	-
+who's home	-
+turn off the living room	-
+turn on the flashlight	-
+turn it up	-
+turn the volume down	-
+what's the temperature	-
+what's the temperature tomorrow	-
+what's the temperature in Denver	-
+open the calculator	-
+open Spotify	-
+play some jazz	-
+stop	-
+pause	-
+set a timer to 10	-
+# locks, doors and alarms, never
+unlock the front door	-
+lock the front door	-
+open the front door	-
+open the back door	-
+close the back door	-
+turn on the back door	-
+open the garage door	-
+turn off the alarm	-
+open the gate	-

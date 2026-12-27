@@ -39,6 +39,11 @@ public final class PhoneRules {
     }
 
     /** Without "could you" and "please". */
+    /** What was said without the politeness around it. */
+    public static String plain(String heard) {
+        return bare(heard);
+    }
+
     static String bare(String heard) {
         return TAIL.matcher(spoken(Rules.clean(heard)).replaceFirst(ASK, "")).replaceFirst("").trim();
     }

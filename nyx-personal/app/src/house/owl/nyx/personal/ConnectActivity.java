@@ -58,7 +58,11 @@ public final class ConnectActivity extends Page {
         row(R.drawable.ui_lock, "Permissions", missing == 0 ? null : missing + " still to allow", state(true, missing > 0), missing > 0, this::permissions);
         row(R.drawable.ui_wave, "Her voice", voice ? null : "Its files aren't on the phone yet. They come over the cable.", state(true, !voice), !voice, this::voice);
         head("Connections");
-        row(R.drawable.ui_brain, "Hermes", lost ? "I have the key, but not the address" : !hermes ? "Answers from the web, and the house" : badHermes ? "The address or the key isn't right" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
+        row(R.drawable.ui_brain, "Hermes", lost ? "I have the key, but not the address" : !hermes ? "Answers from the web, and the rest of the house" : badHermes ? "The address or the key isn't right" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
+        boolean house = House.ready(this), badHouse = house && Health.refused(this, Health.HOUSE);
+        int things = house ? House.things(this).size() : 0;
+        row(R.drawable.ui_home, "Home Assistant", !house ? "Lights and heating, straight from the phone" : badHouse ? "It wants you to sign in again" : things == 0 ? "Connected. Now choose what she may use" : things == 1 ? "1 thing she may use" : things + " things she may use",
+                state(house && things > 0, badHouse), badHouse, () -> startActivity(HouseActivity.page(this, null)));
         row(R.drawable.ui_mail, "Gmail", mail ? accounts() : "Reads your email, and sends what you approve", state(mail, badMail), badMail, this::gmail);
         row(R.drawable.ui_pin, "Google Maps", maps ? Places.used(this) + " of " + Places.A_DAY + " searches used today" : "Without a key she opens Google Maps instead of answering", state(maps, false), false, this::key);
         row(R.drawable.ui_key, "Front door", Door.there() ? "Only with your fingerprint, each time" : "Opens with your fingerprint", state(Door.there(), false), false, this::door);
