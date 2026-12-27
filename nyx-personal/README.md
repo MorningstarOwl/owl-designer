@@ -253,7 +253,8 @@ Tests: `tests/house-exam.sh` (325 of 325 for the words and the gate, 54 of 54 fo
 that logs BREACH when one is reached. On the Android 14 emulator against it, 2026-12-26: signing in through the browser, tokens, choosing, asking, a locked
 phone, no PIN, no Wi-Fi, no Location, an expired and a cancelled pass, errors, a slow answer, renamed things, the car. One trap was reached
 once: with the list on the phone changed by hand, a plug on a lock's device was switched, because its device was checked only when choosing. Now it is
-checked each time, and the same try is refused. **Not tried yet:** a real Home Assistant, the S25, and an https address from outside.
+checked each time, and the same try is refused. On the S25 with a real Home Assistant the same day, by its owner: signing in and switching a light work, three
+commands of about 0.25 s each. **Not tried yet:** an https address from outside, and anything but lights in a real house.
 
 ## Phase 4: email and the morning rundown (0.6.0)
 
