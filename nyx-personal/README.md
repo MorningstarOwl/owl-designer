@@ -110,6 +110,18 @@ flashlight or the volume only when the words have something to do with them, as 
 change a text, so she stops counting those as new herself, with Undo and a button that opens the messages app. Not built: a notification listener could press "Mark as read" on
 texts whose notification still shows, at the price of seeing every app's notifications.
 
+### How far she can get into RCS (looked up 2026-12-26, S25 Edge on Android 17)
+
+- **Reading:** everything. Android 17 marks nearly all of the newer messages in the shared copy `restricted`, and an app with only READ_SMS no longer sees them. Nyx has the app op
+  `READ_RESTRICTED_MESSAGES`, most likely through the assistant role, and of the newest 300 received she counts the same unread ones as adb does. If she stops being the assistant, expect this to go.
+- **Writing (read marks, deleting):** closed. `WRITE_SMS` belongs to the default messages app, and another default app has no RCS, because Android has no public API for it.
+- **Google Messages' own API:** `ExternalMessagingApiService` has sendMessage, markConversationAsRead, deleteMessage, scheduleMessage and searchMessage. Its permission is one a user could grant, but the service
+  also compares the caller's signature with a built-in list that Google can extend from its servers. Not for us.
+- **AppFunctions:** Google Messages offers one, `draftMessage`, for the conversation that is open, switched off by default. Calling needs `EXECUTE_APP_FUNCTIONS`, which only preinstalled apps get.
+- **Sending:** `SmsManager`, one person at a time; Google Messages turned it into RCS when tried.
+- **Not built, possible:** notification access, to press the buttons on a text's notification (reply, also in a group, and mark as read), only while it shows. The buttons themselves aren't checked yet.
+- **Advised against:** Google Messages for Web through the unofficial libgm (it can mark read, react and send to groups, but needs the Google account's sign-in cookies on the home computer and breaks when Google changes something).
+
 ## Phase 1: the assistant
 
 `app/` is Nyx herself (`house.owl.nyx.personal`): the side button opens a small Nyx over the current app or the lock
