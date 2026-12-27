@@ -136,6 +136,19 @@ public final class HermesWords {
         return m.matches() && !s.contains("/..") ? "https://" + m.group(1).toLowerCase(Locale.US) + m.group(2) : null;
     }
 
+    /** The same with the agent's name typed by itself: Hermes keeps each at /p/name. An address that already has one gets the new one; null when it isn't a name. */
+    public static String address(String typed, String agent) {
+        String a = address(typed), who = agent.strip().replaceFirst("^/?(?:p/)?", "").replaceFirst("/+$", "");
+        if (a == null || who.isEmpty()) return a;
+        return who.matches("\\w[\\w.-]*") ? a.replaceFirst("/p/[^/]+$", "") + "/p/" + who : null;
+    }
+
+    /** The agent's name in an address, or "". */
+    public static String agent(String address) {
+        Matcher m = Pattern.compile("/p/([^/]+)$").matcher(address == null ? "" : address);
+        return m.find() ? m.group(1) : "";
+    }
+
     /** The computer in such an address. A key goes to no other than the one it was given for. */
     public static String host(String address) {
         return address == null ? null : address.replaceFirst("^https://", "").replaceFirst("/.*$", "");

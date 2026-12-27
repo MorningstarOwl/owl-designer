@@ -187,8 +187,8 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   `hermes/SOUL.md` (copy it to `~/.hermes/profiles/nyx-phone/SOUL.md`; Hermes reads it on every message). Settings, notes and
   character from before: `~/.hermes/backups/nyx-phone-phase3-20261224`.
 - **The way there** (`Hermes.java`) is always the tunnel over HTTPS, at home too, so the key never crosses Wi-Fi in the clear.
-  **No address is part of the app** (since 0.12.2): you type it under Setup and connections > Hermes, as `nyx.example.com/p/agent`, with the agent's
-  key and, for a Hermes behind Cloudflare Access, that client's ID and secret. Or she reads them from a file, `{"address", "key", "pass_id", "pass"}`, and
+  **No address is part of the app** (since 0.12.2): you type it under Setup and connections > Hermes, as `nyx.example.com`, with the agent's name
+  (it becomes `/p/name`; without it Hermes answers 404) and key and, for a Hermes behind Cloudflare Access, that client's ID and secret. Or she reads them from a file, `{"address", "key", "pass_id", "pass"}`, and
   deletes it. All of it is kept encrypted. A new address on another computer needs its own key. The key opens no other agent.
   A phone connected before 0.12.2 has the key but not the address: she asks for it.
 - **What leaves the phone:** the words said, the date and the time. Not messages, contacts, calendar or location. "What went to

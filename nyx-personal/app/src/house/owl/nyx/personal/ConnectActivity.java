@@ -176,6 +176,13 @@ public final class ConnectActivity extends Page {
         return a == null ? "" : a.replaceFirst("^https://", "");
     }
 
+    /** Something answered at the address, but not an agent. */
+    private String nowhere() {
+        String at = Keys.get(this, Hermes.ADDRESS), who = HermesWords.agent(at);
+        return who.isEmpty() ? "I reached " + shown() + ", but it needs the agent's name too. Tap Hermes, then Change, to add it."
+                : "There's no agent called " + who + " at " + HermesWords.host(at) + ". Tap Hermes, then Change, to check the name.";
+    }
+
     private EditText field(LinearLayout in, String name, String hint, boolean secret) {
         TextView t = new TextView(this);
         t.setText(name);
@@ -205,23 +212,29 @@ public final class ConnectActivity extends Page {
                 + "and email to sum up, encrypted, if you connect Gmail. Never your texts, contacts or calendar. "
                 + "What you type here stays encrypted on this phone.");
         in.addView(say);
-        EditText address = field(in, "Address", "nyx.example.com/p/agent", false);
+        EditText address = field(in, "Address", "nyx.example.com", false);
+        EditText agent = field(in, "Agent's name, if your Hermes has more than one", "my-nyx", false);
         EditText key = field(in, "Key", kept ? "Saved. Leave empty to keep it" : "Paste the key", true);
         EditText id = field(in, "Cloudflare Access client ID, if you use it", kept && Keys.has(this, Hermes.PASS_ID) ? "Saved. Leave empty to keep it" : "Leave empty if you don't", true);
         EditText pass = field(in, "Cloudflare Access client secret", kept && Keys.has(this, Hermes.PASS) ? "Saved. Leave empty to keep it" : "Leave empty if you don't", true);
-        if (was != null) address.setText(shown());
+        if (was != null) {
+            agent.setText(HermesWords.agent(was));
+            address.setText(shown().replaceFirst("/p/[^/]+$", ""));
+        }
         android.widget.ScrollView all = new android.widget.ScrollView(this);
         all.addView(in);
         AlertDialog d = new AlertDialog.Builder(this).setTitle("Connect to Hermes").setView(all).setPositiveButton("Save and try it", null).setNegativeButton("Cancel", null)
                 .setNeutralButton("Use a file", (x, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 2)).create();
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);           // the buttons stay above the keyboard
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         d.show();
         // it stays open until what is in it can be right
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String typed = address.getText().toString().strip(), a = HermesWords.address(typed), k = key.getText().toString().strip(), i = id.getText().toString().strip(), p = pass.getText().toString().strip();
+            String typed = address.getText().toString().strip(), who = agent.getText().toString(), a = HermesWords.address(typed, who), k = key.getText().toString().strip(), i = id.getText().toString().strip(), p = pass.getText().toString().strip();
             boolean moved = was != null && !HermesWords.host(was).equals(HermesWords.host(a));
-            if (a == null) wrong(address, typed.toLowerCase(Locale.US).startsWith("http://") ? "It has to be https, so the key is never sent in the clear" : "That isn't an address. It looks like nyx.example.com/p/agent");
+            if (a == null && HermesWords.address(typed) != null) wrong(agent, "Only letters, numbers, dots and dashes");
+            else if (a == null) wrong(address, typed.toLowerCase(Locale.US).startsWith("http://") ? "It has to be https, so the key is never sent in the clear" : "That isn't an address. It looks like nyx.example.com");
             else if (k.isEmpty() && !kept) wrong(key, "She needs a key");
             else if (k.isEmpty() && moved) wrong(key, "That's another computer, so it needs its own key");
             else if (i.isEmpty() != p.isEmpty()) wrong(i.isEmpty() ? id : pass, "The ID and the secret go together");
@@ -295,7 +308,7 @@ public final class ConnectActivity extends Page {
             public void got(Hermes.Answer a) {
                 note = (a.error() == null ? "✓ Hermes answered, with " + a.model().name() + ": " + a.reply().text()
                         : a.error().equals("key") ? "Hermes didn't take that key or pass." : a.error().equals("offline") ? "I couldn't reach Hermes at " + shown() + ". Check the address, or try again when your home computer is on."
-                        : a.error().equals("address") ? "Something answers at " + shown() + ", but it isn't Hermes. Check the part after the /." : "Hermes let me in, but " + a.model().name() + " didn't answer.") + left;
+                        : a.error().equals("address") ? nowhere() : "Hermes let me in, but " + a.model().name() + " didn't answer.") + left;
                 Hermes.forget();
                 draw();
             }
