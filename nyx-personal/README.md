@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.18.0)
+## The app itself (0.18.1)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -184,6 +184,10 @@ downloaded from the made-up site only, as the same file.
 
 `d8` once turned a plain `!a && b` inside a lambda into code Android refuses (`VerifyError`, and the app dies at the start). After a build, in the emulator:
 `cmd package compile -m speed -f house.owl.nyx.personal`, then look for "Verifier rejected" in logcat.
+
+**0.18.1: the front door by asking.** From 0.17.0 on, "lock the front door" took the app down, and so did every button that opens a page without her saying
+something: the history's note of it had no words, and `CloudWords.spoken` didn't expect that. The user met it on the S25 on 2026-12-27. Fixed, with a line in the
+brains exam. Repeated in the emulator with a made-up lock and fingerprint and Wi-Fi off: lock, unlock, cancel, and a home computer out of reach.
 
 ## Phase 1: the assistant
 

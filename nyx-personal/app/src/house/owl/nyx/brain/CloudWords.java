@@ -76,9 +76,9 @@ public final class CloudWords {
         return c > FIRST && c < FIRST + 100 ? c - FIRST : 0;
     }
 
-    /** For her voice. */
+    /** For her voice; null when she says nothing. */
     public static String spoken(String s) {
-        return s.replaceAll(" ?[\uE101-\uE163]+", "");
+        return s == null ? null : s.replaceAll(" ?[\uE101-\uE163]+", "");
     }
 
     /** For the screen: "¹". */
