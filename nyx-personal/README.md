@@ -102,7 +102,8 @@ Install it before the app, or the phone's message ends up as a question to the m
 
 Tests: `app/tests/keep-exam.sh` (99, with made-up codes, numbers and addresses) and `hermes/phone-history/test_history.py` (24, on a made-up home with empty tables; run it with Hermes's own Python). On the emulator
 with a made-up Hermes: planted details searched for in all of the app's files, search, carrying on, private chat ended, cut off and without the plugin, deleting while Hermes can't be reached, files 29 and
-31 days old, a locked phone. **Not tried yet:** the S25, and the plugin in the real Hermes.
+31 days old, a locked phone. Live since 2026-12-26: the plugin in the real Hermes deleted one test conversation over the internet address and left the others alone, and 0.16.0 on the S25 reached it by itself.
+**Not tried yet:** the pages, private chat and deleting on the S25.
 
 ## Phase 1: the assistant
 
