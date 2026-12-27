@@ -100,6 +100,27 @@ final class Voice {
         });
     }
 
+    // ------------------------------------------------------------------ when she speaks
+
+    static final String ALOUD = "aloud", RINGER = "ringer", WRITTEN = "written";
+
+    static String when(Context c) {
+        return c.getSharedPreferences("voice", 0).getString("when", ALOUD);
+    }
+
+    static void when(Context c, String s) {
+        c.getSharedPreferences("voice", 0).edit().putString("when", s).apply();
+    }
+
+    /** She answers in writing now, though you talked to her. Not asked in the car. */
+    static boolean hushed(Context c) {
+        return switch (when(c)) {
+            case WRITTEN -> true;
+            case RINGER -> c.getSystemService(android.media.AudioManager.class).getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL && !WakeService.connected(c);
+            default -> false;
+        };
+    }
+
     private static volatile boolean talking;
 
     static boolean talking() {

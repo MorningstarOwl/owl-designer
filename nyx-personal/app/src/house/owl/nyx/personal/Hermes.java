@@ -309,20 +309,20 @@ final class Hermes {
         }
     }
 
-    /** The newest first. */
-    static synchronized String sent(Context c, int n) {
-        StringBuilder b = new StringBuilder();
+    /** The newest first: when and to which model, then the words. */
+    static synchronized List<String[]> sent(Context c, int n) {
+        List<String[]> out = new java.util.ArrayList<>();
         try {
             List<String> all = Files.readAllLines(new File(c.getFilesDir(), "sent.jsonl").toPath());
             for (int k = all.size() - 1; k >= 0 && n-- > 0; k--) {
                 JSONObject o = new JSONObject(all.get(k));
-                b.append(LocalDateTime.parse(o.getString("at")).format(DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US))).append(" · ").append(o.getString("model"))
-                        .append(o.getString("where").equals("home") ? " at home" : " in the cloud").append('\n').append(o.getString("words")).append("\n\n");
+                out.add(new String[]{LocalDateTime.parse(o.getString("at")).format(DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US)) + " · " + o.getString("model")
+                        + (o.getString("where").equals("home") ? " at home" : " in the cloud"), o.getString("words")});
             }
         } catch (IOException | JSONException e) {
             // nothing sent yet
         }
-        return b.toString().strip();
+        return out;
     }
 
     static synchronized void clearSent(Context c) {

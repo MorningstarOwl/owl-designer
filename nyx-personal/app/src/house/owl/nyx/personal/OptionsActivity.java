@@ -1,0 +1,315 @@
+package house.owl.nyx.personal;
+
+import android.Manifest;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Set;
+
+import house.owl.nyx.brain.Say;
+
+/** The pages behind the rows in Settings, one for each group. What is chosen here goes into use at once. */
+public final class OptionsActivity extends Page {
+    static final String LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", SENT = "sent", WRONG = "wrong";
+    private static final int NOTES = 4;
+    private String page;
+
+    /** The identifier: to Android two pages would be the same intent, and it would bring back the one that was open. */
+    static Intent page(Context c, String page) {
+        return new Intent(c, OptionsActivity.class).putExtra("page", page).setIdentifier(page);
+    }
+
+    static String name(String page) {
+        return switch (page) {
+            case LOOK -> "Look";
+            case DISPLAY -> "Text and display";
+            case VOICE -> "Voice";
+            case WAKE -> "“Hey Nyx”";
+            case RUNDOWN -> "Morning rundown";
+            case CARDS -> "Cards on Today";
+            case CAR -> "In the car";
+            case SENT -> "What went to Hermes";
+            case WRONG -> "What she got wrong";
+            default -> "Settings";
+        };
+    }
+
+    @Override
+    void start() {
+        page = getIntent().getStringExtra("page");
+        if (page == null) page = LOOK;
+    }
+
+    @Override
+    String title() {
+        return name(page);
+    }
+
+    @Override
+    void fill() {
+        switch (page) {
+            case DISPLAY -> display();
+            case VOICE -> voice();
+            case WAKE -> wake();
+            case RUNDOWN -> rundown();
+            case CARDS -> cards();
+            case CAR -> car();
+            case SENT -> sent();
+            case WRONG -> wrong();
+            default -> look();
+        }
+    }
+
+    // ------------------------------------------------------------------ how she looks, how it reads
+
+    private void look() {
+        head("Her style");
+        LinearLayout two = new LinearLayout(this);
+        String now = Face.look(this);
+        for (String set : new String[]{Face.NYX, Face.GOTH}) {
+            boolean on = set.equals(now);
+            String name = set.equals(Face.NYX) ? "Colorful" : "Gothic";
+            LinearLayout one = new LinearLayout(this);
+            one.setOrientation(LinearLayout.VERTICAL);
+            one.setGravity(Gravity.CENTER_HORIZONTAL);
+            one.setPadding(dp(8), dp(8), dp(8), dp(12));
+            android.graphics.drawable.GradientDrawable box = Skin.box(this, k.card(), k.line(), 20);
+            if (on) box.setStroke(dp(3), k.accent());
+            one.setBackground(k.touch(box, 20, this));
+            ImageView pic = new ImageView(this);
+            pic.setImageBitmap(Face.portrait(this, set));
+            pic.setAdjustViewBounds(true);
+            one.addView(pic, new LinearLayout.LayoutParams(-1, dp(140)));
+            TextView t = k.text(this, (on ? "✓ " : "") + name, 16, on ? k.accent() : k.ink(), true);
+            t.setGravity(Gravity.CENTER);
+            one.addView(t);
+            Skin.button(one, name + (on ? ", in use" : ""), () -> {
+                Face.look(this, set);
+                changed();
+            });
+            one.setSelected(on);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            if (two.getChildCount() > 0) p.leftMargin = dp(12);
+            two.addView(one, p);
+        }
+        list.addView(two, new LinearLayout.LayoutParams(-1, -2));
+        head("Light or dark");
+        String light = Comfort.light(this);
+        choice("Same as the phone", "Changes when the phone does", light.equals(Comfort.AUTO), () -> put("light", Comfort.AUTO));
+        choice("Always light", null, light.equals(Comfort.LIGHT), () -> put("light", Comfort.LIGHT));
+        choice("Always dark", null, light.equals(Comfort.DARK), () -> put("light", Comfort.DARK));
+        head("Movement");
+        flip("Less movement", "She doesn't sway or hop, and nothing floats around her. Her eyes and mouth still move.", Comfort.still(this), () -> put("still", !Comfort.still(this)));
+        next("Text size, contrast and vibration", DISPLAY);
+    }
+
+    private void display() {
+        head("Text size");
+        String[] sizes = {"Same as the phone", "Larger", "Largest"};
+        for (int n = 0; n < sizes.length; n++) {
+            int size = n;
+            choice(sizes[n], n == 0 ? "The size you picked in the phone's own settings" : null, Comfort.size(this) == n, () -> put("size", size));
+        }
+        head("Her answers");
+        String[] answers = {"Normal", "Large", "Extra large"};
+        for (int n = 0; n < answers.length; n++) {
+            int size = n;
+            choice(answers[n], null, Comfort.answers(this) == n, () -> put("answers", size));
+        }
+        TextView t = k.text(this, "It's sunny, and you're free until three.", Comfort.ANSWERS[Comfort.answers(this)], k.ink(), false);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setBackground(Skin.box(this, k.card(), k.line(), 16));
+        t.setContentDescription("An example of her answers at this size");
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        list.addView(t, p);
+        head("Easier to see and feel");
+        flip("More contrast", "Plain backgrounds, with stronger words and edges", Comfort.contrast(this), () -> put("contrast", !Comfort.contrast(this)));
+        flip("Vibrate when she listens", "A short tick when she starts, and one when she stops", Comfort.buzzes(this), () -> put("buzz", !Comfort.buzzes(this)));
+        next("Light or dark, and less movement", LOOK);
+    }
+
+    private void put(String key, Object v) {
+        android.content.SharedPreferences.Editor e = Comfort.prefs(this).edit();
+        if (v instanceof Boolean b) e.putBoolean(key, b);
+        else if (v instanceof Integer n) e.putInt(key, n);
+        else e.putString(key, (String) v);
+        e.apply();
+        changed();
+    }
+
+    /** Where the rest of it is. */
+    private void next(String s, String where) {
+        head("See also");
+        row(where.equals(LOOK) ? R.drawable.ui_face : R.drawable.ui_display, s, null, null, false, () -> {
+            startActivity(page(this, where));
+            finish();
+        });
+    }
+
+    // ------------------------------------------------------------------ her voice, her ears
+
+    private void voice() {
+        head("When you talk to her, she answers");
+        String now = Voice.when(this);
+        choice("Out loud", null, now.equals(Voice.ALOUD), () -> when(Voice.ALOUD));
+        choice("Out loud, unless the phone is on silent or vibrate", "With headphones she still speaks", now.equals(Voice.RINGER), () -> when(Voice.RINGER));
+        choice("In writing only", null, now.equals(Voice.WRITTEN), () -> when(Voice.WRITTEN));
+        say("When you type, she always answers in writing. In the car she always speaks, because there is nothing to read.");
+        head("Try it");
+        boolean voice = Health.voice(this);
+        row(R.drawable.ui_wave, "Hear her voice", voice ? null : "Its files aren't on this phone yet", voice ? null : NOT_YET, !voice, () -> {
+            if (voice) Voice.say(this, "Hi. This is me.", android.os.SystemClock.elapsedRealtime(), () -> {
+            });
+            else startActivity(new Intent(this, ConnectActivity.class));
+        });
+    }
+
+    private void when(String s) {
+        Voice.when(this, s);
+        draw();
+    }
+
+    private void wake() {
+        String mode = WakeService.mode(this), why = WakeService.why(this);
+        say(mode.equals(WakeService.OFF) ? "It's off." : WakeService.listening() ? "She is listening now." : "She is waiting: " + (why == null ? "starting" : why) + ".");
+        head("Listen for “Hey Nyx”");
+        String[] modes = {WakeService.OFF, WakeService.CHARGING, WakeService.OUT};
+        String[] names = {"Never", "While charging", "While charging, or with a car or headset"};
+        for (int n = 0; n < modes.length; n++) {
+            String m = modes[n];
+            choice(names[n], null, m.equals(mode), () -> {
+                WakeService.set(this, m);
+                if (!m.equals(WakeService.OFF) && !Rundown.allowed(this)) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTES);
+                draw();
+                list.postDelayed(() -> {
+                    if (!isDestroyed()) draw();                    // she needs a moment to start or stop
+                }, 500);
+            });
+        }
+        head("Good to know");
+        say("Say “Hey Nyx” and your request in one go. She uses the phone's own microphone, so a phone in a pocket hears badly.");
+        say("While she listens, Android shows its green microphone dot. Sound is checked on the phone and dropped; nothing is saved or sent.");
+        say("Off the charger she stops at 20% battery, and when power saving is on.");
+        String with = Drain.line(this, true), without = Drain.line(this, false);
+        if (with != null || without != null) {
+            head("Battery with the screen off");
+            if (with != null) say("Listening: " + with);
+            if (without != null) say("Not listening: " + without);
+        }
+    }
+
+    // ------------------------------------------------------------------ every day
+
+    private void rundown() {
+        LocalTime t = Rundown.at(this);
+        say("At your time you get a quiet notification that says nothing about your day. Tap it and she gives you the weather, your calendar, new texts and the email that matters.");
+        flip("Offer it every day", null, t != null, () -> {
+            if (t == null) time(LocalTime.of(7, 30));
+            else {
+                Rundown.set(this, null);
+                draw();
+            }
+        });
+        if (t != null) row(R.drawable.ui_alarm, "Time", "Android can be a few minutes late", Say.clock(t), false, () -> time(t));
+        if (t != null && !Rundown.allowed(this)) row(R.drawable.ui_warn, "Notifications are off", "Without them she can't offer it", "Allow", true, this::notes);
+        say("You can also just say “good morning” or “give me my rundown”, at any time.");
+    }
+
+    private void time(LocalTime at) {
+        new android.app.TimePickerDialog(this, (v, h, m) -> {
+            Rundown.set(this, LocalTime.of(h, m));
+            if (!Rundown.allowed(this)) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTES);
+            draw();
+        }, at.getHour(), at.getMinute(), android.text.format.DateFormat.is24HourFormat(this)).show();
+    }
+
+    private void notes() {
+        asked = true;
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTES);
+    }
+
+    /** You tapped "Allow", so an answer that never got to you has to lead somewhere. */
+    private boolean asked;
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] what, int[] said) {
+        if (code == NOTES && asked && said.length > 0 && !Rundown.allowed(this) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        asked = false;
+        draw();
+    }
+
+    private void cards() {
+        say("Each one shows only when it matters. Hold a card on Today to put it away or move it up.");
+        Set<String> hidden = Today.hidden(this);
+        for (String kind : Today.order(this)) {
+            boolean on = !hidden.contains(kind);
+            flip(Today.name(kind), null, on, () -> {
+                Today.hide(this, kind, on);
+                draw();
+            });
+        }
+    }
+
+    private void car() {
+        say("Driving mode starts by itself when the phone is connected to Android Auto, and ends when you leave the car. She answers by voice only.");
+        head("Your texts, at the start of a drive");
+        boolean alone = !Car.privately(this);
+        choice("She can read them to you", null, alone, () -> car(false));
+        choice("Private until you say otherwise", "She keeps them to herself", !alone, () -> car(true));
+        say("This goes for the next drive. On the way, say “private mode” when somebody gets in, and “private mode off” when you're alone again.");
+    }
+
+    private void car(boolean privately) {
+        Car.privately(this, privately);
+        draw();
+    }
+
+    // ------------------------------------------------------------------ for you to read
+
+    private void sent() {
+        List<String[]> all = Hermes.sent(this, 100);
+        say(all.isEmpty() ? "Nothing yet." : "Your own words, as they went out, newest first. This list is only on this phone.");
+        if (!all.isEmpty()) row(R.drawable.ui_warn, "Clear this list", null, null, false, () -> sure("Clear this list?", "What Hermes has stays there.", "Clear", () -> Hermes.clearSent(this)));
+        for (String[] s : all) note(s[0], s[1]);
+    }
+
+    private void wrong() {
+        JSONArray all = Mistakes.all(this);
+        say(all.length() == 0 ? "Nothing noted. When she gets something wrong, say “that was wrong”, and she keeps what she heard, on this phone only."
+                : "What she heard, and what she did with it, newest first. This list is only on this phone.");
+        if (all.length() > 0) row(R.drawable.ui_warn, "Delete all", null, null, false, () -> sure("Delete all of these?", null, "Delete", () -> Mistakes.forget(this)));
+        for (int n = all.length() - 1; n >= 0; n--) {
+            JSONObject o = all.optJSONObject(n);
+            note(o.optString("at").replace('T', ' '), "“" + o.optString("heard") + "”\n→ " + o.optString("did"));
+        }
+    }
+
+    private void note(String small, String s) {
+        TextView a = k.text(this, small, 13, k.quiet(), false), b = k.text(this, s, 16, k.ink(), false);
+        a.setPadding(dp(4), dp(16), dp(4), dp(2));
+        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setTextIsSelectable(true);
+        list.addView(a);
+        list.addView(b);
+    }
+
+    private void sure(String title, String s, String yes, Runnable r) {
+        new AlertDialog.Builder(this).setTitle(title).setMessage(s).setPositiveButton(yes, (d, w) -> {
+            r.run();
+            draw();
+        }).setNegativeButton("Cancel", null).show();
+    }
+}

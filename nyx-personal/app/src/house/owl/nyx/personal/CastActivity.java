@@ -22,7 +22,14 @@ public final class CastActivity extends Activity {
     private boolean asking, looked;
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        Comfort.dress(this, base);
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
+        if (!Skin.of(this).dark()) setTheme(android.R.style.Theme_DeviceDefault_Light_Dialog);
         super.onCreate(b);
         setTitle("Cast to a room");
         box = new LinearLayout(this);

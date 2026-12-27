@@ -30,6 +30,7 @@ public final class Exam {
             case "learn" -> "learn " + m.str("relation") + " = " + m.str("who");
             case "not_yet" -> "not_yet";
             case "mail" -> "mail " + m.str("action") + on(" ", m.str("who")) + on(" about ", m.str("about")) + on(" ", m.str("what")) + on(": ", m.str("body"));
+            case "settings" -> "settings" + on(" ", m.str("page"));
             case "look" -> "look" + on(" ", m.str("which"));
             case "wake" -> "wake" + on(" ", m.str("mode"));
             case "rundown" -> "rundown " + m.str("action") + on(" ", m.str("time"));

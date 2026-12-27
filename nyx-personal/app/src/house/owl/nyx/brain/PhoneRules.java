@@ -79,6 +79,7 @@ public final class PhoneRules {
         String said = CalWords.same(heard)[0];
         if ((m = WakeWords.parse(heard)) != null) return m;
         if ((m = LookWords.parse(heard)) != null) return m;
+        if ((m = SettingWords.parse(heard)) != null) return m;
         if ((m = MailWords.parse(heard)) != null) return m;
         if ((m = PeopleWords.reply(CalWords.same(heard, true)[0])) != null) return asked(m, heard);
         if ((m = PeopleWords.read(said)) != null) return m;

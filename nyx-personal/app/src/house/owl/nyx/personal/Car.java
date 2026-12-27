@@ -44,6 +44,15 @@ final class Car {
         return p;
     }
 
+    /** Whether a drive begins with your texts kept quiet. In a place of its own, for prefs() is emptied at every restart. */
+    static boolean privately(Context c) {
+        return c.getSharedPreferences("driving", 0).getBoolean("private", false);
+    }
+
+    static void privately(Context c, boolean yes) {
+        c.getSharedPreferences("driving", 0).edit().putBoolean("private", yes).apply();
+    }
+
     private static boolean open(Context c) {
         KeyguardManager k = c.getSystemService(KeyguardManager.class);
         return !k.isKeyguardLocked() && !k.isDeviceLocked();
@@ -89,7 +98,7 @@ final class Car {
                 Driver.leave();
             } else if (p.getLong("left", -1) < 0 || now - p.getLong("left", -1) > GAP_MS) {
                 p.edit().putLong("since", now).apply();
-                quiet = false;
+                quiet = privately(c);
             }
             Journal.put(c, is ? "car connected" : "car gone", "yours", yours(c));
         }

@@ -43,7 +43,7 @@ final class Face extends View {
 
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random random = new Random();
-    private final boolean still = !ValueAnimator.areAnimatorsEnabled();
+    private final boolean still;
     private Mood mood = Mood.REST;
     private long since, blinkAt, ideaUntil;
     private String pose = "rest", before;
@@ -53,6 +53,7 @@ final class Face extends View {
 
     Face(Context c) {
         super(c);
+        still = !ValueAnimator.areAnimatorsEnabled() || Comfort.still(c);
         blinkAt = SystemClock.uptimeMillis() + 2500;
         setContentDescription("Nyx");
     }

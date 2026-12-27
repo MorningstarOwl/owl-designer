@@ -11,6 +11,12 @@ public final class LockActivity extends Activity implements Panel.Host {
     private Panel panel;
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        Comfort.dress(this, base);
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         panel = new Panel(this, this);
