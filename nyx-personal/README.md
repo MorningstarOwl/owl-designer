@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.15.2)
+## The app itself (0.16.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -67,6 +67,42 @@ to the same sentence, so since 0.15.2 its first answer to bad news is a fixed li
 also took "I just made myself a cup of tea" for "play music", which now needs a word about sound. In both styles it is simpler than Qwen4, often repeats
 its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. Its owner
 tried it the same evening and found it good.
+
+## History and memory (0.16.0)
+
+**The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).
+30 days unless you choose off, 7, 90 or until you delete it, under *Settings > Privacy and history*. `Noter` sits between her and the screen or
+the car: it notes what was asked and what she said last about it. `brain/Keep` decides what of that may be written down:
+
+- **Texts, emails, contacts, the rundown:** one line, like "Looked at texts from Sam". A name only when it is one of your contacts, because "text Sam the surprise is
+  Friday" can reach her as one long name.
+- **Codes, phone numbers, street and email addresses** are cut out of everything else: "[number]", "[address]". Patterns, so an odd one can slip through.
+- **Louder, stop, the flashlight** and the like leave nothing. The front door leaves "Unlocked the front door" and the time.
+
+*What went to Hermes* and *What she got wrong* follow the same days and the same cuts, and the first is now encrypted too.
+
+**Carry on** goes on in the same conversation at Hermes; when Hermes no longer has it, its last words go along instead. It counts as one that read from the web,
+so it never speaks to the house.
+
+**Private chat** (a button on Today, or "private chat" / "end private chat"): nothing is written on the phone, and Hermes is asked to delete its copy when it ends:
+by you, when the app is closed, or ten minutes after the last question. Its number is written down first, so it is deleted even if the app is stopped in the middle.
+In the car "private" still means your texts.
+
+**What I remember** (`Memory`, `brain/MemoryWords`): notes ("remember that the spare key is with Dana", "forget about the spare key", "what do you remember about…"), who is who,
+and which calendar and music app you picked. Notes are encrypted, never picked up by herself, and refused when they hold a code, a number or an address. Only the notes and people
+a question is about go along to Hermes, five at most, and *What went to Hermes* shows them.
+
+**Hermes's copies** are deleted by the plugin `phone-history`: those you delete on the phone, and all of the phone's conversations after the same number of days. Hermes's own
+clean-up (`sessions.auto_prune`) can't do it: it skips conversations from the API, because nothing ends them, and it doesn't know `response_store.db`, where every answer lies with all that was
+said before it. The internet address lets the phone delete answers but not conversations, so it asks with a message, `[[history 30 id,id]]`, which the plugin answers before any model.
+Nothing is deleted before the phone has said its number once. What can't be deleted yet waits on the phone, and the page says so. Deleting one question deletes its whole conversation at home, because every answer
+there repeats what came before. Erased space in the database file can hold old words until it is used again; no table or search finds them.
+
+Install it before the app, or the phone's message ends up as a question to the model: `python3 hermes/install.py`, add `phone-history` to `plugins.enabled` in the agent's config.yaml, then `reload.py`.
+
+Tests: `app/tests/keep-exam.sh` (99, with made-up codes, numbers and addresses) and `hermes/phone-history/test_history.py` (24, on a made-up home with empty tables; run it with Hermes's own Python). On the emulator
+with a made-up Hermes: planted details searched for in all of the app's files, search, carrying on, private chat ended, cut off and without the plugin, deleting while Hermes can't be reached, files 29 and
+31 days old, a locked phone. **Not tried yet:** the S25, and the plugin in the real Hermes.
 
 ## Phase 1: the assistant
 

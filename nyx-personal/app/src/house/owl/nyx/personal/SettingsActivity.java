@@ -94,6 +94,10 @@ public final class SettingsActivity extends Page {
         head("Connections");
         row(R.drawable.ui_plug, "Setup and connections", bad == 0 ? "All working" : bad == 1 ? "1 thing needs attention" : bad + " things need attention", null, false, () -> go("connect"));
         head("Privacy and help");
+        int days = History.days(this), owed = History.owed(this);
+        page(R.drawable.ui_private, OptionsActivity.PRIVACY, owed > 0 ? "Something is still waiting to be deleted at home" : days == 0 ? "History is off" : days < 0 ? "Kept until you delete it" : "Kept for " + days + " days");
+        int notes = Memory.notes(this).size();
+        page(R.drawable.ui_brain, OptionsActivity.MEMORY, notes == 0 ? null : notes == 1 ? "1 note" : notes + " notes");
         page(R.drawable.ui_list, OptionsActivity.SENT, null);
         page(R.drawable.ui_warn, OptionsActivity.WRONG, null);
         row(R.drawable.ui_help, "What she can do", null, null, false, () -> startActivity(new Intent(this, HelpActivity.class)));
@@ -147,6 +151,8 @@ public final class SettingsActivity extends Page {
         all.add(new Entry(R.drawable.ui_cast, "Cast this phone to a room", "tv speaker screen sound music mirror", "Every day", new Intent(this, CastActivity.class)));
         add(R.drawable.ui_plug, "connect", "Setup and connections", "connect account working", "Digital assistant", "side button default role", "Permissions", "allow contacts calendar sms location microphone", "Hermes", "address key house home computer web agent cloudflare",
                 "Home Assistant", "house home lights heating thermostat smart devices rooms token sign in", "Gmail", "email mail google account sign in", "Google Maps", "places key search", "Front door", "lock fingerprint key", "Widget and home screen bar", "home screen add nyx bar");
+        add(R.drawable.ui_private, OptionsActivity.PRIVACY, "Privacy and history", "chat history conversations past log keep days", "Private chat", "incognito secret hidden", "Delete everything", "erase clear wipe history", "Keep conversations for", "days retention history off");
+        add(R.drawable.ui_brain, OptionsActivity.MEMORY, "What I remember", "memory notes people learn", "Notes", "remember memory", "People", "sister mom family relation who", "Save new notes", "memory learn off");
         add(R.drawable.ui_list, OptionsActivity.SENT, "What went to Hermes", "privacy history log cloud sent clear delete");
         add(R.drawable.ui_warn, OptionsActivity.WRONG, "What she got wrong", "mistakes errors misheard delete");
         all.add(new Entry(R.drawable.ui_help, "What she can do", "help examples commands ideas", "Privacy and help", new Intent(this, HelpActivity.class)));

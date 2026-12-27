@@ -12,6 +12,7 @@ public final class HelpActivity extends Page {
             {"The phone", R.drawable.ui_phone, "Set a timer for 10 minutes", "Wake me at 7", "Turn on the flashlight", "Open Spotify", "Play some jazz"},
             {"The house", R.drawable.ui_home, "Turn off the kitchen lights", "Dim the bedroom lights to 30%", "Set the thermostat to 68", "What lights are on?", "Is the front door locked?"},
             {"Anything else", R.drawable.ui_help, "What's the weather this weekend?", "Look up how to descale a kettle", "Tell me something nice"},
+            {"Memory", R.drawable.ui_history, "Remember that the spare key is with Dana", "What do you remember?", "Show my history", "Start a private chat"},
             {"About her", R.drawable.ui_face, "Wear your gothic look", "Change your model", "That was wrong"},
     };
 

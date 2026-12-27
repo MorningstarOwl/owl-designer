@@ -38,7 +38,8 @@ public final class SettingWords {
         if (s.matches("(?:car|driving|drive|android auto)")) return "car";
         if (s.matches("(?:home assistant|house|smart home|lights?)")) return "house";
         if (s.matches("(?:setup|connections?|hermes|gmail|email|permissions?|maps|front door)")) return "connect";
-        if (s.matches("(?:privacy)")) return "sent";
+        if (s.matches("(?:privacy|history|privacy and history|chat history)")) return "privacy";
+        if (s.matches("(?:memory|notes|what you remember|what i remember)")) return "memory";
         return null;
     }
 }

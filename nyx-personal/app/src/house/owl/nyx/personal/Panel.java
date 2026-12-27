@@ -198,6 +198,10 @@ final class Panel extends FrameLayout implements Hands.Ui {
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(8), dp(12), 0, dp(12));
+        shade = text(13, k.accent());
+        shade.setText("Private chat");
+        words.addView(shade);
+        secrecy();
         words.addView(heard);
         line.setMaxLines(Math.max(3, Math.min(14, (int) (getResources().getDisplayMetrics().heightPixels * .4f / (line.getTextSize() * 1.2f)))));
         line.setMovementMethod(new android.text.method.ScrollingMovementMethod());
@@ -256,7 +260,11 @@ final class Panel extends FrameLayout implements Hands.Ui {
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(k.round(c, R.drawable.ui_back, "Back to Today", host::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        shade = text(15, k.quiet());
+        shade.setText("Private chat");
+        shade.setPadding(dp(12), 0, 0, 0);
+        top.addView(shade, new LinearLayout.LayoutParams(0, -2, 1));
+        secrecy();
         state = text(15, k.accent());
         state.setPadding(dp(14), dp(7), dp(14), dp(7));
         state.setBackground(Skin.box(c, 0, k.accent(), 20));
@@ -461,6 +469,44 @@ final class Panel extends FrameLayout implements Hands.Ui {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
+    /** Goes on with a conversation from the history: its last questions are above the new one. */
+    void onward(List<History.Entry> old) {
+        stop();
+        clear();
+        past.removeAllViews();
+        asked1 = said1 = null;
+        StringBuilder words = new StringBuilder();
+        String response = null;
+        for (History.Entry e : old.subList(Math.max(0, old.size() - 8), old.size())) {
+            keep();
+            asked1 = e.asked();
+            said1 = e.said() == null ? "" : e.said();
+            response = e.response() != null ? e.response() : response;
+            words.append("User: ").append(e.asked()).append(e.said() == null ? "\n" : "\nNyx: " + (e.said().length() > 600 ? e.said().substring(0, 600) + "…" : e.said()) + "\n");
+        }
+        History.resume(old.get(0).talk());
+        Hermes.resume(response, words.substring(Math.max(0, words.length() - 4000)));
+        talk(true);
+        String a = asked1, s = said1;
+        show(a);
+        line.setText(s);
+        shown(s);
+        size();
+    }
+
+    /** A private chat begins or ends: what was on the screen isn't part of the new one. */
+    void wipe() {
+        if (past != null) past.removeAllViews();
+        asked1 = said1 = null;
+        secrecy();
+    }
+
+    private TextView shade;
+
+    private void secrecy() {
+        if (shade != null) shade.setVisibility(History.hidden() ? VISIBLE : today == null ? GONE : INVISIBLE);
+    }
+
     void carried() {
         String[] s = carried;
         carried = null;
@@ -513,6 +559,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     // ------------------------------------------------------------------ listening
 
     void start(long at) {
+        secrecy();
         begin(at);
         listen();
     }
@@ -1041,6 +1088,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     }
 
     private void took(String s) {
+        secrecy();
         deafen();
         offering = false;
         doneAt = SystemClock.elapsedRealtime();
@@ -1339,7 +1387,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
             if (mine != asked || !isAttachedToWindow()) return;
             if (a.move() != null) hands.run(a.move(), words);
             else if (hermes) hands.hermes(words);
-            else say(a.text() != null ? a.text() : "I lost my train of thought. Say that again?");
+            else if (a.text() != null) hands.chatted(words, a.text());
+            else say("I lost my train of thought. Say that again?");
         });
     }
 

@@ -22,7 +22,7 @@ import house.owl.nyx.brain.Style;
 
 /** The pages behind the rows in Settings, one for each group. What is chosen here goes into use at once. */
 public final class OptionsActivity extends Page {
-    static final String MANNER = "manner", LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", SENT = "sent", WRONG = "wrong";
+    static final String MANNER = "manner", LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", SENT = "sent", WRONG = "wrong", PRIVACY = "privacy", MEMORY = "memory";
     private static final int NOTES = 4;
     private String page;
 
@@ -41,6 +41,8 @@ public final class OptionsActivity extends Page {
             case RUNDOWN -> "Morning rundown";
             case CARDS -> "Cards on Today";
             case CAR -> "In the car";
+            case PRIVACY -> "Privacy and history";
+            case MEMORY -> "What I remember";
             case SENT -> "What went to Hermes";
             case WRONG -> "What she got wrong";
             default -> "Settings";
@@ -68,6 +70,8 @@ public final class OptionsActivity extends Page {
             case RUNDOWN -> rundown();
             case CARDS -> cards();
             case CAR -> car();
+            case PRIVACY -> privacy();
+            case MEMORY -> memory();
             case SENT -> sent();
             case WRONG -> wrong();
             default -> look();
@@ -354,7 +358,7 @@ public final class OptionsActivity extends Page {
 
     private void sent() {
         List<String[]> all = Hermes.sent(this, 100);
-        say(all.isEmpty() ? "Nothing yet." : "Your own words, as they went out, newest first. This list is only on this phone.");
+        say(all.isEmpty() ? "Nothing yet." : "Your own words, as they went out, newest first. This list is only on this phone, for as long as your history. Codes, phone numbers and street addresses are left out here; a private chat isn't in it.");
         if (!all.isEmpty()) row(R.drawable.ui_warn, "Clear this list", null, null, false, () -> sure("Clear this list?", "What Hermes has stays there.", "Clear", () -> Hermes.clearSent(this)));
         for (String[] s : all) note(s[0], s[1]);
     }
@@ -377,6 +381,96 @@ public final class OptionsActivity extends Page {
         b.setTextIsSelectable(true);
         list.addView(a);
         list.addView(b);
+    }
+
+    // ------------------------------------------------------------------ what is kept
+
+    private void privacy() {
+        head("Your history");
+        row(R.drawable.ui_history, "See your history", "By day, with search", null, false, () -> startActivity(new Intent(this, HistoryActivity.class)));
+        head("Keep conversations for");
+        int now = History.days(this);
+        for (int n : History.DAYS) choice(n == 0 ? "Off" : n < 0 ? "Until I delete them" : n + " days", n == 0 ? "Nothing is kept, and what is there now goes" : null, n == now, () -> {
+            if (n == now) return;
+            Runnable set = () -> History.days(this, n);
+            if (n == 0 || n > 0 && (now < 0 || n < now)) sure(n == 0 ? "Turn history off?" : "Keep only " + n + " days?", "What is older is deleted now" + (Hermes.ready(this) ? ", here and at home" : "") + ". It can't be brought back.", n == 0 ? "Turn off" : "Keep " + n + " days", set);
+            else {
+                set.run();
+                draw();
+            }
+        });
+        say("Encrypted, and only on this phone. Never the words of texts or emails, login codes, phone numbers or street addresses: for those there is one line, like “Looked at texts from Sam”.");
+        if (Hermes.ready(this)) {
+            int owed = History.owed(this);
+            say(History.agreed(this) ? now < 0 ? "Hermes keeps its copies at home until you delete them here." : "Hermes deletes its copies at home after " + (now == 0 ? "a day." : "the same " + now + " days.")
+                    : "Hermes keeps its own copies at home, and hasn't confirmed yet that it will delete them after the same time.");
+            if (owed > 0) row(R.drawable.ui_warn, owed == 1 ? "1 conversation is still waiting to be deleted at home" : owed + " conversations are still waiting to be deleted at home", "It happens by itself once Hermes can be reached", "Try now", true, () -> {
+                History.pay(this, true);
+                list.postDelayed(() -> {
+                    if (!isDestroyed()) draw();
+                }, 3000);
+            });
+        }
+        head("Private chat");
+        boolean hidden = History.hidden();
+        flip("Private chat", hidden ? "On now. It ends ten minutes after your last question" : "Nothing is kept on this phone, and Hermes is asked to delete its copy when it ends", hidden, () -> {
+            History.hide(this, !hidden);
+            draw();
+        });
+        say("The model still sees what you ask. A text you send, an event or a timer stays where it belongs.");
+        head("What else there is");
+        row(R.drawable.ui_brain, name(MEMORY), "People, choices and notes", null, false, () -> startActivity(page(this, MEMORY)));
+        row(R.drawable.ui_list, name(SENT), "Your words, as they left this phone", null, false, () -> startActivity(page(this, SENT)));
+        row(R.drawable.ui_warn, "Delete everything", "The history, what went to Hermes, and what she got wrong", null, false, () -> sure("Delete everything?", "Your history, the list of what went to Hermes and the list of what she got wrong. Hermes deletes its copies of these conversations too. What I remember stays.", "Delete everything", () -> History.everything(this, () -> {
+            if (!isDestroyed()) draw();
+        })));
+    }
+
+    private void memory() {
+        boolean on = Memory.learns(this);
+        List<String> notes = Memory.notes(this);
+        head("Notes");
+        if (notes.isEmpty()) say("Nothing yet. Say “remember that the spare key is with Dana”.");
+        for (int n = notes.size() - 1; n >= 0; n--) {
+            String s = notes.get(n);
+            row(R.drawable.ui_text, s, null, null, false, () -> note(s));
+        }
+        flip("Save new notes", "Only when you ask her to remember something", on, () -> {
+            Memory.learns(this, !on);
+            draw();
+        });
+        head("People");
+        java.util.Map<String, String> people = Memory.people(this);
+        if (people.isEmpty()) say("Nobody yet. Say “Jessica is my sister”.");
+        people.forEach((who, name) -> row(R.drawable.ui_phone, "My " + who, name, null, false, () -> sure("Forget that " + name + " is your " + who + "?", "To change it, just tell her who it is.", "Forget", () -> getSharedPreferences("people", 0).edit().remove(who).apply())));
+        head("Your choices");
+        android.content.SharedPreferences cal = getSharedPreferences("calendar", 0), apps = getSharedPreferences("apps", 0);
+        String book = null, music = apps.getString("music", null);
+        if (Cal.allowed(this)) for (Cal.Book b : Cal.books(this)) if (b.id() == cal.getLong("book", -1)) book = b.name();
+        if (book == null && music == null) say("When she has to ask which calendar or music app to use, she remembers your answer here.");
+        if (book != null) row(R.drawable.ui_calendar, "New events go in", book, null, false, () -> sure("Forget this choice?", "She asks again next time.", "Forget", () -> cal.edit().remove("book").apply()));
+        if (music != null) row(R.drawable.ui_wave, "Music plays in", music, null, false, () -> sure("Forget this choice?", "She asks again next time.", "Forget", () -> apps.edit().remove("music").apply()));
+        say("All of this is only on this phone. When a question to Hermes is about one of these notes or people, that line goes along with it, and you can see it under What went to Hermes. She writes nothing down by herself.");
+    }
+
+    private void note(String was) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setText(was);
+        e.setSelection(was.length());
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});
+        android.widget.FrameLayout in = new android.widget.FrameLayout(this);
+        in.setPadding(dp(20), dp(8), dp(20), 0);
+        in.addView(e);
+        new AlertDialog.Builder(this).setTitle("Change this note").setView(in).setPositiveButton("Save", (d, w) -> {
+            String s = e.getText().toString();
+            if (house.owl.nyx.brain.Keep.secret(s)) android.widget.Toast.makeText(this, "She doesn't keep codes, numbers or addresses.", android.widget.Toast.LENGTH_LONG).show();
+            else Memory.change(this, was, s);
+            draw();
+        }).setNeutralButton("Delete", (d, w) -> {
+            Memory.change(this, was, null);
+            draw();
+        }).setNegativeButton("Cancel", null).show();
     }
 
     private void sure(String title, String s, String yes, Runnable r) {

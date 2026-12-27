@@ -227,7 +227,8 @@ final class Driver implements Hands.Ui {
             if (!waiting(ticket)) return;
             if (a.move() != null) hands.run(a.move(), words);
             else if (hermes) hands.hermes(words);
-            else say(a.text() != null ? CarWords.brief(a.text()) : "I lost my train of thought. Say that again?");
+            else if (a.text() != null) hands.chatted(words, CarWords.brief(a.text()));
+            else say("I lost my train of thought. Say that again?");
         });
     }
 

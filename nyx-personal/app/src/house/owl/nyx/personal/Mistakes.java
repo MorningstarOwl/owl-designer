@@ -25,7 +25,7 @@ final class Mistakes {
 
     /** In memory only, for ten minutes, in case the next thing you say is that she got it wrong. */
     static void last(String words, String did) {
-        heard = words;
+        heard = History.hidden() ? null : house.owl.nyx.brain.Keep.hide(words);
         tool = did;
         heardAt = SystemClock.elapsedRealtime();
     }
@@ -50,6 +50,13 @@ final class Mistakes {
         } catch (JSONException e) {
             return new JSONArray();
         }
+    }
+
+    /** Those from before that day go. */
+    static void old(Context c, java.time.LocalDate first) {
+        JSONArray all = all(c), keep = new JSONArray();
+        for (int n = 0; n < all.length(); n++) if (all.optJSONObject(n) != null && all.optJSONObject(n).optString("at").compareTo(first.toString()) >= 0) keep.put(all.optJSONObject(n));
+        if (keep.length() < all.length()) prefs(c).edit().putString("all", keep.toString()).apply();
     }
 
     static void forget(Context c) {
