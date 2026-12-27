@@ -190,7 +190,7 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   **No address is part of the app** (since 0.12.2): you type it under Setup and connections > Hermes, as `nyx.example.com`, with the agent's name
   (it becomes `/p/name`; without it Hermes answers 404) and key and, for a Hermes behind Cloudflare Access, that client's ID and secret. Or she reads them from a file, `{"address", "key", "pass_id", "pass"}`, and
   deletes it. All of it is kept encrypted. A new address on another computer needs its own key. The key opens no other agent.
-  A phone connected before 0.12.2 has the key but not the address: she asks for it.
+  A phone connected before 0.12.2 has the key but not the address: she asks for it. Done on the S25 on 2026-12-26, and Hermes answers there with Qwen4.
 - **What leaves the phone:** the words said, the date and the time. Not messages, contacts, calendar or location. "What went to
   Hermes" in the app lists every one. Locked, nothing is sent. Numbers next to "code", "pin" or "password" are taken out.
 - **Phone or Hermes** (`HermesWords.java`): rules first, then plain questions straight to Hermes, then the small model on the
