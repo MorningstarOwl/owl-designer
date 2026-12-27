@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.17.0)
+## The app itself (0.18.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -158,6 +158,32 @@ Stop, the limit at 80% and 100%, a first-time phone without Hermes, removing the
 day: the list came through the web address in 1.1 s, and a locked phone still gets nothing about the house. The user tried the app there and
 approved it; Hermes's records show two home models answering. **Not tried:** any real key. A cloud model through Hermes wasn't seen in the records since this version. `ShellReceiver --es cloud URL` points the three at a made-up server, in the emulator only. A force-stop over the cable makes
 Android give the assistant role back to Google.
+
+## Guided setup (0.18.0)
+
+A phone that never had her opens on eight steps instead of Today (`StartActivity`): meet her and pick a look, her voice and small model, the assistant
+role, permissions in groups, her brain (Hermes, a key of your own, or neither), Home Assistant, her style and your name, and three things to try. Every
+step can be skipped. **Finish later** goes to Today, where a card goes on at the same step. What you left out on purpose isn't nagged about afterwards. A
+phone she already worked on (updated, and she has the role, the microphone or Hermes) never sees it; Settings > Setup and connections has **Go through
+setup step by step**. Email, the house and questions without a brain offer a button to connect it when you first ask.
+
+**Her files** (`Fetch`) come from Hugging Face, each at a fixed version, with its size and SHA-256 in the code: Kokoro 1.0 (360 MB, `csukuangfj/kokoro-multi-lang-v1_0`)
+and Qwen3.5 2B Q4_0 (1.2 GB, `unsloth/Qwen3.5-2B-GGUF`), both Apache 2.0. Android's own `DownloadManager` carries them, so it goes on with the app closed
+and resumes after a break: only on Wi-Fi without a data limit, unless you allow more. A file that isn't exactly right is thrown away. Her own voice is
+speaker 5, half `af_heart` and half `zf_xiaoyi`: the phone mixes it and checks the result too. `lexicon-nyx.txt` travels in the app. The site sees an
+ordinary download and the phone's internet address.
+
+**If her voice can't run on a phone** the native engine takes the app down. After three loads in a row that never finished she stops trying and answers in
+writing (`Voice.broken`), with **Try again** on the page of her voice.
+
+Tested 2026-12-27 on a blank Android 14 emulator: all steps, leaving and coming back, refused permissions, dark with large text; a made-up site with a wrong
+file, a cut in the middle, the app killed halfway, no internet and a Wi-Fi with a data limit; her voice for real from Hugging Face; an update from 0.17.0,
+which skips it all. `ShellReceiver --es files URL` points it at a made-up site (emulator only). **Not tried:** a real new phone. Her voice and the small
+model only ever ran on the S25; the small model's fast half is for that phone's chip, and others should fall back to the processor. The small model was
+downloaded from the made-up site only, as the same file.
+
+`d8` once turned a plain `!a && b` inside a lambda into code Android refuses (`VerifyError`, and the app dies at the start). After a build, in the emulator:
+`cmd package compile -m speed -f house.owl.nyx.personal`, then look for "Verifier rejected" in logcat.
 
 ## Phase 1: the assistant
 
@@ -402,7 +428,7 @@ Tests: `app/test-mail.sh`, `app/tests/mail.tsv` and `mail-second.tsv` (44 of 50 
 ```bash
 export ANDROID_SERIAL=<serial>
 nyx-personal/app/build.sh --install
-nyx-personal/app/build.sh --models    # her voice and the small model, 1.6 GB, once
+nyx-personal/app/build.sh --models    # her voice and the small model, 1.6 GB, once; or let the phone download them (Guided setup)
 ```
 
 Then open **Nyx** on the phone and do its steps. The signing key is in `~/.config/nyx-personal/`; back it up.

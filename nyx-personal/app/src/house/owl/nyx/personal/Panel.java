@@ -1430,7 +1430,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         Mind mind = Mind.get(getContext());
         if (!mind.there()) {
             if (hermes) hands.hermes(words);
-            else say("I don't know how to do that one yet.");
+            else if (Models.ready(getContext())) say("I don't know how to do that one yet.");
+            else ask("I can't answer that by myself yet. For questions I need a larger model.", List.of(new Hands.Choice("Choose my brain", () -> open(StartActivity.page(getContext(), StartActivity.BRAIN), null), true)));
             return;
         }
         int mine = ++asked;

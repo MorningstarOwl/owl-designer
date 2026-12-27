@@ -48,9 +48,10 @@ if [ ! -f "$KS" ]; then
     chmod 600 "$KS"
     echo "made a signing key in $KS (back it up: updates need it)"
 fi
-rm -rf "$OUT" && mkdir -p "$OUT"/{gen,classes,dex,assets/wake,native/lib/arm64-v8a}
+rm -rf "$OUT" && mkdir -p "$OUT"/{gen,classes,dex,assets/wake,assets/voice,native/lib/arm64-v8a}
 cp -r brain faces "$OUT/assets/"
 cp $PHONE/voice/wake/hey_nyx.{json,tflite} "$OUT/assets/wake/"
+gzip -9nc "$STORE/kokoro-lab/lexicon-nyx.txt" > "$OUT/assets/voice/lexicon-nyx.z"        # for phones that download her voice; aapt2 would unpack a .gz
 cp "$HTP" "$OUT/native/lib/arm64-v8a/"
 for l in "${LIBS[@]}"; do cp "$PHONE/jni/arm64-v8a/$l.so" "$OUT/native/lib/arm64-v8a/"; done
 JARS=$(find $PHONE/jni/jars -name '*.jar' | sort | tr '\n' ':')        # the wake word's TensorFlow Lite

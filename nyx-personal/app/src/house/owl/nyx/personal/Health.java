@@ -46,7 +46,7 @@ final class Health {
 
     /** How many things on her setup page need you. */
     static int problems(Context c) {
-        return (missing(c) > 0 ? 1 : 0) + (assistant(c) ? 0 : 1) + (voice(c) ? 0 : 1) + (Hermes.lost(c) || Hermes.ready(c) && refused(c, HERMES) ? 1 : 0) + (Gmail.ready(c) && refused(c, GMAIL) ? 1 : 0) + (House.ready(c) && refused(c, HOUSE) ? 1 : 0) + (own(c) != null ? 1 : 0);
+        return (missing(c) > 0 && !StartActivity.without(c, "all") ? 1 : 0) + (assistant(c) || StartActivity.without(c, "role") ? 0 : 1) + (voice(c) || StartActivity.without(c, "voice") || Fetch.state(c, Fetch.VOICE).going() ? 0 : 1) + (Hermes.lost(c) || Hermes.ready(c) && refused(c, HERMES) ? 1 : 0) + (Gmail.ready(c) && refused(c, GMAIL) ? 1 : 0) + (House.ready(c) && refused(c, HOUSE) ? 1 : 0) + (own(c) != null ? 1 : 0);
     }
 
     /** A company that didn't take your key, or null. */

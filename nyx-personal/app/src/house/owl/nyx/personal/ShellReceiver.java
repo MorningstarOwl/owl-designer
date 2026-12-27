@@ -85,6 +85,11 @@ public final class ShellReceiver extends BroadcastReceiver {
             setResultData(Cast.state() + (Keys.has(c, "cast") ? "" : ", no key"));
             return;
         }
+        if (i.hasExtra("files")) {                                                          // a made-up site for her files, in the emulator only
+            Fetch.pretend(i.getStringExtra("files"));
+            setResultData("voice " + Fetch.state(c, Fetch.VOICE) + ", mind " + Fetch.state(c, Fetch.MIND));
+            return;
+        }
         if (i.hasExtra("car")) Car.pretend(c, i.getStringExtra("car").equals("on"));        // does nothing on a real phone
         if (i.hasExtra("drive")) {                                                          // as if said in the car, or as the answer she waits for; only in a rehearsal
             if (Car.on() && Car.rehearsing()) Driver.given(c, i.getStringExtra("drive"));

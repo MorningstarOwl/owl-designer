@@ -32,6 +32,22 @@ public final class ConnectActivity extends Page {
         return "Setup and connections";
     }
 
+    /** Straight to one of them: "hermes", or a company you have a key from. */
+    static Intent only(android.content.Context c, String what) {
+        return new Intent(c, ConnectActivity.class).putExtra("only", what).setIdentifier("connect " + what);
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        String only = b == null ? getIntent().getStringExtra("only") : null;
+        if (only != null) list.post(() -> {
+            if (only.equals("hermes")) hermes();
+            else if (only.equals("gmail")) gmail();
+            else if (CloudWords.ALL.contains(only)) own(only);
+        });
+    }
+
     @Override
     protected void onResume() {
         Cast.take(this);
@@ -55,9 +71,12 @@ public final class ConnectActivity extends Page {
             list.addView(t, p);
         } else say("Tap one to change or try it.");
         head("On this phone");
-        row(R.drawable.ui_mic, "Digital assistant", role ? "The side button opens her" : "Pick Nyx, so the side button opens her", state(true, !role), !role, () -> startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)));
-        row(R.drawable.ui_lock, "Permissions", missing == 0 ? null : missing + " still to allow", state(true, missing > 0), missing > 0, this::permissions);
-        row(R.drawable.ui_wave, "Her voice", voice ? null : "Its files aren't on the phone yet. They come over the cable.", state(true, !voice), !voice, this::voice);
+        row(R.drawable.ui_mic, "Digital assistant", role ? "The side button opens her" : "Pick Nyx, so the side button opens her", state(role, !role && !StartActivity.without(this, "role")), !role && !StartActivity.without(this, "role"), () -> startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)));
+        row(R.drawable.ui_lock, "Permissions", missing == 0 ? null : missing + " still to allow", missing == 0 ? WORKING : StartActivity.without(this, "all") ? "Some" : ATTENTION, missing > 0 && !StartActivity.without(this, "all"), this::permissions);
+        Fetch.State files = Fetch.state(this, Fetch.VOICE);
+        boolean noVoice = StartActivity.without(this, "voice"), mind = Fetch.there(this, Fetch.MIND);
+        row(R.drawable.ui_wave, "Her voice", voice && Voice.broken(this) ? "It doesn't run on this phone" : voice ? null : files.going() ? "On its way" : "She answers in writing until you download it", files.going() ? "See" : state(voice, Voice.broken(this) || !voice && !noVoice), Voice.broken(this) || !voice && !noVoice && !files.going(), this::voice);
+        row(R.drawable.ui_brain, "Her small model", mind ? "Small talk without the internet" : Fetch.state(this, Fetch.MIND).going() ? "On its way" : "For small talk without the internet", mind ? WORKING : Fetch.state(this, Fetch.MIND).going() ? "See" : NOT_YET, false, () -> startActivity(StartActivity.page(this, StartActivity.FILES)));
         head("Connections");
         row(R.drawable.ui_brain, "Hermes", lost ? "I have the key, but not the address" : !hermes ? "Answers from the web, and the rest of the house" : badHermes ? "The address or the key isn't right" : Models.now(this).own() != null ? "For the house and your email" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
         boolean house = House.ready(this), badHouse = house && Health.refused(this, Health.HOUSE);
@@ -80,6 +99,8 @@ public final class ConnectActivity extends Page {
         row(R.drawable.ui_cards, "Her bar", "Type, talk, find a place, hear your rundown", there(Bar.class) ? "Added" : "Add", false, () -> {
             if (!Bar.pin(this)) byHand();
         });
+        head("From the start");
+        row(R.drawable.ui_list, "Go through setup step by step", "Everything stays as it is until you change it", null, false, () -> StartActivity.again(this));
     }
 
     private static String state(boolean there, boolean bad) {
@@ -122,9 +143,8 @@ public final class ConnectActivity extends Page {
     private final java.util.Set<String> had = new java.util.HashSet<>();
 
     private void voice() {
-        if (!Health.voice(this)) {
-            note = "Her voice comes from the computer, over the USB cable: nyx-personal/app/build.sh --models. Until then she answers in writing.";
-            draw();
+        if (!Health.voice(this) || Voice.broken(this)) {
+            startActivity(StartActivity.page(this, StartActivity.FILES));
             return;
         }
         Voice.say(this, "Hi. This is me.", android.os.SystemClock.elapsedRealtime(), () -> {

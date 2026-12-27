@@ -1,15 +1,19 @@
 package house.owl.nyx.personal;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import house.owl.nyx.brain.Style;
 
 /** One of her settings pages: a title with a way back, then headings and rows. A row says how it stands, and a tap changes it. */
 abstract class Page extends Activity {
@@ -18,7 +22,11 @@ abstract class Page extends Activity {
 
     Skin k;
     LinearLayout list;
+    /** Stays at the bottom, under what scrolls; empty on most pages. */
+    LinearLayout foot;
+    private TextView name;
     private ScrollView scroll;
+    private int below;
     private String stamp;
 
     abstract String title();
@@ -47,8 +55,8 @@ abstract class Page extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(p, dp(8), p, dp(8));
-        head.addView(k.round(this, R.drawable.ui_back, "Back", this::finish), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView t = k.text(this, title(), 22, k.ink(), true);
+        head.addView(k.round(this, R.drawable.ui_back, "Back", this::back), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView t = name = k.text(this, title(), 22, k.ink(), true);
         t.setAccessibilityHeading(true);
         t.setPadding(dp(14), 0, 0, 0);
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -61,10 +69,14 @@ abstract class Page extends Activity {
         s.setClipToPadding(false);
         s.addView(list);
         all.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
+        foot = new LinearLayout(this);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        all.addView(foot);
         all.setOnApplyWindowInsetsListener((v, in) -> {
             android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
             v.setPadding(i.left, i.top, i.right, 0);
-            s.setPadding(0, 0, 0, i.bottom);
+            below = i.bottom;
+            fit();
             return in;
         });
         setContentView(all);
@@ -80,6 +92,21 @@ abstract class Page extends Activity {
 
     private boolean stale() {
         return !stamp.equals(Comfort.stamp(this)) || !k.equals(Skin.of(this));
+    }
+
+    private void fit() {
+        boolean footed = foot.getChildCount() > 0;
+        scroll.setPadding(0, 0, 0, footed ? 0 : below);
+        foot.setPadding(dp(16), footed ? dp(8) : 0, dp(16), footed ? below + dp(8) : 0);
+    }
+
+    void back() {
+        finish();
+    }
+
+    /** For those who hear the screen: another page has come, though the window stayed. */
+    final void speakTitle() {
+        name.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
     }
 
     /** Before anything is drawn. */
@@ -98,7 +125,9 @@ abstract class Page extends Activity {
 
     final void draw() {
         list.removeAllViews();
+        name.setText(title());
         fill();
+        fit();
         int at = reader;
         reader = -1;
         if (at >= 0) list.postDelayed(() -> {
@@ -246,5 +275,89 @@ abstract class Page extends Activity {
         line.setBackgroundColor(k.line());
         list.addView(line, new ViewGroup.LayoutParams(-1, Math.max(1, dp(1) / 2)));
         return r;
+    }
+
+    // ------------------------------------------------------------------ what both her settings and her first setup ask
+
+    /** Her two looks, as pictures. */
+    void looks() {
+        LinearLayout two = new LinearLayout(this);
+        String now = Face.look(this);
+        for (String set : new String[]{Face.NYX, Face.GOTH}) {
+            boolean on = set.equals(now);
+            String name = set.equals(Face.NYX) ? "Colorful" : "Gothic";
+            LinearLayout one = new LinearLayout(this);
+            one.setOrientation(LinearLayout.VERTICAL);
+            one.setGravity(Gravity.CENTER_HORIZONTAL);
+            one.setPadding(dp(8), dp(8), dp(8), dp(12));
+            android.graphics.drawable.GradientDrawable box = Skin.box(this, k.card(), k.line(), 20);
+            if (on) box.setStroke(dp(3), k.accent());
+            one.setBackground(k.touch(box, 20, this));
+            ImageView pic = new ImageView(this);
+            pic.setImageBitmap(Face.portrait(this, set));
+            pic.setAdjustViewBounds(true);
+            one.addView(pic, new LinearLayout.LayoutParams(-1, dp(140)));
+            TextView t = k.text(this, (on ? "✓ " : "") + name, 16, on ? k.accent() : k.ink(), true);
+            t.setGravity(Gravity.CENTER);
+            one.addView(t);
+            Skin.button(one, name + (on ? ", in use" : ""), () -> {
+                Face.look(this, set);
+                changed();
+            });
+            one.setSelected(on);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            if (two.getChildCount() > 0) p.leftMargin = dp(12);
+            two.addView(one, p);
+        }
+        list.addView(two, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Flirty or sweet, with an example of what is chosen. */
+    void styles() {
+        Style.Choice is = Manner.now(this);
+        String today = Manner.today(this), always = Manner.always(this);
+        if (today != null) row(R.drawable.ui_face, today.equals(Style.SWEET) ? "Sweet, just for today" : "Flirty, just for today", "You asked for that. It ends at midnight.", "End now", true, () -> manner(() -> Manner.today(this, null)));
+        choice("Flirty", "Warm and playful, with a little teasing", always.equals(Style.FLIRTY), () -> manner(() -> Manner.always(this, Style.FLIRTY)));
+        choice("Sweet", "Sunny and gentle, like a kind friend", always.equals(Style.SWEET), () -> manner(() -> Manner.always(this, Style.SWEET)));
+        String line = Style.sample(is);
+        TextView t = k.text(this, "“" + line + "”", 17, k.ink(), false);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setBackground(Skin.box(this, k.card(), k.line(), 16));
+        t.setContentDescription("An example: " + line);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        list.addView(t, p);
+        if (Health.voice(this)) row(R.drawable.ui_wave, "Hear it", null, null, false, () -> Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
+        }));
+    }
+
+    void yours() {
+        Style.Choice is = Manner.now(this);
+        row(R.drawable.ui_text, "Your name", "What you'd like to be called", is.name() == null ? "Not set" : is.name(), false, () -> write("What should she call you?", "name", "Your name or a nickname", Style.NAME, false));
+    }
+
+    /** What she said before would pull her back into the old tone. */
+    void manner(Runnable r) {
+        r.run();
+        Hermes.forget();
+        draw();
+    }
+
+    void write(String title, String key, String hint, int most, boolean many) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        String was = Manner.prefs(this).getString(key, "");
+        e.setText(was);
+        e.setSelection(was.length());
+        e.setHint(hint);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (key.equals("name") ? android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS : many ? android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(most)});
+        if (many) e.setMinLines(3);
+        android.widget.FrameLayout in = new android.widget.FrameLayout(this);
+        in.setPadding(dp(20), dp(8), dp(20), 0);
+        in.addView(e);
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(title).setView(in).setPositiveButton("Save", (x, w) -> manner(() -> Manner.write(this, key, e.getText().toString(), most))).setNegativeButton("Cancel", null).create();
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+        e.requestFocus();
     }
 }
