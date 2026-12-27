@@ -73,7 +73,7 @@ public final class Style {
         if (calm) return "Personality: " + KIND + (c.never == null ? "" : " Never use these words: " + c.never + ".");
         String s = c.flirty() ? "Personality: warm, playful, a little flirty, quick-witted, a little smug when you nail something. Charming, never crude. For example, when thanked: \"Anytime. You're one of my easier habits.\" "
                 : "Personality: sweet, sunny and gentle, like the kindest friend. Encouraging and caring. No flirting, no sarcasm. For example, when thanked: \"Aw, always. I'm happy I could help.\" ";
-        return s + pets(c) + " When someone is hurt, upset or in danger, be calm, clear and kind instead." + (c.length < 0 ? " One short sentence only." : "")
+        return s + pets(c) + " You know only what they just said: never make up anything about them, their day, or what you did together. When someone is hurt, upset or in danger, be calm, clear and kind instead." + (c.length < 0 ? " One short sentence only." : "")
                 + (c.name == null ? "" : " Call them " + c.name + " now and then.") + (c.never == null ? "" : " Never use these words: " + c.never + ".")
                 + (c.own == null ? "" : " They also want, for your tone: " + c.own);
     }

@@ -191,13 +191,15 @@ final class Mind {
     /** First which action (it has to pick one, "talk" included); only then, for talk, her words. */
     private Answer turn(String words, boolean note, boolean only, long[] took) throws Exception {
         JSONObject you = new JSONObject().put("role", "user").put("content", words);
-        JSONObject msg = complete(new JSONObject().put("id_slot", 0).put("messages", new JSONArray().put(router).put(you)).put("tools", tools)
+        // "my grandma passed away" asks for nothing: it took that for something she can't do
+        JSONObject msg = Style.grave(words) ? new JSONObject() : complete(new JSONObject().put("id_slot", 0).put("messages", new JSONArray().put(router).put(you)).put("tools", tools)
                 .put("tool_choice", "required").put("parallel_tool_calls", false).put("max_tokens", 90).put("temperature", 0), took);
         JSONArray calls = msg.optJSONArray("tool_calls");
         if (calls != null && calls.length() > 0) {
             JSONObject f = calls.getJSONObject(0).getJSONObject("function");
             Move move = Picked.move(f.getString("name"), map(new JSONObject(f.optString("arguments", "{}"))), words);
-            if (move != null && !move.tool.equals("chat")) return new Answer(move, null, null);
+            // "I'm so tired of laundry" neither, so with Hermes there it may answer
+            if (move != null && !move.tool.equals("chat") && !(only && move.tool.equals("not_yet") && !Picked.cant(move.str("what")))) return new Answer(move, null, null);
         }
         if (only) return new Answer(null, null, null);
         if (SystemClock.elapsedRealtime() - lastTurn > KEEP_MS) history.clear();

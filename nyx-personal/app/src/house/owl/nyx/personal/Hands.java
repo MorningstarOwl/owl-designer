@@ -420,7 +420,7 @@ final class Hands {
         else if (locked) {
             if (HermesWords.direct(heard)) ui.unlock(heard);
             else ui.think(heard, false);
-        } else if (HermesWords.direct(heard) || Hermes.talking()) hermes(heard);
+        } else if (HermesWords.direct(heard) || Hermes.talking() || Style.grave(heard)) hermes(heard);
         else ui.think(heard, true);
     }
 

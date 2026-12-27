@@ -38,8 +38,11 @@ final class Manner {
         else prefs(c).edit().putString("today", set).putString("today_on", LocalDate.now().toString()).apply();
     }
 
+    /** For the silent test ("judge" in ShellReceiver), which must not touch your setting. */
+    static volatile String test;
+
     static Style.Choice now(Context c) {
-        String t = today(c);
+        String t = test != null ? test : today(c);
         return new Style.Choice(t == null ? always(c) : t, prefs(c).getString("name", null), pets(c), prefs(c).getString("never", null), prefs(c).getString("own", null), length(c));
     }
 

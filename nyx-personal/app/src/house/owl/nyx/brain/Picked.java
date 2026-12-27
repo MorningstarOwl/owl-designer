@@ -118,4 +118,9 @@ public final class Picked {
     private static Integer n(Map<String, Object> a, String k) {
         return a.get(k) instanceof Number x ? x.intValue() : null;
     }
+
+    /** What she has a proper answer for when she can't do it; the rest was often no request at all. */
+    public static boolean cant(String what) {
+        return what != null && what.matches("email|mail_change|messages|home|thing|lock|weather|web|reminders|settings");
+    }
 }
