@@ -112,7 +112,7 @@ public final class Rundown extends BroadcastReceiver {
         c.getSystemService(NotificationManager.class).cancel(1);
         int ticket = ui.wait("Getting your day together…");
         int hour = LocalTime.now().getHour();
-        String hi = hour < 12 ? "Good morning, gorgeous. " : hour < 18 ? "Here's your day. " : "Here's where things stand. ";
+        String hi = house.owl.nyx.brain.Style.hello(Manner.now(c), hour, (int) (System.currentTimeMillis() / 1000));
         String[] sky = {null}, texts = {""};
         boolean[] done = {false, false, false};                    // the weather, the texts, said
         // the email starts now and is ready, or nearly, when she has said the rest

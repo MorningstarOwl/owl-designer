@@ -31,6 +31,8 @@ public final class Exam {
             case "not_yet" -> "not_yet";
             case "mail" -> "mail " + m.str("action") + on(" ", m.str("who")) + on(" about ", m.str("about")) + on(" ", m.str("what")) + on(": ", m.str("body"));
             case "settings" -> "settings" + on(" ", m.str("page"));
+            case "style" -> "style" + on(" ", m.str("set")) + (m.str("always") != null ? " always" : "") + (m.str("back") != null ? " back" : "");
+            case "callme" -> "callme" + on(" ", m.str("name")) + on(" -", m.str("drop"));
             case "look" -> "look" + on(" ", m.str("which"));
             case "wake" -> "wake" + on(" ", m.str("mode"));
             case "rundown" -> "rundown " + m.str("action") + on(" ", m.str("time"));

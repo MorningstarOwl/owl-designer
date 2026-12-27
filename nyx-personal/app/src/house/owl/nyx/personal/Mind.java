@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.Picked;
+import house.owl.nyx.brain.Style;
 
 /**
  * The model on the phone (Qwen3.5-2B on the NPU, llama.cpp's llama-server as a child process, as in the bedroom Nyx's
@@ -53,7 +54,9 @@ final class Mind {
     private final File sock, model;
     private final List<JSONObject> history = new ArrayList<>();
     private long lastTurn;
-    private JSONObject system, router;
+    private String system;
+    private boolean calm;
+    private JSONObject router;
     private JSONArray tools;
     private Process proc;
     private volatile boolean up;
@@ -126,7 +129,7 @@ final class Mind {
         if (proc != null && proc.isAlive()) return false;
         if (!there()) throw new IOException("no model on the phone");
         if (system == null) {
-            system = new JSONObject().put("role", "system").put("content", asset("brain/prompt.txt").replace("{me}", me()));
+            system = asset("brain/prompt.txt").replace("{me}", me());
             router = new JSONObject().put("role", "system").put("content", asset("brain/route.txt"));
             tools = new JSONArray(asset("brain/tools.json"));
         }
@@ -198,7 +201,9 @@ final class Mind {
         }
         if (only) return new Answer(null, null, null);
         if (SystemClock.elapsedRealtime() - lastTurn > KEEP_MS) history.clear();
-        JSONArray m = new JSONArray().put(system);
+        // something sad stays sad for as long as you talk about it
+        calm = Style.grave(words) || calm && note && !history.isEmpty();
+        JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", system.replace("{style}", Style.forPhone(Manner.now(app), calm))));
         if (note) for (JSONObject h : history) m.put(h);
         msg = complete(new JSONObject().put("id_slot", 1).put("messages", m.put(you)).put("max_tokens", 90).put("temperature", 0.7).put("top_p", 0.9), took);
         String text = msg.isNull("content") ? "" : msg.optString("content").replaceAll("(?s)<think>.*?</think>|</?think>", "").replaceAll("[*_#`]", "").strip();
