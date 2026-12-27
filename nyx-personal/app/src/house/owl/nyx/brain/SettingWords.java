@@ -29,7 +29,8 @@ public final class SettingWords {
         if (s.isEmpty()) return "";
         if (s.matches("(?:voice|speech|speaking|talking|sound|quiet)")) return "voice";
         if (s.matches("(?:hey nyx|hey nix|wake word|listening|microphone)")) return "wake";
-        if (s.matches("(?:look|style|outfit|avatar|appearance|theme|dark mode|light mode)")) return "look";
+        if (s.matches("(?:personality|character|manner|tone|style|pet names?|flirting|name)")) return "manner";
+        if (s.matches("(?:look|outfit|avatar|appearance|theme|dark mode|light mode)")) return "look";
         if (s.matches("(?:display|screen|text|text size|font|font size|accessibility|contrast|vibration)")) return "display";
         if (s.matches("(?:model|brain|ai)")) return "model";
         if (s.matches("(?:rundown|morning rundown|morning)")) return "rundown";

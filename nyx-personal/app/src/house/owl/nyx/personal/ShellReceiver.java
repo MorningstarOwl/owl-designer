@@ -108,7 +108,9 @@ public final class ShellReceiver extends BroadcastReceiver {
             }
             PendingResult r = goAsync();
             // "route": only phone or Hermes, without making up small talk
+            Manner.test = i.getStringExtra("style");
             Mind.get(c).ask(judge, false, i.hasExtra("route"), a -> {
+                Manner.test = null;
                 r.setResultData("model " + (a.move() != null ? shown(a.move()) : a.text() != null ? "chat {" + a.text() + "}" : a.error() == null ? "chat" : a.error()));
                 r.finish();
             });

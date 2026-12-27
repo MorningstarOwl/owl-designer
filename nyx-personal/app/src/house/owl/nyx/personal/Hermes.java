@@ -32,6 +32,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import house.owl.nyx.brain.HermesWords;
+import house.owl.nyx.brain.Style;
 
 /**
  * Her big brain: your own Hermes agent, at the address you give in setup, always over HTTPS, at home too, so
@@ -49,6 +50,7 @@ final class Hermes {
     private static volatile String pretend;
     /** The conversation has read something from the web: a word to the house starts a new one, so no page can speak to the house. */
     private static boolean web;
+    private static boolean calm;
     private static String last;
     private static long lastAt;
 
@@ -204,15 +206,19 @@ final class Hermes {
     private static Answer ask(Context c, String heard, boolean shut, Models.Model m, Listener l, Call call, long[] first) {
         String words = HermesWords.safe(heard), to = pretend;
         String before;
+        boolean soft;
         synchronized (Hermes.class) {
             before = talking() && !(web && HermesWords.house(heard) != null) ? last : null;
             if (before == null) web = false;
+            // something sad stays sad for as long as you talk about it
+            soft = calm = Style.grave(heard) || before != null && calm;
         }
         ScheduledFuture<?> dog = null;
         boolean[] late = {false};
         long t0 = SystemClock.elapsedRealtime();
         try {
             JSONObject q = new JSONObject().put("input", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("'[phone:' EEEE, d MMMM yyyy, h:mm a zzz", Locale.US)) + (!shut && unlocked(c) ? "; unlocked]\n" : "]\n") + words)
+                    .put("instructions", Style.forHermes(Manner.now(c), soft))
                     .put("stream", true).put("provider", m.provider()).put("model", m.id()).put("model_options", new JSONObject().put("reasoning_effort", "low"));
             if (before != null) q.put("previous_response_id", before);
             HttpURLConnection h = call.h = post(c, to);

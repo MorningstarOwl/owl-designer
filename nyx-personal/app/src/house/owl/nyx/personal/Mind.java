@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.Picked;
+import house.owl.nyx.brain.Style;
 
 /**
  * The model on the phone (Qwen3.5-2B on the NPU, llama.cpp's llama-server as a child process, as in the bedroom Nyx's
@@ -53,7 +54,9 @@ final class Mind {
     private final File sock, model;
     private final List<JSONObject> history = new ArrayList<>();
     private long lastTurn;
-    private JSONObject system, router;
+    private String system;
+    private boolean calm;
+    private JSONObject router;
     private JSONArray tools;
     private Process proc;
     private volatile boolean up;
@@ -126,7 +129,7 @@ final class Mind {
         if (proc != null && proc.isAlive()) return false;
         if (!there()) throw new IOException("no model on the phone");
         if (system == null) {
-            system = new JSONObject().put("role", "system").put("content", asset("brain/prompt.txt").replace("{me}", me()));
+            system = asset("brain/prompt.txt").replace("{me}", me());
             router = new JSONObject().put("role", "system").put("content", asset("brain/route.txt"));
             tools = new JSONArray(asset("brain/tools.json"));
         }
@@ -188,21 +191,27 @@ final class Mind {
     /** First which action (it has to pick one, "talk" included); only then, for talk, her words. */
     private Answer turn(String words, boolean note, boolean only, long[] took) throws Exception {
         JSONObject you = new JSONObject().put("role", "user").put("content", words);
-        JSONObject msg = complete(new JSONObject().put("id_slot", 0).put("messages", new JSONArray().put(router).put(you)).put("tools", tools)
+        // "my grandma passed away" asks for nothing: it took that for something she can't do
+        boolean grave = Style.grave(words);
+        JSONObject msg = grave ? new JSONObject() : complete(new JSONObject().put("id_slot", 0).put("messages", new JSONArray().put(router).put(you)).put("tools", tools)
                 .put("tool_choice", "required").put("parallel_tool_calls", false).put("max_tokens", 90).put("temperature", 0), took);
         JSONArray calls = msg.optJSONArray("tool_calls");
         if (calls != null && calls.length() > 0) {
             JSONObject f = calls.getJSONObject(0).getJSONObject("function");
             Move move = Picked.move(f.getString("name"), map(new JSONObject(f.optString("arguments", "{}"))), words);
-            if (move != null && !move.tool.equals("chat")) return new Answer(move, null, null);
+            // "I'm so tired of laundry" neither, so with Hermes there it may answer
+            if (move != null && !move.tool.equals("chat") && !(only && move.tool.equals("not_yet") && !Picked.cant(move.str("what")))) return new Answer(move, null, null);
         }
         if (only) return new Answer(null, null, null);
         if (SystemClock.elapsedRealtime() - lastTurn > KEEP_MS) history.clear();
-        JSONArray m = new JSONArray().put(system);
+        // something sad stays sad for as long as you talk about it
+        calm = grave || calm && note && !history.isEmpty();
+        JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", system.replace("{style}", Style.forPhone(Manner.now(app), calm))));
         if (note) for (JSONObject h : history) m.put(h);
-        msg = complete(new JSONObject().put("id_slot", 1).put("messages", m.put(you)).put("max_tokens", 90).put("temperature", 0.7).put("top_p", 0.9), took);
+        // the first answer to it is not left to a model this small
+        msg = grave ? new JSONObject().put("content", Style.kind(words)) : complete(new JSONObject().put("id_slot", 1).put("messages", m.put(you)).put("max_tokens", 90).put("temperature", 0.7).put("top_p", 0.9), took);
         String text = msg.isNull("content") ? "" : msg.optString("content").replaceAll("(?s)<think>.*?</think>|</?think>", "").replaceAll("[*_#`]", "").strip();
-        text = short_(text);
+        if (!grave) text = short_(text);
         if (text.isEmpty()) return new Answer(null, null, "no words");
         if (note) {
             history.add(you);

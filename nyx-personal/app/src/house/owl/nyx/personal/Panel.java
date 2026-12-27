@@ -187,7 +187,14 @@ final class Panel extends FrameLayout implements Hands.Ui {
         sheet.setPadding(0, 0, dp(16), 0);
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(face, new LinearLayout.LayoutParams(dp(132), dp(132)));
+        float her = Comfort.HER[Comfort.her(c)];
+        top.addView(face, new LinearLayout.LayoutParams((int) (dp(132) * her), (int) (dp(132) * her)));
+        if (her == 0) {
+            face.setVisibility(GONE);
+            LinearLayout.LayoutParams mic = new LinearLayout.LayoutParams(dp(48), dp(48));
+            mic.leftMargin = dp(12);
+            top.addView(k.round(c, R.drawable.ui_mic, "Talk to Nyx", face::callOnClick), mic);
+        }
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(8), dp(12), 0, dp(12));
@@ -256,7 +263,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         state.setVisibility(INVISIBLE);
         top.addView(state);
         talk.addView(top, new LinearLayout.LayoutParams(-1, -2));
-        talk.addView(face, new LinearLayout.LayoutParams(dp(260), dp(260)));
+        talk.addView(face, new LinearLayout.LayoutParams((int) (dp(260) * Comfort.HER[Comfort.her(c)]), (int) (dp(260) * Comfort.HER[Comfort.her(c)])));
+        if (Comfort.her(c) == 3) face.setVisibility(GONE);
         scroll = new ScrollView(c);
         scroll.setVerticalFadingEdgeEnabled(true);
         LinearLayout words = new LinearLayout(c);
@@ -313,7 +321,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
     private void size() {
         if (today == null) return;
         int small = getHeight() > 0 && getHeight() < dp(560) ? 96 : 0;
-        int want = dp(small > 0 ? small : keys ? 96 : past.getChildCount() == 0 && line.length() + card.getChildCount() * 60 < 90 ? 260 : 150);
+        if (Comfort.her(getContext()) == 3) return;
+        int want = (int) (Comfort.HER[Comfort.her(getContext())] * dp(small > 0 ? small : keys ? 96 : past.getChildCount() == 0 && line.length() + card.getChildCount() * 60 < 90 ? 260 : 150));
         ViewGroup.LayoutParams p = face.getLayoutParams();
         if (p.height == want) return;
         p.width = p.height = want;

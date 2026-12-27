@@ -100,7 +100,13 @@ public final class HomeActivity extends Activity implements Panel.Host {
         ring.setBackground(Skin.box(this, k.card(), k.line(), 40));
         ring.setClipToOutline(true);
         small = new Face(this);
-        ring.addView(small, new FrameLayout.LayoutParams(-1, -1));
+        if (Comfort.her(this) < 3) ring.addView(small, new FrameLayout.LayoutParams(-1, -1));
+        else {
+            android.widget.ImageView mic = new android.widget.ImageView(this);
+            mic.setImageResource(R.drawable.ui_mic);
+            mic.setImageTintList(android.content.res.ColorStateList.valueOf(k.accent()));
+            ring.addView(mic, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+        }
         Skin.button(ring, "Talk to Nyx", () -> panel.start(android.os.SystemClock.elapsedRealtime()));
         small.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         head.addView(ring, new LinearLayout.LayoutParams(dp(72), dp(72)));

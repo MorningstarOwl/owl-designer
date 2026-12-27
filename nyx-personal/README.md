@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.14.0)
+## The app itself (0.15.2)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -36,6 +36,37 @@ the side button, "Hey Nyx", the locked phone, the casting card and a timer all w
 search, Stop with a slow made-up Hermes, writing only, the email page, and TalkBack with real touches. On the S25 the same day, by its owner:
 the search, light and dark, "unless silent", the vibration, Stop and "open voice settings" all work. **Not tried yet:** a drive that starts in
 private mode.
+
+## Her personality (0.15.0)
+
+Two styles, picked by the owner from samples: **Flirty** (light, the default) and **Sweet**. `brain/Style.java` has the words of them, `Manner.java`
+keeps the choices on the phone, *Settings > Personality* shows them: the style with an example to read or hear, your name, which pet names (none is
+fine), words she never uses, how much she says, and up to 500 characters of your own.
+
+- **Where it goes:** with every question, to Hermes as `instructions` (it lands after Hermes's own character, so nothing changes there) and to the
+  small model in place of `{style}` in `prompt.txt`. A line of description hardly changed Qwen4's tone; example lines, placed last, do.
+- **When something is wrong** (`Style.grave`: a hospital, a death, fear, bad news) no style goes along at all, nor pet names or your own words, for as
+  long as that talk goes on. It is a rule, because a model told not to flirt then still said "darling". It knows a list of words, so it can miss some;
+  the styles also tell the model to drop the tone by itself.
+- **By voice** (`StyleWords`, `tests/style.tsv`): "be sweet today" lasts until midnight, "always be sweet" is the setting, "be yourself again" goes
+  back; "call me Captain", "don't call me gorgeous". Not while the phone is locked, and not in the car.
+- **Her ready lines** (the time, the rundown's first words, her looks) follow the style too. Emails have their own instructions and never do.
+- **Her size:** *Look* has large, medium, small and hidden; hidden leaves her words and a microphone button.
+
+Tests: `tests/style-exam.sh` (63 of 63), `./test.sh tests/style.tsv` (26 of 26). Qwen4 answered 31 made-up questions in the two styles and with bad news,
+five more through Hermes. She still now and then guesses something about your day ("a whole weekend of work"), though she is told not to. On the
+emulator: the pages, light and dark, large text, the voice commands, what is sent, the four sizes.
+
+0.15.0 on the S25 (2026-12-26): the small model stayed calm with bad news, but it sorts what you say before anybody answers, and "my grandma passed
+away this morning" came out as something she can't do yet: "I can't do that one yet." Since 0.15.1 bad news skips the sorting, and with Hermes there a
+plain statement goes to it. The small model also made up something about the morning; it is now told not to. `--es judge '...' --es style sweet` asks it
+silently in either style.
+
+0.15.1 on the S25, silently: bad news and plain statements go to Hermes. The small model by itself (phone locked, or no Hermes) said "She is gone now."
+to the same sentence, so since 0.15.2 its first answer to bad news is a fixed line (`Style.kind`; the emergency numbers in it are those of the US). It
+also took "I just made myself a cup of tea" for "play music", which now needs a word about sound. In both styles it is simpler than Qwen4, often repeats
+its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. Its owner
+tried it the same evening and found it good.
 
 ## Phase 1: the assistant
 

@@ -37,6 +37,13 @@ final class Comfort {
         return Math.max(0, Math.min(ANSWERS.length - 1, prefs(c).getInt("answers", 0)));
     }
 
+    /** How large she is, times the usual; 0 for not there at all. */
+    static final float[] HER = {1, .75f, .5f, 0};
+
+    static int her(Context c) {
+        return Math.max(0, Math.min(HER.length - 1, prefs(c).getInt("her", 0)));
+    }
+
     static boolean contrast(Context c) {
         return prefs(c).getBoolean("contrast", false);
     }
@@ -57,7 +64,7 @@ final class Comfort {
 
     /** What a screen was made with; when this has changed, it has to be made again. */
     static String stamp(Context c) {
-        return light(c) + size(c) + answers(c) + contrast(c) + still(c) + Face.look(c);
+        return light(c) + size(c) + answers(c) + contrast(c) + still(c) + her(c) + Face.look(c);
     }
 
     /** Only what differs from the phone; null when nothing does. */

@@ -43,6 +43,7 @@ import house.owl.nyx.brain.HouseWords;
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.PhoneRules;
 import house.owl.nyx.brain.Say;
+import house.owl.nyx.brain.Style;
 
 /**
  * Does what was asked, within the proposal's safety rules: harmless things at once, a call or directions after three
@@ -224,6 +225,8 @@ final class Hands {
                 case "rundown" -> rundown(m, heard);
                 case "wrong" -> ui.say(Mistakes.keep(c) ? "Sorry about that. I wrote it down on this phone, in my settings." : "I don't remember what I last did, so I can't note it down.");
                 case "look" -> look(m.str("which"));
+                case "style" -> style(m);
+                case "callme" -> callme(m);
                 case "settings" -> ui.open(SettingsActivity.open(c, m.str("page")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here are " + SettingsActivity.name(m.str("page")).replaceFirst("^(?!my )", "the ") + ".");
                 case "wake" -> wake(m.str("mode"), heard);
                 case "contact" -> folks.contact(m.str("who"), m.str("what"));
@@ -288,11 +291,39 @@ final class Hands {
     private void look(String which) {
         String now = Face.look(c), next = which != null ? which : now.equals(Face.GOTH) ? Face.NYX : Face.GOTH;
         if (next.equals(now)) {
-            ui.say("I'm already wearing it. Good taste, though.");
+            ui.say(Style.wearing(Manner.now(c)));
             return;
         }
         Face.look(c, next);
-        ui.say(next.equals(Face.GOTH) ? "Black velvet and lace. What do you think?" : "Back to pink, white and blue. Miss me?");
+        ui.say(Style.look(Manner.now(c), next.equals(Face.GOTH)));
+    }
+
+    /** "Be sweet today" goes until midnight, "always be sweet" is the setting. */
+    private void style(Move m) {
+        String set = m.str("set");
+        if (set == null) Manner.today(c, null);
+        else if (Boolean.TRUE.equals(m.args.get("always"))) Manner.always(c, set);
+        else Manner.today(c, set.equals(Manner.always(c)) ? null : set);
+        Hermes.forget();                    // or she would go on in the tone of what she said before
+        boolean flirty = Manner.now(c).flirty(), today = Manner.today(c) != null;
+        ui.say(set == null ? flirty ? "Back to my usual self. Missed the teasing?" : "Back to my usual self." : (flirty ? "Mm, I can do that." : "Of course. Sweet it is") + (today ? flirty ? " Until midnight, that is." : ", until midnight." : flirty ? "" : "."));
+    }
+
+    private void callme(Move m) {
+        String name = m.str("name"), drop = m.str("drop");
+        if (name != null) {
+            Manner.write(c, "name", name, Style.NAME);
+            ui.say("Okay, " + Manner.now(c).name() + " it is.");
+        } else if (drop.equals("*")) {
+            for (String s : Style.PETS) Manner.pet(c, s, false);
+            ui.say("Okay, no more pet names.");
+        } else {
+            if (drop.equalsIgnoreCase(Manner.now(c).name())) Manner.write(c, "name", null, Style.NAME);
+            Manner.pet(c, drop, false);
+            Manner.no(c, drop);
+            ui.say("Okay, I won't call you that again.");
+        }
+        Hermes.forget();
     }
 
     /** "Listen for your name". Only while the battery allows it: that is the deal until its cost is measured. */
@@ -389,7 +420,7 @@ final class Hands {
         else if (locked) {
             if (HermesWords.direct(heard)) ui.unlock(heard);
             else ui.think(heard, false);
-        } else if (HermesWords.direct(heard) || Hermes.talking()) hermes(heard);
+        } else if (HermesWords.direct(heard) || Hermes.talking() || Style.grave(heard)) hermes(heard);
         else ui.think(heard, true);
     }
 
@@ -511,8 +542,12 @@ final class Hands {
 
     // ------------------------------------------------------------------ the time, the battery
 
-    private static String time(boolean date) {
-        if (!date) return pick("It's %s.", "It's %s, sweetie.", "Right now? %s.").formatted(Say.clock(LocalTime.now()));
+    private String time(boolean date) {
+        if (!date) {
+            // a pet name only if you like them, and only one you chose
+            Style.Choice how = Manner.now(c);
+            return (how.flirty() && !how.pets().isEmpty() ? pick("It's %s.", "It's %s, " + pick(how.pets().toArray(String[]::new)) + ".", "Right now? %s.", "It's %s.") : pick("It's %s.", "It's %s right now.")).formatted(Say.clock(LocalTime.now()));
+        }
         return "It's " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)) + ".";
     }
 
@@ -554,7 +589,7 @@ final class Hands {
             case "set" -> setAlarm(m);
             case "need_time" -> ui.listenFor("What time?", a -> run("set an alarm for " + a));
             case "snooze" -> {
-                if (clock(new Intent(AlarmClock.ACTION_SNOOZE_ALARM))) ui.say("Snoozing. Five more minutes of you, then.");
+                if (clock(new Intent(AlarmClock.ACTION_SNOOZE_ALARM))) ui.say(Style.snooze(Manner.now(c)));
             }
             case "list" -> {
                 AlarmManager.AlarmClockInfo next = c.getSystemService(AlarmManager.class).getNextAlarmClock();
