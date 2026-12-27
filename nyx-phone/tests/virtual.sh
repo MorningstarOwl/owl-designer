@@ -21,5 +21,5 @@ hold_down() { adb shell "end=\$((\$(date +%s)+$1)); while [ \$(date +%s) -lt \$e
 FAILED=0
 ok() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', wanted '$3'"; FAILED=$((FAILED+1)); fi; }
 yes() { if "${@:2}"; then echo "ok   $1"; else echo "FAIL $1"; FAILED=$((FAILED+1)); fi; }
-clear_all() { timers hush >/dev/null; for i in $(timers "" | python3 -c 'import json,sys; print(*[i["id"] for i in json.load(sys.stdin)["timers"]["items"]])'); do timers "remove $i" >/dev/null; done; adb logcat -c; }
+clear_all() { [ -n "${KEEP:-}" ] && log | sed "/beginning of/d" >>"$KEEP"; timers hush >/dev/null; for i in $(timers "" | python3 -c 'import json,sys; print(*[i["id"] for i in json.load(sys.stdin)["timers"]["items"]])'); do timers "remove $i" >/dev/null; done; adb logcat -c; }
 tap_bell() { local wh; wh=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input tap $((${wh%x*} * $1 / 4)) $((${wh#*x} * 3 / 4)); }  # 1 Snooze, 3 Stop

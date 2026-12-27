@@ -258,7 +258,7 @@ public final class Bell {
                 Log.w(TAG, "no alarm screen", e);        // it still rings, and the notification opens it
             }
             main.postDelayed(this::unanswered, RING_MS);
-            main.postDelayed(() -> house.owl.nyx.NyxService.revive(this), 1000);
+            main.postDelayed(this::revive, 1000);
             return START_REDELIVER_INTENT;
         }
 
@@ -278,6 +278,12 @@ public final class Bell {
             Vibrator v = getSystemService(Vibrator.class);
             if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 300, 150, 300, 150, 300}, -1));
             main.postDelayed(this::buzz, 12_000);
+        }
+
+        /** Again and again: after a few crashes in a row Android itself waits longer and longer to restart her. */
+        private void revive() {
+            house.owl.nyx.NyxService.revive(this);
+            main.postDelayed(this::revive, 10_000);
         }
 
         private void unanswered() {

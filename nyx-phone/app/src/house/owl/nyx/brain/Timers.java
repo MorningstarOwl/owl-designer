@@ -577,7 +577,11 @@ public final class Timers {
         if (!it.sounding) return;
         it.at = System.currentTimeMillis() + STILL_RINGING_MS;
         arm(it);
-        Bell.stillFine(ctx, it.id);
+        if (rang != it || sounds()) Bell.stillFine(ctx, it.id);
+    }
+
+    private boolean sounds() {
+        return sound != null || chime != null;
     }
 
     private long snoozeMs() {
@@ -586,7 +590,8 @@ public final class Timers {
 
     private synchronized void ring(Item it) {
         if (rang != null && rang.snooze) snooze();       // a timer or another alarm comes on top: this one waits
-        else hush();
+        else if (rang != null) hush();
+        else silence(false);                             // never hush() here: with nothing of hers ringing, that stops the spare bell
         rang = it;
         Lines lines = Lines.get(ctx);
         String text;
@@ -632,7 +637,7 @@ public final class Timers {
 
     /** She's ringing: the spare bell waits, and stops if it had begun. */
     private synchronized void pulse(Item it) {
-        if (rang != it || !it.sounding) return;
+        if (rang != it || !it.sounding || !sounds()) return;     // no sound of her own by then: the bell's turn
         Bell.stillFine(ctx, it.id);
         Bell.yield(ctx);
     }

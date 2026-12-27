@@ -45,6 +45,7 @@ t_down() {        # she can't come back at all: the bell rings, then she returns
     yes "with its own screen" test "$(adb shell dumpsys activity activities | grep -c 'topResumedActivity.*Bell.Screen')" -ge 1
     ok "it's really playing" "$(sounding)" 1; wait
     yes "she takes over once she's back" until_log "bell off" 45; sleep 1; ok "one sound, not two" "$(sounding)" 1
+    sleep 13; ok "and she keeps ringing" "$(sounding) $(timers "" | grep -c "\"ringing\": true")" "1 1"
     until_up; clear_all; sleep 1; ok "quiet after Stop" "$(sounding)" 0
 }
 t_stop() {        # Stop on the bell while she's down: it stays stopped when she's back
@@ -86,8 +87,9 @@ i=json.load(sys.stdin)["timers"]["items"]; print(len(i)==1 and 23.8*3600 < i[0][
     clear_all
 }
 t_doze() {        # screen off, on battery, Android's deepest sleep: still on time, hers and the bell's
-    clear_all; timers "in 12" >/dev/null; adb shell "dumpsys battery unplug; input keyevent 223; sleep 1; dumpsys deviceidle force-idle" >/dev/null
+    clear_all; adb shell "dumpsys battery unplug; input keyevent 223; sleep 1; dumpsys deviceidle force-idle" >/dev/null
     ok "asleep" "$(adb shell dumpsys deviceidle get deep | tr -d '\r')" IDLE
+    timers "in 5" >/dev/null      # after it: with an alarm this near, Android would not go that deep
     yes "rings in deep sleep" until_log "went off" 14; yes "with sound" until_log "built-in sound on" 5; clear_all
     adb shell dumpsys deviceidle force-idle >/dev/null; timers "in 3" >/dev/null; hold_down 30; yes "so does the bell" until_log "bell on" 40
     adb shell "dumpsys deviceidle unforce; dumpsys battery reset; input keyevent 224" >/dev/null; wait; until_up; sleep 7; clear_all
