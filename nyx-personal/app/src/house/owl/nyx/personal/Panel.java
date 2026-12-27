@@ -17,7 +17,6 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -101,7 +100,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     private boolean talking, keys;
 
     Panel(Context c, Host h) {
-        this(c, h, Skin.PANEL, null);
+        this(c, h, Skin.panel(c), null);
     }
 
     Panel(Context c, Host h, Skin skin, View today) {
@@ -130,7 +129,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
             }
         });
         heard = text(14, k.quiet());
-        line = text(18, k.ink());
+        line = text(today == null && Comfort.answers(c) == 0 ? 18 : Comfort.ANSWERS[Comfort.answers(c)], k.ink());
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         entry = new LinearLayout(c);
@@ -139,7 +138,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         box.setHint(today == null ? "Ask me anything" : "Ask or type");
         box.setTextSize(17);
         box.setTextColor(k.ink());
-        box.setHintTextColor(today == null ? 0x99FFFFFF : k.quiet());
+        box.setHintTextColor(k.quiet());
         box.setSingleLine();
         box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
         box.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -154,6 +153,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         go.setOnClickListener(v -> {
             if (!box.getText().toString().isBlank()) typed();
             else if (today != null && (ears != null || called != null)) host.dismiss();      // you'd rather not, after all
+            else if (today != null && thinking) halt();
             else face.callOnClick();                                                        // no words yet: say them instead
         });
         box.addTextChangedListener(new android.text.TextWatcher() {
@@ -192,20 +192,26 @@ final class Panel extends FrameLayout implements Hands.Ui {
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(8), dp(12), 0, dp(12));
         words.addView(heard);
-        line.setMaxLines(14);
+        line.setMaxLines(Math.max(3, Math.min(14, (int) (getResources().getDisplayMetrics().heightPixels * .4f / (line.getTextSize() * 1.2f)))));
         line.setMovementMethod(new android.text.method.ScrollingMovementMethod());
         words.addView(line);
         more = text(14, k.accent());
-        more.setText("Open in app");
         more.setGravity(Gravity.BOTTOM);
         more.setMinHeight(dp(40));
         more.setVisibility(GONE);
-        Skin.button(more, "Open in app", this::onward);
         words.addView(more);
         top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         sheet.addView(top);
         card.setPadding(dp(16), 0, 0, 0);
-        sheet.addView(card);
+        // a long card, or a card in large letters, scrolls: her words and the microphone stay where they are
+        ScrollView all = new ScrollView(c) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(getResources().getDisplayMetrics().heightPixels * .42f), MeasureSpec.AT_MOST));
+            }
+        };
+        all.addView(card);
+        sheet.addView(all);
         entry.setPadding(dp(16), 0, 0, dp(14));
         entry.setVisibility(GONE);
         entry.addView(box, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -247,7 +253,6 @@ final class Panel extends FrameLayout implements Hands.Ui {
         state = text(15, k.accent());
         state.setPadding(dp(14), dp(7), dp(14), dp(7));
         state.setBackground(Skin.box(c, 0, k.accent(), 20));
-        state.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         state.setVisibility(INVISIBLE);
         top.addView(state);
         talk.addView(top, new LinearLayout.LayoutParams(-1, -2));
@@ -262,7 +267,6 @@ final class Panel extends FrameLayout implements Hands.Ui {
         words.addView(past, new LinearLayout.LayoutParams(-1, -2));
         yours(heard);
         words.addView(heard, bubble());
-        line.setTextSize(19);
         line.setLineSpacing(0, 1.12f);
         line.setPadding(dp(4), dp(10), dp(4), dp(10));
         line.setTextIsSelectable(true);
@@ -349,7 +353,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     private void keep() {
         if (today == null) return;
         if (asked1 != null && said1 != null) {
-            TextView a = text(17, k.ink()), b = text(17, k.quiet());
+            TextView a = text(17, k.ink()), b = text(17 * Comfort.ANSWERS[Comfort.answers(getContext())] / Comfort.ANSWERS[0], k.quiet());
             a.setText(asked1);
             yours(a);
             b.setText(said1);
@@ -381,7 +385,17 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     private void mood(Face.Mood m) {
         face.set(m);
-        if (state == null) return;
+        if ((m == Face.Mood.LISTEN) != (how == Face.Mood.LISTEN)) Comfort.buzz(this, m == Face.Mood.LISTEN);
+        how = m;
+        if (state == null) {
+            // quick answers come without it
+            removeCallbacks(stoppable);
+            if (stops) foot(null, null);
+            if (m == Face.Mood.THINK || m == Face.Mood.TALK) postDelayed(stoppable, STOP_MS);
+            return;
+        }
+        // a screen reader says that she is thinking; it stays quiet when she listens, for she would hear it, and when she talks
+        state.setAccessibilityLiveRegion(m == Face.Mood.THINK ? ACCESSIBILITY_LIVE_REGION_POLITE : ACCESSIBILITY_LIVE_REGION_NONE);
         String s = switch (m) {
             case LISTEN -> "Listening";
             case THINK -> "Thinking";
@@ -545,16 +559,58 @@ final class Panel extends FrameLayout implements Hands.Ui {
         took(s);
     }
 
+    /** She answers in writing: you typed, or you want her quiet now (Voice). */
+    private boolean written() {
+        return typing || Voice.hushed(getContext());
+    }
+
+    /** What her voice says, a screen reader needn't say too. */
+    private void heardAloud(boolean yes) {
+        line.setAccessibilityLiveRegion(yes ? ACCESSIBILITY_LIVE_REGION_NONE : ACCESSIBILITY_LIVE_REGION_POLITE);
+    }
+
+    private static final long STOP_MS = 500;
+    private Face.Mood how = Face.Mood.REST;
+    /** Under her answer it says "Stop" now. */
+    private boolean stops;
+    private final Runnable stoppable = () -> {
+        foot("Stop", this::halt);
+        stops = true;
+    };
+
+    /** The small words under her answer in the panel over another app; null for none. */
+    private void foot(String s, Runnable r) {
+        if (more == null) return;
+        stops = false;
+        more.setVisibility(s == null ? GONE : VISIBLE);
+        if (s == null) return;
+        more.setText(s);
+        Skin.button(more, s, r);
+    }
+
+    /** Enough of that: no more talking, or no answer after all. */
+    private void halt() {
+        if (Voice.talking()) {
+            Voice.stop();
+            linger();
+        } else if (today == null) quiet();
+        else {
+            stop();
+            line.setText("Okay, I stopped.");
+        }
+    }
+
     private void goes() {
         boolean none = box.getText().toString().isBlank();
         if (today != null) {
             boolean listening = ears != null || called != null;
-            go.setImageResource(!none ? R.drawable.ui_send : listening || Voice.talking() ? R.drawable.ui_stop : R.drawable.ui_mic);
+            go.setImageResource(!none ? R.drawable.ui_send : listening || thinking || Voice.talking() ? R.drawable.ui_stop : R.drawable.ui_mic);
             go.setColorFilter(k.on());
-            go.setContentDescription(!none ? "Send" : listening ? "Stop listening" : Voice.talking() ? "Stop talking" : "Talk to Nyx");
+            go.setContentDescription(!none ? "Send" : listening ? "Stop listening" : thinking ? "Stop thinking" : Voice.talking() ? "Stop talking" : "Talk to Nyx");
             return;
         }
-        go.setImageResource(none ? R.drawable.bar_mic_dark : R.drawable.bar_send);
+        go.setImageResource(none ? R.drawable.ui_mic : R.drawable.ui_send);
+        go.setColorFilter(k.on());
         go.setContentDescription(none ? "Talk instead" : "Send");
     }
 
@@ -612,7 +668,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         Cast.aside(getContext(), true);
         audio.requestAudioFocus(focus);
         awake.acquire(120_000);
-        Voice.warm(getContext());
+        if (!written()) Voice.warm(getContext());
         if (Mind.get(getContext()).there()) Mind.get(getContext()).warm();
     }
 
@@ -761,7 +817,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         answerTo = answer;
         audio.requestAudioFocus(focus);
         awake.acquire(120_000);
-        Voice.warm(getContext());
+        if (!written()) Voice.warm(getContext());
         took(words);
     }
 
@@ -780,7 +836,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     private void clear() {
         keep();
-        if (more != null) more.setVisibility(GONE);
+        foot(null, null);
         asked++;
         hands.hangUp();
         offering = false;
@@ -939,9 +995,10 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     private void ready() {
         Journal.put(getContext(), "listening", "ms_after_panel", SystemClock.elapsedRealtime() - shownAt);
-        performHapticFeedback(HapticFeedbackConstants.CONFIRM);
         mood(Face.Mood.LISTEN);
-        if (answerTo == null) line.setText("I'm listening…");
+        if (answerTo != null) return;
+        heardAloud(true);
+        line.setText("I'm listening…");
     }
 
     private void partial(Bundle b) {
@@ -1035,9 +1092,10 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     private void speak(String s, Runnable next) {
         removeCallbacks(away);
-        if (more != null) more.setVisibility(GONE);
+        foot(null, null);
         Runnable then = next == null && today != null ? this::rest : next;
-        if (typing) {
+        heardAloud(!written());
+        if (written()) {
             line.setText(written.isEmpty() ? s : written + "\n\n" + s);
             shown(line.getText().toString());
             line.scrollTo(0, 0);
@@ -1062,8 +1120,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         audio.abandonAudioFocusRequest(focus);
         mood(Face.Mood.REST);
         removeCallbacks(away);
-        if (host.app() && card.getChildCount() == 0 && heard.length() > 0) more.setVisibility(VISIBLE);
-        postDelayed(away, typing ? reading() : LINGER_MS);
+        if (host.app() && card.getChildCount() == 0 && heard.length() > 0) foot("Open in app", this::onward);
+        postDelayed(away, written() ? reading() : LINGER_MS);
     }
 
     /** Long enough to read what she wrote. */
@@ -1084,7 +1142,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         card.removeAllViews();
         int mine = ++asked;
         speak(s, () -> {
-            if (typing || today != null) written = line.getText().toString();
+            if (written() || today != null) written = line.getText().toString();
             if (mine == asked && isAttachedToWindow()) then.run();
         });
     }
@@ -1145,9 +1203,9 @@ final class Panel extends FrameLayout implements Hands.Ui {
         speak(s, () -> {
             linger();
             if (today != null) return;
-            if (host.app()) more.setVisibility(VISIBLE);         // its small print is all there is on the card
+            if (host.app()) foot("Open in app", this::onward);   // its small print is all there is on the card
             removeCallbacks(away);
-            postDelayed(away, typing ? reading() : 2 * LINGER_MS);
+            postDelayed(away, written() ? reading() : 2 * LINGER_MS);
         });
     }
 
@@ -1160,6 +1218,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     public int wait(String s) {
         card.removeAllViews();
         removeCallbacks(away);
+        heardAloud(false);
         line.setText(s);
         mood(Face.Mood.THINK);
         return ++asked;
@@ -1226,7 +1285,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     @Override
     public void open(Intent i, String s) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (s != null && !typing) Voice.say(getContext(), s, doneAt, () -> audio.abandonAudioFocusRequest(focus));
+        if (s != null && !written()) Voice.say(getContext(), s, doneAt, () -> audio.abandonAudioFocusRequest(focus));
         else audio.abandonAudioFocusRequest(focus);
         if (today != null) {
             WakeService.letGo();
@@ -1287,9 +1346,9 @@ final class Panel extends FrameLayout implements Hands.Ui {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextColor(main ? k.on() : k.ink());
-        b.setBackground(Skin.box(getContext(), main ? k.accent() : k.card(), main || today == null ? 0 : k.line(), 22));
+        b.setBackground(Skin.box(getContext(), main ? k.accent() : k.card(), main || today == null && !Comfort.contrast(getContext()) ? 0 : k.line(), 22));
         b.setOnClickListener(v -> r.run());
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, label.contains("\n") || label.length() > 34 ? -2 : dp(46));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         b.setMinimumHeight(dp(46));
         p.bottomMargin = dp(8);
         card.addView(b, p);

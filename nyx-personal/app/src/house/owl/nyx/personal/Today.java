@@ -112,6 +112,13 @@ final class Today {
         return out.size() > MOST ? new ArrayList<>(out.subList(0, MOST)) : out;
     }
 
+    /** What is in her way right now, also when you put its card away; null when all is well. */
+    static Card trouble(Context c) {
+        List<Card> one = new ArrayList<>();
+        problem(c, one);
+        return one.isEmpty() ? null : one.get(0);
+    }
+
     /** One at a time: the one that is most in her way. */
     private static void problem(Context c, List<Card> out) {
         String day = LocalDate.now().toString();

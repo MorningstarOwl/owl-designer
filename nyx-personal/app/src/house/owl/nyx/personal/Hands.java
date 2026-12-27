@@ -217,6 +217,7 @@ final class Hands {
                 case "rundown" -> rundown(m, heard);
                 case "wrong" -> ui.say(Mistakes.keep(c) ? "Sorry about that. I wrote it down on this phone, in my settings." : "I don't remember what I last did, so I can't note it down.");
                 case "look" -> look(m.str("which"));
+                case "settings" -> ui.open(SettingsActivity.open(c, m.str("page")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here are " + SettingsActivity.name(m.str("page")).replaceFirst("^(?!my )", "the ") + ".");
                 case "wake" -> wake(m.str("mode"), heard);
                 case "contact" -> folks.contact(m.str("who"), m.str("what"));
                 case "learn" -> {

@@ -15,12 +15,26 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-/** The colours of her own screens: they go with the look you picked, and with the phone's light or dark mode. */
+/** The colours of her own screens: they go with the look you picked, and with light or dark (Comfort). */
 record Skin(int top, int bottom, int ink, int quiet, int card, int line, int accent, int on, boolean dark) {
-    /** The small panel over other apps is always dark: it can't know what is behind it. */
+    /** The small panel over other apps, dark: a little of the app behind it shines through. */
     static final Skin PANEL = new Skin(0xFA35284F, 0xFA1F1830, 0xFFFFFFFF, 0xB3FFFFFF, 0x33FFFFFF, 0x66F39AC7, 0xFFF7A9CF, 0xFF2B1B33, true);
 
     static Skin of(Context c) {
+        Skin k = plain(c);
+        if (!Comfort.contrast(c)) return k;
+        // words as clear as they get, edges you can see, and nothing behind them but one colour
+        return k.dark ? new Skin(0xFF000000, 0xFF000000, 0xFFFFFFFF, 0xFFF0EAF5, 0xFF17111F, 0xFFB9A9CC, k.accent, k.on, true)
+                : new Skin(0xFFFFFFFF, 0xFFFFFFFF, 0xFF000000, 0xFF2E2536, 0xFFFFFFFF, 0xFF6A5878, k.accent == 0xFFB52E74 ? 0xFF8E1455 : 0xFF5D1A85, k.on, false);
+    }
+
+    /** For the panel over another app. */
+    static Skin panel(Context c) {
+        Skin k = of(c);
+        return k.dark && !Comfort.contrast(c) && !Face.look(c).equals(Face.GOTH) ? PANEL : k;
+    }
+
+    private static Skin plain(Context c) {
         boolean dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         if (Face.look(c).equals(Face.GOTH)) return dark ? new Skin(0xFF251A2B, 0xFF0F0A13, 0xFFF6EEF8, 0xFFBFAFC6, 0xFF2A1D31, 0xFF4A3358, 0xFFD98BFF, 0xFF22102B, true)
                 : new Skin(0xFFF6F0F8, 0xFFE9DFF0, 0xFF251A2B, 0xFF625069, 0xFFFFFFFF, 0xFFDCCDE4, 0xFF7A2FA6, 0xFFFFFFFF, false);

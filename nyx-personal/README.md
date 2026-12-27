@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.12.0)
+## The app itself (0.13.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -13,15 +13,29 @@ the widgets still bring up the small panel; "Open in app" under an answer goes o
   clock tells nobody about its timers, so only those she set are there, and one stopped in the clock stays until its time is up.
 - **Talking** is the same `Panel` as over other apps, filling the screen: she is large while you talk, what was said stays above (in memory only),
   and nothing goes away by itself. Typed questions are answered in writing.
-- **Settings** hold everything else. *Setup and connections* (`ConnectActivity`) is the old numbered page: each item says Working, Not set up or
+- **Settings** (`SettingsActivity`) have a row for each page and a box that finds a setting by its name or by another word for it. The pages are in
+  `OptionsActivity`: look, text and display, voice, "Hey Nyx", rundown, cards, car, and the two lists for you to read. "Open voice settings" works
+  too (`SettingWords`, `tests/settings.tsv`); Wi-Fi, display and sound settings stay the phone's, unless you say "your". *Setup and connections* (`ConnectActivity`) is the old numbered page: each item says Working, Not set up or
   Needs attention (`Health.java`). *What she can do* has examples that go in the box.
 - **Weather** in the header is what the last rundown said, for three hours; opening the app sends nothing.
+- **How it looks to you** (`Comfort.java`): light or dark (or as the phone), text size on top of the phone's, larger answers, more contrast, less
+  movement, a tick when she starts and stops listening. It goes for every window of hers, the small panel too, by overriding the configuration.
+- **Voice**: out loud, out loud unless the phone is silent (headphones count as out loud), or in writing only. The car always speaks. How fast she
+  speaks can't be set: that number is inside `Tts`, which is the bedroom app's.
+- **Stop** is there while she thinks or talks: under her words in the panel, on the round button in the app.
+- **Screen readers**: every button has a name, choices say whether they are on, and the reader stays on the row you changed. It says "Thinking", but
+  not "Listening": she would hear it.
 - `Skin` has the colours: her two looks, light and dark. The manifest keeps the name `.SetupActivity` for the way in, so icons already on a home
   screen stay.
 
 Tried on an Android 14 emulator with made-up people, 2026-12-26: both looks, light and dark, large text, typing, listening, locked and unlocked,
 a refused connection, no microphone permission. Her voice doesn't run on the emulator. On the S25 the same day, by its owner: talking in the app,
 the side button, "Hey Nyx", the locked phone, the casting card and a timer all work.
+
+0.13.0, same emulator and day: every settings page, light and dark, the largest text on top of the phone's own large text, more contrast, the
+search, Stop with a slow made-up Hermes, writing only, the email page, and TalkBack with real touches. On the S25 the same day, by its owner:
+the search, light and dark, "unless silent", the vibration, Stop and "open voice settings" all work. **Not tried yet:** a drive that starts in
+private mode.
 
 ## Phase 1: the assistant
 

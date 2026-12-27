@@ -20,9 +20,15 @@ public final class SessionService extends VoiceInteractionSessionService {
     /** Small Nyx over whatever app is open, or over the lock screen. */
     static final class Session extends VoiceInteractionSession implements Panel.Host {
         private Panel panel;
+        private String made;
 
         Session(Context c) {
             super(c);
+        }
+
+        private String stamp() {
+            android.content.res.Configuration c = getContext().getResources().getConfiguration();
+            return Comfort.stamp(getContext()) + (c.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) + " " + c.fontScale;
         }
 
         @Override
@@ -30,7 +36,8 @@ public final class SessionService extends VoiceInteractionSessionService {
             getWindow().getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             getWindow().getWindow().setDecorFitsSystemWindows(false);
             getWindow().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            return panel = new Panel(getContext(), this);
+            made = stamp();
+            return panel = new Panel(Comfort.dress(getContext()), this);
         }
 
         @Override
@@ -43,6 +50,7 @@ public final class SessionService extends VoiceInteractionSessionService {
         @Override
         public void onShow(Bundle args, int flags) {
             super.onShow(args, flags);
+            if (!stamp().equals(made)) setContentView(onCreateContentView());      // your choices, or the phone's light or dark, since last time
             String words = args == null ? null : args.getString("words"), tell = args == null ? null : args.getString("tell");
             String how = args == null ? null : args.getString("how");
             if (tell != null) panel.told(tell);

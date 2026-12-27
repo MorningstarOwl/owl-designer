@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail and her own Hermes, nothing else; casting goes to the owl nodes in the house. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.personal"
-    android:versionCode="21" android:versionName="0.12.3">
+    android:versionCode="22" android:versionName="0.13.0">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -57,6 +57,7 @@
             </intent-filter>
         </activity-alias>
         <activity android:name=".SettingsActivity" android:exported="true" android:label="Nyx settings" />
+        <activity android:name=".OptionsActivity" android:exported="false" android:label="Nyx settings" />
         <activity android:name=".ConnectActivity" android:exported="false" android:label="Setup and connections" />
         <activity android:name=".HelpActivity" android:exported="false" android:label="What she can do" />
         <activity android:name=".ModelsActivity" android:exported="false" android:label="Her model" />
@@ -71,7 +72,7 @@
         <activity android:name=".DoorActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".DraftActivity" android:exported="false" android:label="Your email" android:excludeFromRecents="true" android:taskAffinity=""
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" />
         <activity android:name=".CastActivity" android:exported="false" android:label="Cast" android:launchMode="singleTop" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.DeviceDefault.Dialog" />
         <service android:name=".CastService" android:exported="false" android:foregroundServiceType="mediaProjection" />

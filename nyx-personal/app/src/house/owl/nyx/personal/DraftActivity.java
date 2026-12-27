@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -37,6 +36,8 @@ public final class DraftActivity extends Activity {
         return new Intent(c, DraftActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
     }
 
+    private Skin k;
+
     static boolean open() {
         return now != null && !now.isFinishing() && !now.busy;
     }
@@ -62,8 +63,16 @@ public final class DraftActivity extends Activity {
     }
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        Comfort.dress(this, base);
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
+        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         super.onCreate(b);
+        k = Skin.of(this);
         d = next;
         next = null;
         if (d == null) {                                  // Android threw the app out of memory, and the draft with it
@@ -74,32 +83,31 @@ public final class DraftActivity extends Activity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackgroundColor(0xFF1F1830);
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.VERTICAL);
         in.setPadding(dp(20), dp(16), dp(20), dp(16));
-        in.addView(text(22, 0xFFF7A9CF, "Your email"));
-        in.addView(text(16, 0xFFFFFFFF, "To: " + d.name + "\n" + d.to));
-        in.addView(text(14, 0xB3FFFFFF, "From: " + d.account));
-        if (d.note != null) in.addView(text(15, 0xFFFFC66E, d.note));
-        in.addView(text(13, 0xB3FFFFFF, "Subject"));
+        in.addView(text(22, k.accent(), "Your email"));
+        in.addView(text(16, k.ink(), "To: " + d.name + "\n" + d.to));
+        in.addView(text(14, k.quiet(), "From: " + d.account));
+        if (d.note != null) in.addView(text(15, k.accent(), d.note));
+        in.addView(text(13, k.quiet(), "Subject"));
         subject = field(false);
         in.addView(subject);
-        in.addView(text(13, 0xB3FFFFFF, "Message"));
+        in.addView(text(13, k.quiet(), "Message"));
         body = field(true);
         in.addView(body);
-        in.addView(text(13, 0xB3FFFFFF, "Change anything you like, or hold the side button and say how, like “make it shorter”."));
+        in.addView(text(13, k.quiet(), "Change anything you like, or hold the side button and say how, like “make it shorter”."));
         ScrollView s = new ScrollView(this);
         s.setFillViewport(true);
         s.addView(in);
         l.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
-        status = text(15, 0xFFFFC66E, "");
+        status = text(15, k.accent(), "");
         status.setPadding(dp(20), dp(6), dp(20), 0);
         l.addView(status);
         LinearLayout row = new LinearLayout(this);
         row.setPadding(dp(16), dp(8), dp(16), dp(12));
-        row.addView(button("Throw away", 0x33FFFFFF, 0xFFFFFFFF, this::ask), new LinearLayout.LayoutParams(0, dp(50), 1));
-        send = button("Send", 0xFFF7A9CF, 0xFF2B1B33, this::send);
+        row.addView(button("Throw away", k.card(), k.ink(), this::ask), new LinearLayout.LayoutParams(0, dp(50), 1));
+        send = button("Send", k.accent(), k.on(), this::send);
         send.setFilterTouchesWhenObscured(true);          // no tap through something another app draws over it
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(50), 1);
         p.leftMargin = dp(12);
@@ -111,6 +119,7 @@ public final class DraftActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
         setContentView(l);
+        k.window(this);
         show();
     }
 
@@ -180,15 +189,12 @@ public final class DraftActivity extends Activity {
 
     private EditText field(boolean many) {
         EditText e = new EditText(this);
-        e.setTextColor(0xFFFFFFFF);
+        e.setTextColor(k.ink());
         e.setTextSize(17);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | (many ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         e.setGravity(Gravity.TOP | Gravity.START);
         e.setPadding(dp(14), dp(12), dp(14), dp(12));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(14));
-        g.setColor(0x1FFFFFFF);
-        e.setBackground(g);
+        e.setBackground(Skin.box(this, k.card(), k.line(), 14));
         if (many) e.setMinLines(6);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(12);
@@ -210,10 +216,7 @@ public final class DraftActivity extends Activity {
         b.setText(s);
         b.setAllCaps(false);
         b.setTextColor(colour);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(24));
-        g.setColor(back);
-        b.setBackground(g);
+        b.setBackground(Skin.box(this, back, k.line(), 24));
         b.setOnClickListener(v -> r.run());
         return b;
     }

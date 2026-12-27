@@ -39,6 +39,7 @@ public final class HomeActivity extends Activity implements Panel.Host {
     private static final long LEFT_MS = 1000, FRESH_MS = 5 * 60_000;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Skin k;
+    private String stamp;
     private Panel panel;
     private Face small;
     private TextView hello, under;
@@ -51,14 +52,26 @@ public final class HomeActivity extends Activity implements Panel.Host {
     private final Runnable gone = () -> panel.stop();
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Comfort.dress(this, base);
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(b);
         k = Skin.of(this);
+        stamp = Comfort.stamp(this);
         panel = new Panel(this, this, k, today());
         setContentView(panel);
         k.window(this);
         if (b == null) came(getIntent());
+    }
+
+    /** Her look, or how you want her screens, changed since this one was made. */
+    private boolean stale() {
+        return !stamp.equals(Comfort.stamp(this)) || !k.equals(Skin.of(this));
     }
 
     private void came(Intent i) {
@@ -286,7 +299,7 @@ public final class HomeActivity extends Activity implements Panel.Host {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!k.equals(Skin.of(this)) && !panel.talking()) {
+        if (stale() && !panel.talking()) {
             recreate();
             return;
         }
@@ -364,7 +377,7 @@ public final class HomeActivity extends Activity implements Panel.Host {
     @Override
     public void dismiss() {
         panel.back();
-        if (!k.equals(Skin.of(this))) recreate();               // you asked for her other look
+        if (stale()) recreate();               // you asked for her other look
         else tick();
     }
 
