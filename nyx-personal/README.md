@@ -117,7 +117,8 @@ texts whose notification still shows, at the price of seeing every app's notific
 - **Writing (read marks, deleting):** closed. `WRITE_SMS` belongs to the default messages app, and another default app has no RCS, because Android has no public API for it.
 - **Google Messages' own API:** `ExternalMessagingApiService` has sendMessage, markConversationAsRead, deleteMessage, scheduleMessage and searchMessage. Its permission is one a user could grant, but the service
   also compares the caller's signature with a built-in list that Google can extend from its servers. Not for us.
-- **AppFunctions:** Google Messages offers one, `draftMessage`, for the conversation that is open, switched off by default. Calling needs `EXECUTE_APP_FUNCTIONS`, which only preinstalled apps get.
+- **AppFunctions:** Google Messages offers one, `draftMessage`, for the conversation that is open, switched off by default. Calling needs `EXECUTE_APP_FUNCTIONS`: for
+  privileged preinstalled apps, or the two signers in Android's own `config_executeAppFunctionsKnownSigners`. The assistant role doesn't bring it; on the S25 only the Google app has it.
 - **Sending:** `SmsManager`, one person at a time; Google Messages turned it into RCS when tried.
 - **Not built, possible:** notification access, to press the buttons on a text's notification (reply, also in a group, and mark as read), only while it shows. The buttons themselves aren't checked yet.
 - **Advised against:** Google Messages for Web through the unofficial libgm (it can mark read, react and send to groups, but needs the Google account's sign-in cookies on the home computer and breaks when Google changes something).
