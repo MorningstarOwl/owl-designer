@@ -127,6 +127,20 @@ public final class HermesWords {
         return m.find() ? heard.replaceAll("\\d(?:[ -]?\\d){3,}", "[number]") : heard;
     }
 
+    private static final Pattern PLACE = Pattern.compile("([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\\d{1,5})?)((?:/[\\w.~-]+)*)", Pattern.CASE_INSENSITIVE);
+
+    /** The address you typed -> "https://host[:port][/path]", without the end she adds herself; null when it isn't one, or isn't encrypted. */
+    public static String address(String typed) {
+        String s = typed.strip().replaceFirst("(?i)^https://", "").replaceFirst("/+$", "").replaceFirst("/v1(?:/responses)?$", "").replaceFirst("/+$", "");
+        Matcher m = PLACE.matcher(s);
+        return m.matches() && !s.contains("/..") ? "https://" + m.group(1).toLowerCase(Locale.US) + m.group(2) : null;
+    }
+
+    /** The computer in such an address. A key goes to no other than the one it was given for. */
+    public static String host(String address) {
+        return address == null ? null : address.replaceFirst("^https://", "").replaceFirst("/.*$", "");
+    }
+
     /** "inkling-2-mini-64k" -> "Inkling 2 Mini". */
     public static String name(String id) {
         String s = id.replaceFirst("^.*/", "").replaceFirst(":(?:latest|cloud)$", "").replaceFirst("-\\d+k$", "").replaceFirst("-20\\d{6}$", "").replaceAll("(?<=-\\d)-(?=\\d(?:-|$))", ".");

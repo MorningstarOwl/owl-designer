@@ -46,6 +46,6 @@ final class Health {
 
     /** How many things on her setup page need you. */
     static int problems(Context c) {
-        return (missing(c) > 0 ? 1 : 0) + (assistant(c) ? 0 : 1) + (voice(c) ? 0 : 1) + (Hermes.ready(c) && refused(c, HERMES) ? 1 : 0) + (Gmail.ready(c) && refused(c, GMAIL) ? 1 : 0);
+        return (missing(c) > 0 ? 1 : 0) + (assistant(c) ? 0 : 1) + (voice(c) ? 0 : 1) + (Hermes.lost(c) || Hermes.ready(c) && refused(c, HERMES) ? 1 : 0) + (Gmail.ready(c) && refused(c, GMAIL) ? 1 : 0);
     }
 }

@@ -394,6 +394,7 @@ final class Hands {
                 if (!ui.waiting(ticket)) return;
                 if (a.error() != null) {
                     ui.say(switch (a.error()) {
+                        case "address" -> "Hermes isn't at the address I have. Have a look in the Nyx app: Settings, Setup and connections.";
                         case "key" -> "Hermes wouldn't let me in. Have a look in the Nyx app: Settings, Setup and connections.";
                         case "slow" -> a.model().name() + " is taking too long. Ask me again, or pick a faster model.";
                         case "offline" -> "I can't reach Hermes right now, so that one has to wait. Everything on the phone still works.";

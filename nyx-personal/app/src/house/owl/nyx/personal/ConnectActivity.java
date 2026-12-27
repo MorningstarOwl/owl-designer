@@ -18,6 +18,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.util.Locale;
+
+import house.owl.nyx.brain.HermesWords;
 
 /** What she is connected to and allowed to do: each with how it stands, in words, and a tap to change or try it. */
 public final class ConnectActivity extends Page {
@@ -38,7 +41,7 @@ public final class ConnectActivity extends Page {
     void fill() {
         int missing = Health.missing(this);
         boolean role = Health.assistant(this), voice = Health.voice(this), hermes = Hermes.ready(this), mail = Gmail.ready(this), maps = Keys.has(this, Places.KEY);
-        boolean badHermes = hermes && Health.refused(this, Health.HERMES), badMail = mail && Health.refused(this, Health.GMAIL);
+        boolean lost = Hermes.lost(this), badHermes = lost || hermes && Health.refused(this, Health.HERMES), badMail = mail && Health.refused(this, Health.GMAIL);
         had.clear();
         for (String n : Health.NEEDS) if (checkSelfPermission(n) == PackageManager.PERMISSION_GRANTED) had.add(n);
         if (note != null) {
@@ -55,7 +58,7 @@ public final class ConnectActivity extends Page {
         row(R.drawable.ui_lock, "Permissions", missing == 0 ? null : missing + " still to allow", state(true, missing > 0), missing > 0, this::permissions);
         row(R.drawable.ui_wave, "Her voice", voice ? null : "Its files aren't on the phone yet. They come over the cable.", state(true, !voice), !voice, this::voice);
         head("Connections");
-        row(R.drawable.ui_brain, "Hermes", !hermes ? "Answers from the web, and the house" : badHermes ? "It refused my key" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
+        row(R.drawable.ui_brain, "Hermes", lost ? "I have the key, but not the address" : !hermes ? "Answers from the web, and the house" : badHermes ? "The address or the key isn't right" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
         row(R.drawable.ui_mail, "Gmail", mail ? accounts() : "Reads your email, and sends what you approve", state(mail, badMail), badMail, this::gmail);
         row(R.drawable.ui_pin, "Google Maps", maps ? Places.used(this) + " of " + Places.A_DAY + " searches used today" : "Without a key she opens Google Maps instead of answering", state(maps, false), false, this::key);
         row(R.drawable.ui_key, "Front door", Door.there() ? "Only with your fingerprint, each time" : "Opens with your fingerprint", state(Door.there(), false), false, this::door);
@@ -157,25 +160,94 @@ public final class ConnectActivity extends Page {
 
     private void hermes() {
         if (!Hermes.ready(this)) {
-            hermesFile();
+            hermesForm();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Hermes").setMessage("She thinks with " + Models.now(this).name() + ". You pick the model in Settings.")
-                .setPositiveButton("Try it", (d, w) -> tryHermes("")).setNegativeButton("New file", (d, w) -> hermesFile())
+        new AlertDialog.Builder(this).setTitle("Hermes").setMessage("She thinks with " + Models.now(this).name() + ". You pick the model in Settings.\n\nAddress: " + shown())
+                .setPositiveButton("Try it", (d, w) -> tryHermes("")).setNegativeButton("Change", (d, w) -> hermesForm())
                 .setNeutralButton("Disconnect", (d, w) -> {
-                    for (String s : new String[]{Hermes.KEY, Hermes.PASS, Hermes.PASS_ID}) Keys.forget(this, s);
-                    Health.refused(this, Health.HERMES, false);
+                    Hermes.disconnect(this);
                     note("Disconnected from Hermes.");
                 }).show();
     }
 
-    /** The file with her key and pass, made on WiseOwl: you pick it, she reads it once, encrypts what is in it and deletes it. */
-    private void hermesFile() {
-        new AlertDialog.Builder(this).setTitle("Connect to Hermes")
-                .setMessage("Pick the file nyx-hermes.json in Downloads. It holds her own key and the pass for your home computer. I keep them encrypted on this phone, and delete the file.\n\n"
-                        + "What goes to Hermes: the words you say when a question is beyond the phone, with the date and time. Never your messages, contacts, calendar or location.")
-                .setPositiveButton("Pick the file", (d, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 2)).setNegativeButton("Cancel", null).show();
+    private String shown() {
+        String a = Keys.get(this, Hermes.ADDRESS);
+        return a == null ? "" : a.replaceFirst("^https://", "");
+    }
+
+    private EditText field(LinearLayout in, String name, String hint, boolean secret) {
+        TextView t = new TextView(this);
+        t.setText(name);
+        t.setPadding(0, dp(12), 0, 0);
+        in.addView(t);
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setSingleLine();
+        e.setInputType(InputType.TYPE_CLASS_TEXT | (secret ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_VARIATION_URI));
+        e.setTypeface(android.graphics.Typeface.DEFAULT);         // a password field would be in another one
+        e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        e.setId(android.view.View.generateViewId());
+        t.setLabelFor(e.getId());
+        in.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        return e;
+    }
+
+    /** Where your Hermes is and what opens it. Nothing about either is part of the app. */
+    private void hermesForm() {
+        String was = Keys.get(this, Hermes.ADDRESS);
+        boolean kept = Keys.has(this, Hermes.KEY);
+        LinearLayout in = new LinearLayout(this);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(dp(24), dp(4), dp(24), 0);
+        TextView say = new TextView(this);
+        say.setText("Hermes is the assistant on your home computer. What goes there: the words you say when a question is beyond the phone, with the date and time; for the weather, roughly where you are; "
+                + "and email to sum up, encrypted, if you connect Gmail. Never your texts, contacts or calendar. "
+                + "What you type here stays encrypted on this phone.");
+        in.addView(say);
+        EditText address = field(in, "Address", "nyx.example.com/p/agent", false);
+        EditText key = field(in, "Key", kept ? "Saved. Leave empty to keep it" : "Paste the key", true);
+        EditText id = field(in, "Cloudflare Access client ID, if you use it", kept && Keys.has(this, Hermes.PASS_ID) ? "Saved. Leave empty to keep it" : "Leave empty if you don't", true);
+        EditText pass = field(in, "Cloudflare Access client secret", kept && Keys.has(this, Hermes.PASS) ? "Saved. Leave empty to keep it" : "Leave empty if you don't", true);
+        if (was != null) address.setText(shown());
+        android.widget.ScrollView all = new android.widget.ScrollView(this);
+        all.addView(in);
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Connect to Hermes").setView(all).setPositiveButton("Save and try it", null).setNegativeButton("Cancel", null)
+                .setNeutralButton("Use a file", (x, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 2)).create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.show();
+        // it stays open until what is in it can be right
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String typed = address.getText().toString().strip(), a = HermesWords.address(typed), k = key.getText().toString().strip(), i = id.getText().toString().strip(), p = pass.getText().toString().strip();
+            boolean moved = was != null && !HermesWords.host(was).equals(HermesWords.host(a));
+            if (a == null) wrong(address, typed.toLowerCase(Locale.US).startsWith("http://") ? "It has to be https, so the key is never sent in the clear" : "That isn't an address. It looks like nyx.example.com/p/agent");
+            else if (k.isEmpty() && !kept) wrong(key, "She needs a key");
+            else if (k.isEmpty() && moved) wrong(key, "That's another computer, so it needs its own key");
+            else if (i.isEmpty() != p.isEmpty()) wrong(i.isEmpty() ? id : pass, "The ID and the secret go together");
+            else {
+                d.dismiss();
+                if (moved && i.isEmpty()) for (String x : new String[]{Hermes.PASS_ID, Hermes.PASS}) Keys.forget(this, x);
+                if (keep(a, k, i, p)) tryHermes("");
+            }
+        });
+    }
+
+    private static void wrong(EditText e, String why) {
+        e.setError(why);
+        e.requestFocus();
+    }
+
+    /** Whatever isn't empty is stored; all of it or, when the phone can't, none. */
+    private boolean keep(String address, String key, String id, String pass) {
+        String[] to = {Hermes.ADDRESS, Hermes.KEY, Hermes.PASS_ID, Hermes.PASS}, what = {address, key, id, pass};
+        for (int k = 0; k < to.length; k++) {
+            if (what[k].isEmpty() || Keys.put(this, to[k], what[k])) continue;
+            Hermes.disconnect(this);
+            note("This phone wouldn't store that safely, so I didn't keep any of it.");
+            return false;
+        }
+        return true;
     }
 
     @Override
@@ -183,21 +255,20 @@ public final class ConnectActivity extends Page {
         if (request == 3 && result == RESULT_OK && i != null && i.getData() != null) mailFile(i.getData());
         if (request != 2 || result != RESULT_OK || i == null || i.getData() == null) return;
         android.net.Uri u = i.getData();
-        String key, id, pass;
+        String key, id, pass, address;
         try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
             org.json.JSONObject o = new org.json.JSONObject(new String(in.readNBytes(10_000), java.nio.charset.StandardCharsets.UTF_8));
             key = o.getString("key");
-            id = o.getString("pass_id");
-            pass = o.getString("pass");
+            id = o.optString("pass_id");
+            pass = o.optString("pass");
+            address = o.has("address") ? HermesWords.address(o.getString("address")) : "";
+            if (key.isBlank() || address == null || id.isEmpty() != pass.isEmpty()) throw new org.json.JSONException("not whole");
         } catch (java.io.IOException | org.json.JSONException | RuntimeException e) {
-            note = "That isn't the file. Look for nyx-hermes.json in Downloads.";
+            note = "That isn't the file, or something in it is missing.";
             return;
         }
-        if (!Keys.put(this, Hermes.KEY, key) || !Keys.put(this, Hermes.PASS_ID, id) || !Keys.put(this, Hermes.PASS, pass)) {
-            for (String k : new String[]{Hermes.KEY, Hermes.PASS, Hermes.PASS_ID}) Keys.forget(this, k);
-            note = "This phone wouldn't store the key safely, so I didn't keep it.";
-            return;
-        }
+        if (id.isEmpty()) for (String x : new String[]{Hermes.PASS_ID, Hermes.PASS}) Keys.forget(this, x);
+        if (!keep(address, key, id, pass)) return;
         boolean gone;
         try {
             gone = android.provider.DocumentsContract.deleteDocument(getContentResolver(), u);
@@ -205,7 +276,11 @@ public final class ConnectActivity extends Page {
             gone = false;
         }
         String left = gone ? " The file is deleted." : " Please delete nyx-hermes.json from Downloads now.";
-        tryHermes(left);
+        if (Hermes.ready(this)) tryHermes(left);
+        else {
+            note("I have the key. Now I need the address." + left);
+            hermesForm();
+        }
     }
 
     private void tryHermes(String left) {
@@ -219,7 +294,8 @@ public final class ConnectActivity extends Page {
             @Override
             public void got(Hermes.Answer a) {
                 note = (a.error() == null ? "✓ Hermes answered, with " + a.model().name() + ": " + a.reply().text()
-                        : a.error().equals("key") ? "Hermes didn't take that key or pass." : a.error().equals("offline") ? "I couldn't reach Hermes. The key is saved; try a question later." : "Hermes let me in, but " + a.model().name() + " didn't answer.") + left;
+                        : a.error().equals("key") ? "Hermes didn't take that key or pass." : a.error().equals("offline") ? "I couldn't reach Hermes at " + shown() + ". Check the address, or try again when your home computer is on."
+                        : a.error().equals("address") ? "Something answers at " + shown() + ", but it isn't Hermes. Check the part after the /." : "Hermes let me in, but " + a.model().name() + " didn't answer.") + left;
                 Hermes.forget();
                 draw();
             }

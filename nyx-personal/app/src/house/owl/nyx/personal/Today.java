@@ -121,6 +121,7 @@ final class Today {
         else if (!Health.hears(c)) add(out, "ears " + day, "I can't hear you", "Let me use the microphone", "Allow", h -> h.allow(null, new String[]{Manifest.permission.RECORD_AUDIO}));
         else if (!Health.assistant(c)) add(out, "role " + day, "The side button isn't mine", "Pick Nyx as the digital assistant", "Fix", setup);
         else if (!Health.voice(c)) add(out, "voice " + day, "I have no voice", "Its files aren't on this phone", "See", setup);
+        else if (Hermes.lost(c)) add(out, "address " + day, "I need Hermes's address", "Type it once, in setup", "Fix", setup);
         else if (Hermes.ready(c) && Health.refused(c, Health.HERMES)) add(out, "hermes " + day, "Hermes won't let me in", "The phone's own things still work", "Fix", setup);
         else if (Gmail.ready(c) && Health.refused(c, Health.GMAIL)) add(out, "gmail " + day, "Gmail: sign in again", "Everything else works", "Fix", setup);
         else if (Rundown.at(c) != null && !Rundown.allowed(c)) add(out, "notes " + day, "I can't offer your rundown", "Notifications are off", "Allow", h -> h.allow(null, new String[]{Manifest.permission.POST_NOTIFICATIONS}));
