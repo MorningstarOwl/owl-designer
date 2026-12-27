@@ -226,7 +226,12 @@ final class Hands {
                 case "place" -> around.run(m);
                 case "navigate" -> navigate(m.str("where"), m.str("mode"));
                 case "calendar" -> new Day(c, ui).run(m, heard);
-                case "read_messages" -> folks.read(m);
+                case "read_messages" -> {
+                    if (!"seen".equals(m.str("action"))) folks.read(m);
+                    // "mark it as read" is about what she read to you last
+                    else if (Mail.lastRead() > Folks.lastRead() && !PhoneRules.plain(heard).matches(".*\\b(?:text|message)s?\\b.*")) ui.say(notYet("mail_change"));
+                    else folks.seen();
+                }
                 case "text" -> folks.text(m.str("who"), m.str("body"));
                 case "reply" -> {
                     // "reply" is to whatever she read to you last, a text or an email
@@ -294,6 +299,7 @@ final class Hands {
         return switch (what == null ? "" : what) {
             case "email" -> "I didn't get that. I can check your email, read one, or write one.";
             case "mail_change" -> "I can read and write email, but I can't delete, move or forward it. That one's for you, in Gmail.";
+            case "text_change" -> "Only your messages app can change or delete texts. I can read them, or stop counting them as new: say, mark my texts as read.";
             case "messages" -> "I can read your texts, or send one if you say text, and a name.";
             case "home" -> "I can't reach the house until you connect me, in the Nyx app: Settings, Setup and connections.";
             case "thing" -> "I can't do that one by myself. I can switch, dim or check the things you chose for me, one request at a time.";

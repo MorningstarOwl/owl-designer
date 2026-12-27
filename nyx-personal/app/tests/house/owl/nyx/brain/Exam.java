@@ -24,7 +24,7 @@ public final class Exam {
             case "calendar" -> calendar(m);
             case "text" -> "text " + m.str("who") + ": " + m.str("body");
             case "reply" -> "reply" + (m.str("who") == null ? "" : " " + m.str("who")) + ": " + m.str("body");
-            case "read_messages" -> "messages" + (m.str("sent") != null ? " to" : "") + (m.str("who") != null ? " " + m.str("who") : m.str("unread") != null ? " unread" : "")
+            case "read_messages" -> "messages" + on(" ", m.str("action")) + (m.str("sent") != null ? " to" : "") + (m.str("who") != null ? " " + m.str("who") : m.str("unread") != null ? " unread" : "")
                     + (m.str("count") != null ? " x" + m.str("count") : "");
             case "contact" -> "contact " + m.str("who") + " " + m.str("what");
             case "learn" -> "learn " + m.str("relation") + " = " + m.str("who");

@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.16.0)
+## The app itself (0.16.1)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -104,6 +104,11 @@ Tests: `app/tests/keep-exam.sh` (99, with made-up codes, numbers and addresses) 
 with a made-up Hermes: planted details searched for in all of the app's files, search, carrying on, private chat ended, cut off and without the plugin, deleting while Hermes can't be reached, files 29 and
 31 days old, a locked phone. Live since 2026-12-26: the plugin in the real Hermes deleted one test conversation over the internet address and left the others alone, and 0.16.0 on the S25 reached it by itself. The user looked at it on the S25 the same evening and approved it.
 **Not seen on the S25 yet:** a question to Hermes in 0.16.0, carrying on, and a real conversation deleted from the phone.
+
+**Marking texts as read (0.16.1).** "Mark my text messages as read" once turned on the flashlight on the S25: no rule knew it, so the phone's small model guessed. Now `Picked` lets it touch the
+flashlight or the volume only when the words have something to do with them, as it already did for music (`tests/picked-exam.sh`, `tests/marks.tsv`). Android lets only the default messages app
+change a text, so she stops counting those as new herself, with Undo and a button that opens the messages app. Not built: a notification listener could press "Mark as read" on
+texts whose notification still shows, at the price of seeing every app's notifications.
 
 ## Phase 1: the assistant
 

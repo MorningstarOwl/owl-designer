@@ -87,6 +87,7 @@ public final class PhoneRules {
         if ((m = StyleWords.parse(heard)) != null) return m;
         if ((m = SettingWords.parse(heard)) != null) return m;
         if ((m = MailWords.parse(heard)) != null) return m;
+        if ((m = PeopleWords.change(t)) != null) return m;
         if ((m = PeopleWords.reply(CalWords.same(heard, true)[0])) != null) return asked(m, heard);
         if ((m = PeopleWords.read(said)) != null) return m;
         if ((m = text(heard, t)) != null) return asked(m, heard);

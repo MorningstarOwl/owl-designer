@@ -77,6 +77,16 @@ public final class PeopleWords {
     private static final Pattern UNREAD = any("\\b(?:new|unread|missed)\\b.*\\b" + MSG + "\\b|^(?:do i have|have i got|got|any|are there|is there|did i get|check)\\b(?: \\w+){0,3}? " + MSG + "(?: (?:from anyone|today|waiting))?$"
             + "|^who sent me (?:a |any |the )?(?:last )?" + MSG + "$|^(?:who|did (?:anyone|anybody|someone|somebody)|has (?:anyone|anybody|someone|somebody)) (?:just )?(?:text|messag)\\w*(?: me)?(?: (?:back|today|lately))?$|^(?:read|check|play)(?: me)? (?:all )?(?:my )?(?:texts|text messages|messages)$");
 
+    private static final Pattern SEEN = any("^(?:mark|set) (?:(?:(?:all|every|of|my|the|these|those|new|unread|other|rest) )*" + MSG + "|(?:all of )?(?:them|those|these|it|everything)(?: all)?|all)?(?: all)? ?(?:as |to )?(?:read|seen)$"
+            + "|^i(?:'ve| have)? already (?:read|seen) (?:(?:all|of|my|the|those|these|new) )*" + MSG + "$");
+    private static final Pattern CHANGE = any("^(?:delete|erase|archive|trash|clear|get rid of|pin) .*\\b" + MSG + "\\b.*|^mark .*\\b" + MSG + "\\b.* as \\w+$|^mark .*\\b(?:as )?unread$");
+
+    /** Marking and deleting. Only the phone's own messages app may do it; what she counts as new herself is hers to change. */
+    static Move change(String t) {
+        if (SEEN.matcher(t).matches()) return new Move("read_messages").arg("action", "seen");
+        return CHANGE.matcher(t).matches() ? new Move("not_yet").arg("what", "text_change") : null;
+    }
+
     static Move read(String said) {
         Matcher m;
         if ((m = MINE.matcher(said)).matches()) return new Move("read_messages").arg("sent", true).arg("who", name(m.group(1) != null ? m.group(1) : m.group(2)));
