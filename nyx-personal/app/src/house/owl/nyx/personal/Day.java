@@ -62,7 +62,7 @@ final class Day {
             case "add" -> add(m, 0);
             case "choose" -> choose("Which calendar should I add things to?", b -> ui.say("Okay, " + b.name() + " from now on."));
             case "move", "remove" -> pick(m);
-            default -> ui.think(heard, Hermes.ready(c));
+            default -> ui.think(heard, Models.ready(c));
         }
     }
 

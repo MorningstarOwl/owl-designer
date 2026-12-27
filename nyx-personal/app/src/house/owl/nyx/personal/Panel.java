@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import house.owl.nyx.brain.CloudWords;
 import house.owl.nyx.brain.WakeWords;
 
 /**
@@ -1151,6 +1152,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         removeCallbacks(away);
         foot(null, null);
         Runnable then = next == null && today != null ? this::rest : next;
+        String aloud = CloudWords.spoken(s);
+        s = CloudWords.shown(s);
         heardAloud(!written());
         if (written()) {
             line.setText(written.isEmpty() ? s : written + "\n\n" + s);
@@ -1163,7 +1166,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         line.setText(today == null || written.isEmpty() ? s : written + "\n\n" + s);
         shown(line.getText().toString());
         // her mouth moves with the sound, not while she is still working out how to say it
-        Voice.say(getContext(), s, doneAt, () -> mood(Face.Mood.TALK), () -> {
+        Voice.say(getContext(), aloud, doneAt, () -> mood(Face.Mood.TALK), () -> {
             mood(Face.Mood.REST);
             if (then != null) then.run();
         });
@@ -1238,8 +1241,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
             shownAt = SystemClock.elapsedRealtime();
             listen();
         });
-        line.setText(shown);
-        shown(shown);
+        line.setText(CloudWords.shown(shown));
+        shown(CloudWords.shown(shown));
         written = "";
     }
 
@@ -1251,18 +1254,69 @@ final class Panel extends FrameLayout implements Hands.Ui {
         t.setSingleLine();
         t.setPadding(0, 0, 0, dp(8));
         card.addView(t);
+        rests();
+    }
+
+    private List<CloudWords.Source> pages = List.of();
+    private String suggestions;
+
+    @Override
+    public void sources(List<CloudWords.Source> pages, String suggestions) {
+        this.pages = pages;
+        this.suggestions = suggestions;
+    }
+
+    /** Where it is from: each page with its number, to open. And Google's own suggestions as they came, which is how Google wants it. */
+    private void rests() {
+        for (int n = 1; n <= pages.size() && n <= 10; n++) {
+            CloudWords.Source s = pages.get(n - 1);
+            String site = s.site(), title = s.title().isBlank() || s.title().equals(s.url()) ? site : s.title();
+            TextView t = text(14, k.accent());
+            t.setText(CloudWords.small(n) + " " + title + (title.equals(site) || site.endsWith("vertexaisearch.cloud.google.com") ? "" : " · " + site));
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setMinHeight(dp(44));
+            Skin.button(t, "Source " + n + ": " + title, () -> page(s.url()));
+            card.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (suggestions != null) {
+            android.webkit.WebView w = new android.webkit.WebView(getContext());
+            w.setBackgroundColor(0);
+            w.getSettings().setJavaScriptEnabled(false);
+            w.getSettings().setAllowFileAccess(false);
+            w.getSettings().setAllowContentAccess(false);
+            w.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
+                    page(r.getUrl().toString());
+                    return true;
+                }
+            });
+            w.loadDataWithBaseURL(null, suggestions, "text/html", "utf-8", null);
+            card.addView(w, new LinearLayout.LayoutParams(-1, -2));
+        }
+        boolean any = !pages.isEmpty() || suggestions != null;
+        pages = List.of();
+        suggestions = null;
+        if (any) size();
+    }
+
+    private void page(String url) {
+        if (url.matches("(?i)https?://\\S+")) open(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)), null);
     }
 
     @Override
     public void tell(String s, String credit) {
         card.removeAllViews();
+        boolean read = !pages.isEmpty() || suggestions != null;
         credit(credit);
         speak(s, () -> {
             linger();
             if (today != null) return;
             if (host.app()) foot("Open in app", this::onward);   // its small print is all there is on the card
             removeCallbacks(away);
-            postDelayed(away, written() ? reading() : 2 * LINGER_MS);
+            postDelayed(away, written() || read ? reading() + (read ? 2 * LINGER_MS : 0) : 2 * LINGER_MS);
         });
     }
 

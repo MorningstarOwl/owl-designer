@@ -44,6 +44,7 @@ public final class ShellReceiver extends BroadcastReceiver {
         }
         if (i.hasExtra("pretend")) Places.pretend(i.getStringExtra("pretend"));           // does nothing on a real phone
         if (i.hasExtra("hermes")) Hermes.pretend(i.getStringExtra("hermes"));               // nor this
+        if (i.hasExtra("cloud")) Cloud.pretend(i.getStringExtra("cloud"));                  // nor this
         if (i.hasExtra("gmail")) Gmail.pretend(i.getStringExtra("gmail"));                  // nor this
         if (i.hasExtra("offer")) Rundown.offer(c);                                          // the rundown's notification, now
         if (i.hasExtra("wake")) {                                                           // a recording from files/hear, as if the microphone heard it: she does what it says

@@ -146,7 +146,7 @@ public final class HistoryActivity extends Page {
             finish();
             return;
         }
-        if (Hermes.ready(this)) row(R.drawable.ui_next, "Carry on", "Ask the next question where you stopped", null, true, () -> {
+        if (Models.ready(this)) row(R.drawable.ui_next, "Carry on", "Ask the next question where you stopped", null, true, () -> {
             HomeActivity.onward = t;
             startActivity(new Intent(this, HomeActivity.class).putExtra("onward", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             finish();

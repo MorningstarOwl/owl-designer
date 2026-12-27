@@ -171,7 +171,7 @@ final class Driver implements Hands.Ui {
 
     @Override
     public void tell(String s, String credit) {
-        say(CarWords.brief(s));
+        say(CarWords.brief(house.owl.nyx.brain.CloudWords.spoken(s)));
     }
 
     @Override
@@ -252,7 +252,7 @@ final class Driver implements Hands.Ui {
 
     @Override
     public void offer(String shown, String spoken, String credit, List<Hands.Choice> choices, Consumer<String> answer) {
-        ask(spoken, answer, false);
+        ask(house.owl.nyx.brain.CloudWords.spoken(spoken), answer, false);
     }
 
     private void ask(String question, Consumer<String> answer, boolean long_) {

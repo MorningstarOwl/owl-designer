@@ -55,7 +55,8 @@ final class Noter implements Hands.Ui {
     }
 
     private void said(String line) {
-        if (id != null) History.put(c, id, at, Keep.of(tool, action, who, heard, line), by, response, session);
+        // the words, not the links
+        if (id != null) History.put(c, id, at, Keep.of(tool, action, who, heard, house.owl.nyx.brain.CloudWords.spoken(line)), by, response, session);
     }
 
     @Override
@@ -92,6 +93,11 @@ final class Noter implements Hands.Ui {
     public void tell(String line, String credit) {
         said(line);
         to.tell(line, credit);
+    }
+
+    @Override
+    public void sources(List<house.owl.nyx.brain.CloudWords.Source> pages, String suggestions) {
+        to.sources(pages, suggestions);
     }
 
     @Override

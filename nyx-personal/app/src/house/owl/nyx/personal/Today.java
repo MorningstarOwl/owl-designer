@@ -132,6 +132,7 @@ final class Today {
         else if (!Health.voice(c)) add(out, "voice " + day, "I have no voice", "Its files aren't on this phone", "See", setup);
         else if (Hermes.lost(c)) add(out, "address " + day, "I need Hermes's address", "Type it once, in setup", "Fix", setup);
         else if (Hermes.ready(c) && Health.refused(c, Health.HERMES)) add(out, "hermes " + day, "Hermes won't let me in", "The phone's own things still work", "Fix", setup);
+        else if (Health.own(c) != null) add(out, "own " + day, house.owl.nyx.brain.CloudWords.name(Health.own(c)) + " didn't take your key", "Everything else works", "Fix", setup);
         else if (Gmail.ready(c) && Health.refused(c, Health.GMAIL)) add(out, "gmail " + day, "Gmail: sign in again", "Everything else works", "Fix", setup);
         else if (House.ready(c) && Health.refused(c, Health.HOUSE)) add(out, "house " + day, "Home Assistant: sign in again", "Everything else works", "Fix", setup);
         else if (Rundown.at(c) != null && !Rundown.allowed(c)) add(out, "notes " + day, "I can't offer your rundown", "Notifications are off", "Allow", h -> h.allow(null, new String[]{Manifest.permission.POST_NOTIFICATIONS}));

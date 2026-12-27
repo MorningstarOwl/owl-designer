@@ -38,12 +38,14 @@ import java.util.Random;
 import java.util.function.Consumer;
 
 import house.owl.nyx.brain.AlarmWords;
+import house.owl.nyx.brain.CloudWords;
 import house.owl.nyx.brain.HermesWords;
 import house.owl.nyx.brain.HouseWords;
 import house.owl.nyx.brain.Keep;
 import house.owl.nyx.brain.MemoryWords;
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.PhoneRules;
+import house.owl.nyx.brain.Prices;
 import house.owl.nyx.brain.Say;
 import house.owl.nyx.brain.Style;
 
@@ -84,6 +86,10 @@ final class Hands {
 
         /** Shown and spoken with its small print; stays a little longer than `say`. */
         void tell(String line, String credit);
+
+        /** The pages the next answer rests on, and what Google wants shown with them (or null). Come before `tell` or `offer`. */
+        default void sources(List<house.owl.nyx.brain.CloudWords.Source> pages, String suggestions) {
+        }
 
         /** Changes the line while still waiting. */
         void working(String line);
@@ -179,7 +185,7 @@ final class Hands {
             Mistakes.last(heard, "house");
             return;
         }
-        if (Hermes.ready(c) && HermesWords.first(heard)) {
+        if (Models.ready(c) && HermesWords.first(heard)) {
             Journal.put(c, "asked", "tool", "hermes", "by", "rule", "locked", locked());
             Mistakes.last(heard, "hermes");
             hermes(heard);
@@ -258,10 +264,10 @@ final class Hands {
                 case "model" -> model(m.str("which"));
                 case "not_yet" -> {
                     String what = m.str("what");
-                    if (Hermes.ready(c) && ("web".equals(what) || "weather".equals(what) || "home".equals(what))) {
+                    if ("home".equals(what) ? Hermes.ready(c) : Models.ready(c) && ("web".equals(what) || "weather".equals(what))) {
                         if (car && "home".equals(what)) ui.unlock(heard);
                         else if (locked && !car) ui.unlock(heard);
-                        else hermes(heard);
+                        else hermes(heard, "home".equals(what), null);
                     } else ui.say(notYet("home".equals(what) && House.usable(c) ? "thing" : what));
                 }
                 default -> chat(heard, locked);
@@ -304,7 +310,7 @@ final class Hands {
             case "home" -> "I can't reach the house until you connect me, in the Nyx app: Settings, Setup and connections.";
             case "thing" -> "I can't do that one by myself. I can switch, dim or check the things you chose for me, one request at a time.";
             case "lock" -> "Locks go through Hermes, and that isn't connected.";
-            case "weather", "web" -> "I can't look things up until you connect me to Hermes, in the Nyx app.";
+            case "weather", "web" -> "I can't look things up until you connect me to Hermes, or give me a key for Claude, ChatGPT or Gemini, in the Nyx app.";
             default -> "I can't do that one yet.";
         };
     }
@@ -475,7 +481,7 @@ final class Hands {
         }, bad -> {
             if (!ui.waiting(ticket)) return;
             // nothing was sent, so nothing happens twice
-            if (!bad.sent && heard != null && Hermes.ready(c) && !bad.why.equals("locked")) hermes(heard);
+            if (!bad.sent && heard != null && Hermes.ready(c) && !bad.why.equals("locked")) hermes(heard, true, null);
             else ui.say(House.why(bad));
         });
     }
@@ -487,7 +493,7 @@ final class Hands {
     /** Talk, or a question no rule knows. Locked, only the phone's own model answers: nothing goes out without you. */
     private void chat(String heard, boolean locked) {
         if (car) locked = !Car.yours(c);
-        if (!Hermes.ready(c)) ui.think(heard, false);
+        if (!Models.ready(c)) ui.think(heard, false);
         else if (locked) {
             if (HermesWords.direct(heard)) ui.unlock(heard);
             else ui.think(heard, false);
@@ -525,13 +531,34 @@ final class Hands {
     }
 
     void hermes(String heard) {
+        hermes(heard, HermesWords.house(heard) != null, null);
+    }
+
+    /** `house`: something only Hermes can reach. `other`: this model, just this once, because you tapped it; else the one you picked. */
+    private void hermes(String heard, boolean house, Models.Model other) {
         if (car ? !Car.yours(c) : locked()) {
             ui.unlock(heard);
             return;
         }
+        if (house && !Hermes.ready(c)) {
+            ui.say(notYet(House.usable(c) ? "thing" : "home"));
+            return;
+        }
+        Models.Model m = other != null ? other : house ? Models.hermes(c) : Models.now(c);
+        if (m.where().equals("cloud") && Models.over(c)) {
+            Models.Model home = Models.home(c);
+            if (home != null) m = home;
+            else if (!house && Mind.get(c).there()) {
+                ui.think(heard, false);
+                return;
+            } else {
+                ui.say("This month's $" + Models.limit(c) + " for cloud models is used up. You can raise it in my settings, under Model.");
+                return;
+            }
+        }
         hangUp();
         int ticket = ui.wait(pick("Let me think…", "Thinking…", "Mm, one moment…"));
-        call = Hermes.ask(c, heard, car, new Hermes.Listener() {
+        call = Hermes.ask(c, heard, car, m, new Hermes.Listener() {
             @Override
             public void doing(String tool) {
                 if (ui.waiting(ticket)) ui.working(switch (tool) {
@@ -548,13 +575,24 @@ final class Hands {
                 call = null;
                 if (!ui.waiting(ticket)) return;
                 if (a.error() != null) {
-                    ui.say(switch (a.error()) {
+                    String who = a.model().own() == null ? null : CloudWords.name(a.model().own()), line = who != null ? switch (a.error()) {
+                        case "key" -> who + " didn't take your key. Have a look in the Nyx app: Settings, Setup and connections.";
+                        case "money" -> "Your " + CloudWords.company(a.model().own()) + " account has nothing left to spend, so " + who + " won't answer.";
+                        case "busy" -> who + " is too busy right now. Try again in a minute.";
+                        case "slow" -> a.model().name() + " is taking too long. Ask me again, or pick a faster model.";
+                        case "offline" -> "I can't reach " + who + " right now. Everything on the phone still works.";
+                        case "refused" -> who + " didn't want to answer that one.";
+                        default -> a.model().name() + " didn't give me an answer. Try again, or pick another model.";
+                    } : switch (a.error()) {
                         case "address" -> "Hermes isn't at the address I have. Have a look in the Nyx app: Settings, Setup and connections.";
                         case "key" -> "Hermes wouldn't let me in. Have a look in the Nyx app: Settings, Setup and connections.";
                         case "slow" -> a.model().name() + " is taking too long. Ask me again, or pick a faster model.";
                         case "offline" -> "I can't reach Hermes right now, so that one has to wait. Everything on the phone still works.";
                         default -> a.model().name() + " didn't give me an answer. Try again, or pick another model.";
-                    });
+                    };
+                    Models.Model next = house || car ? null : instead(a.model());
+                    if (next == null) ui.say(line);
+                    else ui.ask(line, List.of(new Choice("Ask " + next.name() + " " + next.place(), () -> hermes(heard, false, next))));
                     return;
                 }
                 answered(a);
@@ -562,13 +600,23 @@ final class Hands {
         });
     }
 
+    /** Another way to ask when one is down: only ever offered, for it may lead from your house to the cloud. */
+    private Models.Model instead(Models.Model failed) {
+        if (failed.own() != null && Models.home(c) != null) return Models.home(c);
+        if (Models.over(c)) return null;
+        for (Models.Model m : Models.all(c)) if (m.first() && m.own() != null && !m.provider().equals(failed.provider())) return m;
+        return null;
+    }
+
     private void answered(Hermes.Answer a) {
-        String text = a.reply().text(), credit = a.model().name() + (a.model().home() ? " · at home" : " · in the cloud");
+        String text = a.reply().text(), credit = a.model().name() + " · " + a.model().place();
         Move next = HermesWords.handed(a.reply().action());
         if (text.isEmpty()) text = "Shall I?";
         ui.from(a);
-        if (next == null && !text.endsWith("?")) {
-            ui.tell(text, credit);
+        ui.sources(a.sources(), a.suggestions());
+        if (next == null && !CloudWords.spoken(text).endsWith("?")) {
+            String more = a.model().where().equals("cloud") ? Models.remark(c) : null;
+            ui.tell(more == null ? text : text + "\n\n" + more, credit);
             return;
         }
         // whatever Hermes hands over happens only from your tap or your yes, and a text still gets its own card
@@ -587,8 +635,13 @@ final class Hands {
     }
 
     private void model(String which) {
-        if (!Hermes.ready(c)) {
-            ui.say("Connect me to Hermes in the Nyx app first, then you can pick.");
+        if ("spend".equals(which)) {
+            int l = Models.limit(c);
+            ui.say(Models.spent(c) == 0 ? "Nothing on cloud models this month." : "About " + Prices.dollars(Models.spent(c)) + " on cloud models this month" + (l > 0 ? ", of the $" + l + " you allow." : "."));
+            return;
+        }
+        if (!Hermes.ready(c) && Models.all(c).isEmpty()) {
+            ui.say("Connect me to Hermes in the Nyx app first, or give me a key for Claude, ChatGPT or Gemini. Then you can pick.");
             return;
         }
         Models.Model m = which == null ? null : Models.called(c, which);
@@ -597,7 +650,7 @@ final class Hands {
             return;
         }
         List<Choice> list = new ArrayList<>();
-        for (Models.Model x : Models.all(c)) if (x.first()) list.add(new Choice(x.name() + (x.home() ? " · at home" : " · in the cloud"), () -> pick(x)));
+        for (Models.Model x : Models.all(c)) if (x.first() && list.size() < 6) list.add(new Choice(x.name() + " · " + x.place(), () -> pick(x)));
         list.add(new Choice("All models", () -> ui.open(new Intent(c, ModelsActivity.class), null)));
         ui.ask(which == null ? "I'm thinking with " + Models.now(c).name() + "." : "I don't have that one. Pick one of these?", list);
     }
@@ -605,7 +658,8 @@ final class Hands {
     private void pick(Models.Model m) {
         Models.pick(c, m);
         Hermes.forget();
-        ui.say("Okay, " + m.name() + (m.home() ? ", on your home computer." : ", in the cloud.") + (m.note() != null ? " Careful: " + m.note() + "." : ""));
+        ui.say("Okay, " + m.name() + (m.home() ? ", on your home computer." : ", " + m.place() + ".") + (m.note() != null ? " Careful: " + m.note() + "." : "")
+                + (m.where().equals("cloud") && Models.over(c) ? " But this month's $" + Models.limit(c) + " is used up, so " + (Models.home(c) != null ? Models.home(c).name() + " at home" : "the phone's own small model") + " answers until you raise it." : ""));
     }
 
     private static String pick(String... lines) {
@@ -848,7 +902,7 @@ final class Hands {
             ui.open(found.get(0).open(), "Opening " + found.get(0).name() + ".");
         } else if (found.isEmpty()) {
             if (Boolean.TRUE.equals(m.args.get("maybe_place"))) navigate(said, null);
-            else if (heard != null && m.by.equals("rule")) ui.think(heard, Hermes.ready(c));      // "start counting" isn't an app
+            else if (heard != null && m.by.equals("rule")) ui.think(heard, Models.ready(c));      // "start counting" isn't an app
             else ui.say("I can't find an app called " + said + ".");
         } else {
             List<Choice> list = new ArrayList<>();

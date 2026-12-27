@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail, her own Hermes and your Home Assistant, nothing else; casting goes to the owl nodes in the house. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.personal"
-    android:versionCode="28" android:versionName="0.16.1">
+    android:versionCode="29" android:versionName="0.17.0">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />

@@ -85,7 +85,7 @@ public final class SettingsActivity extends Page {
             default -> "Answers out loud";
         });
         page(R.drawable.ui_mic, OptionsActivity.WAKE, mode.equals(WakeService.OFF) ? "Off" : WakeService.listening() ? "Listening now" : "Waiting: " + (why == null ? "starting" : why));
-        row(R.drawable.ui_brain, "Model", Hermes.ready(this) ? Models.now(this).name() + (Models.now(this).home() ? ", at home" : ", in the cloud") : "Connect Hermes first", null, false, () -> go("model"));
+        row(R.drawable.ui_brain, "Model", Models.ready(this) ? Models.now(this).name() + ", " + Models.now(this).place() : "Only the phone's own", null, false, () -> go("model"));
         head("Every day");
         page(R.drawable.ui_sun, OptionsActivity.RUNDOWN, t == null ? "Off" : !Rundown.allowed(this) ? "Notifications are off" : "Around " + Say.clock(t));
         page(R.drawable.ui_cards, OptionsActivity.CARDS, hidden == 0 ? "All of them, when they matter" : hidden + " hidden");
@@ -144,16 +144,17 @@ public final class SettingsActivity extends Page {
                 "Vibrate when she listens", "vibration buzz haptic accessibility");
         add(R.drawable.ui_wave, OptionsActivity.VOICE, "Voice", "speech sound", "Answer out loud or in writing", "speak silent quiet mute vibrate aloud text", "Hear her voice", "test try sample");
         add(R.drawable.ui_mic, OptionsActivity.WAKE, "“Hey Nyx”", "wake word listen microphone hands free battery charging headset");
-        add(R.drawable.ui_brain, "model", "Model", "brain ai cloud home cost price switch");
+        add(R.drawable.ui_brain, "model", "Model", "brain ai cloud home cost price switch claude chatgpt gemini qwen");
+        add(R.drawable.ui_list, OptionsActivity.SPEND, "Spending limit", "money cost dollars budget month cloud price bill");
         add(R.drawable.ui_sun, OptionsActivity.RUNDOWN, "Morning rundown", "notification weather briefing daily", "Time of the rundown", "clock hour schedule when");
         add(R.drawable.ui_cards, OptionsActivity.CARDS, "Cards on Today", "home screen hide show timers alarms event casting texts");
         add(R.drawable.ui_car, OptionsActivity.CAR, "In the car", "driving android auto", "Private texts in the car", "read messages driving privacy");
         all.add(new Entry(R.drawable.ui_cast, "Cast this phone to a room", "tv speaker screen sound music mirror", "Every day", new Intent(this, CastActivity.class)));
         add(R.drawable.ui_plug, "connect", "Setup and connections", "connect account working", "Digital assistant", "side button default role", "Permissions", "allow contacts calendar sms location microphone", "Hermes", "address key house home computer web agent cloudflare",
-                "Home Assistant", "house home lights heating thermostat smart devices rooms token sign in", "Gmail", "email mail google account sign in", "Google Maps", "places key search", "Front door", "lock fingerprint key", "Widget and home screen bar", "home screen add nyx bar");
+                "Home Assistant", "house home lights heating thermostat smart devices rooms token sign in", "Gmail", "email mail google account sign in", "Google Maps", "places key search", "Claude, ChatGPT or Gemini", "own key api openai anthropic google cloud brain", "Front door", "lock fingerprint key", "Widget and home screen bar", "home screen add nyx bar");
         add(R.drawable.ui_private, OptionsActivity.PRIVACY, "Privacy and history", "chat history conversations past log keep days", "Private chat", "incognito secret hidden", "Delete everything", "erase clear wipe history", "Keep conversations for", "days retention history off");
         add(R.drawable.ui_brain, OptionsActivity.MEMORY, "What I remember", "memory notes people learn", "Notes", "remember memory", "People", "sister mom family relation who", "Save new notes", "memory learn off");
-        add(R.drawable.ui_list, OptionsActivity.SENT, "What went to Hermes", "privacy history log cloud sent clear delete");
+        add(R.drawable.ui_list, OptionsActivity.SENT, "What went to Hermes or the cloud", "privacy history log cloud sent clear delete");
         add(R.drawable.ui_warn, OptionsActivity.WRONG, "What she got wrong", "mistakes errors misheard delete");
         all.add(new Entry(R.drawable.ui_help, "What she can do", "help examples commands ideas", "Privacy and help", new Intent(this, HelpActivity.class)));
         return all;

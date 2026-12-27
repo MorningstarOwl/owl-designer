@@ -17,12 +17,13 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 
+import house.owl.nyx.brain.Prices;
 import house.owl.nyx.brain.Say;
 import house.owl.nyx.brain.Style;
 
 /** The pages behind the rows in Settings, one for each group. What is chosen here goes into use at once. */
 public final class OptionsActivity extends Page {
-    static final String MANNER = "manner", LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", SENT = "sent", WRONG = "wrong", PRIVACY = "privacy", MEMORY = "memory";
+    static final String MANNER = "manner", LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", SENT = "sent", WRONG = "wrong", PRIVACY = "privacy", MEMORY = "memory", SPEND = "spend";
     private static final int NOTES = 4;
     private String page;
 
@@ -43,7 +44,8 @@ public final class OptionsActivity extends Page {
             case CAR -> "In the car";
             case PRIVACY -> "Privacy and history";
             case MEMORY -> "What I remember";
-            case SENT -> "What went to Hermes";
+            case SENT -> "What went to Hermes or the cloud";
+            case SPEND -> "Spending limit";
             case WRONG -> "What she got wrong";
             default -> "Settings";
         };
@@ -74,6 +76,7 @@ public final class OptionsActivity extends Page {
             case MEMORY -> memory();
             case SENT -> sent();
             case WRONG -> wrong();
+            case SPEND -> spend();
             default -> look();
         }
     }
@@ -113,7 +116,7 @@ public final class OptionsActivity extends Page {
         }
         head("In your own words");
         row(R.drawable.ui_text, "Anything else about how she talks", is.own() == null ? "For example: talk like a pirate on Fridays" : is.own(), null, false, () -> write("How should she talk?", "own", "For example: talk like a pirate on Fridays", Style.OWN, true));
-        say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to Hermes, and to the model you picked there.");
+        say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to the model you picked, and to Hermes if it goes that way.");
         next("Her look", LOOK);
     }
 
@@ -359,7 +362,7 @@ public final class OptionsActivity extends Page {
     private void sent() {
         List<String[]> all = Hermes.sent(this, 100);
         say(all.isEmpty() ? "Nothing yet." : "Your own words, as they went out, newest first. This list is only on this phone, for as long as your history. Codes, phone numbers and street addresses are left out here; a private chat isn't in it.");
-        if (!all.isEmpty()) row(R.drawable.ui_warn, "Clear this list", null, null, false, () -> sure("Clear this list?", "What Hermes has stays there.", "Clear", () -> Hermes.clearSent(this)));
+        if (!all.isEmpty()) row(R.drawable.ui_warn, "Clear this list", null, null, false, () -> sure("Clear this list?", "What Hermes and the companies have stays there.", "Clear", () -> Hermes.clearSent(this)));
         for (String[] s : all) note(s[0], s[1]);
     }
 
@@ -381,6 +384,27 @@ public final class OptionsActivity extends Page {
         b.setTextIsSelectable(true);
         list.addView(a);
         list.addView(b);
+    }
+
+    // ------------------------------------------------------------------ what it costs
+
+    private void spend() {
+        head("This month");
+        List<Models.Spent> bill = Models.bill(this);
+        say(Models.sofar(this) + (Models.over(this) ? ". Cloud models are off until next month, or until you raise it." : "."));
+        boolean guess = false;
+        for (Models.Spent s : bill) {
+            guess |= !s.known();
+            note(s.how() + (s.known() ? "" : ", price not known"), s.name() + ", " + Prices.dollars(s.cost()));
+        }
+        head("At most, each month");
+        int now = Models.limit(this);
+        for (int l : Models.LIMITS) choice(l == 0 ? "No limit" : "$" + l, l == 0 ? "She keeps count, but never stops" : null, l == now, () -> {
+            Models.limit(this, l);
+            draw();
+        });
+        say("She mentions it once at 80%. At the limit, " + (Models.home(this) != null ? Models.home(this).name() + " at home answers instead" : "the phone's own small model answers instead") + ". What runs at home is free and never counts.");
+        say("These are estimates, from the price lists of " + Prices.AS_OF.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.US)) + (guess ? ". A model whose price she doesn't know counts as an expensive one" : "") + ". Only what you ask on this phone counts, not what Hermes does for others. The question that reaches the limit is still answered. For a hard stop, set a limit with the company too.");
     }
 
     // ------------------------------------------------------------------ what is kept
@@ -421,7 +445,7 @@ public final class OptionsActivity extends Page {
         head("What else there is");
         row(R.drawable.ui_brain, name(MEMORY), "People, choices and notes", null, false, () -> startActivity(page(this, MEMORY)));
         row(R.drawable.ui_list, name(SENT), "Your words, as they left this phone", null, false, () -> startActivity(page(this, SENT)));
-        row(R.drawable.ui_warn, "Delete everything", "The history, what went to Hermes, and what she got wrong", null, false, () -> sure("Delete everything?", "Your history, the list of what went to Hermes and the list of what she got wrong. Hermes deletes its copies of these conversations too. What I remember stays.", "Delete everything", () -> History.everything(this, () -> {
+        row(R.drawable.ui_warn, "Delete everything", "The history, what went out, and what she got wrong", null, false, () -> sure("Delete everything?", "Your history, the list of what went out and the list of what she got wrong. Hermes deletes its copies of these conversations too. What I remember stays.", "Delete everything", () -> History.everything(this, () -> {
             if (!isDestroyed()) draw();
         })));
     }
@@ -450,7 +474,7 @@ public final class OptionsActivity extends Page {
         if (book == null && music == null) say("When she has to ask which calendar or music app to use, she remembers your answer here.");
         if (book != null) row(R.drawable.ui_calendar, "New events go in", book, null, false, () -> sure("Forget this choice?", "She asks again next time.", "Forget", () -> cal.edit().remove("book").apply()));
         if (music != null) row(R.drawable.ui_wave, "Music plays in", music, null, false, () -> sure("Forget this choice?", "She asks again next time.", "Forget", () -> apps.edit().remove("music").apply()));
-        say("All of this is only on this phone. When a question to Hermes is about one of these notes or people, that line goes along with it, and you can see it under What went to Hermes. She writes nothing down by herself.");
+        say("All of this is only on this phone. When a question to Hermes or a cloud model is about one of these notes or people, that line goes along with it, and you can see it under What went to Hermes or the cloud. She writes nothing down by herself.");
     }
 
     private void note(String was) {
