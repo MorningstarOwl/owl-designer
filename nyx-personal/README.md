@@ -20,7 +20,8 @@ the widgets still bring up the small panel; "Open in app" under an answer goes o
   screen stay.
 
 Tried on an Android 14 emulator with made-up people, 2026-12-26: both looks, light and dark, large text, typing, listening, locked and unlocked,
-a refused connection, no microphone permission. **Not tried yet:** the S25, and spoken answers inside the app (her voice doesn't run on the emulator).
+a refused connection, no microphone permission. Her voice doesn't run on the emulator. On the S25 the same day, by its owner: talking in the app,
+the side button, "Hey Nyx", the locked phone, the casting card and a timer all work.
 
 ## Phase 1: the assistant
 
