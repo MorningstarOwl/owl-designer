@@ -13,6 +13,8 @@ public final class StyleExam {
         is(Style.forHermes(s, false).contains("one short sentence"), "short"); is(Style.forHermes(none, false).contains("five sentences"), "longer");
         is(Style.hello(f, 8, 5).equals("Good morning, gorgeous. "), "hello"); is(Style.hello(s, 8, 5).equals("Good morning! I hope you slept well. "), "sweet hello"); is(Style.hello(none, 8, -3).equals("Good morning. "), "plain hello");
         is("a b c".equals(Style.clean(" a\n\n## b\t<c> ", 50)), "clean"); is(Style.clean(" \n#", 50) == null, "nothing left"); is(Style.clean("x".repeat(900), 500).length() == 500, "too long");
+        is(Style.kind("I want to die").contains("988"), "988"); is(Style.kind("someone is following me").contains("911"), "911"); is(Style.kind("my grandma passed away this morning").startsWith("I'm so sorry"), "loss");
+        for (String t : new String[]{"I got fired today", "I'm so sad", "my dog just died", "my friend is in the hospital"}) is(!Style.kind(t).contains("911") && !Style.kind(t).contains("988"), "no numbers: " + t);
         System.out.println(ok + " of " + n);
     }
 }

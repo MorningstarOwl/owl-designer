@@ -192,7 +192,8 @@ final class Mind {
     private Answer turn(String words, boolean note, boolean only, long[] took) throws Exception {
         JSONObject you = new JSONObject().put("role", "user").put("content", words);
         // "my grandma passed away" asks for nothing: it took that for something she can't do
-        JSONObject msg = Style.grave(words) ? new JSONObject() : complete(new JSONObject().put("id_slot", 0).put("messages", new JSONArray().put(router).put(you)).put("tools", tools)
+        boolean grave = Style.grave(words);
+        JSONObject msg = grave ? new JSONObject() : complete(new JSONObject().put("id_slot", 0).put("messages", new JSONArray().put(router).put(you)).put("tools", tools)
                 .put("tool_choice", "required").put("parallel_tool_calls", false).put("max_tokens", 90).put("temperature", 0), took);
         JSONArray calls = msg.optJSONArray("tool_calls");
         if (calls != null && calls.length() > 0) {
@@ -204,12 +205,13 @@ final class Mind {
         if (only) return new Answer(null, null, null);
         if (SystemClock.elapsedRealtime() - lastTurn > KEEP_MS) history.clear();
         // something sad stays sad for as long as you talk about it
-        calm = Style.grave(words) || calm && note && !history.isEmpty();
+        calm = grave || calm && note && !history.isEmpty();
         JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", system.replace("{style}", Style.forPhone(Manner.now(app), calm))));
         if (note) for (JSONObject h : history) m.put(h);
-        msg = complete(new JSONObject().put("id_slot", 1).put("messages", m.put(you)).put("max_tokens", 90).put("temperature", 0.7).put("top_p", 0.9), took);
+        // the first answer to it is not left to a model this small
+        msg = grave ? new JSONObject().put("content", Style.kind(words)) : complete(new JSONObject().put("id_slot", 1).put("messages", m.put(you)).put("max_tokens", 90).put("temperature", 0.7).put("top_p", 0.9), took);
         String text = msg.isNull("content") ? "" : msg.optString("content").replaceAll("(?s)<think>.*?</think>|</?think>", "").replaceAll("[*_#`]", "").strip();
-        text = short_(text);
+        if (!grave) text = short_(text);
         if (text.isEmpty()) return new Answer(null, null, "no words");
         if (note) {
             history.add(you);

@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.15.1)
+## The app itself (0.15.2)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -53,14 +53,19 @@ fine), words she never uses, how much she says, and up to 500 characters of your
 - **Her ready lines** (the time, the rundown's first words, her looks) follow the style too. Emails have their own instructions and never do.
 - **Her size:** *Look* has large, medium, small and hidden; hidden leaves her words and a microphone button.
 
-Tests: `tests/style-exam.sh` (56 of 56), `./test.sh tests/style.tsv` (26 of 26). Qwen4 answered 31 made-up questions in the two styles and with bad news,
+Tests: `tests/style-exam.sh` (63 of 63), `./test.sh tests/style.tsv` (26 of 26). Qwen4 answered 31 made-up questions in the two styles and with bad news,
 five more through Hermes. She still now and then guesses something about your day ("a whole weekend of work"), though she is told not to. On the
 emulator: the pages, light and dark, large text, the voice commands, what is sent, the four sizes.
 
 0.15.0 on the S25 (2026-12-26): the small model stayed calm with bad news, but it sorts what you say before anybody answers, and "my grandma passed
 away this morning" came out as something she can't do yet: "I can't do that one yet." Since 0.15.1 bad news skips the sorting, and with Hermes there a
 plain statement goes to it. The small model also made up something about the morning; it is now told not to. `--es judge '...' --es style sweet` asks it
-silently in either style. **Not tried yet:** 0.15.1 on the S25, "Hear it", and the small model in Sweet.
+silently in either style.
+
+0.15.1 on the S25, silently: bad news and plain statements go to Hermes. The small model by itself (phone locked, or no Hermes) said "She is gone now."
+to the same sentence, so since 0.15.2 its first answer to bad news is a fixed line (`Style.kind`; the emergency numbers in it are those of the US). It
+also took "I just made myself a cup of tea" for "play music", which now needs a word about sound. In both styles it is simpler than Qwen4, often repeats
+its example line, and can still make something up. **Not tried yet:** 0.15.2 on the S25, and "Hear it".
 
 ## Phase 1: the assistant
 

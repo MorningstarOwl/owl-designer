@@ -33,6 +33,19 @@ public final class Style {
         return GRAVE.matcher(heard.replace('\u2019', '\'')).find();
     }
 
+    private static final Pattern LIFE = Pattern.compile("\\b(?:suicid\\w*|kill myself|hurt myself|end it all|want to die|overdose)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NOW = Pattern.compile("\\b(?:ambulance|car (?:crash|accident)|heart attack|stroke|can't breathe|bleeding|(?:hit|hurting|threatening|following) me|smoke alarm|gas leak|on fire)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LOSS = Pattern.compile("\\b(?:passed away|died|is dying|funeral|hospice|miscarriage|grieving)\\b", Pattern.CASE_INSENSITIVE);
+
+    /** What she says to it when only the small model could answer. That one said "She is gone now" about a grandmother. The numbers are those of the US. */
+    public static String kind(String heard) {
+        String t = heard.replace('\u2019', '\'');
+        if (LIFE.matcher(t).find()) return "I'm really glad you told me. Please don't stay alone with this. You can call or text 988 at any time, and if you're in danger right now, call 911.";
+        if (NOW.matcher(t).find()) return "That sounds serious. If it's happening now, call 911 right away. I'm sorry you're dealing with this.";
+        if (LOSS.matcher(t).find()) return "I'm so sorry. That's a lot to carry. I'm here if you want to talk, or if there's something practical I can do.";
+        return "I'm sorry. That sounds really hard. Do you want to talk about it, or would something practical help more?";
+    }
+
     private static final String KIND = "Something is wrong, or somebody is hurt. Be calm, clear and kind. No flirting, no pet names, no jokes, no cheerfulness, no compliments. Offer real help in plain words.";
 
     /** For Hermes, after its own character: this comes last, and wins. */
