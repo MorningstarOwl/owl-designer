@@ -4,4 +4,6 @@
         <force-lock />
         <disable-keyguard-features />
     </uses-policies>
+    <!-- lets another app hand the phone back to her (Owner.handOver) -->
+    <support-transfer-ownership />
 </device-admin>

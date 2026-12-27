@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
@@ -16,7 +17,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -44,6 +44,10 @@ import java.util.concurrent.TimeUnit;
  * on to its next day (one that rings once is done with) and a second item, `snooze`, does the ringing: it stays in the
  * file until the alarm is really stopped, so a restart in the middle rings again. The wake word, a stray touch and
  * RING_TIMES with no answer only snooze it (quiet, snooze); Stop, "stop" and "I'm up" end it (hush, endSnooze).
+ *
+ * <p>Since 0.8.57 an alarm is set as Android's own alarm-clock kind (never put off, and shown as the phone's next alarm),
+ * the list is saved so a crash can't tear it (SafeFile), an alarm always has a sound (Chime when alarm.mp3 is missing or
+ * won't play), and a spare bell in another process rings it if she can't (Bell).
  */
 public final class Timers {
     static final String TAG = "NyxTimers";
@@ -113,6 +117,9 @@ public final class Timers {
     private final ScheduledExecutorService ringer = Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> ringing;
     private MediaPlayer sound;
+    private Chime chime;                             // the built-in sound, when alarm.mp3 can't play
+    private ScheduledFuture<?> pulse;                // tells the spare bell she's ringing
+    private PowerManager.WakeLock awake;
     private Item rang;                               // what's ringing now (null: nothing)
     /** Told when the list or the ringing changes (the face's alarm button). */
     public interface Watcher {
@@ -357,22 +364,133 @@ public final class Timers {
 
     private void arm(Item i) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        boolean alarm = i.kind.equals("alarm");
         try {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, i.at, intent(i));
+            if (alarm && !i.sounding) am.setAlarmClock(new AlarmManager.AlarmClockInfo(i.at, showing()), intent(i));
+            else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, i.at, intent(i));
         } catch (SecurityException e) {
             Log.w(TAG, "no exact alarms; inexact instead", e);
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, i.at, intent(i));
         }
+        if (alarm && !i.sounding) Bell.arm(ctx, i.id, i.at + Bell.GRACE_MS);
         // and a backstop in the process, in case the broadcast comes late
         ringer.schedule(() -> fired(i.id), Math.max(0, i.at - System.currentTimeMillis()) + 1500, TimeUnit.MILLISECONDS);
     }
 
     private void disarm(Item i) {
         ctx.getSystemService(AlarmManager.class).cancel(intent(i));
+        Bell.disarm(ctx, i.id);
     }
 
+    /** What a tap on the phone's own "next alarm" opens. */
+    private PendingIntent showing() {
+        return PendingIntent.getActivity(ctx, 0, new Intent(ctx, house.owl.nyx.HomeActivity.class),
+                PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    // ------------------------------------------------------------------ the spare bell, and another app taking over
+
+    /** What was tapped while the bell rang for her: stopped alarms are done with, snoozed ones ring again at their time. */
+    public synchronized void bellAnswered() {
+        JSONObject all = Bell.readAnswers(ctx);
+        if (all.length() == 0) return;
+        for (Item i : new ArrayList<>(items)) {
+            if (!i.kind.equals("alarm")) continue;
+            JSONObject a = all.optJSONObject(String.valueOf(i.id));
+            // she'd just begun to ring it herself, under a number of its own
+            if (a == null && i.snooze && i.sounding) a = all.optJSONObject(String.valueOf(i.of));
+            if (a == null) continue;
+            long now = System.currentTimeMillis(), until = a.optLong("until");
+            Log.i(TAG, "alarm " + i.id + (until > 0 ? " was snoozed" : " was stopped") + " at the spare bell");
+            if (rang == i) silence();
+            Item r = i;
+            if (!i.snooze) {                             // the set alarm itself: on to its next day, or done with
+                if (until > 0 && !soundingFor(i.id)) {
+                    r = ringing(i);
+                    items.add(r);
+                }
+                if (i.days == 0) {
+                    items.remove(i);
+                    disarm(i);
+                } else {
+                    i.at = upNext(i, now);
+                    arm(i);
+                }
+            } else if (until == 0) {
+                items.remove(i);
+                disarm(i);
+            }
+            if (until > 0 && r.snooze) {
+                r.sounding = false;
+                r.unanswered = a.optInt("n");
+                r.at = Math.max(until, now);             // rearm() or its own alarm rings it
+                arm(r);
+            }
+        }
+        save();
+        Bell.forgetAnswers(ctx);
+        changed();
+    }
+
+    private boolean soundingFor(int of) {
+        for (Item i : items) if (i.snooze && i.sounding && i.of == of) return true;
+        return false;
+    }
+
+    /** The item that does the ringing for a set alarm that went off. */
+    private Item ringing(Item of) {
+        Item r = new Item();
+        r.id = nextId++;
+        r.kind = "alarm";
+        r.label = of.label;
+        r.minute = of.minute;
+        r.days = of.days;
+        r.snooze = true;
+        r.of = of.id;
+        return r;
+    }
+
+    private static File downFile(Context c) {
+        return new File(c.getFilesDir(), "standing-down");
+    }
+
+    /** Another app looks after the phone now (Owner.handOver): nothing of hers may ring until she has it back. */
+    public static boolean standingDown(Context c) {
+        return downFile(c).exists();
+    }
+
+    /** Takes every alarm back from Android; the list stays in the file. */
+    public synchronized void standDown() {
+        hush();
+        try {
+            Files.write(downFile(ctx).toPath(), new byte[0]);
+        } catch (java.io.IOException e) {
+            Log.w(TAG, "couldn't note the standing down", e);
+        }
+        for (Item i : items) disarm(i);
+    }
+
+    /** Hers again: her own list, or the one the other app hands back. */
+    public synchronized void takeUp(String list) {
+        downFile(ctx).delete();
+        if (list != null) {
+            try {
+                JSONObject j = new JSONObject(list);
+                for (Item i : items) disarm(i);
+                items.clear();
+                read(j);
+                save();
+            } catch (Exception e) {
+                Log.w(TAG, "the list that came back can't be read; keeping hers", e);
+            }
+        }
+        rearm();
+        changed();
+    }
     /** At boot / service start: re-arm what's still ahead, ring what was missed by a little, drop the rest. */
     public synchronized void rearm() {
+        if (standingDown(ctx)) return;
+        bellAnswered();
         long now = System.currentTimeMillis();
         List<Item> late = new ArrayList<>();
         for (Item i : new ArrayList<>(items)) {
@@ -383,7 +501,10 @@ public final class Timers {
                     i.at = now;
                     i.sounding = false;
                     late.add(i);
-                } else items.remove(i);
+                } else {
+                    items.remove(i);
+                    disarm(i);
+                }
             } else if (i.at > now) {
                 // the clock may have been changed (another time zone) since it was worked out
                 if (repeats) i.at = upNext(i, now);
@@ -395,6 +516,7 @@ public final class Timers {
                 arm(i);
             } else {
                 items.remove(i);
+                disarm(i);
             }
         }
         save();
@@ -413,16 +535,10 @@ public final class Timers {
             Log.i(TAG, it.kind + " " + id + " went off");
             if (it.kind.equals("alarm")) {
                 if (!it.snooze) {
-                    Item r = new Item();
-                    r.id = nextId++;
-                    r.kind = "alarm";
-                    r.label = it.label;
-                    r.minute = it.minute;
-                    r.days = it.days;
-                    r.snooze = true;
-                    r.of = it.id;
+                    Item r = ringing(it);
                     if (it.days == 0) {
                         items.remove(it);
+                        disarm(it);
                     } else {
                         it.at = upNext(it, now);
                         arm(it);
@@ -461,6 +577,11 @@ public final class Timers {
         if (!it.sounding) return;
         it.at = System.currentTimeMillis() + STILL_RINGING_MS;
         arm(it);
+        if (rang != it || sounds()) Bell.stillFine(ctx, it.id);
+    }
+
+    private boolean sounds() {
+        return sound != null || chime != null;
     }
 
     private long snoozeMs() {
@@ -469,7 +590,8 @@ public final class Timers {
 
     private synchronized void ring(Item it) {
         if (rang != null && rang.snooze) snooze();       // a timer or another alarm comes on top: this one waits
-        else hush();
+        else if (rang != null) hush();
+        else silence(false);                             // never hush() here: with nothing of hers ringing, that stops the spare bell
         rang = it;
         Lines lines = Lines.get(ctx);
         String text;
@@ -481,6 +603,7 @@ public final class Timers {
         int every = it.kind.equals("alarm") ? ALARM_RING_EVERY_S : TIMER_RING_EVERY_S;
         final boolean music = new File(ctx.getFilesDir(), ALARM_SOUND).isFile();
         final boolean alarm = it.kind.equals("alarm");
+        final boolean plays = music || alarm;               // an alarm always has a sound, a timer only with the file
         if (alarm && testRingS > 0) every = Math.max(1, testRingS / 2);
         int times = alarm ? (testRingS > 0 ? 2 : ALARM_RING_TIMES) : music ? TIMER_MUSIC_S / every : TIMER_RING_TIMES;
         int[] n = {0};
@@ -494,26 +617,53 @@ public final class Timers {
             buzz();
             if (alarm) stillRinging(it);
             Voice v = voice;
-            if (music && n[0] == 1) {                       // with the sound: her line once, then the music
-                if (v != null) v.announceThen(said, this::startSound);
+            if (plays && n[0] == 1) {                       // with the sound: her line once, then the music
+                if (v != null && voiceReady()) v.announceThen(said, this::startSound);
                 else startSound();
-            } else if (!music && v != null) {
+            } else if (!plays && v != null) {
                 v.announce(said);
             }
         }, 0, every, TimeUnit.SECONDS);
         ringingNow = true;
-        if (music) ringer.schedule(this::startSound, SOUND_BACKSTOP_S, TimeUnit.SECONDS);
+        if (plays) ringer.schedule(this::startSound, SOUND_BACKSTOP_S, TimeUnit.SECONDS);
+        if (alarm) {
+            awake = ctx.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nyx:alarm");
+            awake.acquire((long) every * times * 1000 + 60_000);
+            pulse = ringer.scheduleWithFixedDelay(() -> pulse(it), Bell.PULSE_MS, Bell.PULSE_MS, TimeUnit.MILLISECONDS);
+        }
         changed();
         if (alarm) house.owl.nyx.NyxService.showHome(ctx);
     }
 
+    /** She's ringing: the spare bell waits, and stops if it had begun. */
+    private synchronized void pulse(Item it) {
+        if (rang != it || !it.sounding || !sounds()) return;     // no sound of her own by then: the bell's turn
+        Bell.stillFine(ctx, it.id);
+        Bell.yield(ctx);
+    }
+
+    /** With her voice still loading there's no line first: the sound starts at once. */
+    private static boolean voiceReady() {
+        house.owl.nyx.voice.Tts t = house.owl.nyx.voice.Tts.get();
+        return t != null && t.ready();
+    }
+
     private synchronized void startSound() {
-        if (ringing == null || sound != null) return;
+        if (ringing == null || sound != null || chime != null) return;
+        if (!new File(ctx.getFilesDir(), ALARM_SOUND).isFile()) {
+            startChime();
+            return;
+        }
         try {
             AudioManager am = ctx.getSystemService(AudioManager.class);
             int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
             am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * volume)), 0);
             MediaPlayer p = new MediaPlayer();
+            p.setOnErrorListener((mp, what, extra) -> {      // it broke off while it played
+                Log.w(TAG, "the alarm sound stopped: " + what + "/" + extra);
+                ringer.execute(this::startChimeInstead);
+                return true;
+            });
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             p.setDataSource(new File(ctx.getFilesDir(), ALARM_SOUND).getPath());
@@ -523,7 +673,25 @@ public final class Timers {
             sound = p;
             Log.i(TAG, "alarm sound on");
         } catch (Exception e) {
-            Log.w(TAG, "no alarm sound", e);
+            Log.w(TAG, "alarm.mp3 won't play; the built-in sound instead", e);
+            startChime();
+        }
+    }
+
+    private synchronized void startChimeInstead() {
+        if (ringing == null) return;
+        if (sound != null) sound.release();
+        sound = null;
+        startChime();
+    }
+
+    private void startChime() {
+        if (chime != null) return;
+        try {
+            chime = Chime.start(ctx, volume);
+            Log.i(TAG, "built-in sound on");
+        } catch (RuntimeException e) {
+            Log.e(TAG, "no sound at all", e);
         }
     }
 
@@ -544,6 +712,10 @@ public final class Timers {
     /** Quiet for now: an alarm rings again in 9 minutes. False if no alarm was ringing. */
     public synchronized boolean snooze() {
         Item it = rang;
+        if (ringing == null && Bell.on(ctx)) {
+            Bell.press(ctx, System.currentTimeMillis() + snoozeMs());
+            return true;
+        }
         if (ringing == null || it == null || !it.snooze) return false;
         silence();
         it.sounding = false;
@@ -588,8 +760,10 @@ public final class Timers {
     /** Stops a ringing timer or alarm for good. True if one was ringing. */
     public synchronized boolean hush() {
         if (ringing == null) {
-            silence();
-            return false;
+            silence(false);
+            if (!Bell.on(ctx)) return false;
+            Bell.press(ctx, 0);
+            return true;
         }
         Item it = rang;
         silence();
@@ -604,6 +778,12 @@ public final class Timers {
     }
 
     private void silence() {
+        silence(true);
+    }
+
+    /** `bell`: the spare bell too, if it's still going from before she came back. */
+    private void silence(boolean bell) {
+        if (bell) Bell.yield(ctx);
         if (sound != null) {
             try {
                 sound.stop();
@@ -612,6 +792,12 @@ public final class Timers {
             sound.release();
             sound = null;
         }
+        if (chime != null) chime.stop();
+        chime = null;
+        if (pulse != null) pulse.cancel(false);
+        pulse = null;
+        if (awake != null && awake.isHeld()) awake.release();
+        awake = null;
         if (ringing != null) ringing.cancel(false);
         ringing = null;
         ringingNow = false;
@@ -628,16 +814,19 @@ public final class Timers {
     public void dip(long ms) {
         ringer.execute(() -> {
             synchronized (this) {
-                if (sound == null) return;
+                if (sound == null && chime == null) return;
                 dipUntil = android.os.SystemClock.elapsedRealtime() + ms;
-                sound.setVolume(DIP, DIP);
+                if (sound != null) sound.setVolume(DIP, DIP);
+                if (chime != null) chime.volume(DIP);
             }
             ringer.schedule(this::undip, ms + 20, TimeUnit.MILLISECONDS);
         });
     }
 
     private synchronized void undip() {
-        if (sound != null && android.os.SystemClock.elapsedRealtime() >= dipUntil) sound.setVolume(1f, 1f);
+        if (android.os.SystemClock.elapsedRealtime() < dipUntil) return;
+        if (sound != null) sound.setVolume(1f, 1f);
+        if (chime != null) chime.volume(1f);
     }
 
     public synchronized boolean isRinging() {
@@ -665,23 +854,30 @@ public final class Timers {
 
     private void load() {
         try {
-            File f = file();
-            if (!f.isFile()) return;
-            JSONObject j = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
-            nextId = j.optInt("next", 1);
-            JSONArray a = j.optJSONArray("items");
-            if (a != null) for (int i = 0; i < a.length(); i++) items.add(Item.of(a.getJSONObject(i)));
+            String t = SafeFile.read(file(), JSONObject::new);
+            if (t != null) read(new JSONObject(t));
+            else if (file().isFile()) Log.e(TAG, "timers.json and the one before it can't be read");
         } catch (Exception e) {
             Log.w(TAG, "couldn't read timers.json", e);
         }
     }
 
+    private void read(JSONObject j) throws Exception {
+        nextId = Math.max(nextId, j.optInt("next", 1));
+        JSONArray a = j.optJSONArray("items");
+        if (a != null) for (int i = 0; i < a.length(); i++) items.add(Item.of(a.getJSONObject(i)));
+    }
+
+    /** The list as it's kept: what Owner hands over with the phone. */
+    public synchronized String kept() throws Exception {
+        JSONArray a = new JSONArray();
+        for (Item i : items) a.put(i.json());
+        return new JSONObject().put("next", nextId).put("items", a).toString();
+    }
+
     private void save() {
         try {
-            JSONArray a = new JSONArray();
-            for (Item i : items) a.put(i.json());
-            Files.write(file().toPath(), new JSONObject().put("next", nextId).put("items", a).toString()
-                    .getBytes(StandardCharsets.UTF_8));
+            SafeFile.write(file(), kept());
         } catch (Exception e) {
             Log.w(TAG, "couldn't save timers.json", e);
         }
@@ -710,8 +906,9 @@ public final class Timers {
     public static final class Receiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent intent) {
-            int id = intent.getIntExtra("id", -1);
-            Timers.get(c).fired(id);
+            if (standingDown(c)) return;
+            if (intent.getBooleanExtra("bell", false)) Timers.get(c).bellAnswered();
+            else Timers.get(c).fired(intent.getIntExtra("id", -1));
         }
     }
 

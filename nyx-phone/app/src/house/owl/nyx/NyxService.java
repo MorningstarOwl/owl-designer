@@ -61,6 +61,11 @@ public class NyxService extends Service {
 
     private static final long HOME_AFTER_MS = 8000;
 
+    /** The spare bell (another process) had to ring: bring her back. */
+    public static void revive(Context c) {
+        start(c);
+    }
+
     /** The home screen, if it isn't up: after a crash the system doesn't always bring it back, and an alarm needs it. */
     public static void showHome(Context c) {
         if (HomeActivity.isShown()) return;

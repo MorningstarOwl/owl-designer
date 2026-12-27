@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stand-in for the merged Nyx app: takes the phone from Kiosk Nyx and gives it back (tests/handover.sh). For a
+     virtual phone only; never goes on the S23+. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.heir"
+    android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
+    <!-- it has to see the kiosk's package -->
+    <queries><package android:name="house.owl.nyx" /></queries>
+    <application android:label="Nyx heir" android:allowBackup="false">
+        <activity android:name=".Home" android:exported="true" android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".Admin" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/heir_admin" />
+            <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
+        </receiver>
+        <!-- adb only: the shell holds DUMP -->
+        <receiver android:name=".Cmd" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
