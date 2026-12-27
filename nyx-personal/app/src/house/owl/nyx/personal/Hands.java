@@ -175,7 +175,7 @@ final class Hands {
             if (house.equals("lock")) ui.begin("door", null, null, heard);
             if (car) ui.unlock(heard);
             else if (house.equals("house") && direct(heard)) return;
-            else if (!Hermes.ready(c)) ui.say(notYet(house.equals("lock") ? "lock" : House.usable(c) ? "thing" : "home"));
+            else if (!Hermes.ready(c)) no(house.equals("lock") ? "lock" : House.usable(c) ? "thing" : "home");
             else if (house.equals("lock")) door(heard);
             else hermes(heard);                      // which asks for your PIN first when the phone is locked
             return;
@@ -268,7 +268,7 @@ final class Hands {
                         if (car && "home".equals(what)) ui.unlock(heard);
                         else if (locked && !car) ui.unlock(heard);
                         else hermes(heard, "home".equals(what), null);
-                    } else ui.say(notYet("home".equals(what) && House.usable(c) ? "thing" : what));
+                    } else no("home".equals(what) && House.usable(c) ? "thing" : what);
                 }
                 default -> chat(heard, locked);
             }
@@ -301,13 +301,25 @@ final class Hands {
         };
     }
 
+    /** She can't, and says so; when something you could connect would help, there is a button for it. */
+    private void no(String what) {
+        String line = notYet(what);
+        Intent go = car || what == null ? null : switch (what) {
+            case "home" -> House.ready(c) || !Hermes.ready(c) ? HouseActivity.page(c, null) : null;
+            case "weather", "web" -> StartActivity.page(c, StartActivity.BRAIN);
+            default -> null;
+        };
+        if (go == null) ui.say(line);
+        else ui.ask(line, List.of(new Choice(what.equals("home") ? "Connect Home Assistant" : "Choose my brain", () -> ui.open(go, null), true)));
+    }
+
     private static String notYet(String what) {
         return switch (what == null ? "" : what) {
             case "email" -> "I didn't get that. I can check your email, read one, or write one.";
             case "mail_change" -> "I can read and write email, but I can't delete, move or forward it. That one's for you, in Gmail.";
             case "text_change" -> "Only your messages app can change or delete texts. I can read them, or stop counting them as new: say, mark my texts as read.";
             case "messages" -> "I can read your texts, or send one if you say text, and a name.";
-            case "home" -> "I can't reach the house until you connect me, in the Nyx app: Settings, Setup and connections.";
+            case "home" -> "I can't reach the house until you connect me to it. That's in the Nyx app: Settings, Setup and connections.";
             case "thing" -> "I can't do that one by myself. I can switch, dim or check the things you chose for me, one request at a time.";
             case "lock" -> "Locks go through Hermes, and that isn't connected.";
             case "weather", "web" -> "I can't look things up until you connect me to Hermes, or give me a key for Claude, ChatGPT or Gemini, in the Nyx app.";
@@ -541,7 +553,7 @@ final class Hands {
             return;
         }
         if (house && !Hermes.ready(c)) {
-            ui.say(notYet(House.usable(c) ? "thing" : "home"));
+            no(House.usable(c) ? "thing" : "home");
             return;
         }
         Models.Model m = other != null ? other : house ? Models.hermes(c) : Models.now(c);

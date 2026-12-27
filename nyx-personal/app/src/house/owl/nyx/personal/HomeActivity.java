@@ -75,6 +75,7 @@ public final class HomeActivity extends Activity implements Panel.Host {
             bar();
         };
         if (b == null) came(getIntent());
+        if (b == null && !Today.locked(this) && StartActivity.now(this)) startActivity(new Intent(this, StartActivity.class));
     }
 
     /** Her look, or how you want her screens, changed since this one was made. */

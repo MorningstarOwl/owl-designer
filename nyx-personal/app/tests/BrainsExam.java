@@ -33,7 +33,7 @@ public class BrainsExam {
         t("site", p.site() + " " + q.site(), "p.org q.net");
         List<CloudWords.Source> s = new ArrayList<>();
         String c = CloudWords.cite("Owls fly. They hoot. Bye.", List.of(new CloudWords.Cite(10, 20, q, false), new CloudWords.Cite(0, 9, p, false), new CloudWords.Cite(10, 20, p, false), new CloudWords.Cite(10, 20, q, false)), s);
-        t("shown", CloudWords.shown(c), "Owls fly.¹ They hoot.²\u2009¹ Bye."); t("spoken", CloudWords.spoken(c), "Owls fly. They hoot. Bye."); t("sources", s, List.of(p, q));
+        t("shown", CloudWords.shown(c), "Owls fly.¹ They hoot.²\u2009¹ Bye."); t("spoken", CloudWords.spoken(c), "Owls fly. They hoot. Bye."); t("nothing said", CloudWords.spoken(null), null); t("sources", s, List.of(p, q));
         s.clear(); String o = "Owls 🦉 fly ([p.org](https://www.p.org/a?b)). Bye.";
         int from = o.indexOf(" ("), to = o.indexOf(")).") + 2; int f = o.codePointCount(0, from + 1), e = o.codePointCount(0, to);
         t("openai's", CloudWords.shown(CloudWords.cite(o, List.of(new CloudWords.Cite(CloudWords.fromPoints(o, f), CloudWords.fromPoints(o, e), p, true)), s)), "Owls 🦉 fly¹. Bye.");

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail, her own Hermes and your Home Assistant, nothing else; casting goes to the owl nodes in the house. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.personal"
-    android:versionCode="29" android:versionName="0.17.0">
+    android:versionCode="31" android:versionName="0.18.1">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -59,6 +59,7 @@
             </intent-filter>
         </activity-alias>
         <activity android:name=".SettingsActivity" android:exported="true" android:label="Nyx settings" />
+        <activity android:name=".StartActivity" android:exported="false" android:label="Set up Nyx" />
         <activity android:name=".OptionsActivity" android:exported="false" android:label="Nyx settings" />
         <activity android:name=".HistoryActivity" android:exported="false" android:label="History" />
         <activity android:name=".ConnectActivity" android:exported="false" android:label="Setup and connections" />
@@ -113,6 +114,9 @@
             </intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/recognition" />
         </service>
+        <receiver android:name=".Fetch" android:exported="true" android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">
+            <intent-filter><action android:name="android.intent.action.DOWNLOAD_COMPLETE" /></intent-filter>
+        </receiver>
         <receiver android:name=".ShellReceiver" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

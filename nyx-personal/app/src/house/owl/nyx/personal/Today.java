@@ -124,12 +124,15 @@ final class Today {
     /** One at a time: the one that is most in her way. */
     private static void problem(Context c, List<Card> out) {
         String day = LocalDate.now().toString();
-        int n = (Health.hears(c) ? 0 : 1) + (Health.assistant(c) ? 0 : 1) + (Health.voice(c) ? 0 : 1);
+        boolean ears = Health.hears(c) || StartActivity.without(c, "ears"), role = Health.assistant(c) || StartActivity.without(c, "role"), voice = Health.voice(c) || StartActivity.without(c, "voice");
+        int n = (ears ? 0 : 1) + (role ? 0 : 1) + (voice ? 0 : 1);
         Consumer<HomeActivity> setup = h -> h.startActivity(new Intent(h, ConnectActivity.class));
-        if (n > 1) add(out, "setup " + n + day, "Finish setting me up", n + " things left", "Set up", setup);
-        else if (!Health.hears(c)) add(out, "ears " + day, "I can't hear you", "Let me use the microphone", "Allow", h -> h.allow(null, new String[]{Manifest.permission.RECORD_AUDIO}));
-        else if (!Health.assistant(c)) add(out, "role " + day, "The side button isn't mine", "Pick Nyx as the digital assistant", "Fix", setup);
-        else if (!Health.voice(c)) add(out, "voice " + day, "I have no voice", "Its files aren't on this phone", "See", setup);
+        Fetch.State files = voice ? null : Fetch.state(c, Fetch.VOICE);
+        if (StartActivity.unfinished(c)) add(out, "start " + day, "Finish setting me up", StartActivity.far(c), "Go on", h -> h.startActivity(new Intent(h, StartActivity.class)));
+        else if (n > 1) add(out, "setup " + n + day, "Finish setting me up", n + " things left", "Set up", setup);
+        else if (!ears) add(out, "ears " + day, "I can't hear you", "Let me use the microphone", "Allow", h -> h.allow(null, new String[]{Manifest.permission.RECORD_AUDIO}));
+        else if (!role) add(out, "role " + day, "The side button isn't mine", "Pick Nyx as the digital assistant", "Fix", setup);
+        else if (!voice && (!files.going() || files.why() != null)) add(out, "voice " + day, "I have no voice", files.why() == null ? "Its files aren't on this phone" : files.why().equals("wifi") ? "It's waiting for Wi-Fi" : files.why().equals("offline") ? "It's waiting for the internet" : "The download stopped", "See", h -> h.startActivity(StartActivity.page(h, StartActivity.FILES)));
         else if (Hermes.lost(c)) add(out, "address " + day, "I need Hermes's address", "Type it once, in setup", "Fix", setup);
         else if (Hermes.ready(c) && Health.refused(c, Health.HERMES)) add(out, "hermes " + day, "Hermes won't let me in", "The phone's own things still work", "Fix", setup);
         else if (Health.own(c) != null) add(out, "own " + day, house.owl.nyx.brain.CloudWords.name(Health.own(c)) + " didn't take your key", "Everything else works", "Fix", setup);

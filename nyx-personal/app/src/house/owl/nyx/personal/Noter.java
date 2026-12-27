@@ -15,6 +15,7 @@ final class Noter implements Hands.Ui {
     private final Hands.Ui to;
     private String tool, action, who, heard, id, by, response, session;
     private long at;
+    private boolean noted;
 
     Noter(Context c, Hands.Ui to) {
         this.c = c;
@@ -30,6 +31,7 @@ final class Noter implements Hands.Ui {
         id = UUID.randomUUID().toString();
         at = System.currentTimeMillis();
         by = response = session = null;
+        noted = false;
         History.touch(c);
     }
 
@@ -54,9 +56,12 @@ final class Noter implements Hands.Ui {
         id = null;
     }
 
+    /** `line` is null when she only opens something: that is kept too, but never over words she said before it. */
     private void said(String line) {
+        if (id == null || line == null && noted) return;
+        noted = true;
         // the words, not the links
-        if (id != null) History.put(c, id, at, Keep.of(tool, action, who, heard, house.owl.nyx.brain.CloudWords.spoken(line)), by, response, session);
+        History.put(c, id, at, Keep.of(tool, action, who, heard, house.owl.nyx.brain.CloudWords.spoken(line)), by, response, session);
     }
 
     @Override

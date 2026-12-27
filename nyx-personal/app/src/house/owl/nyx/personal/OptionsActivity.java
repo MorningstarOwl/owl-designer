@@ -85,24 +85,12 @@ public final class OptionsActivity extends Page {
 
     private void manner() {
         Style.Choice is = Manner.now(this);
-        String today = Manner.today(this), always = Manner.always(this);
+        String always = Manner.always(this);
         head("Her style");
-        if (today != null) row(R.drawable.ui_face, today.equals(Style.SWEET) ? "Sweet, just for today" : "Flirty, just for today", "You asked for that. It ends at midnight.", "End now", true, () -> manner(() -> Manner.today(this, null)));
-        choice("Flirty", "Warm and playful, with a little teasing", always.equals(Style.FLIRTY), () -> manner(() -> Manner.always(this, Style.FLIRTY)));
-        choice("Sweet", "Sunny and gentle, like a kind friend", always.equals(Style.SWEET), () -> manner(() -> Manner.always(this, Style.SWEET)));
-        String line = Style.sample(is);
-        TextView t = k.text(this, "“" + line + "”", 17, k.ink(), false);
-        t.setPadding(dp(16), dp(12), dp(16), dp(12));
-        t.setBackground(Skin.box(this, k.card(), k.line(), 16));
-        t.setContentDescription("An example: " + line);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(8);
-        list.addView(t, p);
-        if (Health.voice(this)) row(R.drawable.ui_wave, "Hear it", null, null, false, () -> Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
-        }));
+        styles();
         say("When you're hurt or sad, or the news is bad, she drops all of it and is simply kind. Texts and emails she writes for you are never in her style.");
         head("What she calls you");
-        row(R.drawable.ui_text, "Your name", "What you'd like to be called", is.name() == null ? "Not set" : is.name(), false, () -> write("What should she call you?", "name", "Your name or a nickname", Style.NAME, false));
+        yours();
         if (always.equals(Style.FLIRTY) || is.flirty()) for (String pet : Style.PETS) {
             boolean on = is.pets().contains(pet);
             flip(Character.toUpperCase(pet.charAt(0)) + pet.substring(1), pet.equals(Style.PETS.get(0)) ? "Pet names, now and then. With all of them off she uses none." : null, on, () -> manner(() -> Manner.pet(this, pet, !on)));
@@ -120,64 +108,11 @@ public final class OptionsActivity extends Page {
         next("Her look", LOOK);
     }
 
-    /** What she said before would pull her back into the old tone. */
-    private void manner(Runnable r) {
-        r.run();
-        Hermes.forget();
-        draw();
-    }
-
-    private void write(String title, String key, String hint, int most, boolean many) {
-        android.widget.EditText e = new android.widget.EditText(this);
-        String was = Manner.prefs(this).getString(key, "");
-        e.setText(was);
-        e.setSelection(was.length());
-        e.setHint(hint);
-        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (key.equals("name") ? android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS : many ? android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
-        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(most)});
-        if (many) e.setMinLines(3);
-        android.widget.FrameLayout in = new android.widget.FrameLayout(this);
-        in.setPadding(dp(20), dp(8), dp(20), 0);
-        in.addView(e);
-        AlertDialog d = new AlertDialog.Builder(this).setTitle(title).setView(in).setPositiveButton("Save", (x, w) -> manner(() -> Manner.write(this, key, e.getText().toString(), most))).setNegativeButton("Cancel", null).create();
-        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        d.show();
-        e.requestFocus();
-    }
-
     // ------------------------------------------------------------------ how she looks, how it reads
 
     private void look() {
         head("Her style");
-        LinearLayout two = new LinearLayout(this);
-        String now = Face.look(this);
-        for (String set : new String[]{Face.NYX, Face.GOTH}) {
-            boolean on = set.equals(now);
-            String name = set.equals(Face.NYX) ? "Colorful" : "Gothic";
-            LinearLayout one = new LinearLayout(this);
-            one.setOrientation(LinearLayout.VERTICAL);
-            one.setGravity(Gravity.CENTER_HORIZONTAL);
-            one.setPadding(dp(8), dp(8), dp(8), dp(12));
-            android.graphics.drawable.GradientDrawable box = Skin.box(this, k.card(), k.line(), 20);
-            if (on) box.setStroke(dp(3), k.accent());
-            one.setBackground(k.touch(box, 20, this));
-            ImageView pic = new ImageView(this);
-            pic.setImageBitmap(Face.portrait(this, set));
-            pic.setAdjustViewBounds(true);
-            one.addView(pic, new LinearLayout.LayoutParams(-1, dp(140)));
-            TextView t = k.text(this, (on ? "✓ " : "") + name, 16, on ? k.accent() : k.ink(), true);
-            t.setGravity(Gravity.CENTER);
-            one.addView(t);
-            Skin.button(one, name + (on ? ", in use" : ""), () -> {
-                Face.look(this, set);
-                changed();
-            });
-            one.setSelected(on);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            if (two.getChildCount() > 0) p.leftMargin = dp(12);
-            two.addView(one, p);
-        }
-        list.addView(two, new LinearLayout.LayoutParams(-1, -2));
+        looks();
         head("Light or dark");
         String light = Comfort.light(this);
         choice("Same as the phone", "Changes when the phone does", light.equals(Comfort.AUTO), () -> put("light", Comfort.AUTO));
@@ -252,7 +187,7 @@ public final class OptionsActivity extends Page {
         row(R.drawable.ui_wave, "Hear her voice", voice ? null : "Its files aren't on this phone yet", voice ? null : NOT_YET, !voice, () -> {
             if (voice) Voice.say(this, "Hi. This is me.", android.os.SystemClock.elapsedRealtime(), () -> {
             });
-            else startActivity(new Intent(this, ConnectActivity.class));
+            else startActivity(StartActivity.page(this, StartActivity.FILES));
         });
     }
 
