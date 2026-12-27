@@ -33,8 +33,9 @@ a refused connection, no microphone permission. Her voice doesn't run on the emu
 the side button, "Hey Nyx", the locked phone, the casting card and a timer all work.
 
 0.13.0, same emulator and day: every settings page, light and dark, the largest text on top of the phone's own large text, more contrast, the
-search, Stop with a slow made-up Hermes, writing only, the email page, and TalkBack with real touches. **Not tried yet:** the S25; spoken answers
-with "unless silent", the vibration, and a drive that starts in private mode.
+search, Stop with a slow made-up Hermes, writing only, the email page, and TalkBack with real touches. On the S25 the same day, by its owner:
+the search, light and dark, "unless silent", the vibration, Stop and "open voice settings" all work. **Not tried yet:** a drive that starts in
+private mode.
 
 ## Phase 1: the assistant
 
