@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -28,6 +29,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -39,6 +41,9 @@ import house.owl.nyx.brain.WakeWords;
 /**
  * Small Nyx: her face, what she heard, what she says, and a card when something needs your eyes. She listens with the
  * phone's own on-device recognizer (quick, no memory of ours, and it can be told your contacts' names).
+ *
+ * The same panel is the talking half of the app itself (`today`): there it fills the screen, she is large while you talk, what
+ * was said stays above, and nothing goes away by itself.
  */
 @SuppressWarnings("deprecation")
 final class Panel extends FrameLayout implements Hands.Ui {
@@ -50,6 +55,11 @@ final class Panel extends FrameLayout implements Hands.Ui {
         void unlock(String heard);
 
         void allow(String heard, String[] permissions);
+
+        /** Whether the app itself can be opened from here, to go on there. */
+        default boolean app() {
+            return false;
+        }
     }
 
     private static final long LINGER_MS = 5000, SOON_MS = 3000, READ_MS = 70;
@@ -78,10 +88,27 @@ final class Panel extends FrameLayout implements Hands.Ui {
     /** What she has caught so far: with people talking nearby, the recognizer can give up on words it already had. */
     private String partly = "";
     private final PowerManager.WakeLock awake;
+    private final Skin k;
+
+    // in the app itself: what is there when nobody talks, the talk, what was said before, and how she is
+    private final View today;
+    private LinearLayout talk, past;
+    private ScrollView scroll;
+    private TextView state;
+    /** Small, under her answer in the panel over another app: "Open in app". */
+    private TextView more;
+    private String asked1, said1;
+    private boolean talking, keys;
 
     Panel(Context c, Host h) {
+        this(c, h, Skin.PANEL, null);
+    }
+
+    Panel(Context c, Host h, Skin skin, View today) {
         super(c);
         host = h;
+        k = skin;
+        this.today = today;
         hands = new Hands(c, this);
         audio = c.getSystemService(AudioManager.class);
         // the lock screen goes dark after five seconds whatever a window asks for; this holds it, two minutes at most
@@ -90,67 +117,44 @@ final class Panel extends FrameLayout implements Hands.Ui {
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
 
-        LinearLayout sheet = new LinearLayout(c);
-        sheet.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFA35284F, 0xFA1F1830});
-        bg.setCornerRadius(dp(28));
-        bg.setStroke(dp(1), 0x66F39AC7);
-        sheet.setBackground(bg);
-        sheet.setClipToOutline(true);
-        sheet.setPadding(0, 0, dp(16), 0);
-        LinearLayout top = new LinearLayout(c);
-        top.setGravity(Gravity.CENTER_VERTICAL);
         face = new Face(c);
         face.setOnClickListener(v -> {
             if (Voice.talking()) {
                 Voice.stop();
                 linger();
             } else {
-                Consumer<String> question = unanswered;
+                // still what she had asked; in the app also what she asked in writing
+                Consumer<String> question = unanswered == null && today != null && typing ? answerTo : unanswered;
                 start(SystemClock.elapsedRealtime());
-                answerTo = question;                     // still what she had asked
+                answerTo = question;
             }
         });
-        top.addView(face, new LinearLayout.LayoutParams(dp(132), dp(132)));
-        LinearLayout words = new LinearLayout(c);
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(8), dp(12), 0, dp(12));
-        heard = text(14, 0xB3FFFFFF);
-        words.addView(heard);
-        line = text(18, 0xFFFFFFFF);
-        line.setMaxLines(14);
-        line.setMovementMethod(new android.text.method.ScrollingMovementMethod());
-        words.addView(line);
-        top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        sheet.addView(top);
+        heard = text(14, k.quiet());
+        line = text(18, k.ink());
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), 0, 0, 0);
-        sheet.addView(card);
         entry = new LinearLayout(c);
         entry.setGravity(Gravity.CENTER_VERTICAL);
-        entry.setPadding(dp(16), 0, 0, dp(14));
-        entry.setVisibility(GONE);
         box = new EditText(c);
-        box.setHint("Ask me anything");
+        box.setHint(today == null ? "Ask me anything" : "Ask or type");
         box.setTextSize(17);
-        box.setTextColor(0xFFFFFFFF);
-        box.setHintTextColor(0x99FFFFFF);
+        box.setTextColor(k.ink());
+        box.setHintTextColor(today == null ? 0x99FFFFFF : k.quiet());
         box.setSingleLine();
         box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
         box.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         box.setPadding(dp(18), 0, dp(12), 0);
-        box.setBackground(pill(0x33FFFFFF));
+        box.setBackground(today == null ? pill(k.card()) : Skin.box(c, k.card(), k.line(), 28));
         box.setOnEditorActionListener((v, action, e) -> {
             if (e == null || e.getAction() == KeyEvent.ACTION_DOWN) typed();
             return true;
         });
-        entry.addView(box, new LinearLayout.LayoutParams(0, dp(48), 1));
         go = new ImageButton(c);
-        go.setBackground(pill(0xFFF7A9CF));
+        go.setBackground(today == null ? pill(k.accent()) : Skin.box(c, k.accent(), 0, 30));
         go.setOnClickListener(v -> {
-            if (box.getText().toString().isBlank()) face.callOnClick();             // no words yet: say them instead
-            else typed();
+            if (!box.getText().toString().isBlank()) typed();
+            else if (today != null && (ears != null || called != null)) host.dismiss();      // you'd rather not, after all
+            else face.callOnClick();                                                        // no words yet: say them instead
         });
         box.addTextChangedListener(new android.text.TextWatcher() {
             @Override
@@ -166,7 +170,45 @@ final class Panel extends FrameLayout implements Hands.Ui {
                 goes();
             }
         });
+        if (today == null) over(c);
+        else inside(c);
         goes();
+    }
+
+    /** Over another app, or the lock screen. */
+    private void over(Context c) {
+        LinearLayout sheet = new LinearLayout(c);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{k.top(), k.bottom()});
+        bg.setCornerRadius(dp(28));
+        bg.setStroke(dp(1), k.line());
+        sheet.setBackground(bg);
+        sheet.setClipToOutline(true);
+        sheet.setPadding(0, 0, dp(16), 0);
+        LinearLayout top = new LinearLayout(c);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(face, new LinearLayout.LayoutParams(dp(132), dp(132)));
+        LinearLayout words = new LinearLayout(c);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(8), dp(12), 0, dp(12));
+        words.addView(heard);
+        line.setMaxLines(14);
+        line.setMovementMethod(new android.text.method.ScrollingMovementMethod());
+        words.addView(line);
+        more = text(14, k.accent());
+        more.setText("Open in app");
+        more.setGravity(Gravity.BOTTOM);
+        more.setMinHeight(dp(40));
+        more.setVisibility(GONE);
+        Skin.button(more, "Open in app", this::onward);
+        words.addView(more);
+        top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        sheet.addView(top);
+        card.setPadding(dp(16), 0, 0, 0);
+        sheet.addView(card);
+        entry.setPadding(dp(16), 0, 0, dp(14));
+        entry.setVisibility(GONE);
+        entry.addView(box, new LinearLayout.LayoutParams(0, dp(48), 1));
         LinearLayout.LayoutParams round = new LinearLayout.LayoutParams(dp(48), dp(48));
         round.leftMargin = dp(8);
         entry.addView(go, round);
@@ -184,6 +226,249 @@ final class Panel extends FrameLayout implements Hands.Ui {
             }
             return in;
         });
+    }
+
+    // ------------------------------------------------------------------ in the app itself
+
+    private void inside(Context c) {
+        LinearLayout all = new LinearLayout(c);
+        all.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout stage = new FrameLayout(c);
+        stage.addView(today, new LayoutParams(-1, -1));
+        talk = new LinearLayout(c);
+        talk.setOrientation(LinearLayout.VERTICAL);
+        talk.setGravity(Gravity.CENTER_HORIZONTAL);
+        talk.setPadding(dp(16), dp(8), dp(16), 0);
+        talk.setVisibility(GONE);
+        LinearLayout top = new LinearLayout(c);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(k.round(c, R.drawable.ui_back, "Back to Today", host::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        state = text(15, k.accent());
+        state.setPadding(dp(14), dp(7), dp(14), dp(7));
+        state.setBackground(Skin.box(c, 0, k.accent(), 20));
+        state.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        state.setVisibility(INVISIBLE);
+        top.addView(state);
+        talk.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        talk.addView(face, new LinearLayout.LayoutParams(dp(260), dp(260)));
+        scroll = new ScrollView(c);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        LinearLayout words = new LinearLayout(c);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(0, dp(8), 0, dp(12));
+        past = new LinearLayout(c);
+        past.setOrientation(LinearLayout.VERTICAL);
+        words.addView(past, new LinearLayout.LayoutParams(-1, -2));
+        yours(heard);
+        words.addView(heard, bubble());
+        line.setTextSize(19);
+        line.setLineSpacing(0, 1.12f);
+        line.setPadding(dp(4), dp(10), dp(4), dp(10));
+        line.setTextIsSelectable(true);
+        line.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        words.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        words.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        scroll.addView(words);
+        talk.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        stage.addView(talk, new LayoutParams(-1, -1));
+        all.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+        entry.setPadding(dp(16), dp(8), dp(16), dp(12));
+        entry.addView(box, new LinearLayout.LayoutParams(0, dp(56), 1));
+        LinearLayout.LayoutParams round = new LinearLayout.LayoutParams(dp(60), dp(60));
+        round.leftMargin = dp(10);
+        entry.addView(go, round);
+        all.addView(entry, new LinearLayout.LayoutParams(-1, -2));
+        addView(all, new LayoutParams(-1, -1));
+        setOnApplyWindowInsetsListener((v, in) -> {
+            android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            setPadding(i.left, i.top, i.right, i.bottom);
+            keys = in.isVisible(WindowInsets.Type.ime());
+            size();
+            return in;
+        });
+    }
+
+    private void yours(TextView t) {
+        t.setTextSize(17);
+        t.setTextColor(k.ink());
+        t.setPadding(dp(16), dp(10), dp(16), dp(10));
+        t.setBackground(Skin.box(getContext(), k.card(), k.line(), 20));
+        t.setTextIsSelectable(true);
+    }
+
+    private LinearLayout.LayoutParams bubble() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.gravity = Gravity.END;
+        p.leftMargin = dp(48);
+        p.topMargin = dp(6);
+        return p;
+    }
+
+    /** Large while you talk to her, smaller once there is something to read, smallest above the keyboard. */
+    private void size() {
+        if (today == null) return;
+        int small = getHeight() > 0 && getHeight() < dp(560) ? 96 : 0;
+        int want = dp(small > 0 ? small : keys ? 96 : past.getChildCount() == 0 && line.length() + card.getChildCount() * 60 < 90 ? 260 : 150);
+        ViewGroup.LayoutParams p = face.getLayoutParams();
+        if (p.height == want) return;
+        p.width = p.height = want;
+        face.setLayoutParams(p);
+    }
+
+    boolean talking() {
+        return talking;
+    }
+
+    /** From Today to the talk, where she grows, and back. */
+    private void talk(boolean on) {
+        if (today == null || talking == on) return;
+        talking = on;
+        today.setVisibility(on ? GONE : VISIBLE);
+        talk.setVisibility(on ? VISIBLE : GONE);
+        box.setHint(on ? "Type instead" : "Ask or type");
+        size();
+        if (!on) return;
+        face.setPivotX(0);
+        face.setPivotY(0);
+        face.setScaleX(.35f);
+        face.setScaleY(.35f);
+        face.animate().scaleX(1).scaleY(1).setDuration(240);
+    }
+
+    /** Back to Today. What was said stays for the next question, until she has forgotten it too. */
+    void back() {
+        stop();
+        clear();
+        talk(false);
+        if (!Hermes.talking()) past.removeAllViews();
+        line.setText("");
+    }
+
+    /** What was asked and answered moves up, to make room. */
+    private void keep() {
+        if (today == null) return;
+        if (asked1 != null && said1 != null) {
+            TextView a = text(17, k.ink()), b = text(17, k.quiet());
+            a.setText(asked1);
+            yours(a);
+            b.setText(said1);
+            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            b.setTextIsSelectable(true);
+            past.addView(a, bubble());
+            past.addView(b, new LinearLayout.LayoutParams(-1, -2));
+            while (past.getChildCount() > 40) past.removeViewAt(0);
+        }
+        asked1 = said1 = null;
+    }
+
+    /** What she says now, so that it can be read: from your words on. */
+    private void shown(String s) {
+        if (today == null) return;
+        said1 = s;
+        size();
+        post(() -> scroll.smoothScrollTo(0, Math.max(0, (heard.getVisibility() == VISIBLE ? heard : line).getTop() - dp(6))));
+    }
+
+    /** She is done, but you haven't gone anywhere: she gives back the sound and the microphone. */
+    private void rest() {
+        audio.abandonAudioFocusRequest(focus);
+        awake.release();
+        Cast.aside(getContext(), false);
+        WakeService.letGo();
+        mood(Face.Mood.REST);
+    }
+
+    private void mood(Face.Mood m) {
+        face.set(m);
+        if (state == null) return;
+        String s = switch (m) {
+            case LISTEN -> "Listening";
+            case THINK -> "Thinking";
+            case TALK -> "Talking";
+            default -> "";
+        };
+        state.setText(s);
+        state.setVisibility(s.isEmpty() ? INVISIBLE : VISIBLE);
+        thinking = m == Face.Mood.THINK;
+        goes();
+    }
+
+    private boolean thinking;
+
+    /** Words from one of the cards, or the same ones again after Android's question; in writing if that is how you asked. */
+    void again(String words) {
+        boolean was = typing;
+        if (!was) {
+            given(words);
+            return;
+        }
+        clear();
+        talk(true);
+        typing = true;
+        took(words);
+    }
+
+    /** One of the cards, by the move it stands for. */
+    void move(house.owl.nyx.brain.Move m, String words) {
+        begin(SystemClock.elapsedRealtime());
+        doneAt = SystemClock.elapsedRealtime();
+        asked1 = words;
+        show(words);
+        line.setText("");
+        hands.run(m, words);
+    }
+
+    /** Words to finish yourself. */
+    void put(String words) {
+        box.setText(words);
+        box.setSelection(box.length());
+        box.requestFocus();
+        post(() -> getContext().getSystemService(InputMethodManager.class).showSoftInput(box, 0));
+    }
+
+    /** What you asked over another app and what she said, on its way into the app. In memory only. */
+    private static String[] carried;
+
+    private void onward() {
+        carried = new String[]{heard.getText().toString(), line.getText().toString()};
+        removeCallbacks(away);
+        leaving = true;
+        host.open(new Intent(getContext(), HomeActivity.class).putExtra("carry", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    void carried() {
+        String[] s = carried;
+        carried = null;
+        if (s == null || s[1].isEmpty()) return;
+        keep();
+        talk(true);
+        asked1 = s[0].isEmpty() ? null : s[0];
+        if (asked1 != null) show(asked1);
+        line.setText(s[1]);
+        shown(s[1]);
+    }
+
+    /** There is one microphone and one voice: whoever begins has them, and the other is quiet. */
+    private static java.lang.ref.WeakReference<Panel> front = new java.lang.ref.WeakReference<>(null);
+
+    private void mine() {
+        Panel old = front.get();
+        front = new java.lang.ref.WeakReference<>(this);
+        if (old == null || old == this || old.today == null || !old.talking) return;
+        old.unfinished();
+        old.asked++;
+        old.hands.hangUp();
+        old.hush();
+        old.mood(Face.Mood.REST);
+    }
+
+    /** An answer you didn't wait for. */
+    private void unfinished() {
+        if (today == null || !thinking) return;
+        line.setText("You left before I had an answer. Ask me again?");
+        said1 = null;
     }
 
     /** Where the sheet begins: touches above it belong to the app behind. */
@@ -218,13 +503,14 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     /** Brought up with the keyboard. */
     void type(long at) {
+        mine();
         typing(true);
         answerTo = null;
         unanswered = null;
         clear();
         shownAt = at;
         written = "";
-        face.set(Face.Mood.REST);
+        mood(Face.Mood.REST);
         line.setText("What can I do for you?");
         if (Mind.get(getContext()).there()) Mind.get(getContext()).warm();
         keyboard();
@@ -234,7 +520,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     private void typing(boolean on) {
         typing = on;
         written = "";
-        entry.setVisibility(on ? VISIBLE : GONE);
+        if (today == null) entry.setVisibility(on ? VISIBLE : GONE);
         box.setText("");
         if (!on) noKeyboard();
     }
@@ -244,6 +530,13 @@ final class Panel extends FrameLayout implements Hands.Ui {
         if (s.isEmpty()) return;
         box.setText("");
         noKeyboard();
+        if (today != null) {
+            hush();                                         // she may have been listening or talking; you'd rather write
+            rest();
+            typing = true;
+            mine();
+            talk(true);
+        }
         // an answer to her question, or something new, which puts an end to what she was doing
         Consumer<String> answer = answerTo;
         if (answer == null || offering) clear();
@@ -254,6 +547,13 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     private void goes() {
         boolean none = box.getText().toString().isBlank();
+        if (today != null) {
+            boolean listening = ears != null || called != null;
+            go.setImageResource(!none ? R.drawable.ui_send : listening || Voice.talking() ? R.drawable.ui_stop : R.drawable.ui_mic);
+            go.setColorFilter(k.on());
+            go.setContentDescription(!none ? "Send" : listening ? "Stop listening" : Voice.talking() ? "Stop talking" : "Talk to Nyx");
+            return;
+        }
         go.setImageResource(none ? R.drawable.bar_mic_dark : R.drawable.bar_send);
         go.setContentDescription(none ? "Talk instead" : "Send");
     }
@@ -300,10 +600,14 @@ final class Panel extends FrameLayout implements Hands.Ui {
     }
 
     private void begin(long at) {
+        mine();
+        leaving = false;
+        talk(true);
         typing(false);
         answerTo = null;
         unanswered = null;
         clear();
+        if (today != null) line.setText("");
         shownAt = at;
         Cast.aside(getContext(), true);
         audio.requestAudioFocus(focus);
@@ -450,6 +754,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
     void given(String words) {
         Consumer<String> answer = offering ? answerTo : null;
         WakeService.hold();
+        mine();
+        talk(true);
         typing(false);
         clear();
         answerTo = answer;
@@ -461,6 +767,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
 
     /** Something finished while she was away. */
     void told(String s) {
+        mine();
         WakeService.hold();
         typing(false);
         answerTo = null;
@@ -472,6 +779,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
     }
 
     private void clear() {
+        keep();
+        if (more != null) more.setVisibility(GONE);
         asked++;
         hands.hangUp();
         offering = false;
@@ -480,7 +789,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         pending = null;
         hush();
         card.removeAllViews();
-        card.setPadding(dp(16), 0, 0, 0);
+        if (today == null) card.setPadding(dp(16), 0, 0, 0);
         heard.setText("");
         heard.setVisibility(View.GONE);
     }
@@ -507,7 +816,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         deafen();
         Context c = getContext();
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            line.setText("Open the Nyx app and let me use the microphone first.");
+            if (today != null) host.allow(null, new String[]{Manifest.permission.RECORD_AUDIO});
+            line.setText(today != null ? "I need the microphone for that. You can also type." : "Open the Nyx app and let me use the microphone first.");
             return;
         }
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
@@ -523,6 +833,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext());
         ears.setRecognitionListener(new Ear(ears));
         ears.startListening(what);
+        if (today != null) goes();
     }
 
     /** Lets the recognizer go. The phone has room for one at a time, so also as soon as it has the words. */
@@ -629,7 +940,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     private void ready() {
         Journal.put(getContext(), "listening", "ms_after_panel", SystemClock.elapsedRealtime() - shownAt);
         performHapticFeedback(HapticFeedbackConstants.CONFIRM);
-        face.set(Face.Mood.LISTEN);
+        mood(Face.Mood.LISTEN);
         if (answerTo == null) line.setText("I'm listening…");
     }
 
@@ -667,9 +978,14 @@ final class Panel extends FrameLayout implements Hands.Ui {
         deafen();
         offering = false;
         doneAt = SystemClock.elapsedRealtime();
+        keep();
+        if (today != null) {
+            asked1 = s;
+            written = "";
+        }
         show(s);
         line.setText("");
-        face.set(Face.Mood.THINK);
+        mood(Face.Mood.THINK);
         Consumer<String> a = answerTo;
         answerTo = null;
         if (a != null && !"stop".equals(house.owl.nyx.brain.PhoneRules.parse(s).tool)) a.accept(s);
@@ -680,9 +996,10 @@ final class Panel extends FrameLayout implements Hands.Ui {
         deafen();
         if (!offering) unanswered = answerTo;
         answerTo = null;
-        face.set(Face.Mood.REST);
+        mood(Face.Mood.REST);
         if (offering) {
             offering = false;
+            if (today != null) rest();
             return;
         }
         Journal.put(getContext(), "missed");
@@ -716,27 +1033,36 @@ final class Panel extends FrameLayout implements Hands.Ui {
         speak(s, this::linger);
     }
 
-    private void speak(String s, Runnable then) {
+    private void speak(String s, Runnable next) {
         removeCallbacks(away);
+        if (more != null) more.setVisibility(GONE);
+        Runnable then = next == null && today != null ? this::rest : next;
         if (typing) {
             line.setText(written.isEmpty() ? s : written + "\n\n" + s);
+            shown(line.getText().toString());
             line.scrollTo(0, 0);
-            face.set(Face.Mood.REST);
+            mood(Face.Mood.REST);
             if (then != null) post(then);
             return;
         }
-        line.setText(s);
+        line.setText(today == null || written.isEmpty() ? s : written + "\n\n" + s);
+        shown(line.getText().toString());
         // her mouth moves with the sound, not while she is still working out how to say it
-        Voice.say(getContext(), s, doneAt, () -> face.set(Face.Mood.TALK), () -> {
-            face.set(Face.Mood.REST);
+        Voice.say(getContext(), s, doneAt, () -> mood(Face.Mood.TALK), () -> {
+            mood(Face.Mood.REST);
             if (then != null) then.run();
         });
     }
 
     private void linger() {
+        if (today != null) {
+            rest();
+            return;
+        }
         audio.abandonAudioFocusRequest(focus);
-        face.set(Face.Mood.REST);
+        mood(Face.Mood.REST);
         removeCallbacks(away);
+        if (host.app() && card.getChildCount() == 0 && heard.length() > 0) more.setVisibility(VISIBLE);
         postDelayed(away, typing ? reading() : LINGER_MS);
     }
 
@@ -758,7 +1084,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         card.removeAllViews();
         int mine = ++asked;
         speak(s, () -> {
-            if (typing) written = line.getText().toString();
+            if (typing || today != null) written = line.getText().toString();
             if (mine == asked && isAttachedToWindow()) then.run();
         });
     }
@@ -798,13 +1124,14 @@ final class Panel extends FrameLayout implements Hands.Ui {
             listen();
         });
         line.setText(shown);
+        shown(shown);
         written = "";
     }
 
     /** Google's terms: its name stays with what came from it, 12 sp or larger, unchanged. For Hermes: which model it was. */
     private void credit(String s) {
         face.got();                                     // every answer from a model has its small print
-        TextView t = text(12, 0xFFFFFFFF);
+        TextView t = text(today == null ? 12 : 13, today == null ? k.ink() : k.quiet());
         t.setText(s);
         t.setSingleLine();
         t.setPadding(0, 0, 0, dp(8));
@@ -817,6 +1144,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         credit(credit);
         speak(s, () -> {
             linger();
+            if (today != null) return;
+            if (host.app()) more.setVisibility(VISIBLE);         // its small print is all there is on the card
             removeCallbacks(away);
             postDelayed(away, typing ? reading() : 2 * LINGER_MS);
         });
@@ -832,7 +1161,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         card.removeAllViews();
         removeCallbacks(away);
         line.setText(s);
-        face.set(Face.Mood.THINK);
+        mood(Face.Mood.THINK);
         return ++asked;
     }
 
@@ -899,6 +1228,10 @@ final class Panel extends FrameLayout implements Hands.Ui {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (s != null && !typing) Voice.say(getContext(), s, doneAt, () -> audio.abandonAudioFocusRequest(focus));
         else audio.abandonAudioFocusRequest(focus);
+        if (today != null) {
+            WakeService.letGo();
+            mood(Face.Mood.REST);
+        }
         leaving = true;
         host.open(i);
     }
@@ -943,7 +1276,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     }
 
     private void detail(String s) {
-        TextView t = text(16, 0xFFFFFFFF);
+        TextView t = text(16, k.ink());
         t.setText(s);
         t.setPadding(0, 0, 0, dp(8));
         card.addView(t);
@@ -953,29 +1286,29 @@ final class Panel extends FrameLayout implements Hands.Ui {
         Button b = new Button(getContext());
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(main ? 0xFF2B1B33 : 0xFFFFFFFF);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(22));
-        g.setColor(main ? 0xFFF7A9CF : 0x33FFFFFF);
-        b.setBackground(g);
+        b.setTextColor(main ? k.on() : k.ink());
+        b.setBackground(Skin.box(getContext(), main ? k.accent() : k.card(), main || today == null ? 0 : k.line(), 22));
         b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, label.contains("\n") || label.length() > 34 ? -2 : dp(46));
         b.setMinimumHeight(dp(46));
         p.bottomMargin = dp(8);
         card.addView(b, p);
-        card.setPadding(dp(16), 0, 0, dp(8));
+        card.setPadding(today == null ? dp(16) : 0, 0, 0, dp(8));
+        size();
         return b;
     }
 
     /** The panel is gone: everything stops, except her last line when she opened something. */
     void stop() {
+        unfinished();
         awake.release();
         hands.hangUp();
         uncall();
         WakeService.letGo();
         boolean finish = leaving;
         Cast.aside(getContext(), false);
-        typing(false);
+        if (today == null) typing(false);                // in the app, half a sentence can wait for you
+        else typing = false;
         asked++;
         leaving = false;
         answerTo = null;
@@ -987,6 +1320,6 @@ final class Panel extends FrameLayout implements Hands.Ui {
             Voice.stop();
             audio.abandonAudioFocusRequest(focus);
         }
-        face.set(Face.Mood.REST);
+        mood(Face.Mood.REST);
     }
 }

@@ -358,7 +358,7 @@ final class Hands {
             return;
         }
         if (!what.equals("state")) {
-            if (!Door.there()) ui.say("Set that up first: open the Nyx app and tap Front door with your fingerprint.");
+            if (!Door.there()) ui.say("Set that up first, in the Nyx app: Settings, Setup and connections, Front door.");
             else ui.open(DoorActivity.intent(c, what), null);
             return;
         }
@@ -394,7 +394,7 @@ final class Hands {
                 if (!ui.waiting(ticket)) return;
                 if (a.error() != null) {
                     ui.say(switch (a.error()) {
-                        case "key" -> "Hermes wouldn't let me in. The connection needs a look in the Nyx app.";
+                        case "key" -> "Hermes wouldn't let me in. Have a look in the Nyx app: Settings, Setup and connections.";
                         case "slow" -> a.model().name() + " is taking too long. Ask me again, or pick a faster model.";
                         case "offline" -> "I can't reach Hermes right now, so that one has to wait. Everything on the phone still works.";
                         default -> a.model().name() + " didn't give me an answer. Try again, or pick another model.";
@@ -483,7 +483,10 @@ final class Hands {
                 Intent i = new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, secs).putExtra(AlarmClock.EXTRA_SKIP_UI, true);
                 if (label != null) i.putExtra(AlarmClock.EXTRA_MESSAGE, label);
                 String len = Say.length(secs);
-                if (clock(i)) ui.say(label != null ? "Okay, " + len + " for " + label + "." : pick("Okay, %s on the clock.", "Timer set for %s.", "%s, starting now.").formatted(len));
+                if (clock(i)) {
+                    Today.timer(c, secs, label);
+                    ui.say(label != null ? "Okay, " + len + " for " + label + "." : pick("Okay, %s on the clock.", "Timer set for %s.", "%s, starting now.").formatted(len));
+                }
             }
             case "need_time" -> ui.listenFor("For how long?", a -> run("set a timer for " + a));
             // Android has no request for changing a timer that is running

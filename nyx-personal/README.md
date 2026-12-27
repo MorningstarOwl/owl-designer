@@ -3,6 +3,25 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
+## The app itself (0.12.0)
+
+Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
+the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
+
+- **Cards** (`Today.java`): a problem, timers, the next alarm, the next event, the morning rundown, casting, texts of the last day. Hold one to put it
+  away, move it up or never see its kind; Settings > Cards on Today brings it back. Nothing is read or shown while the phone is locked. The Samsung
+  clock tells nobody about its timers, so only those she set are there, and one stopped in the clock stays until its time is up.
+- **Talking** is the same `Panel` as over other apps, filling the screen: she is large while you talk, what was said stays above (in memory only),
+  and nothing goes away by itself. Typed questions are answered in writing.
+- **Settings** hold everything else. *Setup and connections* (`ConnectActivity`) is the old numbered page: each item says Working, Not set up or
+  Needs attention (`Health.java`). *What she can do* has examples that go in the box.
+- **Weather** in the header is what the last rundown said, for three hours; opening the app sends nothing.
+- `Skin` has the colours: her two looks, light and dark. The manifest keeps the name `.SetupActivity` for the way in, so icons already on a home
+  screen stay.
+
+Tried on an Android 14 emulator with made-up people, 2026-12-26: both looks, light and dark, large text, typing, listening, locked and unlocked,
+a refused connection, no microphone permission. **Not tried yet:** the S25, and spoken answers inside the app (her voice doesn't run on the emulator).
+
 ## Phase 1: the assistant
 
 `app/` is Nyx herself (`house.owl.nyx.personal`): the side button opens a small Nyx over the current app or the lock
@@ -130,7 +149,7 @@ are written in short sentences, and her mouth waits for the sound. Names her dic
 ## The widget
 
 Two by two on the home screen: `Widget.java`, `res/layout/widget.xml`, picture from `app/tools/widget-art.py`. A tap opens `TalkActivity`, which
-shows nothing and brings her up listening, like the side button. It holds nothing of Grace's. Setup has "Put her on your home screen".
+shows nothing and brings her up listening, like the side button. It holds nothing of Grace's. Settings > Setup and connections adds it.
 
 ### Her bar on the home screen
 
@@ -159,7 +178,7 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   the plugin before Hermes would call one. It gives out a number that works once for 90 s; the phone signs action and number with a
   key in its secure chip that signs once per fingerprint; the plugin checks that and calls Home Assistant for that one lock. Looking
   needs the phone unlocked, locking and unlocking the finger. `test_door.py` uses a pretend lock.
-  **A new phone key** (new phone, or a fingerprint was added, which voids the old one): Nyx app, step 6, then over USB
+  **A new phone key** (new phone, or a fingerprint was added, which voids the old one): Nyx app, Settings > Setup and connections > Front door, then over USB
   `adb shell "am broadcast --user 0 -n house.owl.nyx.personal/.ShellReceiver --es door 1"` and put the key alone in
   `~/.config/nyx-phone/door-s25.pub`. There is no way to register one over the network. Deleting that file shuts the door path off.
 - **House or phone** is a rule, `HermesWords.house`, `tests/house.tsv`. Locked, she asks for the PIN and then carries on (30 s).
@@ -167,7 +186,7 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   `hermes/SOUL.md` (copy it to `~/.hermes/profiles/nyx-phone/SOUL.md`; Hermes reads it on every message). Settings, notes and
   character from before: `~/.hermes/backups/nyx-phone-phase3-20261224`.
 - **The way there** (`Hermes.java`) is always the tunnel over HTTPS, at home too, so the key never crosses Wi-Fi in the clear.
-  It needs the Cloudflare pass and the agent's own key; the key opens no other agent. Setup step 4 reads both from a file,
+  It needs the Cloudflare pass and the agent's own key; the key opens no other agent. Hermes, under Setup and connections, reads both from a file,
   encrypts them in the app and deletes the file.
 - **What leaves the phone:** the words said, the date and the time. Not messages, contacts, calendar or location. "What went to
   Hermes" in the app lists every one. Locked, nothing is sent. Numbers next to "code", "pin" or "password" are taken out.
@@ -175,7 +194,7 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   phone decides. For 5 minutes after an answer, talk that no rule knows continues that conversation.
 - **Hermes can hand something to the phone** with one line, `[[do: text Sam saying …]]`. The phone's rules read it, only calls,
   texts, directions, places, timers, alarms, the calendar, music and apps are allowed, and it waits for a tap or a "yes".
-- **Models:** "use Haiku", "which model are you using", or setup step 5. The tunnel doesn't pass Hermes's live list, so
+- **Models:** "use Haiku", "which model are you using", or Settings > Model. The tunnel doesn't pass Hermes's live list, so
   `app/tools/models.py` copies it into the app; run it when models change, then build. Left out: Nous and OpenRouter (Grace
   hasn't approved them for this agent).
 

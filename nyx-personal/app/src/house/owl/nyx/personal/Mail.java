@@ -58,7 +58,7 @@ final class Mail {
 
     void run(Move m) {
         if (!Gmail.ready(c)) {
-            ui.say("Connect your Gmail first: open the Nyx app and tap Connect your Gmail.");
+            ui.say("Connect your Gmail first, in the Nyx app: Settings, Setup and connections.");
             return;
         }
         String who = m.str("who"), body = m.str("body");

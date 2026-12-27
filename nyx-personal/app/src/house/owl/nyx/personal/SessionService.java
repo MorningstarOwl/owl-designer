@@ -75,6 +75,12 @@ public final class SessionService extends VoiceInteractionSessionService {
             hide();
         }
 
+        /** Not over the lock screen: the app shows more than she does. */
+        @Override
+        public boolean app() {
+            return !getContext().getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+        }
+
         @Override
         public void dismiss() {
             hide();

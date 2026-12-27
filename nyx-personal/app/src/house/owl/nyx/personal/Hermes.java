@@ -111,6 +111,7 @@ final class Hermes {
             long[] first = {-1};
             Answer a = ask(app, heard, shut, m, l, call, first);
             if (call.stopped) return;
+            if (a.error == null || a.error.equals("key")) Health.refused(app, Health.HERMES, a.error != null);
             Journal.put(app, "hermes", "model", m.id(), "error", a.error, "first_ms", first[0], "ms", SystemClock.elapsedRealtime() - t0, "action", a.reply != null && a.reply.action() != null);
             main.post(() -> {
                 if (!call.stopped) l.got(a);
