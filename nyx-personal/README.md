@@ -178,7 +178,7 @@ writing (`Voice.broken`), with **Try again** on the page of her voice.
 
 Tested 2026-12-27 on a blank Android 14 emulator: all steps, leaving and coming back, refused permissions, dark with large text; a made-up site with a wrong
 file, a cut in the middle, the app killed halfway, no internet and a Wi-Fi with a data limit; her voice for real from Hugging Face; an update from 0.17.0,
-which skips it all. `ShellReceiver --es files URL` points it at a made-up site (emulator only). **Not tried:** a real new phone. Her voice and the small
+which skips it all. On the S25 the same day: the update skipped it too, her voice loads, every connection says Working, and the user approved it. `ShellReceiver --es files URL` points it at a made-up site (emulator only). **Not tried:** a real new phone. Her voice and the small
 model only ever ran on the S25; the small model's fast half is for that phone's chip, and others should fall back to the processor. The small model was
 downloaded from the made-up site only, as the same file.
 
