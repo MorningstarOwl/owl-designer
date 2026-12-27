@@ -15,7 +15,7 @@ if env.get('HASS_TOKEN'):
     soul += '\n## Devices\n' + ''.join(f'- {e}: {names[e]}\n' for e in ids if not any(x in e for x in skip))
 open(P + 'SOUL.md', 'w').write(soul)
 env.get('HASS_TOKEN') or print('no house token: character without devices')
-for d in ('phone-guard', 'phone-door', 'phone-mail'):
+for d in ('phone-guard', 'phone-door', 'phone-mail', 'phone-history', 'phone-models'):
     os.makedirs(P + 'plugins/' + d, exist_ok=True)
     for f in ('plugin.yaml', '__init__.py'): shutil.copy(f'{here}/{d}/{f}', f'{P}plugins/{d}/{f}')
 # This agent's own copies of two plugins. Without a working guard the house tools don't exist and don't run.

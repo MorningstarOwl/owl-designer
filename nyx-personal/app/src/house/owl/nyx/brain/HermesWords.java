@@ -17,7 +17,9 @@ public final class HermesWords {
     }
 
     private static final Pattern SWITCH = Pattern.compile("^(?:use|switch to|change to|try|go (?:back )?to|switch back to) (?:the |your )?(.+?)(?: (?:model|brain))?$");
-    private static final Pattern NAMES = Pattern.compile("\\b(?:inkling|haiku|sonnet|opus|fable|claude|deep ?seek|ergo|mistral|nemotron|qwen4?|gemini|gpt)\\b");
+    private static final Pattern NAMES = Pattern.compile("\\b(?:inkling|haiku|sonnet|opus|fable|claude|deep ?seek|ergo|mistral|nemotron|qwen4?|gemini|gpt|chat ?gpt)\\b|^(?:my )?(?:own )?(?:open ?ai|anthropic|google)(?: ai)?(?: api)?(?: key)?$");
+    private static final Pattern SPENT = Pattern.compile("^how much (?:have|did|do) (?:i|we|you) (?:spent?|cost)(?: me)?(?: (?:on|for) (?:ai|you|nyx|(?:the )?(?:cloud|models?|cloud models?|claude|gemini|chat ?gpt)))?(?: (?:so far|this month|so far this month))?$"
+            + "|^(?:what|how much) (?:have|did|do) you cost(?: me)?(?: (?:so far|this month))?$|^how much (?:is left )?(?:of )?(?:my |the )?(?:ai|cloud|model) (?:budget|limit)(?: (?:is|do i have) left)?$");
     private static final Pattern WHICH = Pattern.compile("^(?:what|which)(?:'s| is)? (?:your )?(?:model|brain)\\b.*|^(?:what|which) (?:model|brain) are you.*|^(?:show|change|pick|choose|switch) (?:me )?(?:your |the )?(?:models?|brain)$");
     /** Questions, and asking for words: the small model guesses at these, so they go straight to Hermes. */
     private static final Pattern ASKS = Pattern.compile("^(?:who|whose|what|what's|whats|when|when's|where|where's|why|why's|how|how's|which|is|are|was|were|does|did|do|can|could|should|would|will|has|have)\\b.*"
@@ -45,11 +47,15 @@ public final class HermesWords {
     public static Move model(String heard) {
         String t = PhoneRules.bare(heard);
         if (WHICH.matcher(t).matches()) return new Move("model");
+        if (SPENT.matcher(t).matches()) return new Move("model").arg("which", "spend");
         Matcher m = SWITCH.matcher(t);
         if (!m.matches()) return null;
         String which = m.group(1).replaceAll("\\b(?:qwen|quen|kwen)(?: ?(?:4|four))\\b", "qwen4").replaceAll("\\b(?:quen|kwen)\\b", "qwen");     // as it is heard
         if (which.matches("(?:wise ?owl|home|local|private)(?:'s)?(?: one)?")) return new Move("model").arg("which", "home");
-        return NAMES.matcher(which).find() ? new Move("model").arg("which", which) : null;
+        if (!NAMES.matcher(which).find()) return null;
+        boolean own = which.matches("(?:my |own )?(?:own )?.* key") || t.matches(".*\\bmy (?:own )?.* key$");
+        which = which.replaceAll("\\b(?:chat ?gpt|open ?ai)\\b", "gpt").replace("anthropic", "claude").replace("google", "gemini").replaceAll("\\b(?:my|own|api|key|a|ai|with)\\b", " ").replaceAll(" +", " ").strip();
+        return new Move("model").arg("which", own ? "own " + which : which);
     }
 
     private static final String ROOM = "(?:living room|bedroom|kitchen|hallway|foyer|entry ?way|bathroom|office|basement|dining room|laundry room)";

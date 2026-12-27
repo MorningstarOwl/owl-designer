@@ -42,6 +42,9 @@ public final class HomeActivity extends Activity implements Panel.Host {
     private String stamp;
     private Panel panel;
     private Face small;
+    private LinearLayout bar;
+    /** A conversation from the history, on its way here. */
+    static List<History.Entry> onward;
     private TextView hello, under;
     private LinearLayout cards;
     private Today now = new Today();
@@ -66,6 +69,11 @@ public final class HomeActivity extends Activity implements Panel.Host {
         panel = new Panel(this, this, k, today());
         setContentView(panel);
         k.window(this);
+        History.start(this);
+        History.changed = () -> {
+            panel.wipe();
+            bar();
+        };
         if (b == null) came(getIntent());
     }
 
@@ -76,6 +84,12 @@ public final class HomeActivity extends Activity implements Panel.Host {
 
     private void came(Intent i) {
         if (i.getBooleanExtra("carry", false)) panel.carried();
+        List<History.Entry> old = onward;
+        onward = null;
+        if (i.getBooleanExtra("onward", false) && old != null) {
+            History.hide(this, false);
+            panel.onward(old);
+        }
     }
 
     @Override
@@ -121,6 +135,10 @@ public final class HomeActivity extends Activity implements Panel.Host {
         head.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(k.round(this, R.drawable.ui_settings, "Settings", () -> startActivity(new Intent(this, SettingsActivity.class))), new LinearLayout.LayoutParams(dp(48), dp(48)));
         l.addView(head);
+        bar = new LinearLayout(this);
+        bar.setPadding(dp(16), 0, dp(16), dp(8));
+        l.addView(bar);
+        bar();
         cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.VERTICAL);
         cards.setPadding(dp(16), dp(4), dp(16), dp(8));
@@ -128,6 +146,34 @@ public final class HomeActivity extends Activity implements Panel.Host {
         s.addView(cards);
         l.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
         return l;
+    }
+
+    /** Your history, and whether this one goes into it. */
+    private void bar() {
+        bar.removeAllViews();
+        boolean hidden = History.hidden();
+        chip(R.drawable.ui_history, "History", false, () -> startActivity(new Intent(this, HistoryActivity.class)));
+        chip(R.drawable.ui_private, hidden ? "End private chat" : "Private chat", hidden, () -> {
+            History.hide(this, !hidden);
+            android.widget.Toast.makeText(this, hidden ? "Private chat is over. Nothing of it was kept." : "Nothing you ask now is kept.", android.widget.Toast.LENGTH_LONG).show();
+        });
+        setRecentsScreenshotEnabled(!hidden);
+    }
+
+    private void chip(int icon, String s, boolean on, Runnable r) {
+        LinearLayout x = new LinearLayout(this);
+        x.setGravity(Gravity.CENTER);
+        x.setMinimumHeight(dp(48));
+        x.setPadding(dp(12), 0, dp(14), 0);
+        x.setBackground(k.touch(Skin.box(this, on ? k.accent() : k.card(), k.line(), 24), 24, this));
+        x.addView(k.icon(this, icon, on ? k.on() : k.accent()), new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = k.text(this, s, 15, on ? k.on() : k.ink(), on);
+        t.setPadding(dp(8), 0, 0, 0);
+        x.addView(t);
+        Skin.button(x, s, r);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.rightMargin = dp(8);
+        bar.addView(x, p);
     }
 
     private void draw() {
@@ -301,6 +347,7 @@ public final class HomeActivity extends Activity implements Panel.Host {
     protected void onStart() {
         super.onStart();
         main.removeCallbacks(gone);
+        History.pay(this, false);
         registerReceiver(opened, new IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_EXPORTED);
         for (String[] s : new String[][]{{"content://mms-sms/", android.Manifest.permission.READ_SMS}, {"content://com.android.calendar/", android.Manifest.permission.READ_CALENDAR}})
             if (checkSelfPermission(s[1]) == PackageManager.PERMISSION_GRANTED) getContentResolver().registerContentObserver(Uri.parse(s[0]), true, changes);
@@ -349,6 +396,7 @@ public final class HomeActivity extends Activity implements Panel.Host {
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
         panel.stop();
+        if (isFinishing()) History.hide(this, false);          // you closed her
         super.onDestroy();
     }
 

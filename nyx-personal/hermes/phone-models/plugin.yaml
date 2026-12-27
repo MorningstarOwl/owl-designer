@@ -1,0 +1,6 @@
+name: phone-models
+version: 1.0.0
+description: "Tells the personal Nyx which models this agent offers, where its web address lets only questions through."
+kind: standalone
+provides_hooks:
+  - pre_llm_call

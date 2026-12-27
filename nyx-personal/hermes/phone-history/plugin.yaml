@@ -1,0 +1,6 @@
+name: phone-history
+version: 1.0.0
+description: "Deletes the personal Nyx's conversations at home: those the phone asks for, and after the number of days chosen there."
+kind: standalone
+provides_hooks:
+  - pre_llm_call

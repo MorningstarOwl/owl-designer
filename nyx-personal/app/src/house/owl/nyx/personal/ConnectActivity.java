@@ -20,6 +20,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.Locale;
 
+import house.owl.nyx.brain.CloudWords;
 import house.owl.nyx.brain.HermesWords;
 
 /** What she is connected to and allowed to do: each with how it stands, in words, and a tap to change or try it. */
@@ -58,7 +59,7 @@ public final class ConnectActivity extends Page {
         row(R.drawable.ui_lock, "Permissions", missing == 0 ? null : missing + " still to allow", state(true, missing > 0), missing > 0, this::permissions);
         row(R.drawable.ui_wave, "Her voice", voice ? null : "Its files aren't on the phone yet. They come over the cable.", state(true, !voice), !voice, this::voice);
         head("Connections");
-        row(R.drawable.ui_brain, "Hermes", lost ? "I have the key, but not the address" : !hermes ? "Answers from the web, and the rest of the house" : badHermes ? "The address or the key isn't right" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
+        row(R.drawable.ui_brain, "Hermes", lost ? "I have the key, but not the address" : !hermes ? "Answers from the web, and the rest of the house" : badHermes ? "The address or the key isn't right" : Models.now(this).own() != null ? "For the house and your email" : "Thinking with " + Models.now(this).name(), state(hermes, badHermes), badHermes, this::hermes);
         boolean house = House.ready(this), badHouse = house && Health.refused(this, Health.HOUSE);
         int things = house ? House.things(this).size() : 0;
         row(R.drawable.ui_home, "Home Assistant", !house ? "Lights and heating, straight from the phone" : badHouse ? "It wants you to sign in again" : things == 0 ? "Connected. Now choose what she may use" : things == 1 ? "1 thing she may use" : things + " things she may use",
@@ -66,6 +67,12 @@ public final class ConnectActivity extends Page {
         row(R.drawable.ui_mail, "Gmail", mail ? accounts() : "Reads your email, and sends what you approve", state(mail, badMail), badMail, this::gmail);
         row(R.drawable.ui_pin, "Google Maps", maps ? Places.used(this) + " of " + Places.A_DAY + " searches used today" : "Without a key she opens Google Maps instead of answering", state(maps, false), false, this::key);
         row(R.drawable.ui_key, "Front door", Door.there() ? "Only with your fingerprint, each time" : "Opens with your fingerprint", state(Door.there(), false), false, this::door);
+        head("Without Hermes, or when it's off");
+        say("If you like, she can ask one of these herself, with a key of your own.");
+        for (String who : CloudWords.ALL) {
+            boolean there = Cloud.ready(this, who), bad = there && Health.refused(this, who);
+            row(R.drawable.ui_key, CloudWords.name(who), bad ? "It didn't take your key" : who.equals(Models.now(this).own()) ? "Thinking with " + Models.now(this).name() : there ? "Ready. Pick it under Model to use it" : "From " + CloudWords.company(who) + ", billed to you", state(there, bad), bad, () -> own(who));
+        }
         head("On your home screen");
         row(R.drawable.ui_face, "Nyx", "Tap her and she listens", there(Widget.class) ? "Added" : "Add", false, () -> {
             if (!Widget.pin(this)) byHand();
@@ -160,6 +167,92 @@ public final class ConnectActivity extends Page {
         d.show();
     }
 
+    // ------------------------------------------------------------------ a key of your own
+
+    private void own(String who) {
+        String name = CloudWords.name(who), firm = CloudWords.company(who);
+        boolean google = who.equals(CloudWords.GEMINI);
+        LinearLayout in = new LinearLayout(this);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(dp(24), 0, dp(24), 0);
+        EditText e = field(in, "Key", "Paste the key", true);
+        android.widget.CheckBox paid = new android.widget.CheckBox(this);
+        paid.setText("Billing is turned on for this key's project. Without it, Google may use what you ask to improve its products, and people there may read it.");
+        paid.setPadding(dp(8), dp(12), 0, dp(4));
+        if (google) in.addView(paid);
+        android.widget.ScrollView s = new android.widget.ScrollView(this);
+        s.addView(in);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(name + " with your key").setView(s)
+                .setMessage("Make a key at " + switch (who) {
+                    case CloudWords.CLAUDE -> "platform.claude.com. " + firm + " bills it separately from a Claude subscription, though some plans include a monthly credit you can claim.";
+                    case CloudWords.OPENAI -> "platform.openai.com. " + firm + " bills it separately: a ChatGPT subscription doesn't cover it.";
+                    default -> "aistudio.google.com. " + firm + " bills it separately from a Gemini subscription.";
+                } + "\n\n" + firm + " gets your words, the date and time, how you like her to talk, and a note you asked her to remember when it fits. Never your texts, contacts, email, calendar or place.\n\nThe key is encrypted on this phone, and never shown again.")
+                .setPositiveButton("Save and try it", null).setNegativeButton("Cancel", null);
+        if (Cloud.ready(this, who)) b.setNeutralButton("Remove the key", (d, w) -> {
+            Cloud.disconnect(this, who);
+            note(name + "'s key is gone from this phone. To make sure nobody can use it, delete it at " + firm + " too.");
+        });
+        AlertDialog d = b.create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String key = e.getText().toString().strip(), bad = key.isEmpty() ? "Paste the key first" : CloudWords.wrongKey(who, key);
+            if (bad != null) {
+                e.setError(bad);
+                e.requestFocus();
+            } else if (google && !paid.isChecked()) {
+                paid.setError("");
+                android.widget.Toast.makeText(this, "Turn billing on at Google first, then tick the box.", android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                d.dismiss();
+                tryOwn(who, key);
+            }
+        });
+    }
+
+    /** Asks which models it opens, which costs nothing; only a key that works is kept. */
+    private void tryOwn(String who, String key) {
+        String name = CloudWords.name(who);
+        note("Trying the key…");
+        Hermes.background(() -> {
+            Cloud.Listed l = Cloud.list(getApplicationContext(), who, key);
+            boolean kept = l.error() == null && Keys.put(this, Cloud.key(who), key);
+            if (kept) {
+                Health.refused(this, who, false);
+                Models.keep(this, who, l.models());
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (!kept) {
+                    note(l.error() == null ? "This phone wouldn't store the key safely, so I didn't keep it." : switch (l.error()) {
+                        case "key" -> CloudWords.company(who) + " didn't take that key. Check that it was copied whole. I didn't keep it.";
+                        case "money" -> "The key is right, but there's nothing to spend on that account. Add credit at " + CloudWords.company(who) + ", then try again. I didn't keep it.";
+                        case "offline" -> "I couldn't reach " + CloudWords.company(who) + ", so I didn't keep the key. Try again when you're online.";
+                        case "busy" -> CloudWords.company(who) + " is too busy right now. I didn't keep the key; try again in a minute.";
+                        default -> "The key works, but it opens no model I can talk with. I didn't keep it.";
+                    });
+                    return;
+                }
+                Models.Model best = null;
+                for (Models.Model m : Models.all(this)) if (who.equals(m.own()) && (best == null || m.first() && "Quick".equals(m.kind()))) best = m;
+                if (Models.ready(this) || best == null) {
+                    note("✓ " + name + "'s key works. She keeps thinking with " + Models.now(this).name() + "; to change that, pick one under Model in Settings.");
+                    return;
+                }
+                Models.Model use = best;
+                note("✓ " + name + "'s key works.");
+                new AlertDialog.Builder(this).setTitle("Think with " + use.name() + "?").setMessage("It's their quick one, and enough for most questions. She stops at $" + Models.limit(this) + " a month. You can change both under Model in Settings.")
+                        .setPositiveButton("Use it", (x, w) -> {
+                            Models.pick(this, use);
+                            Hermes.forget();
+                            note("✓ She now thinks with " + use.name() + ".");
+                        }).setNegativeButton("Not now", null).show();
+            });
+        });
+    }
+
     // ------------------------------------------------------------------ Hermes
 
     private void hermes() {
@@ -167,7 +260,7 @@ public final class ConnectActivity extends Page {
             hermesForm();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Hermes").setMessage("She thinks with " + Models.now(this).name() + ". You pick the model in Settings.\n\nAddress: " + shown())
+        new AlertDialog.Builder(this).setTitle("Hermes").setMessage((Models.now(this).own() != null ? "She uses it for the house, and thinks with " : "She thinks with ") + Models.now(this).name() + ". You pick the model in Settings.\n\nAddress: " + shown())
                 .setPositiveButton("Try it", (d, w) -> tryHermes("")).setNegativeButton("Change", (d, w) -> hermesForm())
                 .setNeutralButton("Disconnect", (d, w) -> {
                     Hermes.disconnect(this);
@@ -303,7 +396,7 @@ public final class ConnectActivity extends Page {
     private void tryHermes(String left) {
         note("Trying it…" + left);
         Hermes.forget();
-        Hermes.ask(this, "Say hi in five words.", false, new Hermes.Listener() {
+        Hermes.ask(this, "Say hi in five words.", false, Models.hermes(this), new Hermes.Listener() {
             @Override
             public void doing(String tool) {
             }
@@ -314,6 +407,9 @@ public final class ConnectActivity extends Page {
                         : a.error().equals("key") ? "Hermes didn't take that key or pass." : a.error().equals("offline") ? "I couldn't reach Hermes at " + shown() + ". Check the address, or try again when your home computer is on."
                         : a.error().equals("address") ? nowhere() : "Hermes let me in, but " + a.model().name() + " didn't answer.") + left;
                 Hermes.forget();
+                if (a.error() == null) Models.anew(ConnectActivity.this, () -> {
+                    if (!isDestroyed()) draw();
+                });
                 draw();
             }
         });

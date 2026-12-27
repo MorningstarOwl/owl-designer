@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.15.2)
+## The app itself (0.17.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -67,6 +67,97 @@ to the same sentence, so since 0.15.2 its first answer to bad news is a fixed li
 also took "I just made myself a cup of tea" for "play music", which now needs a word about sound. In both styles it is simpler than Qwen4, often repeats
 its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. Its owner
 tried it the same evening and found it good.
+
+## History and memory (0.16.0)
+
+**The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).
+30 days unless you choose off, 7, 90 or until you delete it, under *Settings > Privacy and history*. `Noter` sits between her and the screen or
+the car: it notes what was asked and what she said last about it. `brain/Keep` decides what of that may be written down:
+
+- **Texts, emails, contacts, the rundown:** one line, like "Looked at texts from Sam". A name only when it is one of your contacts, because "text Sam the surprise is
+  Friday" can reach her as one long name.
+- **Codes, phone numbers, street and email addresses** are cut out of everything else: "[number]", "[address]". Patterns, so an odd one can slip through.
+- **Louder, stop, the flashlight** and the like leave nothing. The front door leaves "Unlocked the front door" and the time.
+
+*What went to Hermes or the cloud* and *What she got wrong* follow the same days and the same cuts, and the first is now encrypted too.
+
+**Carry on** goes on in the same conversation at Hermes; when Hermes no longer has it, its last words go along instead. It counts as one that read from the web,
+so it never speaks to the house.
+
+**Private chat** (a button on Today, or "private chat" / "end private chat"): nothing is written on the phone, and Hermes is asked to delete its copy when it ends:
+by you, when the app is closed, or ten minutes after the last question. Its number is written down first, so it is deleted even if the app is stopped in the middle.
+In the car "private" still means your texts.
+
+**What I remember** (`Memory`, `brain/MemoryWords`): notes ("remember that the spare key is with Dana", "forget about the spare key", "what do you remember about…"), who is who,
+and which calendar and music app you picked. Notes are encrypted, never picked up by herself, and refused when they hold a code, a number or an address. Only the notes and people
+a question is about go along to Hermes, five at most, and *What went to Hermes or the cloud* shows them.
+
+**Hermes's copies** are deleted by the plugin `phone-history`: those you delete on the phone, and all of the phone's conversations after the same number of days. Hermes's own
+clean-up (`sessions.auto_prune`) can't do it: it skips conversations from the API, because nothing ends them, and it doesn't know `response_store.db`, where every answer lies with all that was
+said before it. The internet address lets the phone delete answers but not conversations, so it asks with a message, `[[history 30 id,id]]`, which the plugin answers before any model.
+Nothing is deleted before the phone has said its number once. What can't be deleted yet waits on the phone, and the page says so. Deleting one question deletes its whole conversation at home, because every answer
+there repeats what came before. Erased space in the database file can hold old words until it is used again; no table or search finds them.
+
+Install it before the app, or the phone's message ends up as a question to the model: `python3 hermes/install.py`, add `phone-history` to `plugins.enabled` in the agent's config.yaml, then `reload.py`.
+
+Tests: `app/tests/keep-exam.sh` (99, with made-up codes, numbers and addresses) and `hermes/phone-history/test_history.py` (24, on a made-up home with empty tables; run it with Hermes's own Python). On the emulator
+with a made-up Hermes: planted details searched for in all of the app's files, search, carrying on, private chat ended, cut off and without the plugin, deleting while Hermes can't be reached, files 29 and
+31 days old, a locked phone. Live since 2026-12-26: the plugin in the real Hermes deleted one test conversation over the internet address and left the others alone, and 0.16.0 on the S25 reached it by itself. The user looked at it on the S25 the same evening and approved it.
+**Not seen on the S25 yet:** a question to Hermes in 0.16.0, carrying on, and a real conversation deleted from the phone.
+
+**Marking texts as read (0.16.1).** "Mark my text messages as read" once turned on the flashlight on the S25: no rule knew it, so the phone's small model guessed. Now `Picked` lets it touch the
+flashlight or the volume only when the words have something to do with them, as it already did for music (`tests/picked-exam.sh`, `tests/marks.tsv`). Android lets only the default messages app
+change a text, so she stops counting those as new herself, with Undo and a button that opens the messages app. Not built: a notification listener could press "Mark as read" on
+texts whose notification still shows, at the price of seeing every app's notifications.
+
+### How far she can get into RCS (looked up 2026-12-26, S25 Edge on Android 17)
+
+- **Reading:** everything. Android 17 marks nearly all of the newer messages in the shared copy `restricted`, and an app with only READ_SMS no longer sees them. Nyx has the app op
+  `READ_RESTRICTED_MESSAGES`, most likely through the assistant role, and of the newest 300 received she counts the same unread ones as adb does. If she stops being the assistant, expect this to go.
+- **Writing (read marks, deleting):** closed. `WRITE_SMS` belongs to the default messages app, and another default app has no RCS, because Android has no public API for it.
+- **Google Messages' own API:** `ExternalMessagingApiService` has sendMessage, markConversationAsRead, deleteMessage, scheduleMessage and searchMessage. Its permission is one a user could grant, but the service
+  also compares the caller's signature with a built-in list that Google can extend from its servers. Not for us.
+- **AppFunctions:** Google Messages offers one, `draftMessage`, for the conversation that is open, switched off by default. Calling needs `EXECUTE_APP_FUNCTIONS`: for
+  privileged preinstalled apps, or the two signers in Android's own `config_executeAppFunctionsKnownSigners`. The assistant role doesn't bring it; on the S25 only the Google app has it.
+- **Sending:** `SmsManager`, one person at a time; Google Messages turned it into RCS when tried.
+- **Not built, possible:** notification access, to press the buttons on a text's notification (reply, also in a group, and mark as read), only while it shows. The buttons themselves aren't checked yet.
+- **Advised against:** Google Messages for Web through the unofficial libgm (it can mark read, react and send to groups, but needs the Google account's sign-in cookies on the home computer and breaks when Google changes something).
+
+## Choice of brain (0.17.0)
+
+Settings > **Model**, or "use Haiku", "use my Claude key", "which model are you using". Hermes stays the usual way; a key of your own is for people
+without Hermes, or for when it is off. It is never used unless you pick it or tap its button.
+
+**What Hermes offers** is no longer a copy in the app. She asks once a day, and when you open the page (at most once a minute): first
+`ADDRESS/api/model/options`, then, where only questions get through (our tunnel answers 404 there), the plugin `hermes/phone-models` with the message
+`[[models]]`. It gives names only, no keys or prices, and leaves out Nous and OpenRouter (not approved for this agent). Install it before the app:
+`python3 hermes/install.py`, add `phone-models` to `plugins.enabled` in the agent's config.yaml, then `reload.py`. Without it `[[models]]` ends up as a question
+to the model, at most once a day by itself. A model is "at home" when its server has a private address and its name doesn't end in `cloud`. `brain/ModelList`
+picks the short list: the home default, then the newest quick and the newest smarter one of each company.
+
+**Claude, ChatGPT and Gemini with your key** (Settings > Setup and connections). `personal/Cloud` speaks to each over plain HTTPS, because the app has no libraries.
+The key is tried with the free list of models first, and only one that works is kept: encrypted, never shown, spoken or logged, gone with one button.
+Gemini also asks whether billing is on, since Google may use and review what comes in on its free tier.
+- They get your words, the last few turns, the date and time, how you like her to talk, and a note you asked her to remember when it fits. Never texts, contacts, email,
+  calendar or place. The house, the front door and email stay with Hermes, whatever is picked.
+- They search the web. The pages stand under the answer with their numbers, to open; they aren't spoken or kept in the history. Google's own search
+  suggestions are shown as they come, without scripts. In the car Gemini doesn't search, because those couldn't be shown.
+- ChatGPT is asked not to store the answers (`store: false`). A refusal is said as it is: no other Claude model is asked by itself, as that would cost more
+  than what you picked.
+- When one fails she says why (key, no credit, busy, offline, too slow) and offers another as a button. She never goes from home to the cloud by herself.
+
+**The limit** is $15 a month, or $5, $30, $50 or none (Settings > Model > Spending limit; "how much have you cost me this month"). It counts cloud questions from this phone, through
+Hermes and with your key. She mentions it once at 80% and once when it is reached; then Qwen4 at home answers, or without Hermes the phone's own model. Home models are
+free and never count. The amounts are estimates from the price lists in `brain/Prices` (look them up again now and then: `AS_OF`). An unknown model counts as an expensive one,
+an answer that broke off is estimated from its length, and "Hermes's own choice" can't be counted. The question that reaches the limit is still answered, so set a hard stop
+with the company too.
+
+**Tests:** `app/tests/brains-exam.sh` (111) and `hermes/phone-models/test_models.py` (15). In the emulator (2026-12-26) with made-up versions of the three
+companies and of Hermes: answers, sources, handing a task to the phone, a wrong key, no credit, too busy, an answer that breaks off, a refusal, one that never comes,
+Stop, the limit at 80% and 100%, a first-time phone without Hermes, removing the key, an update from 0.16.1, and exactly what is sent. On the S25 and with the plugin in the real Hermes the same
+day: the list came through the web address in 1.1 s, and a locked phone still gets nothing about the house. The user tried the app there and
+approved it; Hermes's records show two home models answering. **Not tried:** any real key. A cloud model through Hermes wasn't seen in the records since this version. `ShellReceiver --es cloud URL` points the three at a made-up server, in the emulator only. A force-stop over the cable makes
+Android give the assistant role back to Google.
 
 ## Phase 1: the assistant
 
@@ -242,9 +333,7 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   phone decides. For 5 minutes after an answer, talk that no rule knows continues that conversation.
 - **Hermes can hand something to the phone** with one line, `[[do: text Sam saying …]]`. The phone's rules read it, only calls,
   texts, directions, places, timers, alarms, the calendar, music and apps are allowed, and it waits for a tap or a "yes".
-- **Models:** "use Haiku", "which model are you using", or Settings > Model. The tunnel doesn't pass Hermes's live list, so
-  `app/tools/models.py` copies it into the app; run it when models change, then build. Left out: Nous and OpenRouter (Grace
-  hasn't approved them for this agent).
+- **Models:** see "Choice of brain" above.
 
 Measured 2026-12-24 from WiseOwl, simple question / one that needs the web: Haiku 5.5 2.9 s / 4.8 s, Sonnet 5.5 2.8 s / 4.9 s,
 Gemini 3.8 Flash 2.7 s / 6.3 s, Inkling 2 Mini 5.7 s / 17.8 s, about 20 s when it has to load first (12 GB, all in graphics memory). One run each.

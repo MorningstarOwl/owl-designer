@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import house.owl.nyx.brain.CloudWords;
 import house.owl.nyx.brain.WakeWords;
 
 /**
@@ -198,6 +199,10 @@ final class Panel extends FrameLayout implements Hands.Ui {
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(8), dp(12), 0, dp(12));
+        shade = text(13, k.accent());
+        shade.setText("Private chat");
+        words.addView(shade);
+        secrecy();
         words.addView(heard);
         line.setMaxLines(Math.max(3, Math.min(14, (int) (getResources().getDisplayMetrics().heightPixels * .4f / (line.getTextSize() * 1.2f)))));
         line.setMovementMethod(new android.text.method.ScrollingMovementMethod());
@@ -256,7 +261,11 @@ final class Panel extends FrameLayout implements Hands.Ui {
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(k.round(c, R.drawable.ui_back, "Back to Today", host::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        shade = text(15, k.quiet());
+        shade.setText("Private chat");
+        shade.setPadding(dp(12), 0, 0, 0);
+        top.addView(shade, new LinearLayout.LayoutParams(0, -2, 1));
+        secrecy();
         state = text(15, k.accent());
         state.setPadding(dp(14), dp(7), dp(14), dp(7));
         state.setBackground(Skin.box(c, 0, k.accent(), 20));
@@ -461,6 +470,44 @@ final class Panel extends FrameLayout implements Hands.Ui {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
+    /** Goes on with a conversation from the history: its last questions are above the new one. */
+    void onward(List<History.Entry> old) {
+        stop();
+        clear();
+        past.removeAllViews();
+        asked1 = said1 = null;
+        StringBuilder words = new StringBuilder();
+        String response = null;
+        for (History.Entry e : old.subList(Math.max(0, old.size() - 8), old.size())) {
+            keep();
+            asked1 = e.asked();
+            said1 = e.said() == null ? "" : e.said();
+            response = e.response() != null ? e.response() : response;
+            words.append("User: ").append(e.asked()).append(e.said() == null ? "\n" : "\nNyx: " + (e.said().length() > 600 ? e.said().substring(0, 600) + "…" : e.said()) + "\n");
+        }
+        History.resume(old.get(0).talk());
+        Hermes.resume(response, words.substring(Math.max(0, words.length() - 4000)));
+        talk(true);
+        String a = asked1, s = said1;
+        show(a);
+        line.setText(s);
+        shown(s);
+        size();
+    }
+
+    /** A private chat begins or ends: what was on the screen isn't part of the new one. */
+    void wipe() {
+        if (past != null) past.removeAllViews();
+        asked1 = said1 = null;
+        secrecy();
+    }
+
+    private TextView shade;
+
+    private void secrecy() {
+        if (shade != null) shade.setVisibility(History.hidden() ? VISIBLE : today == null ? GONE : INVISIBLE);
+    }
+
     void carried() {
         String[] s = carried;
         carried = null;
@@ -513,6 +560,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     // ------------------------------------------------------------------ listening
 
     void start(long at) {
+        secrecy();
         begin(at);
         listen();
     }
@@ -1041,6 +1089,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
     }
 
     private void took(String s) {
+        secrecy();
         deafen();
         offering = false;
         doneAt = SystemClock.elapsedRealtime();
@@ -1103,6 +1152,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
         removeCallbacks(away);
         foot(null, null);
         Runnable then = next == null && today != null ? this::rest : next;
+        String aloud = CloudWords.spoken(s);
+        s = CloudWords.shown(s);
         heardAloud(!written());
         if (written()) {
             line.setText(written.isEmpty() ? s : written + "\n\n" + s);
@@ -1115,7 +1166,7 @@ final class Panel extends FrameLayout implements Hands.Ui {
         line.setText(today == null || written.isEmpty() ? s : written + "\n\n" + s);
         shown(line.getText().toString());
         // her mouth moves with the sound, not while she is still working out how to say it
-        Voice.say(getContext(), s, doneAt, () -> mood(Face.Mood.TALK), () -> {
+        Voice.say(getContext(), aloud, doneAt, () -> mood(Face.Mood.TALK), () -> {
             mood(Face.Mood.REST);
             if (then != null) then.run();
         });
@@ -1190,8 +1241,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
             shownAt = SystemClock.elapsedRealtime();
             listen();
         });
-        line.setText(shown);
-        shown(shown);
+        line.setText(CloudWords.shown(shown));
+        shown(CloudWords.shown(shown));
         written = "";
     }
 
@@ -1203,18 +1254,69 @@ final class Panel extends FrameLayout implements Hands.Ui {
         t.setSingleLine();
         t.setPadding(0, 0, 0, dp(8));
         card.addView(t);
+        rests();
+    }
+
+    private List<CloudWords.Source> pages = List.of();
+    private String suggestions;
+
+    @Override
+    public void sources(List<CloudWords.Source> pages, String suggestions) {
+        this.pages = pages;
+        this.suggestions = suggestions;
+    }
+
+    /** Where it is from: each page with its number, to open. And Google's own suggestions as they came, which is how Google wants it. */
+    private void rests() {
+        for (int n = 1; n <= pages.size() && n <= 10; n++) {
+            CloudWords.Source s = pages.get(n - 1);
+            String site = s.site(), title = s.title().isBlank() || s.title().equals(s.url()) ? site : s.title();
+            TextView t = text(14, k.accent());
+            t.setText(CloudWords.small(n) + " " + title + (title.equals(site) || site.endsWith("vertexaisearch.cloud.google.com") ? "" : " · " + site));
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setMinHeight(dp(44));
+            Skin.button(t, "Source " + n + ": " + title, () -> page(s.url()));
+            card.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (suggestions != null) {
+            android.webkit.WebView w = new android.webkit.WebView(getContext());
+            w.setBackgroundColor(0);
+            w.getSettings().setJavaScriptEnabled(false);
+            w.getSettings().setAllowFileAccess(false);
+            w.getSettings().setAllowContentAccess(false);
+            w.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
+                    page(r.getUrl().toString());
+                    return true;
+                }
+            });
+            w.loadDataWithBaseURL(null, suggestions, "text/html", "utf-8", null);
+            card.addView(w, new LinearLayout.LayoutParams(-1, -2));
+        }
+        boolean any = !pages.isEmpty() || suggestions != null;
+        pages = List.of();
+        suggestions = null;
+        if (any) size();
+    }
+
+    private void page(String url) {
+        if (url.matches("(?i)https?://\\S+")) open(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)), null);
     }
 
     @Override
     public void tell(String s, String credit) {
         card.removeAllViews();
+        boolean read = !pages.isEmpty() || suggestions != null;
         credit(credit);
         speak(s, () -> {
             linger();
             if (today != null) return;
             if (host.app()) foot("Open in app", this::onward);   // its small print is all there is on the card
             removeCallbacks(away);
-            postDelayed(away, written() ? reading() : 2 * LINGER_MS);
+            postDelayed(away, written() || read ? reading() + (read ? 2 * LINGER_MS : 0) : 2 * LINGER_MS);
         });
     }
 
@@ -1339,7 +1441,8 @@ final class Panel extends FrameLayout implements Hands.Ui {
             if (mine != asked || !isAttachedToWindow()) return;
             if (a.move() != null) hands.run(a.move(), words);
             else if (hermes) hands.hermes(words);
-            else say(a.text() != null ? a.text() : "I lost my train of thought. Say that again?");
+            else if (a.text() != null) hands.chatted(words, a.text());
+            else say("I lost my train of thought. Say that again?");
         });
     }
 
