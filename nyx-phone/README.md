@@ -93,7 +93,8 @@ record of what's done.
   stops arming her own, and is hidden with her data kept. Back again: the other app shows her, `--es cmd ready` to her,
   `dpm set-active-admin house.owl.nyx/.NyxAdminReceiver`, and it hands over the same way. The app that gives the phone
   away must switch its own admin receiver off (`Owner.adminOn`), or Android neither hides nor uninstalls it; the one that
-  gets it must drop every claim on Home before setting its own (`Owner.takeOver`). Tried on a virtual phone (Android 14)
+  gets it must drop the other's claim on Home before setting its own, so it sets nothing in `onEnabled`, which comes
+  first (`Owner.takeOver`). Tried on a virtual phone (Android 14)
   only: `tests/handover.sh`.
 - Give up device ownership (the phone becomes ordinary and can be reset from Settings): `tools/nyx dev release`.
 - Re-enable something `phase0.sh` disabled: `adb shell pm enable <package>`; the list is in the run's log in

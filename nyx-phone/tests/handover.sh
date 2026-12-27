@@ -8,7 +8,7 @@ owner() { adb shell dpm list-owners | tr -d '\r' | grep -oE 'admin=[^,]+' | cut 
 until_owner() { local n=$((SECONDS + 15)); until [ "$(owner)" = "$1" ]; do [ $SECONDS -lt $n ] || return 1; sleep 0.3; done; }
 until_top() { local n=$((SECONDS + 15)); until adb shell dumpsys activity activities | grep -q "topResumedActivity.*$1"; do [ $SECONDS -lt $n ] || return 1; sleep 0.3; done; }
 hidden() { adb shell pm list packages | tr -d '\r' | grep -qx "package:$1" && echo no || echo yes; }
-until_hidden() { local n=$((SECONDS + 15)); until [ "$(hidden "$1")" = yes ]; do [ $SECONDS -lt $n ] || return 1; sleep 0.3; done; }
+until_hidden() { local n=$((SECONDS + 30)); until [ "$(hidden "$1")" = yes ]; do [ $SECONDS -lt $n ] || return 1; sleep 0.3; done; }
 dev() { adb shell "am broadcast -n $1 -a house.owl.nyx.DEV $2" | tr -d '\r' | grep -oE 'data="[^"]*"' | cut -d'"' -f2; }
 her_alarms() { adb shell dumpsys alarm | sed -n "/pending alarms:/,/LazyAlarmStore stats/p" | grep -cE 'tag=.*house.owl.nyx(/.brain|.BELL)'; }
 locked() { adb shell dumpsys activity activities | tr -d '\r' | grep -oE 'mLockTaskModeState=[A-Z]+' | cut -d= -f2; }

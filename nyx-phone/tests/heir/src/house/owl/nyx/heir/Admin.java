@@ -30,6 +30,19 @@ public class Admin extends DeviceAdminReceiver {
                 : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
     }
 
+    /** Again until it works, as the kiosk does it (Owner.hide says why). */
+    private static void hide(Context c, String pkg, int tries) {
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!owner(c)) return;
+            DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+            dpm.setApplicationHidden(me(c), pkg, false);
+            dpm.setApplicationHidden(me(c), pkg, true);
+            boolean hidden = dpm.isApplicationHidden(me(c), pkg);
+            Log.i(TAG, pkg + " hidden: " + hidden);
+            if (!hidden && tries < 20) hide(c, pkg, tries + 1);
+        }, 4000);
+    }
+
     @Override
     public void onTransferOwnershipComplete(Context c, PersistableBundle along) {
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
@@ -43,8 +56,7 @@ public class Admin extends DeviceAdminReceiver {
         home.addCategory(Intent.CATEGORY_DEFAULT);
         dpm.addPersistentPreferredActivity(me(c), home, new ComponentName(c, Home.class));
         c.startActivity(new Intent(c, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        new Handler(Looper.getMainLooper()).postDelayed(() -> Log.i(TAG, "old app hidden: "
-                + dpm.setApplicationHidden(me(c), from.getPackageName(), true)), 4000);
+        hide(c, from.getPackageName(), 0);
         Log.i(TAG, "the heir has the phone; timers " + along.getString("timers"));
     }
 }

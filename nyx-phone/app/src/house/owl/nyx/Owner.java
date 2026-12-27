@@ -29,6 +29,8 @@ final class Owner {
             Log.i(TAG, "not the device owner; skipping owner setup");
             return;
         }
+        // The phone is on its way back to her: takeOver goes first (Android says "you're an administrator" before that).
+        if (house.owl.nyx.brain.Timers.standingDown(c)) return;
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         ComponentName a = admin(c);
         try {
@@ -37,7 +39,9 @@ final class Owner {
             dpm.setLockTaskFeatures(a, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
                     | DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO);
 
-            // Nyx is the home screen, whatever else gets installed.
+            // Nyx is the home screen, whatever else gets installed. Cleared first: setting it again adds another claim
+            // each time, and before Android 15 or so clearing takes only one away, so they'd pile up for a handover.
+            dpm.clearPackagePersistentPreferredActivities(a, c.getPackageName());
             IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
             home.addCategory(Intent.CATEGORY_HOME);
             home.addCategory(Intent.CATEGORY_DEFAULT);
@@ -112,36 +116,45 @@ final class Owner {
                 : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP);
     }
 
+    /**
+     * Hides the app that gave the phone away: a moment later, so it gets to finish, and again until it works. Android
+     * only drops its administrator entry (adminOn) once word of the change is round: 1 s, or 10 s soon after a restart.
+     */
+    private static void hide(Context c, String pkg, int tries) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (!isOwner(c)) return;
+            DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+            boolean hidden = false;
+            try {
+                // shown first: Android skips a setting it has on record, even if it didn't work or the app is a new one
+                dpm.setApplicationHidden(admin(c), pkg, false);
+                dpm.setApplicationHidden(admin(c), pkg, true);
+                hidden = dpm.isApplicationHidden(admin(c), pkg);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "couldn't hide " + pkg, e);
+            }
+            if (!hidden && tries < 20) hide(c, pkg, tries + 1);
+            else Log.i(TAG, pkg + (hidden ? " is hidden" : " can't be hidden"));
+        }, 4000);
+    }
+
     /** The phone is hers again: her setup, her alarms (as the other app hands them back), her face. */
     static void takeOver(Context c, android.os.PersistableBundle along) {
         String from = along == null ? null : along.getString(FROM);
         ComponentName was = from == null ? null : ComponentName.unflattenFromString(from);
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         if (was != null) {
-            try {
-                // Android's "you're an administrator" comes first and has set Home to her already (onEnabled, apply),
-                // beside the other app's claim, which Android then no longer finds by name. Dropping hers drops every
-                // claim on Home; apply sets hers again.
+            try {                                       // while Android still has the other app's claim on record
                 dpm.clearPackagePersistentPreferredActivities(admin(c), was.getPackageName());
-                dpm.clearPackagePersistentPreferredActivities(admin(c), c.getPackageName());
             } catch (RuntimeException e) {
                 Log.w(TAG, "couldn't take Home back", e);
             }
         }
+        house.owl.nyx.brain.Timers.get(c).takeUp(along == null ? null : along.getString(TIMERS));
         apply(c);
         if (was != null) {
-            // a moment later, so the other app gets to finish what it was doing
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    // shown first: Android skips a setting it has on record, even if the app was installed anew since
-                    dpm.setApplicationHidden(admin(c), was.getPackageName(), false);
-                    if (!dpm.setApplicationHidden(admin(c), was.getPackageName(), true)) Log.w(TAG, "Android won't hide " + was.getPackageName());
-                } catch (RuntimeException e) {
-                    Log.w(TAG, "couldn't hide " + was.getPackageName(), e);
-                }
-            }, 4000);
+            hide(c, was.getPackageName(), 0);
         }
-        house.owl.nyx.brain.Timers.get(c).takeUp(along == null ? null : along.getString(TIMERS));
         NyxService.start(c);
         NyxService.showHome(c);
         Log.i(TAG, "she has the phone");
