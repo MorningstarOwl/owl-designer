@@ -3,9 +3,13 @@
 
 The tunnel lets the phone reach /p/nyx-phone/v1/ only, not the picker's own list, so the app carries a copy: run this on
 WiseOwl when Hermes gains or loses a model, then build. Providers not named here stay out of her picker."""
-import json, os, re, urllib.request
-FROM = {'ollama-launch': 'WiseOwl', 'anthropic': 'Anthropic', 'gemini': 'Google'}
-FIRST = ['inkling-2-mini-64k', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'gemini-3.8-flash']
+import glob, json, os, urllib.request
+FROM = {'ollama-launch': 'Home', 'anthropic': 'Anthropic', 'gemini': 'Google'}
+FIRST = ['qwen4-128k', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'gemini-3.8-flash']
+# a model that doesn't fit the graphics memory with 4 GB to spare runs partly in the rest, slowly, and can crash this computer
+VRAM = max(int(open(p).read()) for p in glob.glob('/sys/class/drm/card*/device/mem_info_vram_total'))
+SIZE = {m['name']: m['size'] for m in json.load(urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=10))['models']}
+def big(i): return SIZE.get(i if ':' in i else i + ':latest', 0) + 4e9 > VRAM
 key = open(os.path.expanduser('~/.config/nyx-phone/nyx-phone-s25.key')).read().strip()
 r = urllib.request.Request('http://127.0.0.1:8642/p/nyx-phone/api/model/options?include_unconfigured=false', headers={'Authorization': 'Bearer ' + key})
 out = []
@@ -14,8 +18,9 @@ for p in json.load(urllib.request.urlopen(r, timeout=30))['providers']:
     ids = [m if isinstance(m, str) else m['id'] for m in p['models']]
     for i in ids:
         if 'embed' in i or i.endswith(':latest') and (i[:-7] in ids or i[:-7] + '-64k:latest' in ids or i[:-7] + '-64k' in ids): continue
+        if i.startswith('qwen4-64k') and 'qwen4-128k' in ids: continue              # the same model, with less room
         home = p['slug'] == 'ollama-launch' and not i.endswith(':cloud')
-        note = 'Too big for WiseOwl\'s graphics memory: slow, and it can crash WiseOwl' if home and re.search('qwen4', i) else \
+        note = 'Too big for your home computer\'s graphics memory: slow, and it can crash it' if home and big(i) else \
             'Through Ollama\'s cloud; not for anything personal' if i.endswith(':cloud') else None
         if 'uncensored' in i and '/' in i: continue
         out.append(dict(provider=p['slug'], id=i, where='home' if home else 'cloud', note=note, first=i in FIRST, **{'from': 'Ollama cloud' if i.endswith(':cloud') else FROM[p['slug']]}))

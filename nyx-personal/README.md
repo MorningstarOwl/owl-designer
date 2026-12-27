@@ -201,6 +201,9 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
 
 Measured 2026-12-24 from WiseOwl, simple question / one that needs the web: Haiku 5.5 2.9 s / 4.8 s, Sonnet 5.5 2.8 s / 4.9 s,
 Gemini 3.8 Flash 2.7 s / 6.3 s, Inkling 2 Mini 5.7 s / 17.8 s, about 20 s when it has to load first (12 GB, all in graphics memory). One run each.
+**Since 2026-12-26 the model at home is Qwen4** (`qwen4-128k`), first in her list and the one every Nyx uses: WiseOwl now gives 48 GB to graphics, and it
+fits whole. `phone-mail` uses it too, because only one model stays loaded. It needs thinking on: with "low" it returned an empty email in 7 of 8 tries, with
+thinking off it skipped mails; with it on, 7 of 7 three times, seven made-up mails in 7 s. What you see in the app says "your home computer", never its name.
 
 `tests/hermes.py` asks the phone where 100 requests would go: 93 the first time, 99 after fixes; fifty new ones 47, then 50.
 `tests/HermesExam.java` checks what comes back. Conversations, the handed-over text, Hermes being down and a locked phone

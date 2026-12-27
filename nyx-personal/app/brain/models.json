@@ -1,11 +1,11 @@
 [
  {
   "provider": "ollama-launch",
-  "id": "inkling-2-mini-64k",
+  "id": "qwen4-128k",
   "where": "home",
   "note": null,
   "first": true,
-  "from": "WiseOwl"
+  "from": "Home"
  },
  {
   "provider": "anthropic",
@@ -33,11 +33,11 @@
  },
  {
   "provider": "ollama-launch",
-  "id": "mistral-5-nano-64k:latest",
+  "id": "inkling-2-mini-64k:latest",
   "where": "home",
   "note": null,
   "first": false,
-  "from": "WiseOwl"
+  "from": "Home"
  },
  {
   "provider": "ollama-launch",
@@ -45,23 +45,23 @@
   "where": "home",
   "note": null,
   "first": false,
-  "from": "WiseOwl"
+  "from": "Home"
  },
  {
   "provider": "ollama-launch",
   "id": "qwen4-uncensored-64k:latest",
   "where": "home",
-  "note": "Too big for WiseOwl's graphics memory: slow, and it can crash WiseOwl",
+  "note": null,
   "first": false,
-  "from": "WiseOwl"
+  "from": "Home"
  },
  {
   "provider": "ollama-launch",
-  "id": "qwen4-64k:latest",
+  "id": "mistral-5-nano-64k:latest",
   "where": "home",
-  "note": "Too big for WiseOwl's graphics memory: slow, and it can crash WiseOwl",
+  "note": "Too big for your home computer's graphics memory: slow, and it can crash it",
   "first": false,
-  "from": "WiseOwl"
+  "from": "Home"
  },
  {
   "provider": "anthropic",
@@ -89,6 +89,14 @@
  },
  {
   "provider": "anthropic",
+  "id": "claude-opus-5-6",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
   "id": "claude-opus-5-5",
   "where": "cloud",
   "note": null,
@@ -98,6 +106,14 @@
  {
   "provider": "anthropic",
   "id": "claude-opus-5",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Anthropic"
+ },
+ {
+  "provider": "anthropic",
+  "id": "claude-sonnet-5-6",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -185,7 +201,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-4-hydrogen",
+  "id": "gemini-3-flash-preview",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -193,7 +209,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-2.5-flash",
+  "id": "gemini-2.5-flash-lite",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -201,15 +217,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-helium",
-  "where": "cloud",
-  "note": null,
-  "first": false,
-  "from": "Google"
- },
- {
-  "provider": "gemini",
-  "id": "gemini-4-argon",
+  "id": "gemini-3.7-flash",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -233,7 +241,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-flash-latest",
+  "id": "gemini-4-neon",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -249,7 +257,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-3-flash-preview",
+  "id": "gemini-pro-latest",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -257,7 +265,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-2.5-flash-lite",
+  "id": "gemini-2.5-flash",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -265,15 +273,7 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-3.5-flash-lite",
-  "where": "cloud",
-  "note": null,
-  "first": false,
-  "from": "Google"
- },
- {
-  "provider": "gemini",
-  "id": "gemini-3.1-pro-preview",
+  "id": "gemini-4-hydrogen",
   "where": "cloud",
   "note": null,
   "first": false,
@@ -289,30 +289,6 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-flash-lite-latest",
-  "where": "cloud",
-  "note": null,
-  "first": false,
-  "from": "Google"
- },
- {
-  "provider": "gemini",
-  "id": "gemini-pro-latest",
-  "where": "cloud",
-  "note": null,
-  "first": false,
-  "from": "Google"
- },
- {
-  "provider": "gemini",
-  "id": "gemini-4-neon",
-  "where": "cloud",
-  "note": null,
-  "first": false,
-  "from": "Google"
- },
- {
-  "provider": "gemini",
   "id": "gemini-3.6-flash",
   "where": "cloud",
   "note": null,
@@ -321,7 +297,47 @@
  },
  {
   "provider": "gemini",
-  "id": "gemini-3.7-flash",
+  "id": "gemini-flash-latest",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-helium",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.5-flash-lite",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-4-argon",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-flash-lite-latest",
+  "where": "cloud",
+  "note": null,
+  "first": false,
+  "from": "Google"
+ },
+ {
+  "provider": "gemini",
+  "id": "gemini-3.1-pro-preview",
   "where": "cloud",
   "note": null,
   "first": false,

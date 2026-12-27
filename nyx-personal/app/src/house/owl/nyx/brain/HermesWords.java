@@ -17,7 +17,7 @@ public final class HermesWords {
     }
 
     private static final Pattern SWITCH = Pattern.compile("^(?:use|switch to|change to|try|go (?:back )?to|switch back to) (?:the |your )?(.+?)(?: (?:model|brain))?$");
-    private static final Pattern NAMES = Pattern.compile("\\b(?:inkling|haiku|sonnet|opus|fable|claude|deep ?seek|ergo|mistral|nemotron|qwen|gemini|gpt)\\b");
+    private static final Pattern NAMES = Pattern.compile("\\b(?:inkling|haiku|sonnet|opus|fable|claude|deep ?seek|ergo|mistral|nemotron|qwen4?|gemini|gpt)\\b");
     private static final Pattern WHICH = Pattern.compile("^(?:what|which)(?:'s| is)? (?:your )?(?:model|brain)\\b.*|^(?:what|which) (?:model|brain) are you.*|^(?:show|change|pick|choose|switch) (?:me )?(?:your |the )?(?:models?|brain)$");
     /** Questions, and asking for words: the small model guesses at these, so they go straight to Hermes. */
     private static final Pattern ASKS = Pattern.compile("^(?:who|whose|what|what's|whats|when|when's|where|where's|why|why's|how|how's|which|is|are|was|were|does|did|do|can|could|should|would|will|has|have)\\b.*"
@@ -47,7 +47,7 @@ public final class HermesWords {
         if (WHICH.matcher(t).matches()) return new Move("model");
         Matcher m = SWITCH.matcher(t);
         if (!m.matches()) return null;
-        String which = m.group(1);
+        String which = m.group(1).replaceAll("\\b(?:qwen|quen|kwen)(?: ?(?:4|four))\\b", "qwen4").replaceAll("\\b(?:quen|kwen)\\b", "qwen");     // as it is heard
         if (which.matches("(?:wise ?owl|home|local|private)(?:'s)?(?: one)?")) return new Move("model").arg("which", "home");
         return NAMES.matcher(which).find() ? new Move("model").arg("which", which) : null;
     }

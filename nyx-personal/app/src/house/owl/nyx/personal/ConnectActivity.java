@@ -172,7 +172,7 @@ public final class ConnectActivity extends Page {
     /** The file with her key and pass, made on WiseOwl: you pick it, she reads it once, encrypts what is in it and deletes it. */
     private void hermesFile() {
         new AlertDialog.Builder(this).setTitle("Connect to Hermes")
-                .setMessage("Pick the file nyx-hermes.json in Downloads. It holds her own key and the pass for nyx.schumannmedia.net. I keep them encrypted on this phone, and delete the file.\n\n"
+                .setMessage("Pick the file nyx-hermes.json in Downloads. It holds her own key and the pass for your home computer. I keep them encrypted on this phone, and delete the file.\n\n"
                         + "What goes to Hermes: the words you say when a question is beyond the phone, with the date and time. Never your messages, contacts, calendar or location.")
                 .setPositiveButton("Pick the file", (d, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 2)).setNegativeButton("Cancel", null).show();
@@ -233,7 +233,7 @@ public final class ConnectActivity extends Page {
             gmailFile();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Your Gmail").setMessage(accounts() + "\n\nIf Google wants you to sign in again, make a new nyx-gmail.json on WiseOwl and pick it here.")
+        new AlertDialog.Builder(this).setTitle("Your Gmail").setMessage(accounts() + "\n\nIf Google wants you to sign in again, make a new nyx-gmail.json on your home computer and pick it here.")
                 .setPositiveButton("Try it", (d, w) -> tryGmail("")).setNegativeButton("New file", (d, w) -> gmailFile())
                 .setNeutralButton("Disconnect", (d, w) -> {
                     Gmail.forget(this);
@@ -243,8 +243,8 @@ public final class ConnectActivity extends Page {
 
     private void gmailFile() {
         new AlertDialog.Builder(this).setTitle("Your Gmail")
-                .setMessage("Pick the file nyx-gmail.json in Downloads, made on WiseOwl when you signed in to Google there. I keep what's in it encrypted on this phone, and delete the file.\n\n"
-                        + "I can read your email, and send one after you tap Send on it. I can't delete, move or change any. To sum up or write, the text goes to WiseOwl's own model, encrypted on the way, and never to a cloud model.\n\n"
+                .setMessage("Pick the file nyx-gmail.json in Downloads, made on your home computer when you signed in to Google there. I keep what's in it encrypted on this phone, and delete the file.\n\n"
+                        + "I can read your email, and send one after you tap Send on it. I can't delete, move or change any. To sum up or write, the text goes to the model on your home computer, encrypted on the way, and never to a cloud model.\n\n"
                         + "To end it: Disconnect here, and remove the app at myaccount.google.com/connections.")
                 .setPositiveButton("Pick the file", (d, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 3)).setNegativeButton("Cancel", null).show();
@@ -308,7 +308,7 @@ public final class ConnectActivity extends Page {
             return;
         }
         b.setMessage((Door.there() ? "This phone has a door key. " : "") + "The key is made in the phone's secure chip and signs only with your fingerprint, once each time. "
-                + "It works after WiseOwl has its public half, which goes over the USB cable." + (Door.there() ? "\n\nA new key replaces this one, and has to go over the cable again." : ""));
+                + "It works after your home computer has its public half, which goes over the USB cable." + (Door.there() ? "\n\nA new key replaces this one, and has to go over the cable again." : ""));
         b.setPositiveButton(Door.there() ? "Make a new key" : "Make the key", (d, w) -> {
             try {
                 Door.make();

@@ -56,11 +56,11 @@ public final class ModelsActivity extends Page {
         Models.Model now = Models.now(this);
         for (Models.Model m : Models.all(this)) {
             if (!(m.name() + " " + m.id() + " " + m.from()).toLowerCase(Locale.US).contains(find)) continue;
-            String h = m.first() ? "Good picks" : m.home() ? "More on WiseOwl" : m.from();
+            String h = m.first() ? "Good picks" : m.home() ? "More at home" : m.from();
             if (!h.equals(head)) head(head = h);
             boolean on = m.equals(now);
             String use = Models.use(this, m);
-            row(on ? R.drawable.ui_check : m.home() ? R.drawable.ui_plug : R.drawable.ui_brain, m.name(), (m.home() ? "On WiseOwl · free · stays home, except web searches" : "Cloud · billed to your " + m.from() + " account")
+            row(on ? R.drawable.ui_check : m.home() ? R.drawable.ui_plug : R.drawable.ui_brain, m.name(), (m.home() ? "On your home computer · free · stays home, except web searches" : "Cloud · billed to your " + m.from() + " account")
                     + (m.note() != null ? "\n⚠ " + m.note() : "") + (use != null ? "\n" + use : ""), on ? "In use" : "Use", on, () -> {
                 if (m.note() == null) pick(m);
                 else new AlertDialog.Builder(this).setTitle(m.name()).setMessage(m.note() + ".").setPositiveButton("Use it anyway", (d, w) -> pick(m)).setNegativeButton("Cancel", null).show();

@@ -24,7 +24,7 @@ public final class SettingsActivity extends Page {
         head("Nyx");
         row(R.drawable.ui_face, "Look", Face.look(this).equals(Face.GOTH) ? "Gothic" : "Colorful", null, false, this::look);
         row(R.drawable.ui_mic, "“Hey Nyx”", mode.equals(WakeService.OFF) ? "Off" : WakeService.listening() ? "Listening now" : "Waiting: " + (why == null ? "starting" : why), null, false, this::heyNyx);
-        row(R.drawable.ui_brain, "Model", Hermes.ready(this) ? Models.now(this).name() + (Models.now(this).home() ? ", on WiseOwl" : ", in the cloud") : "Connect Hermes first", null, false,
+        row(R.drawable.ui_brain, "Model", Hermes.ready(this) ? Models.now(this).name() + (Models.now(this).home() ? ", at home" : ", in the cloud") : "Connect Hermes first", null, false,
                 () -> startActivity(new Intent(this, ModelsActivity.class)));
         head("Every day");
         row(R.drawable.ui_sun, "Morning rundown", t == null ? "Off" : !Rundown.allowed(this) ? "Notifications are off" : "Around " + house.owl.nyx.brain.Say.clock(t), null, false, this::rundown);

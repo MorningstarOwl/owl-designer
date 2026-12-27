@@ -171,7 +171,7 @@ final class Hermes {
      */
     static JSONObject mail(Context c, JSONObject work, String note) throws IOException, JSONException {
         long t0 = SystemClock.elapsedRealtime();
-        String id = door(c, "[[mail start " + Seal.up(c, work.toString()) + "]]", "[email] " + note + ", encrypted, for WiseOwl's own model").optString("id");
+        String id = door(c, "[[mail start " + Seal.up(c, work.toString()) + "]]", "[email] " + note + ", encrypted, for the model at home").optString("id");
         if (!id.matches("[\\w-]{10,40}")) throw new IOException("mail refused");
         while (SystemClock.elapsedRealtime() - t0 < TOTAL_MS) {
             JSONObject a = door(c, "[[mail get " + id + "]]", null);
@@ -303,7 +303,7 @@ final class Hermes {
             for (int k = all.size() - 1; k >= 0 && n-- > 0; k--) {
                 JSONObject o = new JSONObject(all.get(k));
                 b.append(LocalDateTime.parse(o.getString("at")).format(DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US))).append(" · ").append(o.getString("model"))
-                        .append(o.getString("where").equals("home") ? " on WiseOwl" : " in the cloud").append('\n').append(o.getString("words")).append("\n\n");
+                        .append(o.getString("where").equals("home") ? " at home" : " in the cloud").append('\n').append(o.getString("words")).append("\n\n");
             }
         } catch (IOException | JSONException e) {
             // nothing sent yet

@@ -153,7 +153,7 @@ public final class CastService extends Service {
             }
         } catch (RuntimeException e) {
             Journal.put(this, "cast failed", "error", String.valueOf(e.getMessage()));
-            why = key == null ? "This phone has no cast key yet. It comes over the cable, from WiseOwl." : "The phone stopped giving me the sound.";
+            why = key == null ? "This phone has no cast key yet. It comes over the cable, from your home computer." : "The phone stopped giving me the sound.";
         } finally {
             if (rec != null) rec.release();
         }

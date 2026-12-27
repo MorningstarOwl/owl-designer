@@ -407,7 +407,7 @@ final class Hands {
     }
 
     private void answered(Hermes.Answer a) {
-        String text = a.reply().text(), credit = a.model().name() + (a.model().home() ? " · on WiseOwl" : " · in the cloud");
+        String text = a.reply().text(), credit = a.model().name() + (a.model().home() ? " · at home" : " · in the cloud");
         Move next = HermesWords.handed(a.reply().action());
         if (text.isEmpty()) text = "Shall I?";
         if (next == null && !text.endsWith("?")) {
@@ -440,7 +440,7 @@ final class Hands {
             return;
         }
         List<Choice> list = new ArrayList<>();
-        for (Models.Model x : Models.all(c)) if (x.first()) list.add(new Choice(x.name() + (x.home() ? " · on WiseOwl" : " · in the cloud"), () -> pick(x)));
+        for (Models.Model x : Models.all(c)) if (x.first()) list.add(new Choice(x.name() + (x.home() ? " · at home" : " · in the cloud"), () -> pick(x)));
         list.add(new Choice("All models", () -> ui.open(new Intent(c, ModelsActivity.class), null)));
         ui.ask(which == null ? "I'm thinking with " + Models.now(c).name() + "." : "I don't have that one. Pick one of these?", list);
     }
@@ -448,7 +448,7 @@ final class Hands {
     private void pick(Models.Model m) {
         Models.pick(c, m);
         Hermes.forget();
-        ui.say("Okay, " + m.name() + (m.home() ? ", at home on WiseOwl." : ", in the cloud.") + (m.note() != null ? " Careful: " + m.note() + "." : ""));
+        ui.say("Okay, " + m.name() + (m.home() ? ", on your home computer." : ", in the cloud.") + (m.note() != null ? " Careful: " + m.note() + "." : ""));
     }
 
     private static String pick(String... lines) {
