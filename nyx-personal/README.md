@@ -65,7 +65,7 @@ silently in either style.
 0.15.1 on the S25, silently: bad news and plain statements go to Hermes. The small model by itself (phone locked, or no Hermes) said "She is gone now."
 to the same sentence, so since 0.15.2 its first answer to bad news is a fixed line (`Style.kind`; the emergency numbers in it are those of the US). It
 also took "I just made myself a cup of tea" for "play music", which now needs a word about sound. In both styles it is simpler than Qwen4, often repeats
-its example line, and can still make something up. **Not tried yet:** 0.15.2 on the S25, and "Hear it".
+its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. **Not tried yet:** "Hear it".
 
 ## Phase 1: the assistant
 
