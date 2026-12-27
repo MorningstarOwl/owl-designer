@@ -154,8 +154,8 @@ with the company too.
 
 **Tests:** `app/tests/brains-exam.sh` (111) and `hermes/phone-models/test_models.py` (15). In the emulator (2026-12-26) with made-up versions of the three
 companies and of Hermes: answers, sources, handing a task to the phone, a wrong key, no credit, too busy, an answer that breaks off, a refusal, one that never comes,
-Stop, the limit at 80% and 100%, a first-time phone without Hermes, removing the key, an update from 0.16.1, and exactly what is sent. **Not tried:** any real
-key, and the list from the real Hermes through the web address. `ShellReceiver --es cloud URL` points the three at a made-up server, in the emulator only. A force-stop over the cable makes
+Stop, the limit at 80% and 100%, a first-time phone without Hermes, removing the key, an update from 0.16.1, and exactly what is sent. On the S25 and with the plugin in the real Hermes the same
+day: the list came through the web address in 1.1 s, and a locked phone still gets nothing about the house. **Not tried:** any real key, and the Model page on the S25. `ShellReceiver --es cloud URL` points the three at a made-up server, in the emulator only. A force-stop over the cable makes
 Android give the assistant role back to Google.
 
 ## Phase 1: the assistant
