@@ -264,6 +264,10 @@ public final class HomeActivity extends Activity implements Panel.Host {
                 now = t;
                 if (here && !panel.talking()) draw();
             });
+            // after the rest: it goes over the network
+            if (!Today.hidden(app).contains(Today.HOUSE) && House.usable(app) && House.glance(app)) main.post(() -> {
+                if (here && !panel.talking()) draw();
+            });
         });
     }
 
@@ -352,6 +356,15 @@ public final class HomeActivity extends Activity implements Panel.Host {
 
     void ask(String words) {
         panel.given(words);
+    }
+
+    /** The lights on the card, and no others. */
+    void lightsOff(java.util.List<house.owl.nyx.brain.HouseGate.Thing> on) {
+        House.run(this, new house.owl.nyx.brain.HouseWords.Plan("off", null, null, on, on.size() == 1 ? on.get(0).name() : "the lights", java.util.List.of(), null), s -> {
+            android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show();
+            loadedAt = 0;
+            soon();
+        }, bad -> android.widget.Toast.makeText(this, House.why(bad), android.widget.Toast.LENGTH_LONG).show());
     }
 
     void move(Move m, String words) {

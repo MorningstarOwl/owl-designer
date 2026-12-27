@@ -32,6 +32,7 @@ public final class SettingsActivity extends Page {
         return switch (page) {
             case "model" -> new Intent(c, ModelsActivity.class);
             case "connect" -> new Intent(c, ConnectActivity.class);
+            case "house" -> HouseActivity.page(c, null);
             default -> OptionsActivity.page(c, page);
         };
     }
@@ -40,6 +41,7 @@ public final class SettingsActivity extends Page {
         return page == null ? "my settings" : switch (page) {
             case "model" -> "my models";
             case "connect" -> "my connections";
+            case "house" -> "my Home Assistant settings";
             default -> OptionsActivity.name(page).toLowerCase(Locale.US).replace("hey nyx", "Hey Nyx").replaceAll("[“”]", "") + " settings";
         };
     }
@@ -140,7 +142,7 @@ public final class SettingsActivity extends Page {
         add(R.drawable.ui_car, OptionsActivity.CAR, "In the car", "driving android auto", "Private texts in the car", "read messages driving privacy");
         all.add(new Entry(R.drawable.ui_cast, "Cast this phone to a room", "tv speaker screen sound music mirror", "Every day", new Intent(this, CastActivity.class)));
         add(R.drawable.ui_plug, "connect", "Setup and connections", "connect account working", "Digital assistant", "side button default role", "Permissions", "allow contacts calendar sms location microphone", "Hermes", "address key house home computer web agent cloudflare",
-                "Gmail", "email mail google account sign in", "Google Maps", "places key search", "Front door", "lock fingerprint key", "Widget and home screen bar", "home screen add nyx bar");
+                "Home Assistant", "house home lights heating thermostat smart devices rooms token sign in", "Gmail", "email mail google account sign in", "Google Maps", "places key search", "Front door", "lock fingerprint key", "Widget and home screen bar", "home screen add nyx bar");
         add(R.drawable.ui_list, OptionsActivity.SENT, "What went to Hermes", "privacy history log cloud sent clear delete");
         add(R.drawable.ui_warn, OptionsActivity.WRONG, "What she got wrong", "mistakes errors misheard delete");
         all.add(new Entry(R.drawable.ui_help, "What she can do", "help examples commands ideas", "Privacy and help", new Intent(this, HelpActivity.class)));
@@ -150,6 +152,6 @@ public final class SettingsActivity extends Page {
     /** The page itself, then what is on it: a name and other words for it, in turns. */
     private void add(int icon, String page, String name, String... more) {
         all.add(new Entry(icon, name, more[0], name, open(this, page)));
-        for (int n = 1; n + 1 < more.length; n += 2) all.add(new Entry(icon, more[n], more[n + 1], name, open(this, page)));
+        for (int n = 1; n + 1 < more.length; n += 2) all.add(new Entry(icon, more[n], more[n + 1], name, open(this, more[n].equals("Home Assistant") ? "house" : page)));
     }
 }

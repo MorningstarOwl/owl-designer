@@ -10,7 +10,7 @@ public final class HelpActivity extends Page {
             {"Email", R.drawable.ui_mail, "Do I have new email?", "Write an email to Sam about Saturday"},
             {"Places", R.drawable.ui_pin, "Find tacos near me", "What time does Costco close?", "Take me home"},
             {"The phone", R.drawable.ui_phone, "Set a timer for 10 minutes", "Wake me at 7", "Turn on the flashlight", "Open Spotify", "Play some jazz"},
-            {"The house", R.drawable.ui_plug, "Turn off the kitchen lights", "Is the front door locked?"},
+            {"The house", R.drawable.ui_home, "Turn off the kitchen lights", "Dim the bedroom lights to 30%", "Set the thermostat to 68", "What lights are on?", "Is the front door locked?"},
             {"Anything else", R.drawable.ui_help, "What's the weather this weekend?", "Look up how to descale a kettle", "Tell me something nice"},
             {"About her", R.drawable.ui_face, "Wear your gothic look", "Change your model", "That was wrong"},
     };

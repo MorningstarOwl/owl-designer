@@ -39,6 +39,7 @@ import java.util.function.Consumer;
 
 import house.owl.nyx.brain.AlarmWords;
 import house.owl.nyx.brain.HermesWords;
+import house.owl.nyx.brain.HouseWords;
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.PhoneRules;
 import house.owl.nyx.brain.Say;
@@ -155,9 +156,15 @@ final class Hands {
             Journal.put(c, "asked", "tool", house, "by", "rule", "locked", locked());
             Mistakes.last(heard, house);
             if (car) ui.unlock(heard);
-            else if (!Hermes.ready(c)) ui.say(notYet("home"));
+            else if (house.equals("house") && direct(heard)) return;
+            else if (!Hermes.ready(c)) ui.say(notYet(house.equals("lock") ? "lock" : House.usable(c) ? "thing" : "home"));
             else if (house.equals("lock")) door(heard);
             else hermes(heard);                      // which asks for your PIN first when the phone is locked
+            return;
+        }
+        // by a name you gave it: "turn on the coffee maker". The phone's own things come first
+        if (!car && House.usable(c) && PhoneRules.parse(heard).tool.matches("chat|not_yet") && direct(heard)) {
+            Mistakes.last(heard, "house");
             return;
         }
         if (Hermes.ready(c) && HermesWords.first(heard)) {
@@ -232,7 +239,7 @@ final class Hands {
                         if (car && "home".equals(what)) ui.unlock(heard);
                         else if (locked && !car) ui.unlock(heard);
                         else hermes(heard);
-                    } else ui.say(notYet(what));
+                    } else ui.say(notYet("home".equals(what) && House.usable(c) ? "thing" : what));
                 }
                 default -> chat(heard, locked);
             }
@@ -270,7 +277,9 @@ final class Hands {
             case "email" -> "I didn't get that. I can check your email, read one, or write one.";
             case "mail_change" -> "I can read and write email, but I can't delete, move or forward it. That one's for you, in Gmail.";
             case "messages" -> "I can read your texts, or send one if you say text, and a name.";
-            case "home" -> "I can't reach the house until you connect me to Hermes, in the Nyx app.";
+            case "home" -> "I can't reach the house until you connect me, in the Nyx app: Settings, Setup and connections.";
+            case "thing" -> "I can't do that one by myself. I can switch, dim or check the things you chose for me, one request at a time.";
+            case "lock" -> "Locks go through Hermes, and that isn't connected.";
             case "weather", "web" -> "I can't look things up until you connect me to Hermes, in the Nyx app.";
             default -> "I can't do that one yet.";
         };
@@ -324,6 +333,49 @@ final class Hands {
                 else Rundown.give(c, ui, mail, m.args.get("hello") != null);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ the house, straight from the phone
+
+    /** True when this was for one of the things you chose, and she sees to it. Only ever from your own words, by rule: no model, and nothing Hermes wrote. */
+    private boolean direct(String heard) {
+        if (!House.usable(c)) return false;
+        HouseWords.Plan p = HouseWords.plan(heard, House.things(c));
+        if (p == null) return false;
+        Journal.put(c, "asked", "tool", "house direct", "by", "rule", "locked", locked());
+        if (locked()) ui.unlock(heard);
+        else if (!House.may(c)) ui.say("Give the phone a PIN or a fingerprint first. Without one I'd do this for anybody.");
+        else if (p.rooms().isEmpty()) house(p, heard);
+        else {
+            List<Choice> which = new java.util.ArrayList<>();
+            if (p.rooms().size() <= 5) for (String r : p.rooms()) which.add(new Choice(r, () -> house(p.in(r), null)));
+            which.add(new Choice("All of them", () -> house(p.in(null), null)));
+            ui.offer("Which room?", "Which room?", null, which, said -> {
+                String s = PhoneRules.plain(said);
+                for (String r : p.rooms()) if (s.contains(r.toLowerCase(Locale.US))) {
+                    house(p.in(r), null);
+                    return;
+                }
+                if (s.matches("(?:all|both|every)\\b.*")) house(p.in(null), null);
+                else if (s.matches("(?:no|nope|never ?mind|cancel|none)\\b.*")) ui.quiet();
+                else run(said);
+            });
+        }
+        return true;
+    }
+
+    /** `heard`: what Hermes may try instead when Home Assistant wasn't reached, or null. */
+    private void house(HouseWords.Plan p, String heard) {
+        hangUp();
+        int ticket = ui.wait(p.looks() ? "Having a look…" : "One moment…");
+        House.run(c, p, s -> {
+            if (ui.waiting(ticket)) ui.say(s);
+        }, bad -> {
+            if (!ui.waiting(ticket)) return;
+            // nothing was sent, so nothing happens twice
+            if (!bad.sent && heard != null && Hermes.ready(c) && !bad.why.equals("locked")) hermes(heard);
+            else ui.say(House.why(bad));
+        });
     }
 
     // ------------------------------------------------------------------ Hermes

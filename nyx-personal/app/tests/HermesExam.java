@@ -50,7 +50,7 @@ public final class HermesExam {
             is(got[0] == null ? "-" : got[0], w[1]);
         }
         // nothing the phone does itself may be taken for the house
-        for (java.io.File f : new java.io.File("tests").listFiles((d, k) -> k.endsWith(".tsv") && !k.equals("house.tsv")))
+        for (java.io.File f : new java.io.File("tests").listFiles((d, k) -> k.endsWith(".tsv") && !k.startsWith("house")))
             for (String l : java.nio.file.Files.readAllLines(f.toPath())) {
                 String[] w = l.split("\t");
                 if (l.startsWith("#") || w.length < 2 || HermesWords.house(w[0]) == null || w[1].contains("not_yet") || w[1].matches("hermes|house|lock")) continue;

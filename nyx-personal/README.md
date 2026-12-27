@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.13.0)
+## The app itself (0.14.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -196,7 +196,7 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   **A new phone key** (new phone, or a fingerprint was added, which voids the old one): Nyx app, Settings > Setup and connections > Front door, then over USB
   `adb shell "am broadcast --user 0 -n house.owl.nyx.personal/.ShellReceiver --es door 1"` and put the key alone in
   `~/.config/nyx-phone/door-s25.pub`. There is no way to register one over the network. Deleting that file shuts the door path off.
-- **House or phone** is a rule, `HermesWords.house`, `tests/house.tsv`. Locked, she asks for the PIN and then carries on (30 s).
+- **House or phone** is a rule, `HermesWords.house`, `tests/house.tsv`. Since 0.14.0 what you chose under *Home Assistant* goes there directly, see below. Locked, she asks for the PIN and then carries on (30 s).
 - **The agent** has web search, reading a page, weather, the clock, its own memory and the house. Its character is
   `hermes/SOUL.md` (copy it to `~/.hermes/profiles/nyx-phone/SOUL.md`; Hermes reads it on every message). Settings, notes and
   character from before: `~/.hermes/backups/nyx-phone-phase3-20261224`.
@@ -225,6 +225,36 @@ thinking off it skipped mails; with it on, 7 of 7 three times, seven made-up mai
 `tests/HermesExam.java` checks what comes back. Conversations, the handed-over text, Hermes being down and a locked phone
 were tried on the emulator. The S25 connected on 2026-12-24
 and switched the Christmas tree by itself (8 s, Inkling). **Not tried yet:** by voice, on mobile data, the S25's own lock screen.
+
+## Home Assistant, straight from the phone (0.14.0)
+
+Lights, switches, fans, heating, blinds and TVs that you choose work without Hermes, so also when the home computer is off, and temperatures
+and doors can be asked about. No model is involved. Everything else about the house (scenes, scripts, locks, "at ten") goes through Hermes as before.
+
+- **Connecting** (`HouseActivity`, Settings > Setup and connections > Home Assistant): she looks for it on the Wi-Fi (`_home-assistant._tcp`) or you type its
+  address. Then its own sign-in page opens in the browser, and `SignIn` catches the answer on the phone itself (`http://127.0.0.1:PORT/`,
+  which Home Assistant accepts as an app's name), so no public web page is needed. A long-lived token works too; Disconnect can't end that
+  one, Home Assistant's profile page can. Best is a user of her own that isn't an administrator. The pass is kept encrypted.
+- **Not encrypted, so only at home.** Most homes have Home Assistant on plain http. The app as a whole still allows no unencrypted traffic; `HouseWire` has its own
+  small client that goes only to private addresses, over the Wi-Fi, and only on a Wi-Fi with a name you connected her on (needs
+  Location). Away it takes a second address, https only. Without one Hermes does it.
+- **What she may touch** is decided in one place, `HouseGate`: only the kinds above. Never locks, alarms, sirens, valves, garage doors, gates, anything with
+  such a name, hidden entities, or a switch, fan or blind on a device that has a lock. It is checked when you choose and again for each command, by what the
+  thing is called and which device it belongs to at that moment. If that can't be found out, nothing is sent.
+- **What you meant** is `HouseWords`, rules only. If more than one room fits, she asks. What isn't clearly something you chose goes to Hermes.
+  A command that may have arrived is never sent twice or handed to Hermes; she says she isn't sure it happened.
+- Only with the phone unlocked and only on a phone with a PIN. Not in the car.
+- **Today** has a card for lights left on: when you are out (with an address for away) or from 22 to 5.
+
+Limits: a plug that works a lock, has a harmless name and isn't tied to the lock's device can't be told from a lamp, so don't choose one. The names it watches for are English.
+What an automation does when a light goes on, she can't know.
+
+Tests: `tests/house-exam.sh` (325 of 325 for the words and the gate, 54 of 54 for the network part). `tests/house-server.py` is a made-up Home Assistant with traps
+that logs BREACH when one is reached. On the Android 14 emulator against it, 2026-12-26: signing in through the browser, tokens, choosing, asking, a locked
+phone, no PIN, no Wi-Fi, no Location, an expired and a cancelled pass, errors, a slow answer, renamed things, the car. One trap was reached
+once: with the list on the phone changed by hand, a plug on a lock's device was switched, because its device was checked only when choosing. Now it is
+checked each time, and the same try is refused. On the S25 with a real Home Assistant the same day, by its owner: signing in and switching a light work, three
+commands of about 0.25 s each. **Not tried yet:** an https address from outside, and anything but lights in a real house.
 
 ## Phase 4: email and the morning rundown (0.6.0)
 
