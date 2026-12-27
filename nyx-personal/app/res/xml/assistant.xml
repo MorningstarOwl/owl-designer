@@ -2,6 +2,6 @@
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="house.owl.nyx.personal.SessionService"
     android:recognitionService="house.owl.nyx.personal.NoRecognition"
-    android:settingsActivity="house.owl.nyx.personal.SetupActivity"
+    android:settingsActivity="house.owl.nyx.personal.SettingsActivity"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true" />

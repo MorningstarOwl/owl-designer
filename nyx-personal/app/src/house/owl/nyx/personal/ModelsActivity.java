@@ -1,82 +1,67 @@
 package house.owl.nyx.personal;
 
-import android.app.Activity;
 import android.app.AlertDialog;
-import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import java.util.Locale;
 
 /** Which model Hermes answers with: the short list, then everything it offers, with a search box. */
-public final class ModelsActivity extends Activity {
-    private LinearLayout list;
+public final class ModelsActivity extends Page {
+    private EditText box;
     private String find = "";
 
     @Override
-    protected void onCreate(Bundle b) {
-        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        super.onCreate(b);
-        int p = dp(20);
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(p, p, p, p);
-        l.setOnApplyWindowInsetsListener((v, in) -> {
-            android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
-            v.setPadding(p, i.top + p, p, i.bottom + p);
-            return in;
-        });
-        EditText e = new EditText(this);
-        e.setHint("Find a model");
-        e.setSingleLine();
-        e.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int a, int c, int d) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int a, int c, int d) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                find = s.toString().toLowerCase(Locale.US).strip();
-                fill();
-            }
-        });
-        l.addView(e);
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        l.addView(list);
-        ScrollView s = new ScrollView(this);
-        s.addView(l);
-        setContentView(s);
-        fill();
-        l.setFocusableInTouchMode(true);
-        l.requestFocus();                                   // or the keyboard covers the list
+    String title() {
+        return "Model";
     }
 
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    @Override
+    void fill() {
+        if (box == null) {
+            box = new EditText(this);
+            box.setHint("Find a model");
+            box.setSingleLine();
+            box.setTextSize(17);
+            box.setTextColor(k.ink());
+            box.setHintTextColor(k.quiet());
+            box.setPadding(dp(18), 0, dp(18), 0);
+            box.setBackground(Skin.box(this, k.card(), k.line(), 26));
+            box.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int a, int c, int d) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int a, int c, int d) {
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    find = s.toString().toLowerCase(Locale.US).strip();
+                    list.removeViews(1, list.getChildCount() - 1);          // the box keeps its place, and the keyboard
+                    models();
+                }
+            });
+            list.setFocusableInTouchMode(true);                             // or the keyboard covers the list
+        }
+        list.addView(box, new LinearLayout.LayoutParams(-1, dp(52)));
+        models();
     }
 
-    private void fill() {
-        list.removeAllViews();
+    private void models() {
         String head = "";
+        Models.Model now = Models.now(this);
         for (Models.Model m : Models.all(this)) {
             if (!(m.name() + " " + m.id() + " " + m.from()).toLowerCase(Locale.US).contains(find)) continue;
-            String h = m.first() ? "Good picks" : m.home() ? "More on WiseOwl" : m.from();
-            if (!h.equals(head)) line(head = h, 14, 0.6f).setPadding(0, dp(20), 0, dp(4));
-            boolean on = m.equals(Models.now(this));
+            String h = m.first() ? "Good picks" : m.home() ? "More at home" : m.from();
+            if (!h.equals(head)) head(head = h);
+            boolean on = m.equals(now);
             String use = Models.use(this, m);
-            TextView t = line((on ? "● " : "○ ") + m.name() + "\n" + (m.home() ? "On WiseOwl · free · stays home, except web searches" : "Cloud · billed to your " + m.from() + " account")
-                    + (m.note() != null ? "\n⚠ " + m.note() : "") + (use != null ? "\n" + use : ""), 17, 1);
-            t.setPadding(0, dp(10), 0, dp(10));
-            t.setOnClickListener(v -> {
+            row(on ? R.drawable.ui_check : m.home() ? R.drawable.ui_plug : R.drawable.ui_brain, m.name(), (m.home() ? "On your home computer · free · stays home, except web searches" : "Cloud · billed to your " + m.from() + " account")
+                    + (m.note() != null ? "\n⚠ " + m.note() : "") + (use != null ? "\n" + use : ""), on ? "In use" : "Use", on, () -> {
                 if (m.note() == null) pick(m);
                 else new AlertDialog.Builder(this).setTitle(m.name()).setMessage(m.note() + ".").setPositiveButton("Use it anyway", (d, w) -> pick(m)).setNegativeButton("Cancel", null).show();
             });
@@ -86,15 +71,6 @@ public final class ModelsActivity extends Activity {
     private void pick(Models.Model m) {
         Models.pick(this, m);
         Hermes.forget();
-        fill();
-    }
-
-    private TextView line(String s, int sp, float alpha) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setAlpha(alpha);
-        list.addView(t, new LinearLayout.LayoutParams(-1, -2));
-        return t;
+        draw();
     }
 }

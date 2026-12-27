@@ -104,7 +104,7 @@ final class CastPicture {
     /** Until it is over, or a reason to stop. While the line is down the encoder goes on and what it makes is thrown away. */
     private String send(MediaCodec codec) {
         byte[] key = Cast.key(c), setup = null;
-        if (key == null) return "This phone has no cast key yet. It comes over the cable, from WiseOwl.";
+        if (key == null) return "This phone has no cast key yet. It comes over the cable, from your home computer.";
         MediaCodec.BufferInfo i = new MediaCodec.BufferInfo();
         long lost = SystemClock.elapsedRealtime(), tried = 0;
         CastWire w = null;

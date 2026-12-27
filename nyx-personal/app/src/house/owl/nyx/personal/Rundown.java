@@ -9,6 +9,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.location.LocationRequest;
@@ -92,6 +93,21 @@ public final class Rundown extends BroadcastReceiver {
 
     // ------------------------------------------------------------------ what
 
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("rundown", 0);
+    }
+
+    /** Whether you have had today's. */
+    static boolean given(Context c) {
+        return LocalDate.now().toString().equals(prefs(c).getString("given", null));
+    }
+
+    /** "Clear sky, 64°" from the last rundown, for three hours; Today asks nobody for it. */
+    static String lastSky(Context c) {
+        long ago = System.currentTimeMillis() - prefs(c).getLong("sky_at", 0);
+        return ago < 0 || ago > 3 * 3_600_000L ? null : prefs(c).getString("sky", null);
+    }
+
     static void give(Context c, Hands.Ui ui, Mail mail, boolean hello) {
         c.getSystemService(NotificationManager.class).cancel(1);
         int ticket = ui.wait("Getting your day together…");
@@ -106,6 +122,7 @@ public final class Rundown extends BroadcastReceiver {
         Runnable first = () -> {
             if (done[2] || !ui.waiting(ticket)) return;
             done[2] = true;
+            prefs(c).edit().putString("given", LocalDate.now().toString()).apply();
             StringBuilder b = new StringBuilder(hi);
             if (sky[0] != null) b.append(sky[0]).append(' ');
             if (Cal.allowed(c)) {
@@ -217,7 +234,9 @@ public final class Rundown extends BroadcastReceiver {
             String s = null;
             try {
                 String at = l == null ? "" : String.format(Locale.US, " %.1f %.1f", l.getLatitude(), l.getLongitude());
-                s = sky(Hermes.door(app, "[[weather" + at + "]]", l == null ? "[weather] at home" : "[weather]" + at));
+                JSONObject o = Hermes.door(app, "[[weather" + at + "]]", l == null ? "[weather] at home" : "[weather]" + at);
+                s = sky(o);
+                if (s != null) prefs(app).edit().putString("sky", o.getString("sky").replaceFirst("(?i)^sky is clear$", "Clear sky") + ", " + o.getInt("now") + "°").putLong("sky_at", System.currentTimeMillis()).apply();
             } catch (IOException | JSONException | RuntimeException e) {
                 Journal.put(app, "failed", "tool", "rundown weather", "error", e.getClass().getSimpleName());
             }

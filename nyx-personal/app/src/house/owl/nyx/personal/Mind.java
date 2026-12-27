@@ -126,7 +126,7 @@ final class Mind {
         if (proc != null && proc.isAlive()) return false;
         if (!there()) throw new IOException("no model on the phone");
         if (system == null) {
-            system = new JSONObject().put("role", "system").put("content", asset("brain/prompt.txt"));
+            system = new JSONObject().put("role", "system").put("content", asset("brain/prompt.txt").replace("{me}", me()));
             router = new JSONObject().put("role", "system").put("content", asset("brain/route.txt"));
             tools = new JSONArray(asset("brain/tools.json"));
         }
@@ -253,6 +253,12 @@ final class Mind {
             if (cut < 0 || !all.startsWith("HTTP/1.1 200")) throw new IOException("answered " + all.substring(0, Math.min(12, all.length())));
             return all.substring(cut + 4);
         }
+    }
+
+    /** Your first name, from the Gmail file; without it she says "the owner". */
+    private String me() {
+        String me = app.getSharedPreferences("mail", 0).getString("me", "").strip();
+        return me.isEmpty() ? "the owner" : me.split("\\s+")[0];
     }
 
     private String asset(String name) throws IOException {

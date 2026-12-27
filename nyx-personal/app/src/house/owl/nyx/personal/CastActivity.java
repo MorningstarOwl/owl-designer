@@ -105,7 +105,7 @@ public final class CastActivity extends Activity {
     private void ask(Cast.Room r, boolean picture) {
         if (asking) return;
         if (Cast.key(this) == null) {
-            Cast.ended = "This phone has no cast key yet. It comes over the cable, from WiseOwl.";
+            Cast.ended = "This phone has no cast key yet. It comes over the cable, from your home computer.";
             draw();
             return;
         }

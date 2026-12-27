@@ -14,6 +14,14 @@ public final class HermesExam {
         is(tool("turn off the kitchen lights"), null); is(tool("unlock the front door"), null); is(tool("read my messages"), null); is(tool("use Haiku"), null); is(tool("what's Jessica's number"), null);
         is(HermesWords.safe("my bank code is 482913 is that safe"), "my bank code is [number] is that safe"); is(HermesWords.safe("what happened in 1066"), "what happened in 1066");
         is(HermesWords.yes("Yes, please"), true); is(HermesWords.yes("yes but later"), false);
+        for (String q : new String[]{"use qwen4", "switch to Qwen 4", "use Quen four", "go back to the Qwen4 model"}) is(HermesWords.model(q).str("which"), "qwen4");
+        is(HermesWords.model("use Qwen").str("which"), "qwen"); is(HermesWords.name("qwen4-128k"), "Qwen4"); is(HermesWords.model("call Gwen"), null);
+        for (String a : new String[]{"nyx.example.com/p/nyx", " https://NYX.example.com/p/nyx/ ", "https://nyx.example.com/p/nyx/v1/responses", "nyx.example.com/p/nyx/v1/"}) is(HermesWords.address(a), "https://nyx.example.com/p/nyx");
+        for (String[] a : new String[][]{{"nyx.example.com", "my-nyx"}, {"nyx.example.com/", " /p/my-nyx/ "}, {"nyx.example.com/p/other", "my-nyx"}, {"nyx.example.com/p/my-nyx", ""}}) is(HermesWords.address(a[0], a[1]), "https://nyx.example.com/p/my-nyx");
+        is(HermesWords.address("nyx.example.com", ""), "https://nyx.example.com"); is(HermesWords.address("nyx.example.com", "my nyx"), null); is(HermesWords.address("nyx.example.com", "../x"), null);
+        is(HermesWords.agent("https://nyx.example.com/p/my-nyx"), "my-nyx"); is(HermesWords.agent("https://nyx.example.com"), ""); is(HermesWords.agent(null), "");
+        is(HermesWords.address("nyx.example.com:8443"), "https://nyx.example.com:8443"); is(HermesWords.host("https://nyx.example.com:8443/p/a"), "nyx.example.com:8443"); is(HermesWords.host(null), null);
+        for (String a : new String[]{"", "nyx", "http://nyx.example.com", "ftp://a.example.com", "https://me:pw@nyx.example.com", "nyx.example.com/?a=b", "nyx.example.com/../x", "nyx example.com", "nyx.example.com#x"}) is(HermesWords.address(a), null);
         is(HermesWords.model("use Haiku").str("which"), "haiku"); is(HermesWords.model("switch to the WiseOwl model").str("which"), "home"); is(HermesWords.model("use the flashlight"), null); is(HermesWords.model("try again"), null);
         is(HermesWords.model("switch to Gemini").str("which"), "gemini"); is(HermesWords.name("gemini-3.8-flash"), "Gemini 3.8 Flash");
         is(HermesWords.name("claude-haiku-5-5"), "Claude Haiku 5.5"); is(HermesWords.name("inkling-2-mini-64k"), "Inkling 2 Mini"); is(HermesWords.name("deepseek-v4.1-flash:cloud"), "Deepseek V4.1 Flash"); is(HermesWords.name("claude-sonnet-4-5-20250929"), "Claude Sonnet 4.5");

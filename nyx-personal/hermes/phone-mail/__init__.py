@@ -23,7 +23,7 @@ import urllib.request
 
 log = logging.getLogger(__name__)
 KEY = os.path.expanduser("~/.config/nyx-phone/mail.key")
-OLLAMA, MODEL = "http://127.0.0.1:11434/api/chat", "inkling-2-mini-64k"
+OLLAMA, MODEL = "http://127.0.0.1:11434/api/chat", "qwen4-128k"  # the one model that stays loaded; another would push it out
 UP, DOWN = b"nyx-mail/1 up", b"nyx-mail/1 down"
 START = re.compile(r"\A(?:\[phone:[^\]\n]*\]\s*)?\[\[(?:mail|weather)\b")
 BEGIN = re.compile(r"\A\[\[mail start ([A-Za-z0-9+/=]{40,400000})\]\]\Z")
@@ -64,12 +64,15 @@ def unseal(box, way=UP):
     return json.loads(AESGCM(_key()).decrypt(raw[:12], raw[12:], way))
 
 
-def _model(system, user, most=1500, wait=80):
+def _model(system, user, most=3000, wait=80):                # thinking counts too; "low" makes Qwen4 leave the answer in it
     r = urllib.request.Request(OLLAMA, json.dumps({
-        "model": MODEL, "stream": False, "think": "low", "keep_alive": "15m", "options": {"temperature": 0.1, "num_predict": most},
+        "model": MODEL, "stream": False, "think": True, "keep_alive": "15m", "options": {"temperature": 0.1, "num_predict": most},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=wait) as f:
-        return re.sub(r"(?s)<think>.*?</think>", "", json.load(f)["message"]["content"]).strip()
+        out = re.sub(r"(?s)<think>.*?</think>", "", json.load(f)["message"]["content"]).strip()
+    if not out:
+        raise ValueError("empty")                           # the phone then says so, instead of showing an empty email
+    return out
 
 
 def _mail(m, most):

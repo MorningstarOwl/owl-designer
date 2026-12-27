@@ -34,13 +34,13 @@ import java.util.concurrent.TimeUnit;
 import house.owl.nyx.brain.HermesWords;
 
 /**
- * Her big brain: the Hermes agent `nyx-phone` on WiseOwl, always through https://nyx.schumannmedia.net, at home too, so
+ * Her big brain: your own Hermes agent, at the address you give in setup, always over HTTPS, at home too, so
  * her key never crosses anyone's Wi-Fi in the clear. What leaves the phone: the words you said, the date and the time.
  * Never a message, a contact, your calendar or where you are. Each one is kept in files/sent.jsonl for you to read.
  */
 final class Hermes {
-    static final String PASS_ID = "hermes_pass_id", PASS = "hermes_pass", KEY = "hermes_key";
-    static final String URL_ = "https://nyx.schumannmedia.net/p/nyx-phone/v1/responses";
+    /** The pass is for a Hermes behind Cloudflare Access; without one it isn't sent. */
+    static final String ADDRESS = "hermes_address", PASS_ID = "hermes_pass_id", PASS = "hermes_pass", KEY = "hermes_key";
     private static final long KEEP_MS = 5 * 60_000, TOTAL_MS = 90_000, KEEP_LOG = 500_000;
     private static final ExecutorService many = Executors.newCachedThreadPool();
     private static final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
@@ -52,7 +52,7 @@ final class Hermes {
     private static String last;
     private static long lastAt;
 
-    /** `error` is null, or "offline", "key" (pass or key refused), "slow", "model" (it answered with an error). */
+    /** `error` is null, or "offline", "key" (pass or key refused), "slow", "address" (no Hermes there), "model" (it answered with an error). */
     record Answer(HermesWords.Reply reply, Models.Model model, String error) {
     }
 
@@ -83,7 +83,18 @@ final class Hermes {
     }
 
     static boolean ready(Context c) {
-        return pretend != null || Keys.has(c, KEY) && Keys.has(c, PASS) && Keys.has(c, PASS_ID);
+        return pretend != null || Keys.has(c, KEY) && Keys.has(c, ADDRESS);
+    }
+
+    /** Connected before 0.12.2, when the address was part of the app: only that is missing. */
+    static boolean lost(Context c) {
+        return pretend == null && Keys.has(c, KEY) && !Keys.has(c, ADDRESS);
+    }
+
+    static void disconnect(Context c) {
+        for (String s : new String[]{ADDRESS, KEY, PASS, PASS_ID}) Keys.forget(c, s);
+        Health.refused(c, Health.HERMES, false);
+        forget();
     }
 
     /** Is the last answer recent enough for "and tomorrow?" to be about it? */
@@ -111,6 +122,7 @@ final class Hermes {
             long[] first = {-1};
             Answer a = ask(app, heard, shut, m, l, call, first);
             if (call.stopped) return;
+            if (a.error == null || a.error.equals("key") || a.error.equals("address")) Health.refused(app, Health.HERMES, a.error != null);
             Journal.put(app, "hermes", "model", m.id(), "error", a.error, "first_ms", first[0], "ms", SystemClock.elapsedRealtime() - t0, "action", a.reply != null && a.reply.action() != null);
             main.post(() -> {
                 if (!call.stopped) l.got(a);
@@ -119,8 +131,10 @@ final class Hermes {
         return call;
     }
 
-    private static HttpURLConnection post(String to) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(to != null ? to : URL_).openConnection();
+    private static HttpURLConnection post(Context c, String to) throws IOException {
+        String at = to != null ? null : Keys.get(c, ADDRESS);
+        if (to == null && at == null) throw new IOException("no address");
+        HttpURLConnection h = (HttpURLConnection) new URL(to != null ? to : at + "/v1/responses").openConnection();
         h.setConnectTimeout(5_000);
         h.setReadTimeout(30_000);                         // it sends a sign of life every ten seconds
         h.setInstanceFollowRedirects(false);              // a refused pass is a redirect to a login page
@@ -133,8 +147,9 @@ final class Hermes {
     /** Puts her pass and key on the request; false when one is missing. */
     private static boolean let(Context c, HttpURLConnection h) {
         String key = Keys.get(c, KEY), id = Keys.get(c, PASS_ID), pass = Keys.get(c, PASS);
-        if (key == null || id == null || pass == null) return false;
+        if (key == null) return false;
         h.setRequestProperty("Authorization", "Bearer " + key);
+        if (id == null || pass == null) return true;
         h.setRequestProperty("CF-Access-Client-Id", id);
         h.setRequestProperty("CF-Access-Client-Secret", pass);
         return true;
@@ -146,7 +161,7 @@ final class Hermes {
      */
     static JSONObject door(Context c, String message, String note) throws IOException, JSONException {
         String to = pretend;
-        HttpURLConnection h = post(to);
+        HttpURLConnection h = post(c, to);
         try {
             if (to == null && !let(c, h)) throw new IOException("no key");
             Models.Model home = Models.all(c).get(0);
@@ -170,7 +185,7 @@ final class Hermes {
      */
     static JSONObject mail(Context c, JSONObject work, String note) throws IOException, JSONException {
         long t0 = SystemClock.elapsedRealtime();
-        String id = door(c, "[[mail start " + Seal.up(c, work.toString()) + "]]", "[email] " + note + ", encrypted, for WiseOwl's own model").optString("id");
+        String id = door(c, "[[mail start " + Seal.up(c, work.toString()) + "]]", "[email] " + note + ", encrypted, for the model at home").optString("id");
         if (!id.matches("[\\w-]{10,40}")) throw new IOException("mail refused");
         while (SystemClock.elapsedRealtime() - t0 < TOTAL_MS) {
             JSONObject a = door(c, "[[mail get " + id + "]]", null);
@@ -200,7 +215,7 @@ final class Hermes {
             JSONObject q = new JSONObject().put("input", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("'[phone:' EEEE, d MMMM yyyy, h:mm a zzz", Locale.US)) + (!shut && unlocked(c) ? "; unlocked]\n" : "]\n") + words)
                     .put("stream", true).put("provider", m.provider()).put("model", m.id()).put("model_options", new JSONObject().put("reasoning_effort", "low"));
             if (before != null) q.put("previous_response_id", before);
-            HttpURLConnection h = call.h = post(to);
+            HttpURLConnection h = call.h = post(c, to);
             if (call.stopped) return new Answer(null, m, "offline");
             h.setRequestProperty("Accept", "text/event-stream");
             h.setRequestProperty("User-Agent", "Nyx");
@@ -219,7 +234,7 @@ final class Hermes {
                     forget();
                     return ask(c, heard, shut, m, l, call, first);
                 }
-                return new Answer(null, m, code == 401 || code == 403 || code / 100 == 3 ? "key" : code >= 502 ? "offline" : "model");
+                return new Answer(null, m, code == 404 || code == 405 ? "address" : code == 401 || code == 403 || code / 100 == 3 ? "key" : code >= 502 ? "offline" : "model");
             }
             StringBuilder text = new StringBuilder();
             String id = null, bad = null;
@@ -302,7 +317,7 @@ final class Hermes {
             for (int k = all.size() - 1; k >= 0 && n-- > 0; k--) {
                 JSONObject o = new JSONObject(all.get(k));
                 b.append(LocalDateTime.parse(o.getString("at")).format(DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US))).append(" · ").append(o.getString("model"))
-                        .append(o.getString("where").equals("home") ? " on WiseOwl" : " in the cloud").append('\n').append(o.getString("words")).append("\n\n");
+                        .append(o.getString("where").equals("home") ? " at home" : " in the cloud").append('\n').append(o.getString("words")).append("\n\n");
             }
         } catch (IOException | JSONException e) {
             // nothing sent yet
