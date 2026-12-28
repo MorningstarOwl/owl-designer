@@ -14,7 +14,7 @@ JAVA=$JAVA_HOME/bin/java
 ADB=$SDK/platform-tools/adb
 PHONE=../../nyx-phone/app
 STORE=$HOME/models/nyx-phone
-KEYDIR=$HOME/.config/nyx-personal
+KEYDIR=${NYX_KEYDIR:-$HOME/.config/nyx-personal}   # a test build for a virtual phone brings its own throwaway key
 KS=$KEYDIR/nyx-personal.jks
 KSPASS=$KEYDIR/nyx-personal.pass
 OUT=build
@@ -50,6 +50,7 @@ if [ ! -f "$KS" ]; then
 fi
 rm -rf "$OUT" && mkdir -p "$OUT"/{gen,classes,dex,assets/wake,assets/voice,native/lib/arm64-v8a}
 cp -r brain faces "$OUT/assets/"
+cp -r $PHONE/fonts "$OUT/assets/"                                  # the bedside clock's digits, and their licence
 cp $PHONE/voice/wake/hey_nyx.{json,tflite} "$OUT/assets/wake/"
 gzip -9nc "$STORE/kokoro-lab/lexicon-nyx.txt" > "$OUT/assets/voice/lexicon-nyx.z"        # for phones that download her voice; aapt2 would unpack a .gz
 cp "$HTP" "$OUT/native/lib/arm64-v8a/"

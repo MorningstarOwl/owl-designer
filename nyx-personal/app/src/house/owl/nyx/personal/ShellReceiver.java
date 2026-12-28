@@ -71,6 +71,12 @@ public final class ShellReceiver extends BroadcastReceiver {
             setResultData(Mistakes.all(c).toString());
             return;
         }
+        if (i.hasExtra("kiosk")) {                                                          // the bedside clock: "state", or in the emulator a made-up room in lux ("0", "50", "real")
+            String s = i.getStringExtra("kiosk");
+            if (!s.equals("state")) KioskActivity.pretend(s.equals("real") ? null : Float.valueOf(s));
+            setResultData(KioskActivity.state());
+            return;
+        }
         if (i.hasExtra("door")) {
             // the public half of the door key, for the computer on the cable; it opens nothing by itself
             String k = Door.key();

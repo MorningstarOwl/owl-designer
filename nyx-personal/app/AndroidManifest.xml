@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail, her own Hermes and your Home Assistant, nothing else; casting goes to the owl nodes in the house. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.personal"
-    android:versionCode="31" android:versionName="0.18.1">
+    android:versionCode="32" android:versionName="0.19.0">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -68,6 +68,10 @@
         <activity android:name=".ModelsActivity" android:exported="false" android:label="Her model" />
         <activity android:name=".LockActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true"
             android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The bedside clock: over the lock screen it shows the time and the next alarm, nothing of yours. It turns with the phone, also when the phone's own turning is off. -->
+        <activity android:name=".KioskActivity" android:exported="false" android:label="Bedside clock" android:showWhenLocked="true" android:launchMode="singleTask"
+            android:excludeFromRecents="true" android:taskAffinity="house.owl.nyx.personal.kiosk" android:screenOrientation="fullSensor" android:theme="@android:style/Theme.Black.NoTitleBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|navigation" />
         <activity android:name=".AllowActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".UnlockActivity" android:exported="false" android:showWhenLocked="true" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />

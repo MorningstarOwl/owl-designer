@@ -36,9 +36,9 @@ import house.owl.nyx.brain.Say;
  */
 final class Today {
     static final int MOST = 5;
-    static final String PROBLEM = "problem", TIMER = "timer", ALARM = "alarm", EVENT = "event", RUNDOWN = "rundown", CAST = "cast", TEXTS = "texts", HOUSE = "house";
+    static final String PROBLEM = "problem", TIMER = "timer", ALARM = "alarm", EVENT = "event", RUNDOWN = "rundown", CAST = "cast", TEXTS = "texts", HOUSE = "house", KIOSK = "kiosk";
     /** In the order they come, until you move one up. A problem always comes first. */
-    static final List<String> KINDS = List.of(TIMER, ALARM, EVENT, HOUSE, RUNDOWN, CAST, TEXTS);
+    static final List<String> KINDS = List.of(TIMER, ALARM, EVENT, KIOSK, HOUSE, RUNDOWN, CAST, TEXTS);
     private static final int SOON_HOURS = 12;
 
     /** `id` changes when there is something new to say, so that one you put away stays away until then. `go`: the word on it. */
@@ -57,6 +57,7 @@ final class Today {
             case CAST -> "Casting";
             case TEXTS -> "New texts";
             case HOUSE -> "Lights left on";
+            case KIOSK -> "Kiosk mode, while charging";
             default -> "Problems";
         };
     }
@@ -105,6 +106,7 @@ final class Today {
                 case RUNDOWN -> rundown(c, out);
                 case CAST -> cast(out);
                 case HOUSE -> house(out);
+                case KIOSK -> kiosk(c, out);
                 case TEXTS -> texts(out);
                 default -> {
                 }
@@ -171,6 +173,11 @@ final class Today {
     static String away(LocalDateTime now, LocalDateTime at) {
         long m = (Duration.between(now, at).toSeconds() + 59) / 60;
         return m <= 0 ? "Now" : m < 60 ? "In " + m + (m == 1 ? " minute" : " minutes") : m < 90 ? "In an hour" : "In " + Math.round(m / 60.0) + " hours";
+    }
+
+    /** While the phone has power: that is when it lies somewhere you could look at it. */
+    private static void kiosk(Context c, List<Card> out) {
+        if (WakeService.plugged(c)) out.add(new Card(KIOSK, "kiosk " + LocalDate.now(), R.drawable.ui_night, "Kiosk mode", "A quiet clock for your nightstand", "Start", h -> h.startActivity(Kiosk.intent(h))));
     }
 
     private static void rundown(Context c, List<Card> out) {

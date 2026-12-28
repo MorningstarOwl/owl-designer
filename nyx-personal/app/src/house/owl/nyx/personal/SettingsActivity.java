@@ -89,6 +89,7 @@ public final class SettingsActivity extends Page {
         head("Every day");
         page(R.drawable.ui_sun, OptionsActivity.RUNDOWN, t == null ? "Off" : !Rundown.allowed(this) ? "Notifications are off" : "Around " + Say.clock(t));
         page(R.drawable.ui_cards, OptionsActivity.CARDS, hidden == 0 ? "All of them, when they matter" : hidden + " hidden");
+        page(R.drawable.ui_night, OptionsActivity.KIOSK, KioskActivity.showing() ? "On" : "A clock for your nightstand");
         page(R.drawable.ui_car, OptionsActivity.CAR, Car.privately(this) ? "Texts stay private" : "She can read your texts to you");
         row(R.drawable.ui_cast, "Cast this phone to a room", Cast.room == null ? null : "Now in " + Cast.room.name(), null, false, () -> startActivity(new Intent(this, CastActivity.class)));
         head("Connections");
@@ -148,6 +149,7 @@ public final class SettingsActivity extends Page {
         add(R.drawable.ui_list, OptionsActivity.SPEND, "Spending limit", "money cost dollars budget month cloud price bill");
         add(R.drawable.ui_sun, OptionsActivity.RUNDOWN, "Morning rundown", "notification weather briefing daily", "Time of the rundown", "clock hour schedule when");
         add(R.drawable.ui_cards, OptionsActivity.CARDS, "Cards on Today", "home screen hide show timers alarms event casting texts");
+        add(R.drawable.ui_night, OptionsActivity.KIOSK, "Kiosk mode", "bedside clock nightstand night alarm dock stand screen", "Night hours", "dim dark brightness clock bedside schedule");
         add(R.drawable.ui_car, OptionsActivity.CAR, "In the car", "driving android auto", "Private texts in the car", "read messages driving privacy");
         all.add(new Entry(R.drawable.ui_cast, "Cast this phone to a room", "tv speaker screen sound music mirror", "Every day", new Intent(this, CastActivity.class)));
         add(R.drawable.ui_plug, "connect", "Setup and connections", "connect account working", "Digital assistant", "side button default role", "Permissions", "allow contacts calendar sms location microphone", "Hermes", "address key house home computer web agent cloudflare",
