@@ -229,6 +229,34 @@ public final class FaceView extends View {
         return waistUp;
     }
 
+    /** The app's own bar over the bottom of the picture, this high: it has the corner buttons' work. 0: none. */
+    public void setBar(int px) {
+        bar = px;
+        uiBtn.setEmpty();
+        uiMusic.setEmpty();
+        invalidate();
+    }
+
+    private int bar;
+    private boolean screenOpen;
+
+    /** Her alarm screen, over the whole picture (upright). */
+    public void openAlarms(String tab) {
+        if (alarms == null) return;
+        alarms.show(tab, now());
+        invalidate();
+        tickNow();
+    }
+
+    public void closeAlarms() {
+        if (alarms != null && alarms.open) alarms.show(false, now());
+    }
+
+    /** "6:30 AM", or null with none set. */
+    public String nextAlarm() {
+        return alarms == null ? null : alarms.nextAlarm();
+    }
+
     /** The room's light, for HomeActivity's sensor to feed; null when files/face.json turns it off. */
     public Ambient ambient() {
         return ambient;
@@ -505,7 +533,7 @@ public final class FaceView extends View {
             light(b);
             PanelBridge bridge = panelBridge;
             if (bridge != null) {
-                float dim = waistUp ? pose.dim : 0f;
+                float dim = waistUp || bar > 0 ? pose.dim : 0f;
                 if (Math.abs(dim - lastPanelDim) > 0.005f) {
                     lastPanelDim = dim;
                     bridge.night(dim);
@@ -590,11 +618,13 @@ public final class FaceView extends View {
 
         drawCaption(c, now, w, ribbonTop + Ribbon.H * s, y0 + rig.headTop() * s);
         rig.dim(c, pose.dim, screen);
-        drawMusic(c, now, w, hgt);
-        drawEmotes(c, now, w, hgt);
+        if (bar == 0) {
+            drawMusic(c, now, w, hgt);
+            drawEmotes(c, now, w, hgt);
+        }
         WindowInsets wi = getRootWindowInsets();
         int bottom = wi == null ? 0 : wi.getInsets(WindowInsets.Type.systemBars()).bottom;
-        alarms.draw(c, now, w, hgt, bottom, pose.dim > 0.3f);
+        alarms.draw(c, now, w, hgt, bottom, bar, pose.dim > 0.3f);
         neon.draw(c, now, w, hgt, cornerRadius());
     }
 

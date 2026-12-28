@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.20.0)
+## The app itself (0.21.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -44,7 +44,7 @@ date, the next alarm and the owl, upright or on either side. The owner picked th
 
 - **It comes only when asked:** a card on Today while the phone has power, *Settings > Kiosk mode*, or "kiosk mode" (`brain/KioskWords`; also "bedside
   clock", "night clock", "clock mode"). "Open the clock" is still the phone's clock app. The first time it asks whether you carry the phone or it stays;
-  "it stays here" (the whole kiosk) is not in this app yet, and says so.
+  "it stays here" is the whole kiosk, further down.
 - **Alarms stay with the phone's clock app.** This shows the next one, "Alarm now" for its first minute, and "No alarm set" when there is none.
 - **How dim it is** (`face/NightLight`): the phone's own brightness by day, 10% in the night hours (10 PM to 7 AM until you change them), 2% in a dark room at any
   hour, and the phone's own again for ten minutes from an alarm's time. The room is judged by the bedroom app's `Ambient`.
@@ -82,6 +82,40 @@ what changes. On an Android 14 emulator against it, 2026-12-28: every control, b
 house. On the S25 with the real
 Home Assistant it shows the right speaker, song, cover, volume and lights. **Not tried yet:** pressing the
 buttons on real speakers and lights, and a group.
+
+## The whole kiosk, for a phone that stays in one place (0.21.0)
+
+Step 4 of making one app out of this one and the bedroom's. *Settings > Kiosk mode > It stays here* makes the whole phone hers, as the bedroom
+S23+ is with its own app today: her scenes, alarms of her own, always listening, nothing else to open. It is built and tried on a virtual phone
+only; the S23+ changes over in step 5.
+
+- **The same classes.** The kiosk is `nyx-phone`'s own code, compiled in here by `app/build.sh`. What differs between the two apps goes through one
+  class of the same name in both, `house.owl.nyx.Site`: there it holds the bedroom's addresses and keys, here it asks `personal/Stay`. Nothing of
+  the house is built into this app (`tests/kiosk-off.sh` looks).
+- **Off until then.** All eleven kiosk parts are off in the manifest and switched on together by `Stay.begin`, which needs the app to be the phone's
+  device owner. The other way round, 24 parts that are about whoever carries a phone go off: assistant, texts, email, calls, history, front door,
+  casting, widget. Contacts, texts, calls, calendar and location are also refused by policy. If the phone still has keys or conversations of yours,
+  it says so and deletes them first, on your yes.
+- **Home screen** (`KioskFront`, picked 2026-12-28): Nyx's scene with three tiles, the next alarm (or a running timer), the music and the lights. Music
+  and lights open the room panel of 0.20.0. The owl has the rest. On its side she stands at the left, with the time and the tiles at the right. At
+  night the dim clock of the bedroom app comes, upright too.
+- **Ways out:** hold the owl for two seconds, the clock's menu, "leave kiosk mode", or seven taps in the corner. All open one page: stay, a
+  break of an hour (her alarms still ring, then she is back by herself), or stop. With alarms set, stopping asks first: move them to the phone's
+  clock (hers go off only once Android has the next one from there, and its list opens to look them over), or turn them off. *Give the phone back altogether* ends her say over the phone.
+- **What she may ask of the house** (`brain/StayGate`): looking, lights and fans, the weather, and sentences that name no lock, gate, garage or
+  alarm system. In a kiosk "the home Wi-Fi" is whatever it is on, since it never leaves.
+- **Her agent at home:** address and key of a Hermes agent for that room, typed in on the phone or given over the cable, kept encrypted.
+- **Tools over Wi-Fi:** the same as the bedroom app's (`nyx-phone/tools/nyx`), commands and files included, but with a key the phone makes itself and
+  hands out over the cable only. It never goes over the network: each request is signed with it (`brain/Signed`: method, address, time, a word used
+  once, the body), good for two minutes and once. The other key, which can only make her say something, is sent along as before. A switch on
+  the kiosk's page turns the tools off.
+
+From the computer, over the cable: `tools/stay` (`setup`, `from-kiosk`, `to-kiosk`, `state`, `begin`, `end`, `key`, `give`), and `tools/stay nyx CMD` for the
+signed tools. Her moving scenes and models are copied with the latter's `push`; without them she stands in stills and can't talk.
+
+Tests: `tests/signed-exam.sh` (signatures and the gate, 51 checks) and `tests/kiosk-off.sh` need no phone. On a virtual phone: `tests/stay-exam.sh`, the
+bedroom app's `tests/bell.sh` with `APP=house.owl.nyx.personal`, and `nyx-phone/tests/merged.sh`, which hands the phone from the bedroom app to this
+one and back.
 
 ## Her personality (0.15.0)
 

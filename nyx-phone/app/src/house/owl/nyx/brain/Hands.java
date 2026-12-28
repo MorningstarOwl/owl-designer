@@ -1,5 +1,7 @@
 package house.owl.nyx.brain;
 
+import house.owl.nyx.Site;
+
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -57,6 +59,7 @@ public final class Hands {
             case "timer":
             case "alarm":
             case "clock_mode":
+            case "leave_kiosk":
             case "flashlight":
             case "set_volume":
             case "set_brightness":
@@ -82,6 +85,8 @@ public final class Hands {
                     return timer(m);
                 case "alarm":
                     return alarm(m);
+                case "leave_kiosk":
+                    return Site.leave(ctx) ? new Done("It's on the screen. Tap how you want to leave.") : null;
                 case "clock_mode":
                     return clockModeDone(Boolean.TRUE.equals(m.args.get("on")));
                 case "flashlight":
@@ -550,7 +555,7 @@ public final class Hands {
     private House house;
 
     private synchronized House house() {
-        if (house == null) house = new House(ctx);
+        if (house == null || house.stale()) house = new House(ctx);
         return house;
     }
 

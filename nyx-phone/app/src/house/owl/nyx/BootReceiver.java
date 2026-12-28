@@ -8,7 +8,7 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
-        if (house.owl.nyx.brain.Timers.standingDown(c)) return;     // another app has the phone (Owner.handOver)
+        if (!Site.here(c) || house.owl.nyx.brain.Timers.standingDown(c)) return;     // another app has the phone (Owner.handOver)
         Owner.apply(c);
         NyxService.start(c);
         Intent home = new Intent(c, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

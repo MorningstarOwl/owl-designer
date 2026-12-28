@@ -13,6 +13,7 @@ import android.util.Log;
  * apply:  run the owner setup again
  * handover (with --es to PACKAGE/.RECEIVER): gives the phone to another app, with her alarms (Owner.handOver); adb only
  * ready: before she gets the phone back (Owner.adminOn), then `dpm set-active-admin`; adb only
+ * show (with --es pkg PACKAGE): the app she hid after a handover is there again, to give the phone back to; adb only
  * The other commands come over the LAN as POST /admin/dev (see ApiServer).
  */
 public class DevReceiver extends BroadcastReceiver {
@@ -30,12 +31,17 @@ public class DevReceiver extends BroadcastReceiver {
             if (isOrderedBroadcast()) setResultData(how);
             return;
         }
+        if ("show".equals(cmd)) {
+            boolean ok = Owner.isOwner(c) && c.getSystemService(android.app.admin.DevicePolicyManager.class).setApplicationHidden(Owner.admin(c), intent.getStringExtra("pkg"), false);
+            if (isOrderedBroadcast()) setResultData(ok ? "ok" : "no");
+            return;
+        }
         if ("ready".equals(cmd)) {
             Owner.adminOn(c, true);
             if (isOrderedBroadcast()) setResultData("ok");
             return;
         }
-        if ("unlock".equals(cmd) || "lock".equals(cmd)) run(c, cmd);
+        if (("unlock".equals(cmd) || "lock".equals(cmd)) && Site.here(c)) run(c, cmd);
     }
 
     /** unlock or lock: handled by HomeActivity, which owns lock task. */

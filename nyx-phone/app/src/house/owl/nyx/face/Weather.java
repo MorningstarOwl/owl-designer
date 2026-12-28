@@ -8,9 +8,6 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,7 +25,8 @@ final class Weather extends Thread {
     private static final long WEATHER_EVERY = 600_000, MOOD_EVERY = 30_000, STALE = 3_600_000;
 
     private final File config;
-    private String url, token, entity, moodEntity;
+    private final Context ctx;
+    private String entity = "", moodEntity = "";
     private Double hot;
     private volatile String condition, unit, mood;
     private volatile Double temperature;
@@ -38,43 +36,31 @@ final class Weather extends Thread {
     Weather(Context ctx) {
         super("nyx-weather");
         setDaemon(true);
+        this.ctx = ctx.getApplicationContext();
         config = new File(ctx.getFilesDir(), "ha.json");
     }
 
     private long configStamp = -1;
-    private boolean configOk;
 
     private boolean loadConfig() {
-        long stamp = config.lastModified();
-        if (stamp == configStamp) return configOk;
-        configStamp = stamp;
-        configOk = false;
-        try {
-            JSONObject j = new JSONObject(new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8));
-            url = j.getString("url").replaceAll("/+$", "");
-            token = j.getString("token");
-            entity = j.optString("weather", "");
-            moodEntity = j.optString("mood_entity", "");
-            hot = j.has("hot") ? j.getDouble("hot") : null;
-            configOk = !url.isEmpty() && !token.isEmpty();
-            return configOk;
-        } catch (Exception e) {
-            return false;
+        long stamp = config.lastModified();                     // 0: no file; the address can still come from the app (Site)
+        if (stamp != configStamp) {
+            configStamp = stamp;
+            if (stamp != 0) try {
+                JSONObject j = new JSONObject(new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8));
+                entity = j.optString("weather", "");
+                moodEntity = j.optString("mood_entity", "");
+                hot = j.has("hot") ? j.getDouble("hot") : null;
+            } catch (Exception e) {
+                return false;
+            }
         }
+        return house.owl.nyx.Site.house(ctx);
     }
 
     private Object get(String path) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url + path).openConnection();
-        c.setConnectTimeout(10_000);
-        c.setReadTimeout(10_000);
-        c.setRequestProperty("Authorization", "Bearer " + token);
-        int code = c.getResponseCode();
-        if (code == 404) throw new FileNotFoundException(path);
-        if (code != 200) throw new Exception("HTTP " + code);
-        try (InputStream in = c.getInputStream()) {
-            String s = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            return s.trim().startsWith("[") ? new JSONArray(s) : new JSONObject(s);
-        }
+        String s = house.owl.nyx.Site.house(ctx, "GET", path, null, 10_000);
+        return s.trim().startsWith("[") ? new JSONArray(s) : new JSONObject(s);
     }
 
     private JSONObject state(String e) throws Exception {

@@ -5,8 +5,8 @@
      to give up device ownership use POST /admin/dev?cmd=release (see README). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="house.owl.nyx"
-    android:versionCode="81"
-    android:versionName="0.8.57">
+    android:versionCode="82"
+    android:versionName="0.8.58">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
 
@@ -44,6 +44,7 @@
 
         <activity
             android:name=".HomeActivity"
+            android:stateNotNeeded="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:excludeFromRecents="true"

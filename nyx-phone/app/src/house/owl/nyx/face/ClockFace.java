@@ -79,6 +79,7 @@ public final class ClockFace extends View {
         double now = System.currentTimeMillis() / 1000.0;
         int w = getWidth(), h = getHeight(), level = face.clockLevel();
         boolean half = w < h * 1.5f;
+        float u = Math.min(h, w * 1.1f);                    // what things are measured by: the height, or less when upright
         Typeface font = Skin.fredoka(getContext(), level == 0);
         text.setTypeface(font);
         float[] shift = ClockMode.shift((long) (now / 60));
@@ -122,7 +123,7 @@ public final class ClockFace extends View {
         }
 
         // the owl, its branch growing in from the right edge (and past it: the shift must not show the end)
-        float os = h / 1080f * (half ? 1.1f : 1.25f), ox = w - (Owl.BRANCH_END * os - ClockMode.SHIFT_X - 2);
+        float os = u / 1080f * (half ? 1.1f : 1.25f), ox = w - (Owl.BRANCH_END * os - ClockMode.SHIFT_X - 2);
         float oy = h * 0.93f - Owl.FEET * os;
         c.save();
         c.translate(ox, oy);
@@ -135,17 +136,17 @@ public final class ClockFace extends View {
         if (said.length() > 0) {
             float top = base + h * 0.04f, bottom = half ? oy - h * 0.01f : h * 0.96f;
             float left = margin, right = half ? w - margin : ox - h * 0.02f;
-            caption(c, said, left, top, right, bottom, h * 0.058f, level);
+            caption(c, said, left, top, right, bottom, u * 0.058f, level);
         } else {
             String line = face.clockLine(now);
             text.setTextAlign(Paint.Align.CENTER);
             text.setColor(QUIET[level]);
-            float ls = h * (half ? 0.048f : 0.061f), room = w - 2 * margin, cx = w / 2f;
+            float ls = u * (half ? 0.048f : 0.061f), room = w - 2 * margin, cx = w / 2f;
             if (!half) room = 2 * (ox - h * 0.03f - cx);
             text.setTextSize(ls);
             float lw = text.measureText(line);
             if (lw > room) text.setTextSize(ls * room / lw);
-            c.drawText(line, cx, half ? h * 0.59f : h * 0.815f, text);
+            c.drawText(line, cx, half ? base + u * 0.13f : h * 0.815f, text);
         }
         c.restore();
     }

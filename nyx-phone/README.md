@@ -95,7 +95,10 @@ record of what's done.
   away must switch its own admin receiver off (`Owner.adminOn`), or Android neither hides nor uninstalls it; the one that
   gets it must drop the other's claim on Home before setting its own, so it sets nothing in `onEnabled`, which comes
   first (`Owner.takeOver`). Tried on a virtual phone (Android 14)
-  only: `tests/handover.sh`.
+  only: `tests/handover.sh`, and with the merged app `tests/merged.sh` (`../nyx-personal/tools/stay from-kiosk` and `to-kiosk`).
+- The merged app (`../nyx-personal`, "The whole kiosk") is built from these same classes. Whatever is this house's own, addresses and keys,
+  goes through `Site.java`, which the merged app replaces with one of its own: put nothing of the kind anywhere else (0.8.58; it isn't on
+  the S23+, where nothing would change).
 - Give up device ownership (the phone becomes ordinary and can be reset from Settings): `tools/nyx dev release`.
 - Re-enable something `phase0.sh` disabled: `adb shell pm enable <package>`; the list is in the run's log in
   `~/.cache/nyx-phone/`.

@@ -189,6 +189,10 @@ final class History {
         return d;
     }
 
+    static boolean any(Context c) {
+        return !kept(c).isEmpty();
+    }
+
     private static List<LocalDate> kept(Context c) {
         List<LocalDate> out = new ArrayList<>();
         String[] names = dir(c).list();

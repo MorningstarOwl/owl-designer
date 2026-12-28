@@ -127,7 +127,7 @@ public final class Brain {
     /** Starts llama-server and waits for it to listen. True when it is ready. */
     private boolean launch() {
         state = "starting";
-        File model = new File(files, MODEL);
+        File model = new File(house.owl.nyx.Site.files(ctx), MODEL);
         if (!model.isFile()) {
             lastError = "no model at " + model;
             Log.e(TAG, lastError);
@@ -452,7 +452,7 @@ public final class Brain {
         File custom = new File(files, name);
         try {
             if (custom.isFile()) return new String(Files.readAllBytes(custom.toPath()), StandardCharsets.UTF_8).trim();
-            try (InputStream in = ctx.getAssets().open(name)) {
+            try (InputStream in = ctx.getAssets().open(name.replaceFirst("^brain/", house.owl.nyx.Site.BRAIN + "/"))) {
                 return new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
             }
         } catch (IOException e) {

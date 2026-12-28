@@ -147,6 +147,12 @@ async def tune(q):
     await told(list(now))
     return web.json_response({k: v[0] for k, v in now.items()})
 async def providers(q): return web.json_response({'providers': [dict(name='Home Assistant Local', id=None, type='homeassistant')]})
-app = web.Application(); app.add_routes([web.get('/auth/authorize', authorize), web.post('/auth/token', token), web.post('/auth/revoke', revoke), web.get('/auth/providers', providers),
+async def sentence(q):      # "turn off the salt lamp", as the kiosk's mind says it
+    if not let(q.headers.get('Authorization', '')[7:]): return web.Response(status=401)
+    text = (await q.json()).get('text', ''); log('sentence', text)
+    did = [i for i, s in now.items() if s[1].get('friendly_name', '').lower() in text.lower()]
+    return web.json_response({'response': {'response_type': 'action_done' if did else 'error', 'data': {'success': [{'id': i, 'name': i, 'type': 'entity'} for i in did], 'failed': []} if did else {'code': 'no_valid_targets'},
+        'speech': {'plain': {'speech': 'Turned off the light' if did else 'Not aware of any such device'}}}, 'conversation_id': None})
+app = web.Application(); app.add_routes([web.post('/api/conversation/process', sentence), web.get('/auth/authorize', authorize), web.post('/auth/token', token), web.post('/auth/revoke', revoke), web.get('/auth/providers', providers),
     web.get('/api/states', states), web.get('/api/states/{id}', states), web.post('/api/services/{d}/{s}', service), web.get('/api/websocket', ws), web.get('/api/media_player_proxy/{id}', cover), web.get('/_how', tune)])
 if __name__ == '__main__': web.run_app(app, host='0.0.0.0' if '--open' in sys.argv else '127.0.0.1', port=PORT, print=None)

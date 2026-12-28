@@ -50,7 +50,7 @@ public final class Stt {
     private volatile long pssBeforeKb, pssAfterKb;
 
     private Stt(Context c) {
-        dir = new File(c.getFilesDir(), DIR);
+        dir = new File(house.owl.nyx.Site.files(c), DIR);
     }
 
     public static synchronized Stt get(Context c) {

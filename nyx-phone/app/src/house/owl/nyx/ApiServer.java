@@ -94,7 +94,7 @@ final class ApiServer extends Thread {
             } catch (Exception e) {
                 if (server != null && server.isClosed() && pool.isShutdown()) return;
                 Log.e(Owner.TAG, "api server stopped; retrying", e);
-                SystemClock.sleep(5000);
+                SystemClock.sleep(2000);        // after a handover the other app has the port for a few seconds more
             }
         }
     }
@@ -104,6 +104,8 @@ final class ApiServer extends Thread {
     static final class Req {
         String method = "";
         String path = "";
+        /** The path and query as they came. */
+        String target = "";
         final Map<String, String> query = new HashMap<>();
         final Map<String, String> headers = new HashMap<>();
         long length;
@@ -186,7 +188,7 @@ final class ApiServer extends Thread {
         if (parts.length < 2) return null;
         Req q = new Req();
         q.method = parts[0];
-        String target = parts[1];
+        String target = q.target = parts[1];
         int qi = target.indexOf('?');
         q.path = URLDecoder.decode(qi < 0 ? target : target.substring(0, qi), "UTF-8");
         if (qi >= 0) {
@@ -247,7 +249,7 @@ final class ApiServer extends Thread {
 
     /** POST /announce: the house's one way to make her speak (Home Assistant's announcements). */
     private Res announce(Req q) throws Exception {
-        if (!bearer(q, Secrets.ANNOUNCE_TOKEN)) return Res.json(401, "{\"error\":\"unauthorized\"}");
+        if (!Site.announcer(ctx, q)) return Res.json(401, "{\"error\":\"unauthorized\"}");
         if (!q.method.equals("POST")) return Res.json(405, "{\"error\":\"POST a JSON body {\\\"message\\\": ...}\"}");
         if (q.length <= 0 || q.length > 4096) return Res.json(400, "{\"error\":\"a JSON body of at most 4 KB\"}");
         String msg;
@@ -310,15 +312,7 @@ final class ApiServer extends Thread {
     }
 
     private boolean authorized(Req q) {
-        return bearer(q, Secrets.API_TOKEN);
-    }
-
-    private static boolean bearer(Req q, String token) {
-        String h = q.headers.get("authorization");
-        if (h == null || !h.startsWith("Bearer ")) return false;
-        byte[] got = h.substring(7).trim().getBytes(StandardCharsets.UTF_8);
-        byte[] want = token.getBytes(StandardCharsets.UTF_8);
-        return want.length >= 16 && MessageDigest.isEqual(got, want);
+        return Site.admin(ctx, q);
     }
 
     // ---- routes -----------------------------------------------------------------------------------------------
