@@ -107,11 +107,12 @@ only; the S23+ changes over in step 5.
 - **Her agent at home:** address and key of a Hermes agent for that room, typed in on the phone or given over the cable, kept encrypted.
 - **Tools over Wi-Fi:** the same as the bedroom app's (`nyx-phone/tools/nyx`), commands and files included, but with a key the phone makes itself and
   hands out over the cable only. It never goes over the network: each request is signed with it (`brain/Signed`: method, address, time, a word used
-  once, the body), good for two minutes and once. The other key, which can only make her say something, is sent along as before. A switch on
-  the kiosk's page turns the tools off.
+  once, the body), good for two minutes and once. The other key, which can only make her say something, is sent along as before; a phone that takes
+  over from the bedroom app is given the one Home Assistant has already (`give`, "announce"). A switch on the kiosk's page turns the tools off.
 
 From the computer, over the cable: `tools/stay` (`setup`, `from-kiosk`, `to-kiosk`, `state`, `begin`, `end`, `key`, `give`), and `tools/stay nyx CMD` for the
-signed tools. Her moving scenes and models are copied with the latter's `push`; without them she stands in stills and can't talk.
+signed tools. Her models go in the app's folder on shared storage (`adb push ... /sdcard/Android/data/house.owl.nyx.personal/files/models/...`, before the
+phone changes over), her moving scenes in `files/clips` with the latter's `clips push`; without them she stands in stills and can't talk.
 
 Tests: `tests/signed-exam.sh` (signatures and the gate, 51 checks) and `tests/kiosk-off.sh` need no phone. On a virtual phone: `tests/stay-exam.sh`, the
 bedroom app's `tests/bell.sh` with `APP=house.owl.nyx.personal`, and `nyx-phone/tests/merged.sh`, which hands the phone from the bedroom app to this
