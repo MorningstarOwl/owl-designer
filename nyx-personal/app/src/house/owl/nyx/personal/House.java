@@ -398,19 +398,24 @@ final class House {
 
     static volatile All all;
 
+    /** Says who she is, on a line that was just opened. */
+    private static void greet(Context c, Map.Entry<String, HouseWire.Home> w, HouseWire.Line l) throws IOException, JSONException, Trouble {
+        l.next();                                                                                       // "auth_required"
+        l.send(new JSONObject().put("type", "auth").put("access_token", pass(c, w.getKey(), w.getValue(), false)).toString());
+        if (!new JSONObject(l.next()).optString("type").equals("auth_ok")) {
+            pass = null;
+            Health.refused(c, Health.HOUSE, true);
+            throw new Trouble("key", false);
+        }
+        Health.refused(c, Health.HOUSE, false);
+    }
+
     /** Everything she could be given, by room. Not on the main thread. */
     static All look(Context c) throws Trouble {
         Trouble last = null;
         for (Map.Entry<String, HouseWire.Home> w : ways(c).entrySet()) {
             try (HouseWire.Line l = new HouseWire.Line(w.getKey(), w.getValue())) {
-                l.next();                                                                                       // "auth_required"
-                l.send(new JSONObject().put("type", "auth").put("access_token", pass(c, w.getKey(), w.getValue(), false)).toString());
-                if (!new JSONObject(l.next()).optString("type").equals("auth_ok")) {
-                    pass = null;
-                    Health.refused(c, Health.HOUSE, true);
-                    throw new Trouble("key", false);
-                }
-                Health.refused(c, Health.HOUSE, false);
+                greet(c, w, l);
                 String[] ask = {"config/area_registry/list", "config/device_registry/list", "config/entity_registry/list_for_display", "get_states", "auth/current_user", "get_config"};
                 Object[] got = new Object[ask.length];
                 for (int n = 0; n < ask.length; n++) l.send(new JSONObject().put("id", n + 1).put("type", ask[n]).toString());
@@ -468,6 +473,151 @@ final class House {
         JSONObject me = got[4] instanceof JSONObject o ? o : new JSONObject(), set = got[5] instanceof JSONObject o ? o : new JSONObject();
         String outside = set.isNull("external_url") ? null : HouseWire.address(set.optString("external_url"));
         return new All(out, me.optBoolean("is_admin"), outside == null || HouseWire.open(outside) ? null : outside, refused);
+    }
+
+    // ------------------------------------------------------------------ watching a few things
+
+    /**
+     * How these things are, the moment it changes, for as long as somebody looks: Home Assistant tells it, nothing is asked over and
+     * over. Tries again by itself until closed. Both are called on the main thread, and never after `close`.
+     */
+    static final class Watch {
+        private final Context c;
+        private final List<Thing> of;
+        private final Consumer<Map<String, JSONObject>> now;
+        private final Consumer<Trouble> bad;
+        private volatile boolean over;
+        private volatile HouseWire.Line line;
+
+        Watch(Context c, List<Thing> of, Consumer<Map<String, JSONObject>> now, Consumer<Trouble> bad) {
+            this.c = c.getApplicationContext();
+            this.of = List.copyOf(of);
+            this.now = now;
+            this.bad = bad;
+            Thread t = new Thread(this::run, "house watch");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        void close() {
+            over = true;
+            HouseWire.Line l = line;
+            if (l != null) Hermes.background(() -> shut(l));
+        }
+
+        private static void shut(HouseWire.Line l) {
+            try {
+                l.close();
+            } catch (IOException e) {
+                // it was gone already
+            }
+        }
+
+        private void tell(Runnable r) {
+            main.post(() -> {
+                if (!over) r.run();
+            });
+        }
+
+        private void run() {
+            for (long wait = 1000; !over; wait = Math.min(wait * 2, 15_000)) {
+                try {
+                    listen();
+                } catch (Trouble t) {
+                    tell(() -> bad.accept(t));
+                } catch (RuntimeException e) {
+                    Journal.put(c, "failed", "tool", "house watch", "error", e.getClass().getSimpleName());
+                    tell(() -> bad.accept(new Trouble("odd", false)));
+                }
+                if (!over) SystemClock.sleep(wait);
+            }
+        }
+
+        private void listen() throws Trouble {
+            Trouble last = null;
+            if (!may(c)) throw new Trouble("locked", false);
+            for (Map.Entry<String, HouseWire.Home> w : ways(c).entrySet()) {
+                try (HouseWire.Line l = new HouseWire.Line(w.getKey(), w.getValue())) {
+                    line = l;
+                    if (over) return;
+                    greet(c, w, l);
+                    JSONArray ids = new JSONArray();
+                    for (Thing t : of) ids.put(t.id());
+                    l.send(new JSONObject().put("id", 1).put("type", "subscribe_entities").put("entity_ids", ids).toString());
+                    l.patient();
+                    Map<String, JSONObject> all = new HashMap<>();
+                    while (!over) {
+                        JSONObject o = new JSONObject(l.next());
+                        if (o.optString("type").equals("result") && !o.optBoolean("success")) throw new Trouble("odd", false);
+                        if (!o.optString("type").equals("event")) continue;
+                        change(all, o.getJSONObject("event"));
+                        Map<String, JSONObject> copy = Map.copyOf(all);
+                        tell(() -> now.accept(copy));
+                    }
+                    return;
+                } catch (IOException e) {
+                    last = new Trouble("offline", false);
+                } catch (JSONException e) {
+                    last = new Trouble("odd", false);
+                } finally {
+                    line = null;
+                }
+            }
+            throw last;
+        }
+
+        /** Home Assistant's short form: "a" is new or whole, "c" what changed, "r" what is gone. What was handed out isn't touched. */
+        private static void change(Map<String, JSONObject> all, JSONObject e) throws JSONException {
+            JSONObject a = e.optJSONObject("a"), c = e.optJSONObject("c");
+            JSONArray r = e.optJSONArray("r");
+            if (a != null) for (String id : (Iterable<String>) a::keys) {
+                JSONObject o = a.getJSONObject(id), t = o.optJSONObject("a");
+                all.put(id, new JSONObject().put("state", o.optString("s")).put("attributes", t == null ? new JSONObject() : t));
+            }
+            if (c != null) for (String id : (Iterable<String>) c::keys) {
+                if (!all.containsKey(id)) continue;
+                JSONObject o = new JSONObject(all.get(id).toString()), more = c.getJSONObject(id).optJSONObject("+"), less = c.getJSONObject(id).optJSONObject("-");
+                JSONObject t = o.getJSONObject("attributes");
+                if (more != null) {
+                    if (more.has("s")) o.put("state", more.getString("s"));
+                    JSONObject n = more.optJSONObject("a");
+                    if (n != null) for (String k : (Iterable<String>) n::keys) t.put(k, n.get(k));
+                }
+                JSONArray gone = less == null ? null : less.optJSONArray("a");
+                for (int n = 0; gone != null && n < gone.length(); n++) t.remove(gone.getString(n));
+                all.put(id, o);
+            }
+            for (int n = 0; r != null && n < r.length(); n++) all.remove(r.getString(n));
+        }
+    }
+
+    /** The cover of what plays, small; null when there is none to show. Only what Home Assistant itself hands out. */
+    static void picture(Context c, String path, int size, Consumer<android.graphics.Bitmap> then) {
+        Context app = c.getApplicationContext();
+        Hermes.background(() -> {
+            android.graphics.Bitmap out = null;
+            try {
+                if (may(app)) for (Map.Entry<String, HouseWire.Home> w : ways(app).entrySet()) {
+                    try {
+                        byte[] b = HouseWire.picture(w.getKey(), w.getValue(), path);
+                        if (b == null) break;
+                        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                        o.inJustDecodeBounds = true;
+                        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                        o.inJustDecodeBounds = false;
+                        for (o.inSampleSize = 1; Math.min(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= size; ) o.inSampleSize *= 2;
+                        out = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                        break;
+                    } catch (IOException e) {
+                        // the other address, or no picture
+                    }
+                }
+            } catch (Trouble t) {
+                // the panel says so already
+            }
+            android.graphics.Bitmap got = out;
+            main.post(() -> then.accept(got));
+        });
     }
 
     // ------------------------------------------------------------------ the card on Today

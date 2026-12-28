@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.19.0)
+## The app itself (0.20.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -57,6 +57,29 @@ Tests: `tests/kiosk-exam.sh` (the words 25 of 25, the dimming and what comes bef
 shows. On an Android 14 emulator, 2026-12-28: the question, both sides, buttons, large text, PIN lock, a real alarm over it locked and unlocked, power
 taken and back, voice on and off. On the S25 the same day, unlocked, on its side: the clock, the light sensor in a lit room, and one of Samsung's own alarms, which
 rings in a box over the clock with Dismiss and Snooze. **Not tried yet:** the S25 in the dark or locked, and a whole night.
+
+### Music and lights on it (0.20.0)
+
+Step 3. With Home Assistant connected and a light or a speaker chosen for her, a tap on the clock also opens one panel (`RoomPanel`): what plays on one
+speaker, with its cover, previous, play or pause, next and the volume, and under it one room's lights with one brightness for all that are on. The
+owner picked this over separate buttons and over a bar that stays.
+
+- **No second sign-in.** It goes through the Home Assistant connection she has, where Music Assistant's speakers are too. Music Assistant's own
+  sign-in, favorites and browsing are not in it.
+- **What it may touch** is what you chose under *Home Assistant*, through the same `HouseGate`, which now knows next and previous song. It never groups
+  speakers and never turns one on or off. Playing is asked of the speaker you picked; Music Assistant should pass that on to the one leading its group.
+  That is how it is meant to work, and is not tried on a real group yet.
+- **Which speaker and room** (`brain/RoomPick`): the bedroom and its only speaker by itself, if it is clear which; else it asks. Tap the speaker's
+  name to change them.
+- **Live:** Home Assistant tells each change (`House.Watch`, `subscribe_entities`) while the panel is open, and only then. What you tap shows at once
+  and goes back when it didn't happen. Without a connection the last known state stays, dimmed, with one sentence, and it tries again by itself.
+- **Loudness at night:** a slider moves by how far you drag, not to where you touch, and a tap is 8% at most (`Slide`).
+- **Locked,** it shows nothing of what plays, only "Unlock for music and lights".
+- Covers come only from Home Assistant itself (`HouseWire.picture`), never from an address on the internet.
+
+Tests: `tests/house-exam.sh` (357 of 357, and 65 of 65 for the network part); `tests/house-server.py` now plays three made-up songs and tells live
+what changes. On an Android 14 emulator against it, 2026-12-28: every control, both sides, large text, the PIN lock, errors, a slow house, a cut line, no
+house. **Not tried yet:** the S25, a real Home Assistant, real speakers, and a group.
 
 ## Her personality (0.15.0)
 
@@ -421,7 +444,7 @@ and doors can be asked about. No model is involved. Everything else about the ho
 Limits: a plug that works a lock, has a harmless name and isn't tied to the lock's device can't be told from a lamp, so don't choose one. The names it watches for are English.
 What an automation does when a light goes on, she can't know.
 
-Tests: `tests/house-exam.sh` (325 of 325 for the words and the gate, 54 of 54 for the network part). `tests/house-server.py` is a made-up Home Assistant with traps
+Tests: `tests/house-exam.sh` (357 of 357 for the words and the gate, 65 of 65 for the network part). `tests/house-server.py` is a made-up Home Assistant with traps
 that logs BREACH when one is reached. On the Android 14 emulator against it, 2026-12-26: signing in through the browser, tokens, choosing, asking, a locked
 phone, no PIN, no Wi-Fi, no Location, an expired and a cancelled pass, errors, a slow answer, renamed things, the car. One trap was reached
 once: with the list on the phone changed by hand, a plug on a lock's device was switched, because its device was checked only when choosing. Now it is

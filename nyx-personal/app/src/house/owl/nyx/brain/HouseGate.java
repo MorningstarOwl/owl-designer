@@ -143,6 +143,7 @@ public final class HouseGate {
             }
             case "open", "close" -> service = kind.equals(COVER) ? act + "_cover" : null;
             case "play", "pause", "stop" -> service = kind.equals(MEDIA) ? "media_" + act : kind.equals(COVER) && act.equals("stop") ? "stop_cover" : null;
+            case "next", "previous" -> service = kind.equals(MEDIA) ? "media_" + act + "_track" : null;
             case "mute" -> {
                 if (!kind.equals(MEDIA)) return null;
                 service = "volume_mute";

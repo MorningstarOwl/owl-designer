@@ -260,6 +260,8 @@ public final class HouseWords {
             case "play" -> "Playing.";
             case "pause" -> "Paused.";
             case "stop" -> "Stopped.";
+            case "next" -> "Next one.";
+            case "previous" -> "Back one.";
             case "mute" -> p.value == 1 ? "Muted." : "Sound's back on.";
             default -> "Done.";
         };

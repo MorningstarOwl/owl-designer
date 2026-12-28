@@ -296,6 +296,11 @@ public final class OptionsActivity extends Page {
         }
         row(R.drawable.ui_night, "Start the clock", "Tap it for its buttons. Swipe up to leave.", null, false, () -> startActivity(Kiosk.intent(this)));
         say("Or say “kiosk mode”, or tap its card on Today while the phone is charging.");
+        head("Music and lights");
+        boolean can = RoomPanel.useful(this);
+        row(R.drawable.ui_music, can ? "On the clock, one tap away" : "Not set up", can ? RoomPanel.chosen(this) : "Connect Home Assistant and choose a speaker and lights", null, false,
+                () -> startActivity(can ? Kiosk.intent(this) : HouseActivity.page(this, null)));
+        say(can ? "Tap the clock for them. To change the speaker or the room, tap the speaker's name there. They work while the phone is unlocked." : "Then a tap on the clock also shows what is playing and the lights of one room.");
         head("Night hours");
         LocalTime from = LocalTime.ofSecondOfDay(Kiosk.from(this) * 60L), to = LocalTime.ofSecondOfDay(Kiosk.to(this) * 60L);
         row(R.drawable.ui_night, "Dim from", null, Say.clock(from), false, () -> hours("from", from));
