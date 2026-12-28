@@ -1,6 +1,6 @@
 # Casting to the bedroom TV: plan
 
-Status, 2026-12-28: a plan, nothing has been changed. It finishes step 2 of `picture-routing-plan.md` for phones. Goal, in the user's words:
+Status, 2026-12-28: steps 1 and 3 are done (the user picked the quiet owl); step 2 waits for the TV, step 4 for the user. This finishes step 2 of `picture-routing-plan.md` for phones. Goal, in the user's words:
 "I want to ensure we can cast to the bedroom TV from the nyx app", and "when casting isn't happening, I also want a graphic up on screen with
 instruction on how to cast from a phone".
 
@@ -54,7 +54,7 @@ unused name.
 - **Check:** the output reports 1080p 60, a screenshot shows only the graphic, and the user can read it from the bed. The test picture then covers it
   and gives it back.
 - **Undo:** restore the saved copies of the settings files. Music is not touched.
-- **If the top bar won't hide:** show the graphic full screen in the player that is already installed.
+- **As built:** hiding the top bar left a white line, so it is not started at all. `owl-node/screen/README.md` says how.
 
 ### 4. Switch the bedroom screen on, and cast
 - Back up the live design. Then set on *Bedroom TV* (`screen2`): Show = **Automatic**, TV = `media_player.bedroom_tv`, TV input = the name from step 2.

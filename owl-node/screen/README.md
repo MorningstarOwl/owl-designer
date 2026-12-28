@@ -47,6 +47,15 @@ picture back so that the two meet. Measured on Loud-Owl 2026-12-26: the sound ne
 desktop, and the TV adds its own. If lips and voices don't match, set `PHONE_PICTURE_DELAY_MS` (140; more = later picture) in
 `~/.config/owl-screen/env` and run `systemctl --user restart owl-screen-phone`.
 
+## When nothing is cast
+A Screen that rests on *Nothing* shows the machine's desktop. `idle/quiet.png` makes that a page that says how to cast from a phone (drawn from
+`idle/quiet.html` at 1920x1080; it names the room, so another room needs its own). On Raspberry Pi OS:
+
+- Copy it to `~/.local/share/owl-screen/idle.png`, and name it as `wallpaper` in `~/.config/pcmanfm/default/desktop-items-0.conf` and
+  `desktop-items-<output>.conf`, with `wallpaper_mode=fit`, `desktop_bg=#000000` and `show_trash=0`.
+- The top bar can only be hidden down to a white line, so end it: `~/.config/labwc/autostart` stops `lwrespawn /usr/bin/wf-panel-pi` and the bar itself.
+- A TV input that offers 4K at 30 only is better off at 1080p 60 for phones: a profile in `~/.config/kanshi/config`, then `pkill -HUP kanshi`.
+
 ## Troubleshooting
 - What a computer's screen did: `systemctl --user list-units 'owl-screen-computer@*'`, then `journalctl _SYSTEMD_USER_UNIT=<that name>`.
 - What a phone's screen did: `journalctl _SYSTEMD_USER_UNIT=owl-screen-phone.service`.
