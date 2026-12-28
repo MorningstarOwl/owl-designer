@@ -7,7 +7,8 @@
 #   stay state             how it stands
 #   stay begin | end       kiosk mode on or off
 #   stay key [announce]    fetches the key for the tools over Wi-Fi (or the one that can only make her speak) into ~/.config/nyx-personal/
-#   stay give FILE.json    {"hermes": {"address", "key"}, "house": {"address", "token"}}: kept encrypted on the phone, the copy there deleted
+#   stay give FILE.json    {"hermes": {"address", "key"}, "house": {"address", "token"}, "announce": "key the house has already"},
+#                          any of them: kept encrypted on the phone, the copy there deleted
 #   stay nyx CMD ...       nyx-phone/tools/nyx, signed with that key: NYX_HOST says where the phone is
 #
 # ANDROID_SERIAL picks the phone on the cable. Keys are never printed.
@@ -51,5 +52,5 @@ give)
     "$ADB" push "$2" /sdcard/Android/data/$APP/files/stay.json >/dev/null
     good "$(stay take)" "not kept" ; echo "kept" ;;
 nyx) shift; NYX_KEY_FILE=$KEYS/stay-tools.key "$HERE/../nyx-phone/tools/nyx" "$@" ;;
-*) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

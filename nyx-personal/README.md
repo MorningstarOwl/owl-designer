@@ -86,8 +86,8 @@ buttons on real speakers and lights, and a group.
 ## The whole kiosk, for a phone that stays in one place (0.21.0)
 
 Step 4 of making one app out of this one and the bedroom's. *Settings > Kiosk mode > It stays here* makes the whole phone hers, as the bedroom
-S23+ is with its own app today: her scenes, alarms of her own, always listening, nothing else to open. It is built and tried on a virtual phone
-only; the S23+ changes over in step 5.
+S23+ was with its own app: her scenes, alarms of her own, always listening, nothing else to open. The S23+ changed over on 2026-12-28 (step 5,
+0.21.2): one second, no reset. The bedroom app is still on it, hidden, with its data; `tools/stay to-kiosk` goes back.
 
 - **The same classes.** The kiosk is `nyx-phone`'s own code, compiled in here by `app/build.sh`. What differs between the two apps goes through one
   class of the same name in both, `house.owl.nyx.Site`: there it holds the bedroom's addresses and keys, here it asks `personal/Stay`. Nothing of
@@ -107,11 +107,18 @@ only; the S23+ changes over in step 5.
 - **Her agent at home:** address and key of a Hermes agent for that room, typed in on the phone or given over the cable, kept encrypted.
 - **Tools over Wi-Fi:** the same as the bedroom app's (`nyx-phone/tools/nyx`), commands and files included, but with a key the phone makes itself and
   hands out over the cable only. It never goes over the network: each request is signed with it (`brain/Signed`: method, address, time, a word used
-  once, the body), good for two minutes and once. The other key, which can only make her say something, is sent along as before. A switch on
-  the kiosk's page turns the tools off.
+  once, the body), good for two minutes and once. The other key, which can only make her say something, is sent along as before; a phone that takes
+  over from the bedroom app is given the one Home Assistant has already (`give`, "announce"). A switch on the kiosk's page turns the tools off.
 
 From the computer, over the cable: `tools/stay` (`setup`, `from-kiosk`, `to-kiosk`, `state`, `begin`, `end`, `key`, `give`), and `tools/stay nyx CMD` for the
-signed tools. Her moving scenes and models are copied with the latter's `push`; without them she stands in stills and can't talk.
+signed tools. Her models go in the app's folder on shared storage (`adb push ... /sdcard/Android/data/house.owl.nyx.personal/files/models/...`, before the
+phone changes over), her moving scenes in `files/clips` with the latter's `clips push`; without them she stands in stills and can't talk.
+
+Seen on the S23+ (Android 17): the hand-over, her alarm (8 ms late), scenes, the panel with the real house, an update over Wi-Fi, a restart (back in
+36 s). While two apps overlap the old one still has the NPU, so her brain starts on the CPU and moves over once the other is hidden (`Brain.alone`);
+after going back to 0.8.57, which can't do that, run `nyx-phone/tools/nyx voice restart`. That phone's clock is 15 s ahead after a restart until the
+network corrects it, and signed requests are refused (401) for that long. "Caller not permitted to grant sensor permissions" in the log is about
+granting the microphone again; it was granted at the hand-over and stays.
 
 Tests: `tests/signed-exam.sh` (signatures and the gate, 51 checks) and `tests/kiosk-off.sh` need no phone. On a virtual phone: `tests/stay-exam.sh`, the
 bedroom app's `tests/bell.sh` with `APP=house.owl.nyx.personal`, and `nyx-phone/tests/merged.sh`, which hands the phone from the bedroom app to this

@@ -430,8 +430,9 @@ public final class Stay {
             JSONObject j = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
             f.delete();
             JSONObject h = j.optJSONObject("hermes"), a = j.optJSONObject("house");
-            boolean ok = true;
-            if (h != null) ok = agentAt(h.getString("address")) != null && Keys.put(c, HERMES, h.getString("address")) && Keys.put(c, HERMES_KEY, h.getString("key"));
+            String say = j.optString("announce");              // the key the house already uses to make her speak, so that nothing there has to change
+            boolean ok = say.isEmpty() || say.matches("[\\w.~+/=-]{20,200}") && Keys.put(c, ANNOUNCE, say);
+            if (h != null) ok &= agentAt(h.getString("address")) != null && Keys.put(c, HERMES, h.getString("address")) && Keys.put(c, HERMES_KEY, h.getString("key"));
             if (a != null) {
                 String base = HouseWire.address(a.getString("address"));
                 ok &= base != null && House.keep(c, base, null, House.TOKEN, a.getString("token"), null);
