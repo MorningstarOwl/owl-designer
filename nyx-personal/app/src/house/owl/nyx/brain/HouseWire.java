@@ -128,6 +128,23 @@ public final class HouseWire {
 
     /** One request. `type`: of the body, or null for a GET. */
     public static Reply ask(String base, Home home, String path, String token, String type, String body) throws IOException {
+        Raw r = get(base, home, path, token, type, body);
+        return new Reply(r.code, new String(r.body, StandardCharsets.UTF_8));
+    }
+
+    /** A cover, say: only one of the pictures Home Assistant hands out itself, never an address somewhere else. Null when there is none. */
+    public static byte[] picture(String base, Home home, String path) throws IOException {
+        if (!PICTURE.matcher(path).matches()) return null;
+        Raw r = get(base, home, path, null, null, null);
+        return r.code == 200 ? r.body : null;
+    }
+
+    private static final java.util.regex.Pattern PICTURE = java.util.regex.Pattern.compile("/api/(?:media_player_proxy/media_player\\.[a-z0-9_]+|image_proxy/image\\.[a-z0-9_]+)(?:\\?[!-~]*)?");
+
+    private record Raw(int code, byte[] body) {
+    }
+
+    private static Raw get(String base, Home home, String path, String token, String type, String body) throws IOException {
         byte[] b = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
         try (Socket s = connect(base, home)) {
             OutputStream out = s.getOutputStream();
@@ -154,7 +171,7 @@ public final class HouseWire {
                     if (all.size() > MOST) throw new IOException("too much");
                 }
             }
-            return new Reply(code, all.toString(StandardCharsets.UTF_8));
+            return new Raw(code, all.toByteArray());
         }
     }
 
@@ -221,7 +238,7 @@ public final class HouseWire {
             frame(1, text.getBytes(StandardCharsets.UTF_8));
         }
 
-        private void frame(int kind, byte[] b) throws IOException {
+        private synchronized void frame(int kind, byte[] b) throws IOException {
             ByteArrayOutputStream f = new ByteArrayOutputStream();
             f.write(0x80 | kind);
             if (b.length < 126) f.write(0x80 | b.length);
@@ -239,6 +256,11 @@ public final class HouseWire {
             for (int k = 0; k < b.length; k++) f.write(b[k] ^ mask[k & 3]);
             out.write(f.toByteArray());
             out.flush();
+        }
+
+        /** For one that stays open to listen: Home Assistant says something at least every 55 seconds, if only "still there?". */
+        public void patient() throws IOException {
+            s.setSoTimeout(75_000);
         }
 
         /** The next message, however many pieces it comes in. */

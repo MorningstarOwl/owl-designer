@@ -28,7 +28,8 @@ public final class BedsideClock extends View {
     private String time = "", half = "", date = "", alarm = "";
     private int level;
     private long minute, nextBlink;
-    private boolean buttons, still, blinking;
+    private boolean buttons, still, blinking, panel;
+    private int side;
     private final Runnable open = () -> {
         blinking = false;
         invalidate();
@@ -66,6 +67,14 @@ public final class BedsideClock extends View {
         invalidate();
     }
 
+    /** `panel`: there is one, under the time when upright; on its side it takes `side` pixels at the right. */
+    public void beside(boolean panel, int side) {
+        if (panel == this.panel && side == this.side) return;
+        this.panel = panel;
+        this.side = side;
+        invalidate();
+    }
+
     /** Now and then, while it is light and things may move. */
     public void blink(long now) {
         if (level > 0 || still || now < nextBlink) return;
@@ -79,8 +88,8 @@ public final class BedsideClock extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        int w = getWidth(), h = getHeight();
-        boolean up = h > w;
+        int w = getWidth() - side, h = getHeight();
+        boolean up = h > getWidth(), small = panel && up;
         float[] shift = ClockMode.shift(minute);
         c.save();
         c.translate(shift[0], shift[1]);
@@ -96,8 +105,8 @@ public final class BedsideClock extends View {
         text.setTextSize(12);
         float beside = up || half.isEmpty() ? 0 : text.measureText("PM") + 4;
         float margin = Math.max(up ? 0 : cutout(), Math.min(w, h) * .06f) + ClockMode.SHIFT_X;
-        float k = Math.min((w - 2 * margin) / (4 * slot + colon + 2 * beside), h * (up ? .3f : .5f) / tall);
-        float base = up ? h * .4f : h * .1f + ClockMode.SHIFT_Y + tall * k, wide = 0;
+        float k = Math.min((w - 2 * margin) / (4 * slot + colon + 2 * beside), h * (small ? .1f : up ? .3f : .5f) / tall);
+        float base = small ? h * .185f : up ? h * .4f : panel ? h * .3f + tall * k / 2 : h * .1f + ClockMode.SHIFT_Y + tall * k, wide = 0;
         for (int i = 0; i < time.length(); i++) wide += (time.charAt(i) == ':' ? colon : slot) * k;
         float x = (w - wide) / 2;
         text.setTextAlign(Paint.Align.CENTER);
@@ -129,11 +138,19 @@ public final class BedsideClock extends View {
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         text.setTextAlign(Paint.Align.CENTER);
         boolean dated = level < 2;
-        if (up) {
+        if (small) line(c, alarm, w / 2f, base + h * .034f, w * .045f, w - 2 * margin);
+        else if (up) {
             float s = w * .062f, y = base + s * 2.4f;
             if (dated) {
                 line(c, date, w / 2f, y, s, w - 2 * margin);
                 y += s * 1.6f;
+            }
+            line(c, alarm, w / 2f, y, s, w - 2 * margin);
+        } else if (panel) {
+            float s = h * .055f, y = base + s * 2;
+            if (dated) {
+                line(c, date, w / 2f, y, s, w - 2 * margin);
+                y += s * 1.5f;
             }
             line(c, alarm, w / 2f, y, s, w - 2 * margin);
         } else if (!buttons) line(c, dated ? date + "  ·  " + alarm : alarm, w / 2f, h * .82f, h * .06f, 2 * (ox - h * .03f - w / 2f));

@@ -35,12 +35,13 @@ import house.owl.nyx.face.NightLight;
 /**
  * The bedside clock. It is an ordinary full screen that anyone can leave, also over the lock screen, so it shows nothing of yours but
  * the time of the next alarm. It keeps the screen on while the phone has power, and goes when the phone is taken off it: that is you,
- * picking it up. The alarms stay with the phone's own clock; this one only shows them.
+ * picking it up. The alarms stay with the phone's own clock; this one only shows them. A tap brings its buttons, and the music and lights
+ * of one room (RoomPanel) when Home Assistant is connected.
  */
 public final class KioskActivity extends Activity {
     /** A cable that slips, or a charger that starts over, isn't you leaving. */
     private static final long TAKEN_MS = 20_000, UNPOWERED_MS = 10 * 60_000;
-    private static final int BUTTONS_MS = 7000;
+    private static final int BUTTONS_MS = 7000, PANEL_MS = 20_000;
     private static KioskActivity me;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -49,6 +50,7 @@ public final class KioskActivity extends Activity {
     private FrameLayout all;
     private BedsideClock clock;
     private LinearLayout buttons;
+    private RoomPanel panel;
     private long next, due;
     private int level = -1;
     private boolean started;
@@ -65,7 +67,7 @@ public final class KioskActivity extends Activity {
     static String state() {
         KioskActivity k = me;
         return k == null ? "off" : (k.started ? "showing" : "behind") + ", level " + k.level + ", light " + k.room.lux() + ", brightness " + k.getWindow().getAttributes().screenBrightness
-                + ", buttons " + (k.buttons.getVisibility() == View.VISIBLE) + ", keeps on " + ((k.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0) + ", " + k.clock.getContentDescription();
+                + ", buttons " + (k.buttons.getVisibility() == View.VISIBLE) + ", keeps on " + ((k.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0) + ", " + k.panel.told() + ", " + k.clock.getContentDescription();
     }
 
     /** A made-up room for the emulator, which has no dark; null for the real one. */
@@ -99,6 +101,21 @@ public final class KioskActivity extends Activity {
         button(R.drawable.ui_mic, "Ask Nyx", this::ask);
         button(R.drawable.ui_close, "Close", this::finish);
         all.addView(buttons, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        panel = new RoomPanel(this, new RoomPanel.Around() {
+            @Override
+            public void unlock() {
+                unlocked(() -> main.postDelayed(() -> buttons(true), 300));
+            }
+
+            @Override
+            public void settings() {
+                startActivity(HouseActivity.page(KioskActivity.this, null));
+            }
+        });
+        all.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        all.addOnLayoutChangeListener((v, l, t, r, u, l0, t0, r0, u0) -> {
+            if (r - l != r0 - l0 || u - t != u0 - t0) main.post(this::arrange);
+        });
         setContentView(all);
         Window w = getWindow();
         WindowManager.LayoutParams p = w.getAttributes();
@@ -150,6 +167,28 @@ public final class KioskActivity extends Activity {
         buttons.addView(x, p);
     }
 
+    /** Upright, the panel stands on the buttons, under the time; on its side it is at the right, with the time and the buttons beside it. */
+    private void arrange() {
+        int w = all.getWidth(), h = all.getHeight();
+        boolean open = panel.open(), up = h > w;
+        panel.flat(!up);
+        android.graphics.Insets in = all.getRootWindowInsets() == null ? android.graphics.Insets.NONE : all.getRootWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
+        int side = open && !up ? Math.min(dp(400), w / 2) + in.right + dp(14) : 0;
+        FrameLayout.LayoutParams b = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM), p;
+        b.rightMargin = side;
+        b.leftMargin = open && !up ? in.left : 0;
+        buttons.setLayoutParams(b);
+        if (up) {
+            p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+            p.setMargins(dp(12), Math.round(h * .24f), dp(12), Math.max(buttons.getHeight(), dp(88)) + dp(12));
+        } else {
+            p = new FrameLayout.LayoutParams(side - in.right - dp(14), -2, Gravity.END | Gravity.CENTER_VERTICAL);
+            p.setMargins(0, dp(8), in.right + dp(14), dp(8));
+        }
+        panel.setLayoutParams(p);
+        clock.beside(open, side);
+    }
+
     // ------------------------------------------------------------------ what it shows
 
     /** The one that is ringing is no longer the next, but that it was due is what the brightness goes by. */
@@ -194,14 +233,29 @@ public final class KioskActivity extends Activity {
     private void buttons(boolean show) {
         main.removeCallbacks(hide);
         buttons.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) panel.show();
+        else panel.hide();
+        arrange();
         if (show) {
             boolean still = Comfort.still(this);
             buttons.setAlpha(still ? 1 : 0);
             if (!still) buttons.animate().alpha(1).setDuration(250);
-            // longer for those who need longer, by the phone's own setting
-            main.postDelayed(hide, getSystemService(AccessibilityManager.class).getRecommendedTimeoutMillis(BUTTONS_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS | AccessibilityManager.FLAG_CONTENT_ICONS | AccessibilityManager.FLAG_CONTENT_TEXT));
+            later();
         }
         draw();
+    }
+
+    /** They go by themselves; longer for those who need longer, by the phone's own setting. */
+    private void later() {
+        main.removeCallbacks(hide);
+        main.postDelayed(hide, getSystemService(AccessibilityManager.class).getRecommendedTimeoutMillis(panel.open() ? PANEL_MS : BUTTONS_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS | AccessibilityManager.FLAG_CONTENT_ICONS | AccessibilityManager.FLAG_CONTENT_TEXT));
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        boolean out = super.dispatchTouchEvent(e);
+        if (buttons.getVisibility() == View.VISIBLE) later();
+        return out;
     }
 
     // ------------------------------------------------------------------ the power
@@ -232,13 +286,17 @@ public final class KioskActivity extends Activity {
     // ------------------------------------------------------------------ the buttons
 
     private void alarms() {
-        Runnable go = () -> {
+        unlocked(() -> {
             try {
                 startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (ActivityNotFoundException e) {
                 android.widget.Toast.makeText(this, "I can't find a clock app.", android.widget.Toast.LENGTH_SHORT).show();
             }
-        };
+        });
+    }
+
+    /** Now, or once you have unlocked the phone. */
+    private void unlocked(Runnable go) {
         KeyguardManager k = getSystemService(KeyguardManager.class);
         if (!k.isKeyguardLocked()) go.run();
         else k.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
