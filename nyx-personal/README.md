@@ -55,7 +55,8 @@ date, the next alarm and the owl, upright or on either side. The owner picked th
 
 Tests: `tests/kiosk-exam.sh` (the words 25 of 25, the dimming and what comes before the words 45 of 45). `--es kiosk state` to `ShellReceiver` says what it
 shows. On an Android 14 emulator, 2026-12-28: the question, both sides, buttons, large text, PIN lock, a real alarm over it locked and unlocked, power
-taken and back, voice on and off. **Not tried yet:** the S25 itself, so neither its light sensor in the dark, nor Samsung's alarm over the clock, nor a whole night.
+taken and back, voice on and off. On the S25 the same day, unlocked, on its side: the clock, the light sensor in a lit room, and one of Samsung's own alarms, which
+rings in a box over the clock with Dismiss and Snooze. **Not tried yet:** the S25 in the dark or locked, and a whole night.
 
 ## Her personality (0.15.0)
 
