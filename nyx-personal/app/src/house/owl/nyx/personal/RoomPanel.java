@@ -120,6 +120,21 @@ final class RoomPanel extends ScrollView {
         return r != null && rooms.contains(r) ? r : rooms.size() == 1 ? rooms.get(0) : RoomPick.bedroom(rooms);
     }
 
+    /** What it is about now: the speaker, if any, and the room's lights. */
+    static List<Thing> about(Context c) {
+        List<Thing> all = House.things(c), out = new ArrayList<>();
+        String r = room(c, all);
+        Thing s = RoomPick.speaker(all, prefs(c).getString("speaker", null), r == null ? "" : r);
+        if (s != null) out.add(s);
+        if (r != null) out.addAll(RoomPick.lights(all, r));
+        return out;
+    }
+
+    /** The room it stands in, or null. */
+    static String place(Context c) {
+        return room(c, House.things(c));
+    }
+
     // ------------------------------------------------------------------ coming and going
 
     boolean open() {

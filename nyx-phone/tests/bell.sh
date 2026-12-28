@@ -3,7 +3,7 @@
 #   NYX_KEYDIR=DIR tests/bell.sh [NAME...]     names: ontime sound crash down stop snooze hush repeat doze torn restart
 set -uo pipefail
 . "$(dirname "$0")/virtual.sh"
-F=/data/data/house.owl.nyx/files
+F=/data/data/$APP/files
 
 t_ontime() {      # ten alarms 2 s apart, each within a second, and Android knows the next one
     clear_all

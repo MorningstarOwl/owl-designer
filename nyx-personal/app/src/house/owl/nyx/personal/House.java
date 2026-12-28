@@ -83,6 +83,7 @@ final class House {
 
     /** As for Hermes: a phone without a PIN is never "unlocked". */
     static boolean may(Context c) {
+        if (Stay.on(c)) return true;                  // a kiosk has no lock screen: whoever stands in the room may use the room
         KeyguardManager k = c.getSystemService(KeyguardManager.class);
         return k.isDeviceSecure() && !k.isKeyguardLocked() && !k.isDeviceLocked();
     }
@@ -177,6 +178,21 @@ final class House {
         return w == null || w.name == null || !List.of(names.split("\n")).contains(w.name) ? null : on(w.net);
     }
 
+    /** A phone that stays in one place: whatever Wi-Fi it is on is the house's. Addresses outside the house are refused all the same. */
+    static HouseWire.Home here(Context c) {
+        Wifi w = wifi(c);
+        return w == null ? null : on(w.net);
+    }
+
+    /** For the kiosk's own mind and weather (Stay.house has looked at it first). */
+    static HouseWire.Reply plain(Context c, String path, String body) throws IOException {
+        try {
+            return ask(c, path, body);
+        } catch (Trouble t) {
+            throw new IOException("Home Assistant: " + t.why);
+        }
+    }
+
     private static HouseWire.Home on(Network n) {
         return new HouseWire.Home() {
             @Override
@@ -198,7 +214,7 @@ final class House {
         boolean blind = false;
         if (home != null && !HouseWire.open(home)) out.put(home, null);
         else if (home != null) {
-            HouseWire.Home h = wifi(c, Keys.get(c, WIFI));
+            HouseWire.Home h = Stay.on(c) ? here(c) : wifi(c, Keys.get(c, WIFI));
             if (h != null) out.put(home, h);
             else {
                 Wifi w = wifi(c);
@@ -737,7 +753,7 @@ final class House {
         if (w != null) wifi[0] = w.name;
         if (HouseWire.open(base)) {
             if (w == null) return "That address only works on your home Wi-Fi, and the phone isn't on any Wi-Fi.";
-            if (w.name == null) return "I can't see which Wi-Fi this is, and I only use that address on your own. Turn on Location in the phone's settings, let me use it, and try again.";
+            if (w.name == null && !Stay.on(c)) return "I can't see which Wi-Fi this is, and I only use that address on your own. Turn on Location in the phone's settings, let me use it, and try again.";
             h = on(w.net);
         }
         try {
@@ -752,7 +768,7 @@ final class House {
     /** Swaps the code from the sign-in page for a pass of her own; true when it is kept. Not on the main thread. */
     static boolean signedIn(Context c, String base, String wifi, String client, String code) {
         try {
-            HouseWire.Home h = HouseWire.open(base) ? wifi(c, wifi) : null;
+            HouseWire.Home h = !HouseWire.open(base) ? null : Stay.on(c) ? here(c) : wifi(c, wifi);
             HouseWire.Reply r = HouseWire.ask(base, h, "/auth/token", null, FORM, "grant_type=authorization_code&code=" + form(code) + "&client_id=" + form(client));
             if (r.code() != 200) return false;
             return keep(c, base, wifi, REFRESH, new JSONObject(r.body()).getString("refresh_token"), client);

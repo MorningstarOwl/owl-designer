@@ -71,6 +71,10 @@ public final class ShellReceiver extends BroadcastReceiver {
             setResultData(Mistakes.all(c).toString());
             return;
         }
+        if (i.hasExtra("stay")) {                                                           // the kiosk of a phone that stays in one place (Stay.shell)
+            setResultData(Stay.shell(c, i.getStringExtra("stay")));
+            return;
+        }
         if (i.hasExtra("kiosk")) {                                                          // the bedside clock: "state", or in the emulator a made-up room in lux ("0", "50", "real")
             String s = i.getStringExtra("kiosk");
             if (!s.equals("state")) KioskActivity.pretend(s.equals("real") ? null : Float.valueOf(s));

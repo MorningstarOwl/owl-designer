@@ -101,6 +101,7 @@ public final class Rules {
         Move m;
         // "schedule an alarm" is an alarm, not one of the house's schedules
         if (has(ALARM, t)) t = t.replaceFirst("^((?:(?:please|can you|could you) )*)schedule\\b", "$1set");
+        if (leaves && has(LEAVE, t)) return new Move("leave_kiosk");
         if ((m = clockMode(t)) != null) return m;
         if ((m = explicitBig(t)) != null) return m;
         if ((m = camera(t)) != null) return m;
@@ -120,6 +121,9 @@ public final class Rules {
         return null;
     }
 
+    /** The app has a way out of the kiosk that she can open (Site.leave). */
+    public static volatile boolean leaves;
+
     // ---- the alarm clock on her screen, and herself back
     private static final String ASK = "^(?:(?:please|can you|could you|would you|will you|go ahead and|let's|okay|ok|hey|now|just|"
             + "i want(?: you)? to|i'd like(?: you)? to)[, ]+)*";
@@ -138,6 +142,9 @@ public final class Rules {
             + "|" + ASK + "(?:show|let) (?:me )?(?:see )?(?:yourself|you|your face)" + DONE + "|^i want to see (?:you|your face)" + DONE
             + "|" + ASK + "(?:(?:go |switch )?(?:back )?to )?(?:" + HER + "|avatar|normal) mode" + DONE
             + "|" + ASK + "(?:come back|be yourself)" + DONE + "|^mode$");       // "Nyx mode", her name taken off
+
+    private static final Pattern LEAVE = p(ASK + "(?:(?:turn off|switch off|exit|leave|close|stop|end|quit|get out of|disable) (?:the |your )?kiosk(?: mode)?"
+            + "|(?:turn|switch) (?:the |your )?kiosk(?: mode)? off)" + DONE);
 
     // what the recognizer makes of two short words (five voices, 2026-12-23): "Pluck mode", "Fluke mode", "Chonix"
     private static final Pattern HEARD_CLOCK = p("\\b[cpfbg]l[oua]c?ke? (?:mode|mood|mowed|moad|mold|mod|mote)\\b");

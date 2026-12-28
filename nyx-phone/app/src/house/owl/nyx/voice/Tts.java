@@ -145,7 +145,7 @@ public final class Tts {
 
     private Tts(Context c) {
         ctx = c.getApplicationContext();
-        dir = new File(ctx.getFilesDir(), DIR);
+        dir = new File(house.owl.nyx.Site.files(ctx), DIR);
     }
 
     public static synchronized Tts get(Context c) {

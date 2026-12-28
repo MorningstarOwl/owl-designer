@@ -175,6 +175,107 @@ public final class HouseWire {
         }
     }
 
+    /** An answer that comes in piece by piece. Closing it, from any thread, ends it. */
+    public static final class Stream implements Closeable {
+        private final Socket socket;
+        private final java.util.Map<String, String> heads = new java.util.HashMap<>();
+        private InputStream in;
+        private int code;
+
+        private Stream(Socket s) {
+            socket = s;
+        }
+
+        public int code() {
+            return code;
+        }
+
+        public String header(String name) {
+            return heads.get(name.toLowerCase(Locale.US));
+        }
+
+        public InputStream in() {
+            return in;
+        }
+
+        @Override
+        public void close() {
+            try {
+                socket.close();
+            } catch (IOException e) {
+                // it was gone already
+            }
+        }
+    }
+
+    /** One POST whose answer is read as it comes. `more`: headers of its own. `open` gets the line before anything is sent, so that it can be cut. */
+    public static Stream post(String base, Home home, String path, String token, java.util.Map<String, String> more, String body, int readMs, java.util.function.Consumer<Stream> open) throws IOException {
+        byte[] b = body.getBytes(StandardCharsets.UTF_8);
+        Stream s = new Stream(connect(base, home));
+        try {
+            open.accept(s);
+            s.socket.setSoTimeout(readMs);
+            StringBuilder h = new StringBuilder(head(base, "POST", path, token)).append("Connection: close\r\nContent-Type: application/json\r\nContent-Length: ").append(b.length).append("\r\n");
+            for (java.util.Map.Entry<String, String> e : more.entrySet()) h.append(clean(e.getKey() + ": " + e.getValue())).append("\r\n");
+            OutputStream out = s.socket.getOutputStream();
+            out.write(h.append("\r\n").toString().getBytes(StandardCharsets.US_ASCII));
+            out.write(b);
+            out.flush();
+            InputStream in = new BufferedInputStream(s.socket.getInputStream());
+            s.code = status(in);
+            for (String l; !(l = line(in)).isEmpty(); ) {
+                int c = l.indexOf(':');
+                if (c > 0) s.heads.put(l.substring(0, c).strip().toLowerCase(Locale.US), l.substring(c + 1).strip());
+            }
+            String how = s.heads.getOrDefault("transfer-encoding", "");
+            s.in = how.toLowerCase(Locale.US).contains("chunked") ? new Chunks(in) : in;
+            return s;
+        } catch (IOException | RuntimeException e) {
+            s.close();
+            throw e;
+        }
+    }
+
+    private static final class Chunks extends InputStream {
+        private final InputStream in;
+        private int left;
+        private boolean first = true, end;
+
+        Chunks(InputStream in) {
+            this.in = in;
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 0xFF;
+        }
+
+        @Override
+        public int read(byte[] b, int at, int most) throws IOException {
+            if (most == 0) return 0;
+            if (end) return -1;
+            if (left == 0) {
+                if (!first) line(in);
+                first = false;
+                left = number(line(in).replaceFirst(";.*", "").strip(), 16);
+                if (left == 0) {
+                    end = true;
+                    return -1;
+                }
+            }
+            int n = in.read(b, at, Math.min(most, left));
+            if (n < 0) throw new EOFException();
+            left -= n;
+            return n;
+        }
+
+        @Override
+        public int available() throws IOException {
+            return end ? 0 : Math.min(left, in.available());
+        }
+    }
+
     private static int number(String s, int base) throws IOException {
         try {
             int n = Integer.parseInt(s, base);

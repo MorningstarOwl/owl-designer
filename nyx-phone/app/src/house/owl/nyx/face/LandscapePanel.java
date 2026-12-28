@@ -47,6 +47,11 @@ public final class LandscapePanel extends FrameLayout {
         ClockSchedule schedule();
 
         void scheduleChanged();
+
+        /** The way out of the kiosk, where the app has one of its own; else null. */
+        default Runnable leave() {
+            return null;
+        }
     }
 
     private final Skin skin;
@@ -250,8 +255,19 @@ public final class LandscapePanel extends FrameLayout {
         return bar;
     }
 
+    /** The app has a menu of its own: the way back from a page leads there. */
+    public void setHome(Runnable r) {
+        out = r;
+    }
+
+    private Runnable out;
+
     /** Where "back" ends: the home page, or the clock's menu. */
     private void home() {
+        if (out != null) {
+            out.run();
+            return;
+        }
         show(homePage, besideClock ? "menu" : "home");
     }
 
@@ -284,6 +300,13 @@ public final class LandscapePanel extends FrameLayout {
                 appBubble(R.drawable.ic_nyx_heart, "Nyx", "bring her back", BUBBLE_COLORS[0],
                         v -> actions.clock(false)));
         page.addView(autoStrip(), autoParams());
+        if (actions.leave() != null) {
+            TextView b = smallButton("Leave kiosk mode", v -> actions.leave().run());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            lp.topMargin = (int) dp(10);
+            page.addView(b, lp);
+        }
         return page;
     }
 
@@ -495,7 +518,10 @@ public final class LandscapePanel extends FrameLayout {
     private View buildEmotes() {
         LinearLayout page = new LinearLayout(getContext());
         page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(header("Emotes", "Menu", () -> show(menuPage, "menu")));
+        page.addView(header("Emotes", "Menu", () -> {
+            if (out != null) out.run();
+            else show(menuPage, "menu");
+        }));
         LinearLayout list = new LinearLayout(getContext());
         list.setOrientation(LinearLayout.VERTICAL);
         list.setTag("list");

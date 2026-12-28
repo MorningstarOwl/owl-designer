@@ -153,7 +153,7 @@ public final class HouseActivity extends Page {
 
     /** Which Wi-Fi this is, she may only know with your location: asked for first when the address needs it. */
     private void begin(String base) {
-        if (HouseWire.open(base) && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (HouseWire.open(base) && !Stay.on(this) && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             then = base;
             new AlertDialog.Builder(this).setTitle("Your home Wi-Fi").setMessage("This address isn't encrypted, so I'll use it on this Wi-Fi only. To know which Wi-Fi I'm on, Android asks for your location. It stays on the phone.")
                     .setPositiveButton("Continue", (d, w) -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1)).setNegativeButton("Cancel", null).show();
@@ -183,6 +183,10 @@ public final class HouseActivity extends Page {
     private void how(String base, String wifi) {
         note = null;
         draw();
+        if (Stay.on(this)) {                                 // no browser in a locked kiosk
+            token(base, wifi);
+            return;
+        }
         new AlertDialog.Builder(this).setTitle("Connect to Home Assistant").setMessage("Home Assistant's own page opens, and you sign in there. I never see your password.\n\n"
                         + "Best is a user of my own that isn't an administrator: in Home Assistant, Settings, People. Then you can remove me without touching yours.")
                 .setPositiveButton("Sign in", (d, w) -> signIn(base, wifi)).setNegativeButton("Cancel", null).setNeutralButton("Use a token", (d, w) -> token(base, wifi)).show();

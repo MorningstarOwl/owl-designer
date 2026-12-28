@@ -10,27 +10,28 @@ import android.content.IntentFilter;
 import android.util.Log;
 
 /** What Nyx sets up as the device owner. Safe to run again: every call is idempotent. */
-final class Owner {
+public final class Owner {
     static final String TAG = "Nyx";
 
     private Owner() {}
 
-    static ComponentName admin(Context c) {
+    public static ComponentName admin(Context c) {
         return new ComponentName(c, NyxAdminReceiver.class);
     }
 
-    static boolean isOwner(Context c) {
+    public static boolean isOwner(Context c) {
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         return dpm != null && dpm.isDeviceOwnerApp(c.getPackageName());
     }
 
-    static void apply(Context c) {
+    public static void apply(Context c) {
         if (!isOwner(c)) {
             Log.i(TAG, "not the device owner; skipping owner setup");
             return;
         }
         // The phone is on its way back to her: takeOver goes first (Android says "you're an administrator" before that).
         if (house.owl.nyx.brain.Timers.standingDown(c)) return;
+        if (System.currentTimeMillis() < Site.breakUntil(c)) return;
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         ComponentName a = admin(c);
         try {
@@ -101,6 +102,7 @@ final class Owner {
         if (isOwner(c)) return "Android kept her as the owner";
         house.owl.nyx.brain.Timers.get(c).standDown();
         adminOn(c, false);
+        Site.gone(c);
         Log.i(TAG, "the phone is " + to.flattenToShortString() + "'s now");
         return "ok";
     }
@@ -110,9 +112,9 @@ final class Owner {
      * it won't hide an app that has one; it drops them when the receiver is off. So whoever gives the phone away
      * switches its own off, and on again (DevReceiver "ready") before `dpm set-active-admin` and taking it back.
      */
-    static void adminOn(Context c, boolean on) {
+    public static void adminOn(Context c, boolean on) {
         if (!on && isOwner(c)) return;
-        c.getPackageManager().setComponentEnabledSetting(admin(c), on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        c.getPackageManager().setComponentEnabledSetting(admin(c), on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP);
     }
 
@@ -140,6 +142,7 @@ final class Owner {
 
     /** The phone is hers again: her setup, her alarms (as the other app hands them back), her face. */
     static void takeOver(Context c, android.os.PersistableBundle along) {
+        Site.given(c);
         String from = along == null ? null : along.getString(FROM);
         ComponentName was = from == null ? null : ComponentName.unflattenFromString(from);
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
@@ -160,12 +163,9 @@ final class Owner {
         Log.i(TAG, "she has the phone");
     }
 
-    /**
-     * Give up device ownership: the phone becomes an ordinary phone with Nyx as an ordinary app, and can then
-     * be factory-reset from Settings. Since v0.2 is not testOnly, this is the only way short of a reset.
-     */
-    static boolean release(Context c) {
-        if (!isOwner(c)) return false;
+    /** Takes back what apply() set: the phone has its own home screen, lock screen and updates again. */
+    public static void undo(Context c) {
+        if (!isOwner(c)) return;
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         ComponentName a = admin(c);
         try {
@@ -174,8 +174,18 @@ final class Owner {
             dpm.setLockTaskPackages(a, new String[0]);
             dpm.setSystemUpdatePolicy(a, null);
         } catch (RuntimeException e) {
-            Log.w(TAG, "release: undoing policies failed", e);
+            Log.w(TAG, "undoing policies failed", e);
         }
+    }
+
+    /**
+     * Give up device ownership: the phone becomes an ordinary phone with Nyx as an ordinary app, and can then
+     * be factory-reset from Settings. Since v0.2 is not testOnly, this is the only way short of a reset.
+     */
+    public static boolean release(Context c) {
+        if (!isOwner(c)) return false;
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        undo(c);
         dpm.clearDeviceOwnerApp(c.getPackageName());
         Log.i(TAG, "device ownership released");
         return !isOwner(c);

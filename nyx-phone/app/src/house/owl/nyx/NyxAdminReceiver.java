@@ -8,7 +8,7 @@ import android.content.Intent;
 public class NyxAdminReceiver extends DeviceAdminReceiver {
     @Override
     public void onEnabled(Context c, Intent intent) {
-        Owner.apply(c);
+        if (Site.ready(c)) Owner.apply(c);
     }
 
     /** Another app handed the phone (back) to her. */

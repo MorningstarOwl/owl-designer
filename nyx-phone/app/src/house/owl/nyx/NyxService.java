@@ -27,6 +27,7 @@ public class NyxService extends Service {
      * so the home screen asks for it each time it shows.
      */
     static void start(Context c, String action) {
+        if (!Site.here(c)) return;
         try {
             c.startForegroundService(new Intent(c, NyxService.class).setAction(action));
         } catch (RuntimeException e) {
@@ -45,8 +46,11 @@ public class NyxService extends Service {
                 .setOngoing(true)
                 .build();
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        api = new ApiServer(this, 8370);
-        api.start();
+        if (!Site.here(this)) {                         // a phone someone carries: nothing of this runs there
+            stopSelf();
+            return;
+        }
+        serve();
         house.owl.nyx.voice.Brain.start(this);
         // Her voice starts with the service, not with the app being in front: an HA announcement must be spoken
         // after a reboot, and speaking needs audio out only (no mic type here, so no microphone foreground
@@ -59,6 +63,25 @@ public class NyxService extends Service {
         new android.os.Handler(getMainLooper()).postDelayed(() -> showHome(this), HOME_AFTER_MS);
     }
 
+    /** Whether the tools over Wi-Fi are on may have changed. */
+    public static void tools(Context c) {
+        start(c, ACTION_TOOLS);
+    }
+
+    private static final String ACTION_TOOLS = "house.owl.nyx.TOOLS";
+
+    private void serve() {
+        boolean on = Site.tools(this);
+        if (on == (api != null)) return;
+        if (on) {
+            api = new ApiServer(this, 8370);
+            api.start();
+        } else {
+            api.shutdown();
+            api = null;
+        }
+    }
+
     private static final long HOME_AFTER_MS = 8000;
 
     /** The spare bell (another process) had to ring: bring her back. */
@@ -68,7 +91,7 @@ public class NyxService extends Service {
 
     /** The home screen, if it isn't up: after a crash the system doesn't always bring it back, and an alarm needs it. */
     public static void showHome(Context c) {
-        if (HomeActivity.isShown()) return;
+        if (HomeActivity.isShown() || !Site.here(c)) return;
         Log.i(Owner.TAG, "the home screen isn't up; opening it");
         try {
             c.startActivity(new Intent(c, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -79,6 +102,8 @@ public class NyxService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!Site.here(this)) return START_NOT_STICKY;
+        if (intent != null && ACTION_TOOLS.equals(intent.getAction())) serve();
         if (intent != null && ACTION_EARS.equals(intent.getAction())) {
             try {
                 startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE

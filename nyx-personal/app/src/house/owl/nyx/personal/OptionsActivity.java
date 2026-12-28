@@ -290,8 +290,8 @@ public final class OptionsActivity extends Page {
                 Kiosk.carry(this);
                 startActivity(Kiosk.intent(this));
             });
-            row(R.drawable.ui_home, "It stays here", "Then the whole phone would be Nyx's, with alarms of her own. That isn't in this app yet.", "Not yet", false, () ->
-                    android.widget.Toast.makeText(this, "That part isn't in this app yet. “I carry it” gives you the clock now.", android.widget.Toast.LENGTH_LONG).show());
+            row(R.drawable.ui_home, "It stays here", "Then the whole phone is Nyx's: her scenes, alarms of her own, and she always listens. Your texts, email and calls aren't on it.", null, false, () ->
+                    startActivity(new Intent(this, StayActivity.class)));
             return;
         }
         row(R.drawable.ui_night, "Start the clock", "Tap it for its buttons. Swipe up to leave.", null, false, () -> startActivity(Kiosk.intent(this)));
@@ -306,6 +306,8 @@ public final class OptionsActivity extends Page {
         row(R.drawable.ui_night, "Dim from", null, Say.clock(from), false, () -> hours("from", from));
         row(R.drawable.ui_sun, "Until", null, Say.clock(to), false, () -> hours("to", to));
         say("In a dark room it is dim at any hour. When an alarm is due it is bright for ten minutes.");
+        head("If you stop carrying it");
+        row(R.drawable.ui_home, "It stays here", "Makes the whole phone Nyx's, with alarms of her own", null, false, () -> startActivity(new Intent(this, StayActivity.class)));
         head("Good to know");
         say("Your alarms stay in the phone's own clock app. This only shows the next one.");
         say("The screen stays on while the phone has power, and so the phone stays unlocked. To lock it, press the side button twice: the clock is still there, over the lock screen.");

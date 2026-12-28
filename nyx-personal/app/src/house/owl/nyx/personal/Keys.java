@@ -30,6 +30,10 @@ final class Keys {
         return prefs(c).contains(name);
     }
 
+    static java.util.Set<String> names(Context c) {
+        return java.util.Set.copyOf(prefs(c).getAll().keySet());
+    }
+
     static void forget(Context c, String name) {
         prefs(c).edit().remove(name).apply();
     }
