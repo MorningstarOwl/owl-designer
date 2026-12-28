@@ -28,4 +28,11 @@ print(f'{len(kiosk)} kiosk parts, all off; {len(off)} of yours go off in a kiosk
 sys.exit(bool(bad))
 P
 ! grep -rnE '\b(192\.168|10\.[0-9]+)\.[0-9]+\.[0-9]+' src --include=*.java | grep -vE '192\.168\.1\.(5|10)[:/"]|10\.0\.2\.2'
+# what the kiosk's own app has packed for her is in this one too, where the kiosk's classes look for it (after build.sh)
+if [ -f build/nyx-personal.apk ]; then
+    there=$(unzip -Z1 build/nyx-personal.apk)
+    for f in $(cd ../../nyx-phone/app && find voice brain fonts -type f ! -name '*.md' | sed 's#^brain/#kiosk/#'); do
+        grep -qx "assets/$f" <<<"$there" || { echo "FAILED: $f isn't in the app"; exit 1; }
+    done
+fi
 echo "all good"

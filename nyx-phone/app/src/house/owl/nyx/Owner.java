@@ -136,7 +136,10 @@ public final class Owner {
                 Log.w(TAG, "couldn't hide " + pkg, e);
             }
             if (!hidden && tries < 20) hide(c, pkg, tries + 1);
-            else Log.i(TAG, pkg + (hidden ? " is hidden" : " can't be hidden"));
+            else {
+                Log.i(TAG, pkg + (hidden ? " is hidden" : " can't be hidden"));
+                if (hidden) house.owl.nyx.voice.Brain.alone();
+            }
         }, 4000);
     }
 

@@ -254,7 +254,18 @@ public final class Brain {
         device = cpu ? "CPU" : "HTP0";
         state = "starting";     // until the new server listens (the old one still answers for a moment)
         Process p = proc;
-        if (p != null) p.destroy();
+        if (p == null) return;
+        p.destroy();
+        new Thread(() -> {                      // it may be busy, and then it doesn't listen to that
+            SystemClock.sleep(3000);
+            if (p.isAlive()) p.destroyForcibly();
+        }, "nyx-brain-stop").start();
+    }
+
+    /** The app that had the phone before had the NPU and the port as well, until it was gone just now. */
+    public static void alone() {
+        Brain b = instance;
+        if (b != null && b.device.equals("CPU")) b.restart(false);
     }
 
     // ------------------------------------------------------------------ talking
