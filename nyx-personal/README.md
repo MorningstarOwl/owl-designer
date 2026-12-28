@@ -101,7 +101,7 @@ only; the S23+ changes over in step 5.
   night the dim clock of the bedroom app comes, upright too.
 - **Ways out:** hold the owl for two seconds, the clock's menu, "leave kiosk mode", or seven taps in the corner. All open one page: stay, a
   break of an hour (her alarms still ring, then she is back by herself), or stop. With alarms set, stopping asks first: move them to the phone's
-  clock, or turn them off. *Give the phone back altogether* ends her say over the phone.
+  clock (hers go off only once Android has the next one from there, and its list opens to look them over), or turn them off. *Give the phone back altogether* ends her say over the phone.
 - **What she may ask of the house** (`brain/StayGate`): looking, lights and fans, the weather, and sentences that name no lock, gate, garage or
   alarm system. In a kiosk "the home Wi-Fi" is whatever it is on, since it never leaves.
 - **Her agent at home:** address and key of a Hermes agent for that room, typed in on the phone or given over the cable, kept encrypted.

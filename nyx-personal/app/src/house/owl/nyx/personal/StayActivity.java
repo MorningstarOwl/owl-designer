@@ -1,5 +1,7 @@
 package house.owl.nyx.personal;
 
+import android.app.ActivityManager;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -155,12 +157,16 @@ public final class StayActivity extends Page {
     private void stop() {
         List<Timers.Item> set = new ArrayList<>();
         for (Timers.Item i : Timers.get(this).alarms()) if (!i.off && !i.snooze) set.add(i);
+        boolean now = !Timers.get(this).list("timer").isEmpty();
+        for (Timers.Item i : Timers.get(this).list("alarm")) now |= i.snooze;
+        String also = now ? "What is snoozing or counting down now ends too." : "";
         if (set.isEmpty()) {
-            sure("Stop kiosk mode?", "No alarms are set. You can start it again in Nyx's settings.", "Stop", () -> Stay.end(getApplicationContext()));
+            sure("Stop kiosk mode?", (now ? also : "No alarms are set.") + " You can start it again in Nyx's settings.", "Stop", () -> Stay.end(getApplicationContext()));
             return;
         }
         StringBuilder s = new StringBuilder(set.size() == 1 ? "This alarm won't ring here any more:\n" : "These alarms won't ring here any more:\n");
         for (Timers.Item i : set) s.append("\n• ").append(Kiosk.clock(LocalTime.of(i.minute / 60, i.minute % 60), android.text.format.DateFormat.is24HourFormat(this))).append(i.days == 0 ? "" : ", " + days(i.days));
+        if (now) s.append("\n\n").append(also);
         new AlertDialog.Builder(this).setTitle("What about her alarms?").setMessage(s)
                 .setPositiveButton("Move them to the phone's clock", (d, w) -> move(set))
                 .setNegativeButton("Turn them off", (d, w) -> sure("Turn off her alarms?", "Nothing will wake you from this phone.", "Turn off and stop", () -> {
@@ -178,33 +184,72 @@ public final class StayActivity extends Page {
         return s.toString();
     }
 
-    /** One after the other: the clock app takes each as a page of its own. Then its list opens, for you to look. */
+    /**
+     * One after the other: the clock app takes each as a page of its own. Hers go off only when Android says that the phone's clock has the
+     * next one; if it doesn't, all is as it was. (With an earlier alarm of its own already in that clock she can't tell: hence its list, for
+     * you to look over.) If she dies in the middle, hers are still on, and the kiosk is back in ten minutes.
+     */
     private void move(List<Timers.Item> set) {
         Context app = getApplicationContext();
         if (new Intent(AlarmClock.ACTION_SET_ALARM).resolveActivity(getPackageManager()) == null) {
             tell("This phone has no clock app that takes them, so nothing changed.");
             return;
         }
-        Owner.undo(app);                                          // out of the lock, or the clock app can't open
-        Handler h = new Handler(Looper.getMainLooper());
-        for (int n = 0; n < set.size(); n++) {
-            Timers.Item i = set.get(n);
-            h.postDelayed(() -> {
-                Intent x = new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, i.minute / 60).putExtra(AlarmClock.EXTRA_MINUTES, i.minute % 60).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                        .putExtra(AlarmClock.EXTRA_MESSAGE, i.label.isEmpty() ? "Nyx" : i.label).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (i.days != 0) {
-                    ArrayList<Integer> on = new ArrayList<>();
-                    for (DayOfWeek d : DayOfWeek.values()) if ((i.days >> d.getValue() - 1 & 1) == 1) on.add(d == DayOfWeek.SUNDAY ? Calendar.SUNDAY : d.getValue() + 1);
-                    x.putExtra(AlarmClock.EXTRA_DAYS, on);
-                }
-                app.startActivity(x);
-                Timers.get(app).setOn(i.id, false);
-            }, 500 + n * 900L);
+        Stay.unlock(app, 10);                                     // a locked phone doesn't open the clock app
+        move(app, new Handler(Looper.getMainLooper()), set, 0, 20);
+    }
+
+    private static void move(Context app, Handler h, List<Timers.Item> set, int n, int tries) {
+        if (app.getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE) {
+            if (tries > 0) h.postDelayed(() -> move(app, h, set, n, tries - 1), 250);
+            else kept(app, set);
+            return;
         }
-        h.postDelayed(() -> {
-            Stay.end(app);
-            android.widget.Toast.makeText(app, "Check them in the clock app before you count on them.", android.widget.Toast.LENGTH_LONG).show();
-        }, 700 + set.size() * 900L);
+        if (n == set.size()) {
+            for (Timers.Item i : set) Timers.get(app).setOn(i.id, false);
+            h.postDelayed(() -> moved(app, set), 1000);
+            return;
+        }
+        Timers.Item i = set.get(n);
+        Intent x = new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, i.minute / 60).putExtra(AlarmClock.EXTRA_MINUTES, i.minute % 60).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, i.label.isEmpty() ? "Nyx" : i.label).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (i.days != 0) {
+            ArrayList<Integer> on = new ArrayList<>();
+            for (DayOfWeek d : DayOfWeek.values()) if ((i.days >> d.getValue() - 1 & 1) == 1) on.add(d == DayOfWeek.SUNDAY ? Calendar.SUNDAY : d.getValue() + 1);
+            x.putExtra(AlarmClock.EXTRA_DAYS, on);
+        }
+        try {
+            app.startActivity(x);
+        } catch (RuntimeException e) {
+            kept(app, set);
+            return;
+        }
+        h.postDelayed(() -> move(app, h, set, n + 1, 20), 1200);
+    }
+
+    private static void moved(Context app, List<Timers.Item> set) {
+        long first = Long.MAX_VALUE;
+        for (Timers.Item i : set) first = Math.min(first, i.at);
+        AlarmManager.AlarmClockInfo next = app.getSystemService(AlarmManager.class).getNextAlarmClock();
+        if (next == null || next.getTriggerTime() > first + 60_000) {
+            kept(app, set);
+            return;
+        }
+        Stay.end(app, () -> {
+            try {
+                app.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                android.widget.Toast.makeText(app, "Her alarms are here now. Look them over before you count on them.", android.widget.Toast.LENGTH_LONG).show();
+            } catch (RuntimeException e) {
+                Stay.launcher(app);
+            }
+        });
+    }
+
+    /** It didn't work: hers are on, and so is the kiosk. */
+    private static void kept(Context app, List<Timers.Item> set) {
+        for (Timers.Item i : set) Timers.get(app).setOn(i.id, true);
+        Stay.resume(app);
+        android.widget.Toast.makeText(app, "The phone's clock didn't take them, so her alarms stay on and kiosk mode too.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     // ------------------------------------------------------------------ her agent

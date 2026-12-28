@@ -27,6 +27,12 @@ final class SafeFile {
         }
         if (f.isFile()) Files.move(f.toPath(), bak(f).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         Files.move(next.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        // the new names too: without this, a phone that loses power a few seconds later has the old file back
+        try (java.nio.channels.FileChannel d = java.nio.channels.FileChannel.open(f.getAbsoluteFile().getParentFile().toPath(), java.nio.file.StandardOpenOption.READ)) {
+            d.force(true);
+        } catch (IOException e) {
+            // it is written all the same, only not as soon
+        }
     }
 
     /** The file, or the one before it if that's gone or torn; null when there's neither. */

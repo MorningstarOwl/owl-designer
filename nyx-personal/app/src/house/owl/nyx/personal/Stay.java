@@ -120,6 +120,11 @@ public final class Stay {
 
     /** Ends it. The phone's own home screen, lock screen and updates are back, and she still has the phone, so that it can start again. */
     static void end(Context c) {
+        end(c, () -> launcher(c));
+    }
+
+    /** `then` opens what is on the screen afterwards. */
+    static void end(Context c, Runnable then) {
         Timers.get(c).standDown();
         Owner.undo(c);
         c.stopService(new Intent(c, house.owl.nyx.NyxService.class));
@@ -128,7 +133,7 @@ public final class Stay {
         for (android.app.ActivityManager.AppTask t : c.getSystemService(android.app.ActivityManager.class).getAppTasks()) t.finishAndRemoveTask();
         // her ears, voice and mind end with the process; the system doesn't start a part again that is switched off
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            launcher(c);
+            then.run();
             new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 700);
         }, 300);
     }
@@ -165,7 +170,7 @@ public final class Stay {
     }
 
     /** The phone's own home screen, by name: "home" may still be hers. */
-    private static void launcher(Context c) {
+    static void launcher(Context c) {
         for (ResolveInfo r : c.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) {
             if (r.activityInfo.packageName.equals(c.getPackageName()) || r.activityInfo.packageName.equals("com.android.settings")) continue;
             try {
@@ -203,7 +208,14 @@ public final class Stay {
 
     /** An hour as an ordinary phone. Her alarms still ring. */
     static void rest(Context c) {
-        long until = System.currentTimeMillis() + BREAK_MIN * 60_000L;
+        unlock(c, BREAK_MIN);
+        launcher(c);
+        Journal.put(c, "kiosk break");
+    }
+
+    /** Nothing is locked for so long; then she is back by herself, whatever happened meanwhile. */
+    static void unlock(Context c, int minutes) {
+        long until = System.currentTimeMillis() + minutes * 60_000L;
         prefs(c).edit().putLong("break", until).commit();
         DevicePolicyManager m = c.getSystemService(DevicePolicyManager.class);
         if (owner(c)) {
@@ -211,8 +223,6 @@ public final class Stay {
             m.setLockTaskPackages(Owner.admin(c), new String[0]);
         }
         back(c, until);
-        launcher(c);
-        Journal.put(c, "kiosk break");
     }
 
     static void resume(Context c) {
@@ -361,7 +371,7 @@ public final class Stay {
                 out = new ByteArrayInputStream(all);
             } else {
                 if (length > c.getCacheDir().getUsableSpace() - (512L << 20)) return null;
-                f = File.createTempFile("in", null, c.getCacheDir());
+                f = File.createTempFile("sent", null, c.getCacheDir());
                 try (FileOutputStream o = new FileOutputStream(f)) {
                     for (int n; (n = body.read(some)) > 0; ) {
                         d.update(some, 0, n);

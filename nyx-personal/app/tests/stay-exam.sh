@@ -1,7 +1,7 @@
 #!/bin/bash
 # Kiosk mode for a phone that stays in one place, on a VIRTUAL phone that this app has (tools/stay setup), with a throwaway key:
 # what runs and what doesn't, on and off, a break, the ways out, a crash, no Wi-Fi, a restart.
-#   NYX_KEYDIR=DIR tests/stay-exam.sh [NAME...]     names: off on break leave crash offline restart
+#   NYX_KEYDIR=DIR tests/stay-exam.sh [NAME...]     names: on off break leave move crash offline restart
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 export APP=house.owl.nyx.personal NYX_KEY_FILE=$NYX_KEYDIR/stay-tools.key
@@ -65,6 +65,16 @@ t_leave() {     # the ways out, with an alarm set: never silently
     ok "it is off" "$(stay state | cut -d, -f1)" off; ok "none of her alarms" "$(hers)" 0
     begin; ok "back on, the alarm is still there, turned off" "$(timers "" | python3 -c 'import json,sys; t=json.load(sys.stdin)["timers"]; print(json.dumps(t).count("\"minute\": 390"), sum(1 for i in t["items"] if not i.get("off")))')" "1 0"
 }
+t_move() {      # her alarms to the phone's own clock: hers go off only when that has them
+    local clock n; clock=$(adb shell cmd package resolve-activity --brief -a android.intent.action.SET_ALARM | tr -d '\r' | tail -1 | cut -d/ -f1)
+    begin; clear_all; timers "alarm 06:30 31" >/dev/null; timers "alarm 08:15 0" >/dev/null; adb shell "pm clear $clock; pm suspend $clock" >/dev/null
+    hold_owl; until_top $LEAVE; tap "Stop using"; sleep 1; tap "Move them"; sleep 7; adb shell pm unsuspend $clock >/dev/null
+    until_top $KIOSK; sleep 1; ok "the clock app doesn't take them: the kiosk stays" "$(stay state | cut -d, -f1) $(locked)" "on LOCKED"
+    ok "and hers are on" "$(timers "" | python3 -c 'import json,sys; print(sum(1 for i in json.load(sys.stdin)["timers"]["items"] if not i.get("off")))')" 2; ok "with Android too" "$(hers)" 4
+    hold_owl; until_top $LEAVE; tap "Stop using"; sleep 1; tap "Move them"; yes "the clock app opens" until_top $clock/com.android.deskclock.DeskClock 12; sleep 2
+    ok "the kiosk is off" "$(stay state | cut -d, -f1) $(locked)" "off NONE"; ok "none of hers" "$(hers)" 0
+    n=$(adb shell settings get system next_alarm_formatted | tr -d '\r' | grep -cE '(6:30|8:15)'); ok "the phone's clock has the next one" "$n" 1; begin
+}
 t_crash() {     # her process dies: back within 5 s
     begin; local s; s=$(date +%s%N); kill_her; sleep .3; until_top $KIOSK; until_up; s=$((($(date +%s%N) - s) / 1000000)); yes "back after a crash ($s ms)" test $s -lt 5000; sleep 1; ok "locked" "$(locked)" LOCKED
 }
@@ -77,5 +87,5 @@ t_restart() {   # a restart in the middle of a break too: she comes up by hersel
     yes "up again after a restart ($s s)" test $s -lt 60; sleep 2; ok "locked" "$(locked)" LOCKED
 }
 [ "$(stay state | grep -c 'has the phone')" = 1 ] || { echo "the virtual phone isn't hers: tools/stay setup" >&2; exit 1; }
-for t in ${*:-on off break leave crash offline restart}; do echo "== $t"; t_$t; done
+for t in ${*:-on off break leave move crash offline restart}; do echo "== $t"; t_$t; done
 [ $FAILED = 0 ] && echo "all good" || { echo "$FAILED failed"; exit 1; }
