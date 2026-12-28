@@ -23,7 +23,7 @@ import house.owl.nyx.brain.Style;
 
 /** The pages behind the rows in Settings, one for each group. What is chosen here goes into use at once. */
 public final class OptionsActivity extends Page {
-    static final String MANNER = "manner", LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", SENT = "sent", WRONG = "wrong", PRIVACY = "privacy", MEMORY = "memory", SPEND = "spend";
+    static final String MANNER = "manner", LOOK = "look", DISPLAY = "display", VOICE = "voice", WAKE = "wake", RUNDOWN = "rundown", CARDS = "cards", CAR = "car", KIOSK = "kiosk", SENT = "sent", WRONG = "wrong", PRIVACY = "privacy", MEMORY = "memory", SPEND = "spend";
     private static final int NOTES = 4;
     private String page;
 
@@ -42,6 +42,7 @@ public final class OptionsActivity extends Page {
             case RUNDOWN -> "Morning rundown";
             case CARDS -> "Cards on Today";
             case CAR -> "In the car";
+            case KIOSK -> "Kiosk mode";
             case PRIVACY -> "Privacy and history";
             case MEMORY -> "What I remember";
             case SENT -> "What went to Hermes or the cloud";
@@ -72,6 +73,7 @@ public final class OptionsActivity extends Page {
             case RUNDOWN -> rundown();
             case CARDS -> cards();
             case CAR -> car();
+            case KIOSK -> kiosk();
             case PRIVACY -> privacy();
             case MEMORY -> memory();
             case SENT -> sent();
@@ -276,6 +278,40 @@ public final class OptionsActivity extends Page {
                 draw();
             });
         }
+    }
+
+    // ------------------------------------------------------------------ the bedside clock
+
+    private void kiosk() {
+        if (!Kiosk.chosen(this)) {
+            say("A quiet clock with your next alarm, for when the phone lies beside you. One question first:");
+            head("Do you carry this phone, or does it stay here?");
+            row(R.drawable.ui_phone, "I carry it", "The clock comes when you ask for it. Everything else about your phone stays as it is.", null, false, () -> {
+                Kiosk.carry(this);
+                startActivity(Kiosk.intent(this));
+            });
+            row(R.drawable.ui_home, "It stays here", "Then the whole phone would be Nyx's, with alarms of her own. That isn't in this app yet.", "Not yet", false, () ->
+                    android.widget.Toast.makeText(this, "That part isn't in this app yet. “I carry it” gives you the clock now.", android.widget.Toast.LENGTH_LONG).show());
+            return;
+        }
+        row(R.drawable.ui_night, "Start the clock", "Tap it for its buttons. Swipe up to leave.", null, false, () -> startActivity(Kiosk.intent(this)));
+        say("Or say “kiosk mode”, or tap its card on Today while the phone is charging.");
+        head("Night hours");
+        LocalTime from = LocalTime.ofSecondOfDay(Kiosk.from(this) * 60L), to = LocalTime.ofSecondOfDay(Kiosk.to(this) * 60L);
+        row(R.drawable.ui_night, "Dim from", null, Say.clock(from), false, () -> hours("from", from));
+        row(R.drawable.ui_sun, "Until", null, Say.clock(to), false, () -> hours("to", to));
+        say("In a dark room it is dim at any hour. When an alarm is due it is bright for ten minutes.");
+        head("Good to know");
+        say("Your alarms stay in the phone's own clock app. This only shows the next one.");
+        say("The screen stays on while the phone has power, and so the phone stays unlocked. To lock it, press the side button twice: the clock is still there, over the lock screen.");
+        say("It goes away by itself when you take the phone off its charger.");
+    }
+
+    private void hours(String which, LocalTime at) {
+        new android.app.TimePickerDialog(this, (v, h, m) -> {
+            Kiosk.prefs(this).edit().putInt(which, h * 60 + m).apply();
+            draw();
+        }, at.getHour(), at.getMinute(), android.text.format.DateFormat.is24HourFormat(this)).show();
     }
 
     private void car() {

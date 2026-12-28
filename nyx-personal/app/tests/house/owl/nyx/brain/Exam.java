@@ -35,6 +35,7 @@ public final class Exam {
             case "callme" -> "callme" + on(" ", m.str("name")) + on(" -", m.str("drop"));
             case "look" -> "look" + on(" ", m.str("which"));
             case "wake" -> "wake" + on(" ", m.str("mode"));
+            case "kiosk" -> "kiosk " + (m.str("on").equals("true") ? "on" : "off");
             case "rundown" -> "rundown " + m.str("action") + on(" ", m.str("time"));
             default -> m.tool;
         });

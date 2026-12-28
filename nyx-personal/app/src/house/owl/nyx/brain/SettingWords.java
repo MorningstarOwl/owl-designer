@@ -36,6 +36,7 @@ public final class SettingWords {
         if (s.matches("(?:spending|spending limit|budget|limit|cost|costs|money)")) return "spend";
         if (s.matches("(?:rundown|morning rundown|morning)")) return "rundown";
         if (s.matches("(?:cards?|today|today cards?|home screen)")) return "cards";
+        if (s.matches("(?:kiosk|kiosk mode|bedside(?: clock| screen)?|night clock)")) return "kiosk";
         if (s.matches("(?:car|driving|drive|android auto)")) return "car";
         if (s.matches("(?:home assistant|house|smart home|lights?)")) return "house";
         if (s.matches("(?:setup|connections?|hermes|gmail|email|permissions?|maps|front door)")) return "connect";

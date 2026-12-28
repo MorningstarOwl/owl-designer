@@ -3,7 +3,7 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
-## The app itself (0.18.1)
+## The app itself (0.19.0)
 
 Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
 the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
@@ -36,6 +36,26 @@ the side button, "Hey Nyx", the locked phone, the casting card and a timer all w
 search, Stop with a slow made-up Hermes, writing only, the email page, and TalkBack with real touches. On the S25 the same day, by its owner:
 the search, light and dark, "unless silent", the vibration, Stop and "open voice settings" all work. **Not tried yet:** a drive that starts in
 private mode.
+
+## Kiosk mode: the bedside clock (0.19.0)
+
+Step 2 of making one app out of this one and the bedroom's. `KioskActivity` is a full screen that anyone can leave: big pink digits on black, the
+date, the next alarm and the owl, upright or on either side. The owner picked this quiet look over Nyx's scenes and over cards.
+
+- **It comes only when asked:** a card on Today while the phone has power, *Settings > Kiosk mode*, or "kiosk mode" (`brain/KioskWords`; also "bedside
+  clock", "night clock", "clock mode"). "Open the clock" is still the phone's clock app. The first time it asks whether you carry the phone or it stays;
+  "it stays here" (the whole kiosk) is not in this app yet, and says so.
+- **Alarms stay with the phone's clock app.** This shows the next one, "Alarm now" for its first minute, and "No alarm set" when there is none.
+- **How dim it is** (`face/NightLight`): the phone's own brightness by day, 10% in the night hours (10 PM to 7 AM until you change them), 2% in a dark room at any
+  hour, and the phone's own again for ten minutes from an alarm's time. The room is judged by the bedroom app's `Ambient`.
+- **Locked or not:** it shows over the lock screen, with nothing of yours but the alarm's time. It keeps the screen on, which also keeps an unlocked
+  phone unlocked: the side button twice locks it, with the clock still there. *Alarms* on a locked phone asks for the PIN first.
+- **Power:** it goes away 20 seconds after the phone is taken off its charger (a cable that slips doesn't count), or after ten minutes if it never had power.
+- The picture moves a little every minute, for the screen's sake; "Less movement" stops the owl's blinking and the fades.
+
+Tests: `tests/kiosk-exam.sh` (the words 25 of 25, the dimming and what comes before the words 45 of 45). `--es kiosk state` to `ShellReceiver` says what it
+shows. On an Android 14 emulator, 2026-12-28: the question, both sides, buttons, large text, PIN lock, a real alarm over it locked and unlocked, power
+taken and back, voice on and off. **Not tried yet:** the S25 itself, so neither its light sensor in the dark, nor Samsung's alarm over the clock, nor a whole night.
 
 ## Her personality (0.15.0)
 

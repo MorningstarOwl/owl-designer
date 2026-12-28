@@ -251,6 +251,7 @@ final class Hands {
                 case "style" -> style(m);
                 case "callme" -> callme(m);
                 case "settings" -> ui.open(SettingsActivity.open(c, m.str("page")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here are " + SettingsActivity.name(m.str("page")).replaceFirst("^(?!my )", "the ") + ".");
+                case "kiosk" -> kiosk(Boolean.TRUE.equals(m.args.get("on")), locked, heard);
                 case "wake" -> wake(m.str("mode"), heard);
                 case "contact" -> folks.contact(m.str("who"), m.str("what"));
                 case "learn" -> {
@@ -278,6 +279,18 @@ final class Hands {
         }
     }
 
+    /** The bedside clock. It shows nothing of yours, so a locked phone may have it too. */
+    private void kiosk(boolean on, boolean locked, String heard) {
+        if (car) ui.say("Not while you're driving. That one is for your nightstand.");
+        else if (!on) {
+            boolean was = KioskActivity.showing();
+            KioskActivity.close();
+            ui.say(was ? "Okay, the clock is gone." : "The clock isn't on.");
+        } else if (Kiosk.chosen(c)) ui.open(Kiosk.intent(c), "Here's your clock.");
+        else if (locked) ui.unlock(heard);
+        else ui.open(Kiosk.intent(c).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "One question first.");
+    }
+
     /** What she does in the car: useful on the road, and nothing that opens the house, your email or your cards. */
     private static boolean driving(Move m) {
         return fineWhileLocked(m) || switch (m.tool) {
@@ -292,7 +305,7 @@ final class Hands {
 
     private static boolean fineWhileLocked(Move m) {
         return switch (m.tool) {
-            case "stop", "time", "battery", "timer", "flashlight", "volume", "media", "call", "chat", "not_yet", "wrong", "look" -> true;
+            case "stop", "time", "battery", "timer", "flashlight", "volume", "media", "call", "chat", "not_yet", "wrong", "look", "kiosk" -> true;
             // anyone may make her stop listening; starting is for you
             case "wake" -> WakeService.OFF.equals(m.str("mode"));
             // the list of alarms opens the clock, which the lock screen would hide anyway
