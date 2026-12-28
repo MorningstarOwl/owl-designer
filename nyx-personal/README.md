@@ -79,7 +79,9 @@ owner picked this over separate buttons and over a bar that stays.
 
 Tests: `tests/house-exam.sh` (357 of 357, and 65 of 65 for the network part); `tests/house-server.py` now plays three made-up songs and tells live
 what changes. On an Android 14 emulator against it, 2026-12-28: every control, both sides, large text, the PIN lock, errors, a slow house, a cut line, no
-house. **Not tried yet:** the S25, a real Home Assistant, real speakers, and a group.
+house. On the S25 with the real
+Home Assistant it shows the right speaker, song, cover, volume and lights. **Not tried yet:** pressing the
+buttons on real speakers and lights, and a group.
 
 ## Her personality (0.15.0)
 
