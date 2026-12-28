@@ -1,7 +1,7 @@
 // Owl Designer: the inspector (the right panel): what is selected, a block, a device, a wire, a box or a note, and its settings.
 import { h, React, useEffect, useRef, useState } from "./lib.js";
 import { api } from "./api.js";
-import { ago, fmtDb, HUB_ONLY, portsOf, slug, TINTS, voiceOf } from "./model.js";
+import { ago, fmtDb, HUB_ONLY, portsOf, screenChoices, slug, TINTS, voiceOf } from "./model.js";
 
 export function AnnotInfo({ a, kind, run, set, remove }) {
   return h("div", { className: "insp" },
@@ -212,7 +212,7 @@ function AreaSelect({ value, onChange, label }) {
     list.length ? h("div", { className: "help" }, `${list.length} rooms from Home Assistant. This is the room "here" and "the lights" mean.`) : null);
 }
 
-export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say, sums }) {
+export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hub, sats, liveSet, remove, proc, voice, voices, sounds, say, sums, design, types }) {
   const trigger = (action) => api("POST", "api/dsp/controls/set", { key: `${b.id}.${action}` }).catch((e) => say && say(e.message, true));
   return h("div", { className: "insp" },
     h("h3", null, b.label || t.label),
@@ -235,7 +235,7 @@ export function Inspector({ b, t, run, deployed, setParam, setLabel, setHost, hu
         h("select", { key: "s", value: v || "", onChange: (e) => set(e.target.value) }, h("option", { value: "" }, (sounds || []).length ? "— choose a sound —" : "— the library is empty —"),
           (sounds || []).map((x) => h("option", { key: x.name, value: x.name }, x.name)), v && !(sounds || []).some((x) => x.name === v) ? h("option", { value: v }, `${v} (not in the library)`) : null)];
       else if (s.type === "bool") ctl = h("label", { className: "row", style: { margin: 0 } }, h("input", { type: "checkbox", checked: !!v, onChange: (e) => set(e.target.checked) }), s.label || k, s.live ? h("span", { className: "badge b-ok" }, "live") : null);
-      else if (s.type === "select") ctl = [h("label", { key: "l" }, s.label || k, s.live ? " " : null, s.live ? h("span", { className: "badge b-ok" }, "live") : null), h("select", { key: "s", value: String(v), onChange: (e) => set(e.target.value) }, (s.options || []).map((o) => h("option", { key: o, value: String(o) }, String(o))))];
+      else if (s.type === "select") ctl = [h("label", { key: "l" }, s.label || k, s.live ? " " : null, s.live ? h("span", { className: "badge b-ok" }, "live") : null), h("select", { key: "s", value: String(v), onChange: (e) => set(e.target.value) }, (t.engine === "screen" ? screenChoices(design, types, b, k) : (s.options || []).map((o) => [o, o])).map(([o, name]) => h("option", { key: o, value: String(o) }, String(name))))];
       else ctl = [h("label", { key: "l" }, s.label || k, s.live ? " " : null, s.live ? h("span", { className: "badge b-ok" }, "live") : null),
         h("div", { key: "r", className: "row" },
           s.min != null && s.max != null ? h("input", { type: "range", min: s.min, max: s.max, step: s.step || 1, value: v, onChange: (e) => set(Number(e.target.value)) }) : null,

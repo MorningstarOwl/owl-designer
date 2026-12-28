@@ -1,0 +1,24 @@
+# DLNA player: music apps show this room in their own cast list (engine dlna; runs on the hub or on any node).
+#
+# Unlike Phone cast, the app only sends the address of the music, and this machine fetches and plays it: the phone can lock or play
+# something else. Symfonium, BubbleUPnP and other DLNA/UPnP control points find it by themselves (SSDP, udp/1900). Wire `out` where
+# the room's music goes, before the ducker. The volume the app sets is on top of the room's own; 100 is the room's.
+#
+# DLNA has no keys: anything on the network may play here. Leave the block out where that is not wanted.
+# owlnode/dsp/dlna.py says what is kept out all the same.
+type: dlna
+label: DLNA player
+group: Sources
+description: Shows up as a player in music apps such as Symfonium. Put it on the machine with the speakers and wire it in beside the room's music.
+engine: dlna
+inputs: []
+outputs:
+  - {id: out, label: out, channels: 2}
+params:
+  room: {label: Name in the apps, type: text, default: "", pattern: "[^\\x00-\\x1f\\x7f]{1,40}", pattern_help: "at most 40 characters",
+         help: "What music apps call this place, e.g. Living room. Empty = the block's label."}
+  port: {label: Port, type: int, default: 10730, min: 1024, max: 65535,
+         help: "TCP port the apps talk to. They find it by themselves; two of these on one machine need two ports."}
+restart_on: [room, port]
+nodes:
+  out: {node: "owl-${id}-out", dir: out}

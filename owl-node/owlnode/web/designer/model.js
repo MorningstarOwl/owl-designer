@@ -64,6 +64,26 @@ export function portsOf(t, params) {
   return { inputs: (t.inputs || []).map(mk), outputs: (t.outputs || []).map(mk) };
 }
 
+// What a Screen block's `show`, `rest` or `popup` can be, as [value, name]: the pictures wired into it by name (a pop-up:
+// cameras only), and what may be cast there. The same as choices() in dsp/screen.py (tests/fixtures/screen-choices.json holds both to it).
+export function screenChoices(d, types, b, param) {
+  const t = types[b.type], p = { ...t.defaults, ...b.params }, taken = new Set(["Automatic", "Jellyfin", "Phone", "Nothing"]);
+  const out = param === "show" ? [["Automatic", "Automatic"]] : [];
+  for (const { id } of t.inputs || []) {
+    const w = (d.wires || []).find((x) => x.to === `${b.id}|${id}`), src = w && (d.blocks || []).find((x) => x.id === w.from.split("|")[0]);
+    const st = src && types[src.type];
+    if (!st || !(param === "popup" ? ["rtsp"] : ["computer", "rtsp", "screen"]).includes(st.engine)) continue;
+    const own = src.label || st.label, name = taken.has(own) ? `${own} (${id})` : own;
+    taken.add(name);
+    out.push([id, name]);
+  }
+  if (param === "show") for (const [v, on] of [["Jellyfin", p.jellyfin], ["Phone", p.phones]]) if (on) out.push([v, v]);
+  out.push(["Nothing", "Nothing"]);
+  const v = p[param];
+  if (!out.some(([x]) => x === v)) out.push([v, v === "Media Machine" && !taken.has(v) ? v : `${v} (nothing there)`]);
+  return out;
+}
+
 // ------------------------------------------------------------------ boxes and notes
 // Things that organize the canvas and change nothing in the room: coloured boxes behind groups of blocks, and notes.
 // They live in design.canvas (with which devices sit on the canvas and which wires are drawn as signal names), so they

@@ -31,7 +31,7 @@ import hashlib, json, math, os, re, threading, time, urllib.error, urllib.reques
 from .. import VERSION, config
 from ..config import atomic_write, read_json
 from . import auth, pw
-from . import blocks as B
+from . import blocks as B, screen as V
 
 SHARE = os.path.join(config.STATE_DIR, "dsp-share.json")
 PW_DIR = os.path.join(config.RUN_DIR, "dsp")
@@ -180,13 +180,13 @@ class SatClient(threading.Thread):
         except Exception as e:
             return False, f"{self.host} unreachable: {type(e).__name__}: {str(e)[:80]}"
 
-    def control(self, sets, procs=None, params=None):
-        """Live values on the node: `sets` go to PipeWire; `params` ({block: params}) let the node re-render the block's
+    def control(self, sets, procs=None, params=None, popup=()):
+        """`popup`: Screen blocks there that show their pop-up now. Live values on the node: `sets` go to PipeWire; `params` ({block: params}) let the node re-render the block's
         restart config itself. `procs` (rendered configs) is only for nodes older than 0.14, which still use them."""
         if not self.trusted:
             return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            code, r = http("POST", f"{self.url}/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}},
+            code, r = http("POST", f"{self.url}/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}, "popup": list(popup)},
                            timeout=5, token=self.key())
             return code == 200 and r.get("ok"), r
         except urllib.error.HTTPError as e:
@@ -279,7 +279,7 @@ class ShareDeployer:
                                  "(update it to the hub's version)")
             if bt.engine == "meter":
                 continue                       # a meter is a tap of the share (`taps`), not a process
-            if bt.engine != "pipewire":
+            if bt.engine not in B.NODE_ENGINES:
                 raise ValueError(f"block {bid}: a {bt.label} does not run on a node")
             procs[bid] = bt.render_conf(bt.ctx(bid, spec.get("label"), spec.get("params")))
         return procs
@@ -333,10 +333,13 @@ class ShareDeployer:
         with self.lock:
             atomic_write(SHARE, self.share)
 
-    def control(self, sets, params=None, procs=None):
+    def control(self, sets, params=None, procs=None, popup=()):
         """Live values: `sets` straight to PipeWire; `params` ({block: params}) re-render the block's config here so a
         crash restart or a reboot comes back with them. `procs` (configs an older hub sends) are ignored."""
         sets = [checked_control(c) for c in sets or []]
+        for bid in popup:
+            if ((self.share.get("blocks") or {}).get(bid) or {}).get("type") == "screen":
+                V.ask_popup(bid)
         rendered = {}
         for bid, p in (params or {}).items():
             spec = (self.share.get("blocks") or {}).get(bid)

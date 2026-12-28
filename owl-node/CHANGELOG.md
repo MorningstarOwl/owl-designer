@@ -4,6 +4,32 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **Screens show cameras and each other, and look after their TV.** An RTSP block's picture can be wired into a Screen: the TV's machine plays the
+  hub's relay of it (SRT), so the camera's link stays on the hub. One wired camera can be the Screen's pop-up, in a corner over what is on, when
+  *Show the pop-up* is pressed (a button in Home Assistant). A Screen has a picture output for another Screen, which then shows the same: it opens the
+  same computer or camera itself, and a phone's picture comes from the first machine (tcp/10740, the cast key). Each Screen says what is on
+  (tcp/10741), which Home Assistant gets as a sensor. A Screen that names its TV in Home Assistant turns it on and to its input when something is
+  cast or chosen; `OWL_HA_TOKEN` then needs to be allowed to control that TV. Nodes need `owl-node/screen/install.sh` run again.
+- **Pictures have wires: the Computer block (`computer`) and the Screen block's inputs.** A computer that runs Sunshine is a block with a picture
+  output; wired into a Screen it becomes one of that TV's choices, by its name, in the designer, Panels and Home Assistant. The TV's machine opens
+  the picture itself while it shows it, as `owl-screen-computer@…` (`owl-node/screen`), a service whose address and settings are checked on both sides.
+  The Screen also has a sound output, and two switches for whether phones and Jellyfin may cast there. A Screen without picture wires that says
+  "Media Machine" keeps starting the house's own Moonlight launcher.
+- **Screen block (`screen`).** Decides what the TV on a machine's HDMI shows: the Media Machine's stream, a Jellyfin player that phones cast films
+  to, a phone's screen, or nothing. On Automatic, the latest thing cast takes over while it lasts and the Media Machine comes back afterwards.
+  A phone's screen comes from Phone Nyx to `owl-node/screen/phone.py` (HEVC on tcp/10740, the cast key, announced as `_owl-screen._tcp`). The programs are services of the
+  desktop's user, installed by `owl-node/screen/install.sh`; the block starts and stops them over the user's D-Bus socket, and only the ones named in
+  `owlnode/dsp/screen.py`. One per machine. The setting is a select in Home Assistant.
+- **DLNA player block (`dlna`).** The room shows up as a player in music apps such as Symfonium. The app sends the address of the music and this
+  machine fetches and plays it (GStreamer), so the phone is free. Play, pause, seek, volume, mute and the next track without a gap. It runs on the
+  hub or on any node: SSDP on udp/1900, control on tcp/10730. DLNA has no keys, so anything on the network may play there; it takes only http(s)
+  addresses that are not this machine's own, sends events only to whoever asked for them, and logs no addresses (they can hold access tokens).
+  Sound and silence reach PipeWire at one even pace: letting the tunnel run dry between songs made each start up to 0.8 % fast.
+- **Phone cast block (`cast`).** A room that Phone Nyx can cast to: what other apps play on the phone arrives here as a source, to be wired like
+  music. It runs on the hub or on any node, says which room it is over mDNS (`_owl-cast._tcp`) and listens on tcp/10720. Phone and node each prove
+  that they hold the key in `/etc/owl-node/cast.key` without sending it (`umask 077; openssl rand -hex 32`, readable by the container's user; the
+  same key on every node a phone may cast to). The sound itself is not encrypted on the network. The newest phone wins and the one before it is
+  told so. The protocol is described in `owlnode/dsp/cast_audio.py`.
 - **"Hey Nyx, stop" in one breath.** The on-device wake word fires a moment after the word ends, and only the mic after
   that went to speech to text, so a command said straight on lost its start: "stop" came back as "top", "snooze for"
   as "news for". Now the last 0.3 s before the detection go first (`OWL_VOICE_PREROLL`, 0 turns it off; longer brings

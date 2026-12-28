@@ -1,0 +1,42 @@
+#!/bin/sh
+# Sign this machine's Jellyfin player in with Quick Connect: it shows a code, you type it in a Jellyfin app you are signed in to
+# (user menu > Quick Connect). No password passes through here. To change the account later: owl-screen-signin --again
+set -e
+. "$HOME/.config/owl-screen/env"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+C="$HOME/.config/owl-screen/jellyfin"
+if grep -qs AccessToken "$C/users.json"; then
+    [ "$1" = --again ] || { echo "Already signed in. To change the account: owl-screen-signin --again"; exit 0; }
+fi
+systemctl --user stop owl-screen-jellyfin.service
+[ "$1" = --again ] && rm -f "$C"/users.json*
+"$HOME/.local/share/owl-screen/venv/bin/python" - "$C" "$JELLYFIN_URL" <<'PY'
+import os, sys, time
+conf, url = sys.argv[1:3]
+sys.argv = ["jellyfin-mpv-shim", "--config", conf, "--no-gui"]
+os.umask(0o077)
+from jellyfin_mpv_shim.args import get_args
+from jellyfin_mpv_shim import conffile
+from jellyfin_mpv_shim.constants import APP_NAME
+from jellyfin_mpv_shim.conf import settings
+get_args()
+settings.load(conffile.get(APP_NAME, "conf.json"))
+from jellyfin_mpv_shim.clients import clientManager, QuickConnectError
+
+def show(code):
+    print(f"\n    Code:  {code}\n\nIn the Jellyfin app: tap your user picture, then Quick Connect, and type it in. Waiting...", flush=True)
+
+clientManager.load_credentials()
+while True:                 # a code lasts five minutes: ask for a new one until somebody used it
+    try:
+        if clientManager.login_with_quick_connect(url, code_callback=show):
+            break
+        print("That code was not used in time. Here comes a new one (Ctrl+C stops).")
+    except QuickConnectError as e:
+        print(f"Jellyfin at {url}: {e}")
+        time.sleep(10)
+os._exit(0)
+PY
+chmod 600 "$C/users.json"
+systemctl --user start owl-screen-jellyfin.service
+echo "Signed in. This TV is now in the Jellyfin app's Cast list."

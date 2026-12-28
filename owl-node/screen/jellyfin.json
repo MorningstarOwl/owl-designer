@@ -1,0 +1,19 @@
+{
+    "config_version": 6,
+    "mpv_ext": true,
+    "mpv_ext_path": "/usr/bin/mpv",
+    "enable_gui": false,
+    "headless": true,
+    "fullscreen": true,
+    "mpris": true,
+    "hwdec": "auto",
+    "transcode_hdr": false,
+    "transcode_dolby_vision": true,
+    "transcode_hi10p": false,
+    "transcode_av1": true,
+    "shader_pack_enable": false,
+    "thumbnail_enable": false,
+    "media_keys": false,
+    "check_updates": false,
+    "notify_updates": "disabled"
+}
