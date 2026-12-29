@@ -837,6 +837,12 @@ final class Hands {
     }
 
     private void volume(Move m) {
+        Cast.Room r = Cast.room;
+        if (r != null) {                                                         // the phone is muted: you mean what you hear
+            Cast.loud(c, m.args.get("level") instanceof Integer level ? level : Cast.level + (Integer) m.args.get("by"));
+            ui.say(Cast.level == 0 ? "Muted in " + r.name() + "." : "The cast to " + r.name() + " is at " + Cast.level + " percent.");
+            return;
+        }
         AudioManager am = c.getSystemService(AudioManager.class);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), now = am.getStreamVolume(AudioManager.STREAM_MUSIC), to;
         if (m.args.get("level") instanceof Integer level) to = Math.round(max * level / 100f);

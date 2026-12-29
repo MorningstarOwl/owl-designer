@@ -91,6 +91,10 @@ from . import chimes
 
 MIC_RATE, MIC_CH, MIC_WIDTH = 16000, 1, 2
 CHUNK = 1024 * MIC_CH * MIC_WIDTH          # 64 ms of 16 kHz mono
+# pw-record handles its audio on its main thread, which PipeWire does not make real-time (it does that for data loops
+# only). As an ordinary process it was pushed aside by the audio blocks and missed about nine 2.7 ms cycles a minute on
+# the hub. Below the blocks' 83, so it never holds them up.
+MIC_RT_PRIO = 70
 MAX_LISTEN_S = 12.0
 RUN_TIMEOUT_S = 45.0
 REPLY_STALL_S = 20.0           # a reply whose audio stops arriving (no audio-stop) for this long no longer holds off
@@ -225,6 +229,20 @@ def think_pcm(rate=CUE_RATE, hz=THINK_HZ):
             out += struct.pack("<h", int(32767 * 0.6 * env * s))
         out += b"\x00\x00" * int(rate * 0.09)      # 90 ms between the pulses
     return bytes(out)
+
+
+def open_recorder(mic, description, log):
+    """pw-record on `mic`, raw MIC_RATE mono on its stdout, with real-time priority. The dsp container's rtprio limit
+    allows that without root; where it does not (a run outside the container), she listens at normal priority."""
+    rec = subprocess.Popen(["pw-record", "--raw", "--rate", str(MIC_RATE), "--channels", str(MIC_CH), "--format", "s16",
+                            "--target", mic, "--latency", "512",
+                            "-P", '{ node.name = "owl-voice-mic" node.description = "%s" }' % description, "-"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        os.sched_setscheduler(rec.pid, os.SCHED_FIFO | os.SCHED_RESET_ON_FORK, os.sched_param(MIC_RT_PRIO))
+    except OSError as e:
+        log(f"mic recorder runs without real-time priority: {e}")
+    return rec
 
 
 class _Alarm:
@@ -1052,10 +1070,7 @@ class Voice(threading.Thread):
             self._send("run-pipeline", {"start_stage": "asr", "end_stage": "tts", "restart_on_end": False,
                                         "snd_format": {"rate": 22050, "width": 2, "channels": 1}})
             self._send("audio-start", {"rate": MIC_RATE, "width": MIC_WIDTH, "channels": MIC_CH, "timestamp": 0})
-            self._rec = subprocess.Popen(["pw-record", "--raw", "--rate", str(MIC_RATE), "--channels", str(MIC_CH), "--format", "s16",
-                                          "--target", mic, "--latency", "512",
-                                          "-P", '{ node.name = "owl-voice-mic" node.description = "owl voice PTT mic" }', "-"],
-                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+            self._rec = open_recorder(mic, "owl voice PTT mic", self._log)
             self._listen_until = time.time() + self.max_listen_s
             threading.Thread(target=self._pump, args=(self._rec,), daemon=True).start()
         self._set(state="listening", mic_live=True)
@@ -1298,10 +1313,7 @@ class Voice(threading.Thread):
 
     def _record(self, mic):
         self._rec_target = mic
-        return subprocess.Popen(["pw-record", "--raw", "--rate", str(MIC_RATE), "--channels", str(MIC_CH), "--format", "s16",
-                                 "--target", mic, "--latency", "512",
-                                 "-P", '{ node.name = "owl-voice-mic" node.description = "owl voice wake-word mic" }', "-"],
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+        return open_recorder(mic, "owl voice wake-word mic", self._log)
 
     def _retarget(self, mic):
         """The design now wires another source into the assistant's listen input: swap the recorder under the running
