@@ -1,0 +1,14 @@
+[Unit]
+Description=A phone's screen on this machine's TV: Phone Nyx's Cast button sends it
+# Started and stopped by the design's Screen block (owlnode/dsp/screen.py), so not enabled at boot.
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/owl-screen/env
+ExecStartPre=/bin/sh -c 'until [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do sleep 2; done'
+ExecStart=/usr/bin/python3 -u %h/.local/share/owl-screen/phone.py
+Restart=always
+RestartSec=3
+TimeoutStartSec=infinity
+TimeoutStopSec=6
+CPUAffinity=2 3

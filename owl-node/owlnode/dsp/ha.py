@@ -5,7 +5,9 @@ for voice. This is for the designer: `GET /api/dsp/ha/areas` answers with the ar
 field of a Nyx is a list of the rooms that exist instead of a spelling test. A typo in that field is the one mistake that
 silently breaks location: she is a room nobody is in.
 
-The token comes from `OWL_HA_TOKEN` (a long-lived token with read access). Absent, the endpoint says so in one line and
+`Home` is the one thing that acts: tv.py turns a TV on and picks its input with it, for a Screen block that names its TV.
+
+The token comes from `OWL_HA_TOKEN` (a long-lived token). Absent, the endpoint says so in one line and
 the designer falls back to free text — a screen with no list is still a screen.
 """
 from __future__ import annotations
@@ -27,6 +29,33 @@ AREA_TEMPLATE = "{% for a in areas() %}{{ a }}\t{{ area_name(a) }}\n{% endfor %}
 
 class HaError(Exception):
     """A message safe to show: it never carries the token."""
+
+
+class Home:
+    """One entity's state, and one service call, over REST."""
+
+    def __init__(self, url=None, token=None):
+        self.url = (url or os.environ.get("OWL_HA_URL") or "").rstrip("/")
+        self.token = token if token is not None else (os.environ.get("OWL_HA_TOKEN") or "")
+
+    def _ask(self, path, body=None):
+        if not self.url or not self.token:
+            raise HaError("no Home Assistant address or token on the hub (OWL_HA_URL, OWL_HA_TOKEN)")
+        req = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=15 if body is not None else TIMEOUT_S) as r:
+                return json.loads(r.read() or b"null")
+        except urllib.error.HTTPError as e:
+            raise HaError(f"Home Assistant said {e.code} for {path}")
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise HaError(f"Home Assistant is not reachable at {self.url}: {getattr(e, 'reason', e)}")
+
+    def state(self, entity):
+        return self._ask("/api/states/" + entity)
+
+    def call(self, domain, service, data):
+        self._ask(f"/api/services/{domain}/{service}", data)
 
 
 class Areas:

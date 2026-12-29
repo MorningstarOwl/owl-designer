@@ -1,0 +1,21 @@
+[Unit]
+Description=Jellyfin player on this machine's TV: the Jellyfin app on a phone finds it under its Cast button
+# Started and stopped by the design's Screen block (owlnode/dsp/screen.py), so not enabled at boot. By hand:
+#   systemctl --user start|stop owl-screen-jellyfin
+# Sign it in once with owl-screen-signin; until then the condition below keeps it from starting.
+After=pipewire-pulse.service owl-screen-sound.service
+Wants=owl-screen-sound.service
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/owl-screen/env
+ExecCondition=/bin/sh -c 'grep -qs AccessToken "$HOME/.config/owl-screen/jellyfin/users.json"'
+ExecStartPre=/bin/sh -c 'until [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do sleep 2; done'
+ExecStart=%h/.local/share/owl-screen/venv/bin/jellyfin-mpv-shim --config %h/.config/owl-screen/jellyfin --no-gui
+Restart=always
+RestartSec=10
+TimeoutStartSec=infinity
+TimeoutStopSec=10
+# software decoding (H.264 on a Pi 5) leaves two cores free for everything else, the sound included
+CPUAffinity=2 3
+Nice=5

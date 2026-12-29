@@ -1,0 +1,22 @@
+# Computer: the picture of a computer that runs Sunshine (https://github.com/LizardByte/Sunshine), as a source for Screen blocks (engine
+# computer). Nothing runs for it here, and the computer needs no owl-node: the TV's machine opens it with Moonlight while its Screen shows it
+# (owl-node/screen/owl-screen-computer). Its sound comes out of the Screen block.
+type: computer
+label: Computer
+group: Sources
+description: The screen of a computer that runs Sunshine. Wire its picture into a Screen block; its sound comes out of that Screen.
+engine: computer
+hub_only: true
+inputs: []
+outputs:
+  - {id: picture, label: picture, media: video}
+params:
+  address: {label: Address, type: text, default: "", pattern: '[A-Za-z0-9][A-Za-z0-9.-]{0,62}', pattern_help: "a name or an IPv4 address, nothing else",
+            help: "Name or IPv4 address of the computer. Each TV's machine has to be paired with its Sunshine once (Moonlight on that machine)."}
+  app: {label: App, type: text, default: "Desktop", pattern: '[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,39}', pattern_help: "letters, digits, spaces and . _ + ( ) - only",
+        help: "As Sunshine lists it. Desktop = the whole screen."}
+  lines: {label: Picture lines, type: select, options: ["720", "1080", "1440", "2160"], default: "1080", help: "2160 = 4K. A Raspberry Pi 5 shows 4K at 60 only in HEVC."}
+  fps: {label: Pictures a second, type: select, options: ["30", "60"], default: "60"}
+  mbps: {label: Data rate (Mb/s), type: int, default: 20, min: 1, max: 100, step: 1}
+restart_on: [address, app, lines, fps, mbps]
+nodes: {}

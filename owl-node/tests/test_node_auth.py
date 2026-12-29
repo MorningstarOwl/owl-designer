@@ -27,7 +27,7 @@ class StubExecutor:
         self.calls.append(("apply", share))
         return {"ok": True, "digest": "d"}
 
-    def control(self, sets, params=None, procs=None):
+    def control(self, sets, params=None, procs=None, popup=()):
         self.calls.append(("control", sets, params))
         return {"ok": True, "controls_set": len(sets)}
 

@@ -1,0 +1,28 @@
+{
+  "design": {
+    "blocks": [
+      {"id": "tv", "type": "screen", "params": {"show": "Automatic", "rest": "Media Machine", "jellyfin": false}},
+      {"id": "mm", "type": "computer", "label": "Media Machine", "params": {"address": "192.0.2.10"}},
+      {"id": "pc", "type": "computer", "label": "Phone", "params": {"address": "desk.example"}},
+      {"id": "cam", "type": "rtsp", "label": "Front door", "params": {}},
+      {"id": "old", "type": "screen", "params": {"rest": "Media Machine", "show": "in3"}, "label": "Bedroom TV"}
+    ],
+    "wires": [
+      {"id": "w2", "from": "pc|picture", "to": "tv|in4"},
+      {"id": "w1", "from": "mm|picture", "to": "tv|in1"},
+      {"id": "w3", "from": "cam|video", "to": "tv|in2"},
+      {"id": "w4", "from": "old|picture", "to": "tv|in5"}
+    ]
+  },
+  "choices": {
+    "tv": {
+      "show": [["Automatic", "Automatic"], ["in1", "Media Machine"], ["in2", "Front door"], ["in4", "Phone (in4)"], ["in5", "Bedroom TV"], ["Phone", "Phone"], ["Nothing", "Nothing"]],
+      "rest": [["in1", "Media Machine"], ["in2", "Front door"], ["in4", "Phone (in4)"], ["in5", "Bedroom TV"], ["Nothing", "Nothing"], ["Media Machine", "Media Machine (nothing there)"]],
+      "popup": [["in2", "Front door"], ["Nothing", "Nothing"]]
+    },
+    "old": {
+      "show": [["Automatic", "Automatic"], ["Jellyfin", "Jellyfin"], ["Phone", "Phone"], ["Nothing", "Nothing"], ["in3", "in3 (nothing there)"]],
+      "rest": [["Nothing", "Nothing"], ["Media Machine", "Media Machine"]]
+    }
+  }
+}

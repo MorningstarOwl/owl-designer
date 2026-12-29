@@ -16,7 +16,7 @@ from .. import config
 from ..audio import Proc
 from ..config import atomic_write, read_json
 from . import pw
-from . import blocks as B
+from . import blocks as B, screen as V
 from .blocks import CMD_PREFIX
 from .compiler import CompileError, compile_design, receiver_wires, unique_wire_ids
 from .satellite import share_digest
@@ -1331,6 +1331,18 @@ class Deployer:
             self._notify("param", block=bid, param=name, source=source)
         return {"ok": True, "live": True, "controls_set": done, "applied": done >= len(controls)}
 
+    def popup(self, bid):
+        """Show a Screen block's pop-up, on the machine it runs on."""
+        host = (self.desired.block_host.get(bid) if self.desired else None) or self.cfg.name
+        if host == self.cfg.name:
+            V.ask_popup(bid)
+            return {"ok": True}
+        c = self.sats.get(host)
+        ok, r = c.control([], popup=[bid]) if c and c.ok else (False, "unreachable")
+        if not ok:
+            raise DeployError(f"satellite {host}: {r}")
+        return {"ok": True}
+
     def _set_param_by_deploy(self, bid, name, value, source):
         """A parameter that is not live (the AEC's module arguments, a block's channel count): a deploy restarts it."""
         with self.lock:
@@ -1439,6 +1451,8 @@ class Deployer:
                         w["detail"].append(f"waiting for {node}")
                 for wid, why in self.desired.pending.items():
                     wires[wid] = {"state": "pending", "detail": [why]}
+                for wid in getattr(self.desired, "picture_wires", None) or []:
+                    wires.setdefault(wid, {"state": "ok", "detail": []})
                 for wid, hosts in self.desired.wire_hosts.items():
                     w = wires.setdefault(wid, {"state": "ok", "detail": []})
                     for host in hosts:

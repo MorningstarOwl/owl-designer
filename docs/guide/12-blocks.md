@@ -8,13 +8,14 @@ unless they say otherwise.
 
 | Group | Blocks |
 |---|---|
-| Sources | [App Input](#app-input) · [RTSP source](#rtsp-source) · [Sound player](#sound-player) |
+| Sources | [App Input](#app-input) · [Computer](#computer) · [DLNA player](#dlna-player) · [Phone cast](#phone-cast) · [RTSP source](#rtsp-source) · [Sound player](#sound-player) |
 | Dynamics | [Compressor](#compressor) · [Ducker](#ducker) · [Gain](#gain) · [Limiter](#limiter) |
 | EQ | [DJ EQ](#dj-eq) · [Parametric EQ](#parametric-eq) |
 | Routing | [Delay](#delay) · [Mixer 4x2](#mixer-4x2) · [Router 4:1](#router-41) |
 | Voice | [AEC](#aec) · [Voice assistant](#voice-assistant) |
 | Metering | [Meter](#meter) |
 | Outputs | [Stream out](#stream-out) |
+| Interface | [Screen](#screen) |
 | Test | [Test Tone](#test-tone) |
 | Devices | [XVF3800 mic array](#xvf3800-mic-array) |
 
@@ -33,6 +34,43 @@ A fixed place for an app to play into, always present (silence when the app is q
 |---|---|---|---|
 | Sink name (apps play into it) | text | empty | Empty = owl-<block id> |
 | Channels | 1 to 2 | `2` |  |
+
+### Computer
+
+The screen of a computer that runs [Sunshine](https://github.com/LizardByte/Sunshine), as a source for [Screen](#screen) blocks. Nothing runs for it on the hub,
+and the computer needs no owl-node. Each TV's machine has to be paired with it once, in Moonlight on that machine. (`computer` · hub's card)
+
+- Inputs: none
+- Outputs: picture. Its sound comes out of the Screen block
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Address | name or IPv4 address | empty | |
+| App | text | `Desktop` | As Sunshine lists it. Desktop = the whole screen |
+| Picture lines | 720 · 1080 · 1440 · 2160 | `1080` | 2160 = 4K |
+| Pictures a second | 30 · 60 | `60` | |
+| Data rate (Mb/s) | 1 to 100 | `20` | |
+
+### DLNA player
+
+Puts the room in the cast list of music apps such as Symfonium. The app sends the address of the music, and this machine fetches and plays it. Wire
+`out` in beside the room's music, before the ducker. The app's volume comes on top of the room's own. Anything on the network may play here: DLNA has
+no passwords. (`dlna` · runs on the hub or a node)
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Name in the apps | up to 40 characters | the block's label | |
+| Port | 1024 to 65535 | `10730` | TCP. Apps find it by themselves, over udp/1900: open both in a host firewall if there is one. |
+
+### Phone cast
+
+Plays what other apps play on the phone, sent by Phone Nyx's Cast button. Wire `out` in beside the room's music, before the ducker. The phone must hold
+the same key as `/etc/owl-node/cast.key` on this machine. (`cast` · runs on the hub or a node)
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Name on the phone | up to 40 characters | the block's label | |
+| Port | 1024 to 65535 | `10720` | TCP. The phone finds it by itself. |
 
 ### RTSP source
 
@@ -289,6 +327,32 @@ Serves its input as an endless WAV stream (48 kHz, 16-bit, stereo) at `http://<h
 | Stream name | text | empty | The URL is http://<hub>:<port>/<name>.wav. Empty = the block id. Letters, digits, - and _ only. |
 | HTTP port | 1024 to 65535 | `8370` | Each Stream out block needs its own port. Players reach the hub on it: open it in a host firewall if there is one. |
 | Buffer (ms) | 20 to 1000 | `80` | Audio held back before a listener gets it after a gap. Raise it if the source stutters; the player adds its own buffer on top. |
+
+## Interface
+
+### Screen
+
+Decides what the TV on this machine's HDMI shows. On **Automatic**, the resting picture is there until somebody casts to this TV: a film from the
+Jellyfin app, or a phone's whole screen from Phone Nyx. The latest one takes over, and the resting picture comes back a few seconds after it ends. The programs are installed on the machine first:
+[owl-node/screen](../../owl-node/screen/README.md). (`screen` · runs on the hub or a node · one per machine)
+
+- Inputs: source 1 to source 6 (picture). One [Computer](#computer), camera (the picture of an RTSP block) or other Screen each; what is wired here becomes a choice under *Show* and *When nothing plays*,
+  by its name. The picture goes straight from the source to this machine, and only while it is shown.
+- Outputs: picture, for another Screen: that TV then shows what this one shows (not a Jellyfin film). Sound, 2 ch: the sound of what is on the TV. A phone's sound is the exception: it comes from the room's [Phone cast](#phone-cast) block,
+  which goes on when the phone is locked.
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Show | Automatic · the wired sources · Jellyfin · Phone · Nothing | `Automatic` | One source by name = that one only. The Jellyfin app finds the TV on Jellyfin or Automatic, Phone Nyx on Phone or Automatic |
+| When nothing plays | the wired sources · Nothing | source 1 | What Automatic rests on. Nothing = the machine's own desktop |
+| Phones may cast their screen here | on · off | on | Off: this TV is not in Phone Nyx's list on Automatic |
+| Jellyfin may cast films here | on · off | on | Off: this TV is not in the Jellyfin app's list on Automatic |
+| Pop-up camera | the wired cameras · Nothing | `Nothing` | Appears in a corner over whatever is on, without sound, when *Show the pop-up* is pressed: a button in Home Assistant, so a doorbell's automation can press it |
+| Pop-up stays | 3 to 300 s | 20 | |
+| TV in Home Assistant | entity id | empty | Like `media_player.living_room_tv`. With it, casting here or choosing a source turns the TV on and picks its input |
+| TV input | name | empty | The input this machine is on, as the TV's source list in Home Assistant calls it |
+| Turn the TV on when something is cast here | on · off | on | |
+| Sound sink | name | `screen` | The null sink the installer was given with `--sink` |
 
 ## Test
 

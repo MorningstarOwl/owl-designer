@@ -65,12 +65,13 @@ from .inventory import Inventory
 from .meters import Taps
 from .mqtt import Bridge
 from .satellite import ShareDeployer, graph_objects
+from .tv import Screens
 from .voice import VoiceSet
 from .ws import Session
 from .clients import Clients
 from .phone import Phone, PhoneError
 from .rooms import rooms_of
-from .ha import Areas, HaError
+from .ha import Areas, HaError, Home
 from .nodes import NodeBook, NodeError
 from . import probe as P
 from . import sap as SAP
@@ -231,7 +232,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
                     and not self._authorized():
                 return self._send(401, {"ok": False, "error": UNAUTHORIZED})
             if p == "/api/dsp/control":
-                return self._send(200, self.sd.control(b.get("set") or [], b.get("params") or {}, b.get("procs") or {}))
+                return self._send(200, self.sd.control(b.get("set") or [], b.get("params") or {}, b.get("procs") or {}, b.get("popup") or []))
             if p == "/api/dsp/inject":                  # the hub resolved the canvas port to this node's PipeWire node
                 return self._send(200, self.injector.start(b["node"], b.get("ports"), b.get("label"), b.get("kind") or "white",
                                                            b.get("level_db", INJ.DEFAULT_DB), b.get("freq_hz") or 1000, b.get("duration_s") or 30))
@@ -884,6 +885,8 @@ def main():
     if sap:
         sap.start()
     Handler.sap = sap
+    screens = controls.screens = Screens(dep, types, Home(), log=log, on_change=lambda bid: controls.bus.publish({"type": "screen", "block": bid}))
+    screens.start()
 
     def loop():
         while not stopping:
@@ -901,6 +904,7 @@ def main():
         player.stop_all()
         if voice:
             voice.stop()
+        screens.stop()
         mqtt.stop()
         controls.stop()
         dep.stop()

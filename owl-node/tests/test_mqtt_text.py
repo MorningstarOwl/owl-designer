@@ -1,6 +1,7 @@
 """Voice texts to Home Assistant: a sensor state stops at 255 characters (HA rejects a longer one and the entity reads
 "unknown"), so the state is shortened and the whole text travels as an attribute."""
-import json, os, sys, unittest
+import json, os, sys, threading, unittest
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from owlnode.dsp import mqtt as M  # noqa: E402
@@ -30,6 +31,33 @@ class StateText(unittest.TestCase):
         s = M.ha_state_text("word " * 80)
         self.assertLessEqual(len(s), 255)
         self.assertTrue(s.endswith("…"))
+
+
+class ScreenChoice(unittest.TestCase):
+    """Applying what a TV shows takes seconds; Home Assistant hears the choice at once, and the truth if it failed."""
+
+    def choose(self, fails, payload=b"Media Machine"):
+        b, order = bridge(), []
+        b.conf = {"discovery_prefix": "homeassistant"}
+        c = {"key": "tv.show", "type": "select", "block_type": "screen", "options": ["Automatic", "Media Machine"], "value": "Automatic"}
+
+        def apply(key, v, source):
+            order.append((v, dict(b.client.sent)))
+            if fails:
+                raise ValueError("a node is away")
+        b.ctl = SimpleNamespace(resolve=lambda k: c, set=apply)
+        b._on_message(None, None, SimpleNamespace(topic="owl-dsp/test/control/tv.show/set", payload=payload, retain=False))
+        for t in threading.enumerate():
+            if t is not threading.current_thread():
+                t.join(5)
+        return order, b.client.sent
+
+    def test_heard_at_once(self):
+        order, sent = self.choose(False)
+        self.assertEqual(order, [("Media Machine", {"owl-dsp/test/control/tv.show/state": "Media Machine"})])
+
+    def test_taken_back_when_it_fails(self):
+        self.assertEqual(self.choose(True)[1], {"owl-dsp/test/control/tv.show/state": "Automatic"})
 
 
 class PublishVoice(unittest.TestCase):

@@ -168,11 +168,24 @@ class Bridge(threading.Thread):
                     v = payload.upper() in ("ON", "TRUE", "1")
                 elif c["type"] in ("number", "int"):
                     v = float(payload)
+                if c["type"] == "select" and c.get("block_type") == "screen" and v in c["options"]:
+                    # applying it takes seconds; whoever asked (a person, or Nyx, who then tries again) should see at once that it was
+                    # heard. In a thread, because what is published in here is sent only once this returns.
+                    self._pub(f"{self.base}/control/{c['key']}/state", v, retain=True)
+                    threading.Thread(target=self._choose, args=(c, key, v), daemon=True).start()
+                    return
                 self.ctl.set(key, v, source="mqtt")
         except (DeployError, ValueError) as e:
             log(f"{t}: {e}")
         except Exception as e:
             log(f"{t}: {type(e).__name__}: {e}")
+
+    def _choose(self, c, key, v):
+        try:
+            self.ctl.set(key, v, source="mqtt")
+        except Exception as e:
+            log(f"{key}: {type(e).__name__}: {e}")
+            self._pub(f"{self.base}/control/{c['key']}/state", self.fmt(c, c["value"]), retain=True)
 
     # ------------------------------------------------------------------ publishing
     def _pub(self, topic, payload, retain=False, qos=0):
@@ -267,6 +280,10 @@ class Bridge(threading.Thread):
                                       "device": dev, "availability": avail, "state_topic": f"{self.base}/stream/{bid}/listeners",
                                       "json_attributes_topic": f"{self.base}/stream/{bid}/attributes", "state_class": "measurement",
                                       "icon": "mdi:access-point-network", "expire_after": 120}))
+        for bid, v in (lst.get("screens") or {}).items():      # what each TV shows
+            o = f"{oid(bid)}_now"
+            out.append((o, "sensor", {"name": f"{v['label']} on now", "unique_id": f"{self.node_id}_{o}", "object_id": f"{self.node_id}_{o}",
+                                      "device": dev, "availability": avail, "state_topic": f"{self.base}/screen/{bid}/now", "icon": "mdi:television-play"}))
         sys_ = [("design", "Design", "mdi:sitemap", None), ("design_state", "DSP state", "mdi:check-network", None),
                 ("ptp_state", "PTP state", "mdi:clock-check", None), ("ptp_offset_ns", "PTP offset", "mdi:timer-sand", "ns"),
                 ("registry_nodes", "NMOS nodes", "mdi:lan", None)]
@@ -312,6 +329,7 @@ class Bridge(threading.Thread):
         for st in lst.get("voices") or ([lst["voice"]] if lst.get("voice") else []):   # 0.14: one per room's satellite
             self.publish_voice(st)
         self.publish_rooms(lst)
+        self.publish_screens(lst["screens"])
         self._last_meter, self._last_sys, self._last_stream = {}, {}, {}
         self.publish_meters(lst["meter_values"])
         self.publish_system(lst["system"], force=True)
@@ -385,6 +403,10 @@ class Bridge(threading.Thread):
                 self._pub(f"{self.base}/stream/{bid}/listeners", st, retain=True)
                 self._pub(f"{self.base}/stream/{bid}/attributes", attrs, retain=True)
 
+    def publish_screens(self, screens):
+        for bid, v in screens.items():
+            self._pub(f"{self.base}/screen/{bid}/now", v["on"] or "unknown", retain=True)
+
     def _events(self, q):
         """Bus events -> state topics; meters at 1 Hz; system every 10 s; discovery when the design changes."""
         last_m = last_s = last_st = 0
@@ -407,6 +429,8 @@ class Bridge(threading.Thread):
                         self.publish_voice(ev)
                     elif ev["type"] == "design":
                         self.publish_all()
+                    elif ev["type"] == "screen":
+                        self.publish_screens(self.ctl.screens.listing())
                 now = time.time()
                 if now - last_m >= 1.0:
                     last_m = now

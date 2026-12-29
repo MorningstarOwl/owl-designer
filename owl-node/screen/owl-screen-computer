@@ -1,0 +1,21 @@
+#!/bin/bash
+# One computer's screen (Sunshine) on this machine's TV, with Moonlight. The Screen block starts it as owl-screen-computer@<this>:
+#   owl-screen-computer address:lines:pictures-a-second:Mb/s:app       e.g. 192.0.2.10:1080:60:20:Desktop
+# Pair the two once, in Moonlight's own window on this machine.
+IFS=: read -r address lines fps mbps app <<<"$1"
+[[ "$address" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$ && "$lines" =~ ^(720|1080|1440|2160)$ && "$fps" =~ ^(30|60)$ && "$mbps" =~ ^[0-9]{1,3}$ &&
+   "$app" =~ ^[A-Za-z0-9][A-Za-z0-9\ ._+\(\)-]{0,39}$ ]] || { echo "not a source: $1"; exit 2; }
+export SDL_AUDIODRIVER=pulseaudio                   # into $PULSE_SINK, the Screen block's sound output
+size="--$lines"; [ "$lines" = 2160 ] && size=--4K
+# off or restarting: keep waiting
+until timeout 2 bash -c '</dev/tcp/"$1"/47989' - "$address" 2>/dev/null; do sleep 5; done
+# HEVC in hardware: what a Raspberry Pi 5 can decode without its processor
+exec 3< <(exec moonlight-qt stream "$size" --fps "$fps" --bitrate $((10#$mbps * 1000)) --video-codec HEVC --video-decoder hardware \
+    --display-mode fullscreen --audio-config stereo --no-mute-on-focus-loss --keep-awake "$address" "$app" 2>&1)
+viewer=$!
+# when the computer drops the stream, Moonlight stays open with a message; end it, and the service connects again
+while IFS= read -r line <&3; do
+    printf '%s\n' "$line"
+    case "$line" in *"Connection terminated"*) kill "$viewer"; break ;; esac
+done
+exit 1

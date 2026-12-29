@@ -1,0 +1,16 @@
+[Unit]
+Description=The phone that another screen shows, on this machine's TV too (%I)
+# Started and stopped by the design's Screen block (owlnode/dsp/screen.py), so not enabled at boot.
+After=pipewire-pulse.service owl-screen-sound.service
+Wants=owl-screen-sound.service
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/owl-screen/env
+ExecStartPre=/bin/sh -c 'until [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do sleep 2; done'
+ExecStart=/usr/bin/python3 -u %h/.local/share/owl-screen/phone.py --watch %I
+Restart=always
+RestartSec=1
+TimeoutStartSec=infinity
+TimeoutStopSec=6
+CPUAffinity=2 3

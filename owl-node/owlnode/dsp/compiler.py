@@ -26,12 +26,16 @@ Cross-host rules (a block or device port lives on one host; the hub and every ds
                                        already carrying the hub, else a free one) + a link from the receiver's node in
                                        the satellite's share
   satellite A output -> satellite B  = A's sender -> B's receiver patch, with the links on both sides in their shares
+  Computer output -> Screen input    = no patch: the Screen's own process is told where the computer is and opens it
+                                       (screen.py) when that source has the TV
   NMOS sender/receiver ports         = patches, as before (video wires are always patches, unicast senders aimed)
 Never a transport choice for the user. Pure function of (design, inventory, block types, previous allocation): no
 side effects."""
+import json
 import os
+from urllib.parse import urlsplit
 
-from . import blocks as B
+from . import blocks as B, screen as V
 
 NO_WIRE = object()
 # the hub's original voice satellite listens here (voice.PRIMARY_PORT); a Voice assistant block on this port is the one
@@ -67,6 +71,8 @@ class Desired:
         self.voices = {}             # Voice assistant blocks (engine voice): block id -> {block, label, port, mic, reply, mic_wire, reply_wire}
         self.voice = None            # the one of them on VOICE_PRIMARY_PORT (the hub's original satellite), or None
         self.voice_wires = {}        # wire id -> the hub node it names (the assistant's listen source / reply target)
+        self.screens = {}            # Screen blocks: block id -> the address of the machine they run on (tv.py listens there)
+        self.picture_wires = []      # wires from a Computer block to a Screen block: nothing to link or patch
         self.rtsp_video = {}         # RTSP blocks with video: block id -> {url, path, latency_ms, codec, label} (MediaMTX)
         self.raw_patches = {}        # receiver id -> {block, path, label, latency_ms, wire}: IS-05 patch with our own SDP
         self.rx_latency = {}         # owl AES67 receiver id -> playout latency (ms) the design sets (else the node's own)
@@ -188,6 +194,12 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
     sat_hosts = set(getattr(inv, "sats", {}) or {})
     blocks = {}
     # ---- processing blocks
+    def addr(host):
+        """The address another machine reaches this one at."""
+        if host in (None, hub):
+            return getattr(inv.cfg, "ip", None) or ""
+        return urlsplit(getattr(inv.sats.get(host), "url", None) or "").hostname or ""
+
     for b in design.get("blocks") or []:
         bid = b.get("id")
         if not bid or not B.ID_RE.match(bid):
@@ -214,6 +226,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.errors.append(f"block {bid}: a {bt.label} runs on the hub only (its output can be wired to any room)")
             continue
         ctx = bt.ctx(bid, b.get("label"), b.get("params"))
+        if bt.engine == "screen":
+            ctx.params["sources"] = json.dumps(V.wired(design, types, bid, addr))      # whatever a design says here, only its wires count
         nm = bt.node_map(ctx)
         if bt.engine == "voice":
             if host != hub:
@@ -271,6 +285,11 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                               "nyx": (ctx.params.get("nyx") or "").strip() or None,
                               "params": dict(ctx.params)}
             continue
+        if bt.engine == "computer":
+            # a computer elsewhere that sends its picture when a Screen asks: nothing runs here for it
+            if not ctx.params["address"]:
+                d.warnings.append(f"block {bid} ({ctx.label}): no address yet, so no screen can show it")
+            continue
         if bt.engine == "phone":
             if host != hub:
                 d.errors.append(f"block {bid}: a Nyx phone runs on the hub only (its output can be wired to any room)")
@@ -322,8 +341,21 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.block_nodes[bid] = bt.node_names(ctx)
             d.block_outputs[bid] = []
             continue
+        if bt.engine == "screen":
+            other = next((o for o, b_ in blocks.items() if o != bid and b_["type"].engine == "screen" and b_["host"] == host), None)
+            if other:
+                d.errors.append(f"block {bid} ({ctx.label}): {host} already has a Screen block, {other}")
+                continue
+            d.screens[bid] = addr(host)
+        if bt.engine in B.LISTENERS:
+            port = int(ctx.params["port"])
+            clash = next((o for o, b_ in blocks.items() if o != bid and b_["type"].engine in B.LISTENERS and b_["host"] == host
+                          and int(b_["ctx"].params["port"]) == port), None)
+            if clash:
+                d.errors.append(f"block {bid} ({ctx.label}): port {port} on {host} is already the port of {blocks[clash]['type'].label} {clash}")
+                continue
         if host == hub:
-            if bt.engine == "pipewire":
+            if bt.engine in B.NODE_ENGINES:
                 d.procs[bid] = bt.render_conf(ctx)
                 d.controls += bt.controls(ctx)
                 for l in bt.internal(ctx):
@@ -332,7 +364,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
         elif host in sat_hosts:
             sh = d.share(host, dname)
             sh["blocks"][bid] = {"type": bt.type, "label": ctx.label, "params": ctx.params}
-            if bt.engine == "pipewire":
+            if bt.engine in B.NODE_ENGINES:
                 sh["procs"][bid] = bt.render_conf(ctx)
                 sh["controls"] += [list(c) for c in bt.controls(ctx)]
                 for l in bt.internal(ctx):
@@ -373,6 +405,10 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                     return None
                 return {"kind": "pw", "node": dv["node"], "monitor": False, "ports": None, "media": "audio", "channels": port["channels"],
                         "device": dv["label"], "host": bk["host"], "block": None}
+            if bk["type"].engine == "computer":
+                return {"kind": "picture", "block": bid, "media": "video", "host": hub, "label": bk["ctx"].label}
+            if bk["type"].engine == "screen" and port.get("media") == "video":
+                return {"kind": "picture" if role == "from" else "screen", "screen": True, "block": bid, "port": pid, "media": "video", "host": bk["host"], "label": bk["ctx"].label}
             if bk["type"].engine == "voice":
                 return {"kind": "voice", "port": pid, "block": bid, "media": "audio", "channels": port["channels"], "host": hub}
             if bk["type"].engine == "rtsp":
@@ -430,6 +466,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
 
     hub_rx_pool = {r["id"]: r for r in inv.hub_receivers}
     used_rx = set()
+    screen_inputs, bk_screen = set(), types.get("screen")
     sap_sdp = {}                 # "sap:<stream>" -> {sdp, label}: receivers patched with an announced SDP, no NMOS sender
 
     def set_patch(rid, sender_id, wid):
@@ -737,6 +774,27 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.warnings.append(f"wire {wid}: {src.get('device') or src['node']} is a {sc}-channel mic but {bk['ctx'].label}'s "
                               f"Mic channels is {dc}: set it to {sc}")
         try:
+            if src["kind"] == "picture" or dst["kind"] == "screen":
+                if dst["kind"] != "screen":
+                    raise CompileError([f"wire {wid}: {src['label']}'s picture goes into a Screen block"])
+                if src["kind"] not in ("picture", "rtsp_video"):
+                    raise CompileError([f"wire {wid}: {dst['label']}'s picture inputs take computers, cameras and other screens"])
+                if src.get("screen"):
+                    if src["block"] == dst["block"]:
+                        raise CompileError([f"wire {wid}: {dst['label']} cannot show itself"])
+                    if any(str(w_.get("to")).startswith(src["block"] + "|in") and blocks.get(parse_ep(w_.get("from"))[0], {}).get("type") is bk_screen
+                           for w_ in design.get("wires") or [] if isinstance(w_, dict)):
+                        raise CompileError([f"wire {wid}: {src['label']} shows another screen itself; wire {dst['label']} to that one"])
+                if src["kind"] == "rtsp_video" and src["block"] not in d.rtsp_video:
+                    d.warnings.append(f"wire {wid}: {src['label']} has no RTSP URL yet, so {dst['label']} cannot show it")
+                if (dst["block"], dst["port"]) in screen_inputs:
+                    raise CompileError([f"wire {wid}: input {dst['port'][2:]} of {dst['label']} already has another source"])
+                screen_inputs.add((dst["block"], dst["port"]))
+                if dst["host"] != hub:
+                    d.wire_hosts.setdefault(wid, []).append(dst["host"])
+                d.wire_impl[wid] = [f"{dst['host']} opens {src['label']} itself while {dst['label']} shows it"]
+                d.picture_wires.append(wid)
+                continue
             if src["kind"] == "rtsp_video":
                 if dst["kind"] != "nmos_rx" or dst["media"] != "video":
                     raise CompileError([f"wire {wid}: a camera's video goes to a video receiver (an SRT receiver of a node)"])

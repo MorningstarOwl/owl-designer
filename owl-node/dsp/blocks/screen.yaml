@@ -1,0 +1,44 @@
+# Screen: what this machine's HDMI output shows (engine screen; runs on the hub or on any node).
+#
+# The programs are services on the machine itself, put there by owl-node/screen/install.sh; this block starts and stops them
+# (owlnode/dsp/screen.py). A picture wire makes a source a choice here; the picture itself goes straight from the source to this machine.
+# Every program plays its sound into one null sink on the machine, and `out` is that sink's monitor. The sound of a phone is the exception: it
+# comes in through the room's Phone cast block, which goes on when the phone is locked.
+type: screen
+label: Screen
+group: Interface
+description: Decides what the TV on this machine's HDMI shows, from the pictures wired into it and what people cast. Its outputs are the sound and the picture of what is on.
+engine: screen
+inputs:
+  - {id: in1, label: source 1, media: video}
+  - {id: in2, label: source 2, media: video}
+  - {id: in3, label: source 3, media: video}
+  - {id: in4, label: source 4, media: video}
+  - {id: in5, label: source 5, media: video}
+  - {id: in6, label: source 6, media: video}
+outputs:
+  - {id: out, label: sound, channels: 2}
+  - {id: picture, label: picture, media: video}       # into another Screen: that TV shows what this one shows
+params:
+  # choices() in screen.py turns in1..in6 into the names of what is wired there. "Media Machine": designs from before there were picture wires
+  show: {label: Show, type: select, options: ["Automatic", in1, in2, in3, in4, in5, in6, "Jellyfin", "Phone", "Nothing", "Media Machine"], default: "Automatic",
+         help: "Automatic: the resting picture, and whatever is cast here for as long as it lasts. A single source: that one only."}
+  rest: {label: When nothing plays, type: select, options: [in1, in2, in3, in4, in5, in6, "Nothing", "Media Machine"], default: in1,
+         help: "What Automatic shows the rest of the time. Nothing = the machine's own desktop."}
+  phones: {label: Phones may cast their screen here, type: bool, default: true}
+  jellyfin: {label: Jellyfin may cast films here, type: bool, default: true}
+  popup: {label: Pop-up camera, type: select, options: ["Nothing", in1, in2, in3, in4, in5, in6], default: "Nothing",
+          help: "One of the wired cameras. It appears in a corner over whatever is on, without sound, when Show the pop-up is pressed: a doorbell's automation in Home Assistant can do that."}
+  popup_s: {label: Pop-up stays (s), type: int, default: 20, min: 3, max: 300, step: 1}
+  tv: {label: TV in Home Assistant, type: text, default: "", pattern: 'media_player\.[a-z0-9_]{1,80}', pattern_help: "a media player's entity id, like media_player.living_room_tv",
+       help: "Its entity id. With it, casting here turns the TV on and picks its input."}
+  tv_input: {label: TV input, type: text, default: "", pattern: '[^\x00-\x1f]{1,60}', pattern_help: "one line of text", help: "The input this machine is on, by the name in the TV's list of sources in Home Assistant."}
+  tv_on: {label: Turn the TV on when something is cast here, type: bool, default: true, help: "Needs the TV's entity id above."}
+  sink: {label: Sound sink, type: text, default: "screen", pattern: '[a-z0-9-]{1,30}', pattern_help: "small letters, digits and - only",
+         help: "The null sink on this machine that the installer was given (--sink)."}
+  sources: {label: Wired sources, type: text, internal: true, default: ""}
+restart_on: [show, rest, phones, jellyfin, popup, popup_s, sources]
+triggers:
+  - {id: popup_now, label: Show the pop-up}
+nodes:
+  out: {node: "${p.sink}", dir: out, monitor: true}

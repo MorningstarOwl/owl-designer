@@ -15,7 +15,7 @@ Everything that changes a value goes through Controls.set(): the designer (HTTP/
 fans each change out to every subscriber (WebSocket sessions, the MQTT bridge)."""
 import json, queue, threading, time, urllib.request
 
-from . import blocks as B
+from . import blocks as B, screen as V
 from .deploy import DeployError, log
 
 FADE_STEP_S = 0.01          # 10 ms steps: a step is a line to the long-lived pw-cli (pw.PwCtl), so smooth is cheap
@@ -68,6 +68,7 @@ class Controls:
         self.health = None                 # health.Health, set by the server (hub mode)
         self.sounds = None                 # sounds.Library and sounds.Player, set by the server (hub mode)
         self.player = None
+        self.screens = None                # tv.Screens, set by the server (hub mode)
         self._cache = None
         dep.on_change = self._on_deployer_change
 
@@ -142,6 +143,9 @@ class Controls:
                     for k in ("min", "max", "step", "unit", "options", "help"):
                         if k in spec:
                             c[k] = spec[k]
+                    if bt.engine == "screen" and c["type"] == "select":     # people choose a wired source by its name
+                        c["names"] = dict(V.choices(d, self.types, b, pid))
+                        c["options"], c["value"] = list(c["names"].values()), c["names"][c["value"]]
                     if c["type"] == "number" and "unit" not in c and pid.endswith("_db"):
                         c["unit"] = "dB"
                     by_key[key] = c
@@ -219,7 +223,8 @@ class Controls:
             b = next((x for x in (self.dep.design or {}).get("blocks", []) if x["id"] == c["block"]), None)
             bt = self.types.get(c.get("block_type"))
             if b is not None and bt:
-                return dict(c, value=bt.coerce(b.get("params")).get(c["param"]))
+                v = bt.coerce(b.get("params")).get(c["param"])
+                return dict(c, value=c["names"].get(v, v) if "names" in c else v)
         elif c["kind"] == "preset" and c["type"] == "select":
             return dict(c, value=self.last_preset)
         elif c["kind"] == "voice" and self._voice_of(c) is not None:
@@ -297,6 +302,7 @@ class Controls:
                 "meters": list(c["meters"].values()), "meter_values": self.meter_values(),
                 "presets": d.get("presets") or [], "panels": d.get("panels") or [], "aliases": c["aliases"],
                 "system": self.system_values(), "last_preset": self.last_preset, "streams": self.streams(),
+                "screens": self.screens.listing() if self.screens else {},
                 "voice": self.voice.status() if self.voice is not None else None,
                 "voices": [v.status() for v in self.satellites()]}
 
@@ -307,6 +313,7 @@ class Controls:
     def coerce(self, c, value):
         bt = self.types.get(c.get("block_type"))
         if bt and c.get("param"):
+            value = next((k for k, n in (c.get("names") or {}).items() if n == value), value)
             return bt.coerce({c["param"]: value})[c["param"]]
         return value
 
@@ -320,6 +327,8 @@ class Controls:
             return self.recall(value, source=source)
         if c["kind"] == "meter":
             raise DeployError(f"{c['name']} is a meter (read-only)")
+        if c["kind"] == "trigger" and c["block_type"] == "screen":
+            return dict(self.dep.popup(c["block"]), key=c["key"], name=c["name"])
         if c["kind"] == "trigger":
             if not self.player:
                 raise DeployError("no sound player on this hub")
@@ -364,6 +373,8 @@ class Controls:
                 f.start()
                 return {"ok": True, "key": c["key"], "name": c["name"], "value": value, "fading": True, "fade_s": fade_s}
         r = self.dep.set_param(c["block"], c["param"], value, source=source)
+        if self.screens and c["block_type"] == "screen" and c["param"] == "show" and value not in (V.AUTO, V.NOTHING):
+            self.screens.wake(c["block"])
         return dict(r, key=c["key"], name=c["name"], value=self.resolve(c["key"])["value"])
 
     def get(self, ref):
@@ -410,7 +421,7 @@ class Controls:
             c = self.resolve(k)
             if not c or c["kind"] != "param":
                 raise DeployError(f"no control {k!r}")
-            vals[c["key"]] = c["value"]
+            vals[c["key"]] = self.coerce(c, c["value"])
         for k, v in (values or {}).items():
             c = self.resolve(k)
             if not c or c["kind"] != "param":

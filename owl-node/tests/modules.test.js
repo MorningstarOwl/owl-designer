@@ -55,6 +55,13 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
     assert.strictEqual(typeof app.App, "function");
     const lib = await import(pathToFileURL(path.join(tmp, "designer/lib.js")).href);
     assert.strictEqual(lib.OwlCards, globalThis.OwlCards);
+    // a Screen block's choices are the names of what is wired in, the same here as on the hub (tests/test_screen.py)
+    const model = await import(pathToFileURL(path.join(tmp, "designer/model.js")).href);
+    const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/screen-choices.json"), "utf8"));
+    const types = { computer: { label: "Computer", engine: "computer" }, rtsp: { label: "RTSP", engine: "rtsp" }, screen: { engine: "screen", defaults: { show: "Automatic", rest: "in1", phones: true, jellyfin: true, popup: "Nothing" },
+      inputs: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `in${n}` })) } };
+    for (const [bid, want] of Object.entries(fx.choices)) for (const [param, list] of Object.entries(want))
+      assert.deepStrictEqual(model.screenChoices(fx.design, types, fx.design.blocks.find((b) => b.id === bid), param), list, `${bid}.${param}`);
     console.log(`ok: ${files.length} modules`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -1,0 +1,27 @@
+# Phone cast: what a phone plays, sent to this node over the network (engine cast; runs on the hub or on any node).
+#
+# Place it on the machine whose speakers should play: the phone connects straight to that machine, and the sound joins the
+# design there like any other source. Wire `out` where the room's music goes, before the ducker, so announcements and Nyx
+# lower it too. The node announces itself on the network (_owl-cast._tcp) under the block's `room`, which is the name Phone
+# Nyx shows behind her Cast button.
+#
+# owlnode/dsp/cast_audio.py has the protocol. A phone must hold the same key as /etc/owl-node/cast.key on this machine
+# (one line of 64 hex characters, readable by the engine's user only):
+#   umask 077; openssl rand -hex 32 > /etc/owl-node/cast.key
+# Without that file the block runs and plays silence, and refuses every phone.
+type: cast
+label: Phone cast
+group: Sources
+description: Plays what a phone sends from Phone Nyx's Cast button. Put it on the machine with the speakers and wire it in beside the room's music.
+engine: cast
+inputs: []
+outputs:
+  - {id: out, label: out, channels: 2}
+params:
+  room: {label: Name on the phone, type: text, default: "", pattern: "[^\\x00-\\x1f\\x7f]{1,40}", pattern_help: "at most 40 characters",
+         help: "What the phone's Cast list calls this place, e.g. Living room. Empty = the block's label."}
+  port: {label: Port, type: int, default: 10720, min: 1024, max: 65535,
+         help: "TCP port the phone connects to. Phones find it by themselves; two cast blocks on one machine need two ports."}
+restart_on: [room, port]
+nodes:
+  out: {node: "owl-${id}-out", dir: out}
