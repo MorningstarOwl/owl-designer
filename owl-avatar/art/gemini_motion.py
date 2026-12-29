@@ -50,7 +50,7 @@ WEARS = {       # what got lost on the way in the first tries
                 "scarf and the fur-trimmed hood.",
 }
 
-SHOT = ("Single continuous shot, no cuts, locked camera, no zoom, flat plain dark slate-blue studio backdrop that never "
+SHOT = ("The video starts exactly on the first picture and ends exactly on the second. Single continuous shot, no cuts, locked camera, no zoom, flat plain dark slate-blue studio backdrop that never "
         "changes. 2D anime animation, clean line art, of the same young adult woman. ")
 END = (" The long white lock of hair always covers the eye on the picture's left completely: only one eye is ever seen. Her arms "
        "stay whole and joined to her shoulders in every frame. Her clothes, hair colours and jewellery never change. Her feet do not move. Her hair and earring follow the motion "
@@ -78,8 +78,8 @@ MOVES = {
     "happy": ("stand", "stand", 3, "A quick burst of joy: her shoulders go up and she clasps both hands under her chin, "
               "eyes squeezed shut in a beaming closed-lip smile, then she settles back. She ends exactly as she began." + SHUT),
     "oops": ("stand", "stand", 3, "A cute little 'oops': her shoulders go up a little and she tilts her head with an embarrassed "
-             "closed-lip smile, a light blush, looks aside and back at the viewer, then settles. Both arms hang at her sides "
-             "the whole time; only her shoulders, head and face move. She ends exactly as she began." + SHUT),
+             "closed-lip smile, a light blush, looks aside and back at the viewer, then settles. Both arms stay as they are in "
+             "the first picture the whole time; only her shoulders, head and face move. She ends exactly as she began." + SHUT),
 }
 PUT = {     # what she does with what the scene has in her hands, on the way to the viewer
     "coffee": "She lowers the mug out of the frame's centre, and it is gone from her hands by the end.",
@@ -129,7 +129,7 @@ def jobs():
     for n, sc in turn_scenes().items():
         what = (f"She stops what she is doing and turns to the viewer: in the first second she looks up at the viewer with a "
                 f"happy, surprised little look, puts away whatever is in her hands with one quick natural motion, and stands "
-                f"relaxed with her arms at her sides, smiling with closed lips; then she stays so. {PUT.get(n, '')}")
+                f"exactly as in the second picture, arms and all, smiling with closed lips; then she stays so. {PUT.get(n, '')}")
         out[f"turn-{n}"] = ("video", [F.pick_of(sc.loop[0][0]), still(set_of(sc), "stand")], SHOT + what + SHUT + END, 3,
                             os.path.join(VIDEO, f"turn-{n}.mp4"))
     return {n: j for n, j in out.items() if n not in REFUSED}
