@@ -39,7 +39,7 @@ EDITS = {
     "half": "Mid-blink: both eyelids half lowered. Eyebrows and mouth unchanged." + FACE,
     "talk1": "She is speaking: mouth slightly open in a small relaxed shape, a hint of upper teeth." + FACE,
     "talk2": "She is speaking an 'ah': mouth open, medium size, friendly." + FACE,
-    "talk3": "She is speaking an 'oo': lips in a small round open shape." + FACE,
+    "talk3": "She is speaking softly: her lips just parted, a small relaxed opening in the middle of her mouth, not puckered, not a kiss, cheeks exactly as they are." + FACE,
     "talk4": "She is speaking an 'ee': mouth wide in a smiling shape with teeth just visible." + FACE,
 }
 JEWELS = {

@@ -123,8 +123,9 @@ out) and marks its manifest `"cutout": true`. Cross-fades between pictures are a
 last picture and with the next, mixed), and the hair warp (`soft.bend`) moves her transparency with her.
 
 **Animated scenes (2026-12-22).** Each scene can play as video: generated clips (`~/Desktop/Avatar-images/nyx-video`:
-`final/` her colour, `alpha/` her matte, both kept untouched) become frames for both Nyxes with
-`~/genai/venv/bin/python art/clip_frames.py` (needs numpy and Pillow). It lays each scene's clips onto that scene's own
+`final/`, kept untouched) become frames for both Nyxes with
+`~/genai/venv/bin/python art/clip_frames.py` (needs numpy, scipy and Pillow). It cuts her out of the flat backdrop (since
+2026-12-28 as `motion_frames.py` does; the older mattes left her dark jeans half see-through) and lays each scene's clips onto that scene's own
 picture (its loop's first frame fitted to the loop's first still by the overlap of her silhouettes), so she doesn't
 change size or jump when a clip takes over from a still, and the effects stay where they were drawn for. Parliament's
 frames are that fit cut to its waist-up view, at 12 fps (about 7 ms a frame on the hub); the phone's are 24 fps in its
@@ -135,11 +136,11 @@ to the clip's own. The weather and her other effects are still drawn live over t
 its pictures. `tools/clips-to-parliament.sh` copies the frames to parliament's `~/.local/share/owl-avatar/clips` (outside
 this folder: `install.sh --to` replaces it) and restarts her; `OWL_AVATAR_CLIPS=0` in the settings turns them off.
 
-**Her conversation moves (art made 2026-12-28, for the phone; the app does not play them yet).** `art/gemini_motion.py` makes, for each of
+**Her conversation moves (art made 2026-12-28, for the phone, which plays them since nyx-personal 0.24.0).** `art/gemini_motion.py` makes, for each of
 her six outfits, the videos of starting to listen, listening, starting to think, thinking, thinking for longer, talking (the body; her mouth is laid on
-it live), happy and oops, and one turn to the viewer out of each scene. Every move starts and ends in the outfit's standing, listening or
+it live), happy and oops, and one turn to the viewer out of each scene. Since then also standing about (`idle`) for every outfit and a second way of talking for the everyday one. Every move starts and ends in the outfit's standing, listening or
 thinking picture, so they join; the way back is the same frames backwards. `art/motion_frames.py` cuts her out, lays each video on its own pictures again
-(they come back up to 2 % smaller) and writes the frames; it says so when a video did not start from its picture. Google's filter
+(they come back up to 2 % smaller) and writes the frames; it also finds where in each the move begins and ends, and her head while she talks. It says so when a video did not start from its picture. Google's filter
 refused three (thinking in the nightgown, twice, and the turn out of her sleep): `REFUSED` says what stands in for them. Videos, frames and the
 costs are in `~/Desktop/Avatar-images/animation`, outside git.
 

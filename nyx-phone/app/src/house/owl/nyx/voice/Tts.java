@@ -527,6 +527,7 @@ public final class Tts {
                 track.flush();
                 track.release();
                 speaking = false;
+                sounding = null;
                 utterances++;
                 last = said;
                 if (l != null) l.onDone(said.stopped);
@@ -536,6 +537,14 @@ public final class Tts {
     }
 
     /** Tells her face what can be heard of her as she speaks, whenever that changes. */
+    private static volatile Sounding sounding;
+
+    /** How loud she is right now, 0..1, or -1 when she isn't speaking. */
+    public static float loudness() {
+        Sounding s = sounding;
+        return s == null ? -1 : s.loud(SystemClock.elapsedRealtime());
+    }
+
     private static final class Ear {
         final Sounding heard = new Sounding(PLAY_RATE);
         private final AudioTrack track;
@@ -545,6 +554,7 @@ public final class Tts {
         Ear(AudioTrack track, Listener l) {
             this.track = track;
             this.l = l;
+            sounding = heard;
         }
 
         void look(boolean more) {
@@ -623,6 +633,7 @@ public final class Tts {
                 track.flush();
                 track.release();
                 speaking = false;
+                sounding = null;
                 utterances++;
                 last = said;
                 if (l != null) l.onDone(said.stopped);

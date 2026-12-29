@@ -113,6 +113,27 @@ cheek (the other outfits have the face without the hand). `owl-avatar/art/faces.
 mouth from clean pictures made for it. Parliament's Nyx is as she was.
 `tests/face.sh` plays whole turns on the computer; `tools/nyx face turn` shows a slow answer on her face, without sound or brain.
 
+Since 0.24.0 she does all this in moves, if the phone has them: she turns to you out of her scene (a second, not the four of
+the wake clip), leans in to listen, puts a finger to her chin to think (another way of thinking after six seconds), talks
+with her hands, is happy, or "oops"; and she gets into and out of her scenes by the same turns. `face/Moves.java` finds the way
+from one to the next (every move starts and ends standing; a pose is left by its way in, backwards) and says which frames come
+next, so they are decoded in time; where one clip can't lead to the next she is dissolved, 0.15 s. Her mouth is drawn over the
+talking move and follows how loud she is (`Tts.loudness`). Clips are drawn in step with the screen.
+The frames are made by owl-avatar's `art/gemini_motion.py` and `art/motion_frames.py`, and are in neither git nor the APK:
+`tools/nyx moves push` sends them (about 500 MB) to `files/clips/moves`, found when the app next starts. Without them, or
+with `files/face.json` `{"moves": false}`, her face is as in 0.23.0.
+Since 0.25.0 she also stirs now and then while she just stands there (not by night), and has a second way of talking in her everyday clothes.
+
+**Her gothic look (0.26.0).** The emote menu ("Gothic look", "Colorful look"), her voice ("switch to your gothic look", "go goth", "change your look":
+`brain/Looks`, the same words as on the phone you carry) or `tools/nyx face look goth|nyx|other` change it, with the sparkles; it is kept. To the face it is one
+more outfit, `art-full/full-body-goth`, worn for everything: standing, listening, thinking and talking in moves of her own (`moves/goth/`), without hearts and
+dots. The other outfits are the colorful one's.
+The set is built by owl-avatar's `art/goth_set.py` from one full-length picture and the faces of the small gothic Nyx.
+Since 0.27.0 she has ten scenes of her own in it (coffee in the morning, reading, wine in the evening, tarot cards, writing with a quill, her black cat, slow music,
+an umbrella when it rains, a long coat when it snows, a lace fan when it is hot) and a bed: `scenes.py`'s `GOTH`. They are clips only, with no stills:
+`tools/nyx clips push` sends the scenes, `tools/nyx moves push` her turns out of them. Without them she stands and stirs, and by night stands with her eyes shut, dimmed.
+Any filmed scene now goes on to its action, or ends, where its loop comes round, and no standing picture flashes up as one begins or ends.
+
 ## Building needs
 
 Android SDK build-tools 35.0.0 and platform android-35 in `~/Android/Sdk`, and a JDK 17+ (`~/.local/jdk/jdk-21*` on

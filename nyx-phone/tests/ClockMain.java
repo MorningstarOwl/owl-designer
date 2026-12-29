@@ -14,6 +14,7 @@ public final class ClockMain {
     }
 
     public static void main(String[] args) {
+        looks();
         ClockMode c = new ClockMode();
         c.rotate(true);
         ok(c.show() == Show.OFF, "off to begin with");
@@ -261,6 +262,24 @@ public final class ClockMain {
         java.util.List<house.owl.nyx.brain.Move> ms = house.owl.nyx.brain.Rules.parse(s);
         String got = ms.size() == 1 && ms.get(0).tool.equals("clock_mode") ? String.valueOf(ms.get(0).args.get("on")) : null;
         ok(java.util.Objects.equals(got, want), "\"" + s + "\" clock mode " + want + ", got " + ms);
+    }
+
+    /** Which look is asked for, or null: nothing about her looks. */
+    private static void wear(String s, String want) {
+        java.util.List<house.owl.nyx.brain.Move> ms = house.owl.nyx.brain.Rules.parse(s);
+        String got = ms.size() == 1 && ms.get(0).tool.equals("wear") ? ms.get(0).str("look") : null;
+        ok(java.util.Objects.equals(got, want), "\"" + s + "\" look " + want + ", got " + ms);
+    }
+
+    private static void looks() {
+        for (String s : new String[]{"Switch to your gothic look", "Go goth.", "Show me goth Nyx", "Wear your black outfit", "Can you change to your goth look?"})
+            wear(s, "goth");
+        wear("Switch to goth mode", "goth");
+        wear("Switch back to your colorful look", "nyx");
+        wear("Go back to your normal look please", "nyx");
+        wear("Change your look", "other");
+        wear("Wear something else", "other");
+        for (String s : new String[]{"Look at this", "How do I look?", "Turn the lights pink", "Show me the black dress", "Turn on dark mode", "Go to normal mode", "What's gothic architecture?", "Turn it to black"}) wear(s, null);
     }
 
     private static void next(String now, int minute, int days, String want, String what) {

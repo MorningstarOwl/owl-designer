@@ -22,10 +22,15 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 
+import house.owl.nyx.face.Lips;
+import house.owl.nyx.face.Moves;
+import house.owl.nyx.voice.Tts;
+
 /**
  * Nyx from the shoulders up, in the look you picked (assets/faces, made by art/). She blinks, moves her mouth while she talks, and thinks
  * with her whole self: a new pose every second and a half, a little sway, and small doodles that float up. When the answer comes she
- * has a short "got it!" first.
+ * has a short "got it!" first. With her moves (Film) she is animated: she tilts her head to listen, thinks with a hand at her chin,
+ * and stirs now and then while she waits; without them, or when you want less movement, these are still pictures.
  */
 final class Face extends View {
     enum Mood { LISTEN, THINK, TALK, REST, HAPPY }
@@ -33,7 +38,7 @@ final class Face extends View {
     static final String NYX = "nyx", GOTH = "goth";
     /** The pictures' own size. */
     private static final float SIDE = 560;
-    private static final long POSE = 1600, EASE = 260, IDEA = 650;
+    private static final long POSE = 1600, EASE = 260, IDEA = 650, GOT = 1700, FADE = 160;
     private static final int[] MOUTH = {1, 2, 3, 0, 4, 2, 1, 0};
     private static final String[] POSES = {"chin", "hum", "ooh", "puff", "dream"};
 
@@ -50,6 +55,7 @@ final class Face extends View {
     private long poseAt;
     private int first;
     private boolean got;
+    private final Lips lips = new Lips(random);
 
     Face(Context c) {
         super(c);
@@ -75,6 +81,8 @@ final class Face extends View {
         // only after a real think that came to something; a quick answer needs no fanfare
         ideaUntil = got && mood == Mood.THINK && m == Mood.TALK && now - since > 1200 ? now + IDEA : 0;
         got = false;
+        if (film != null) ideaUntil = 0;                             // (she had it before she spoke: see got())
+        if (m == Mood.TALK) lips.now(now / 1000.0);
         if (m == Mood.THINK) first = random.nextInt(POSES.length);
         mood = m;
         since = now;
@@ -84,6 +92,12 @@ final class Face extends View {
     /** Her thinking came to an answer, not to an apology. */
     void got() {
         got = true;
+        // animated, she shows it at once, while her voice is still working out how to say it
+        if (film != null && mood == Mood.THINK && ideaUntil == 0) {
+            long now = SystemClock.uptimeMillis();
+            if (now - since > 1200) ideaUntil = now + GOT;
+            invalidate();
+        }
     }
 
     /** All of her thinking, to look at. */
@@ -93,6 +107,10 @@ final class Face extends View {
         set(Mood.THINK);
         postDelayed(() -> {
             got();
+            if (film != null) {                                      // nothing is heard, so no talking
+                postDelayed(() -> set(was), GOT);
+                return;
+            }
             set(Mood.TALK);
             postDelayed(() -> set(was == Mood.TALK ? Mood.REST : was), IDEA + 900);
         }, POSE * (POSES.length + 1));
@@ -101,6 +119,7 @@ final class Face extends View {
     @Override
     protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis(), in = now - since;
+        if (animated(c, now, in)) return;
         boolean idea = now < ideaUntil;
         String want = idea ? "idea" : switch (mood) {
             // chin first, for most thoughts are short
@@ -135,13 +154,9 @@ final class Face extends View {
             pic(c, pose, 0, 0, before == null ? 255 : Math.round(255 * Math.min(1, t * 2.4f)));       // quicker than the hop, or her hands look like ghosts
             if (mood == Mood.TALK && !idea) {
                 int m = MOUTH[(int) (in / 105) % MOUTH.length];
-                if (m > 0) part(c, "mouth", "talk" + m);
+                if (m > 0) part(c, "mouth", "talk" + m, 0, 0);
             }
-            if ((pose.equals("rest") || pose.equals("listen")) && now >= blinkAt) {
-                long b = now - blinkAt;
-                if (b > 190) blinkAt = now + 2200 + random.nextInt(3500);
-                else part(c, "eyes", b < 50 || b > 140 ? "half" : "closed");
-            }
+            if (pose.equals("rest") || pose.equals("listen")) blink(c, now);
             earring(c, turn, now);
             c.restore();
             if (posing) doodles(c, now - poseAt, in);
@@ -150,6 +165,117 @@ final class Face extends View {
         }
         c.restore();
         postInvalidateDelayed(posing && !still || t < 1 || swinging() ? 16 : mood == Mood.TALK || now >= blinkAt ? 45 : Math.min(300, Math.max(16, blinkAt - now)));
+    }
+
+    // ------------------------------------------------------------------ her moves
+
+    private Film film;
+    private String tried, on, off;                                    // the frame that shows, and the one it takes over from (null: her still picture)
+    private Bitmap onPic, offPic;
+    private long fadeAt;
+    /** How much of her still picture shows, 0 to 1. */
+    private float veil = 1;
+
+    /** False if there are no moves to show. */
+    private boolean animated(Canvas c, long now, long in) {
+        if (still || getWidth() == 0) return false;
+        String look = look(getContext());
+        if (!look.equals(tried)) {
+            if (film != null) film.close();
+            film = Film.of(getContext(), tried = look, getWidth() < 340, this::postInvalidate);
+            on = off = null;
+            onPic = offPic = null;
+            fadeAt = 0;
+        }
+        if (film == null) return false;
+        double s = now / 1000.0;
+        boolean idea = mood == Mood.THINK && ideaUntil > 0;
+        String id = film.moves.frame(s, switch (mood) {
+            case LISTEN -> Moves.LISTEN;
+            case THINK -> !idea ? Moves.THINK : now < ideaUntil ? Moves.IDEA : Moves.REST;
+            case TALK -> Moves.TALK;
+            case HAPPY -> Moves.HAPPY;
+            case REST -> Moves.REST;
+        }, look);
+        film.soon(s);
+        Bitmap b = id == null ? null : film.get(id);
+        if (id == null || b != null) {                                // else the last one stays until this one has been read
+            if (!Film.part(id).equals(Film.part(on))) {
+                off = on;
+                offPic = onPic;
+                fadeAt = now;
+            }
+            on = id;
+            onPic = b;
+        }
+        float f = Math.min(1, (now - fadeAt) / (float) FADE);
+        c.save();
+        c.scale(getWidth() / SIDE, getWidth() / SIDE);
+        try {
+            // the new one comes over the old one, and only then does what sticks out of the old one go
+            if (f < 1) drawn(c, off, offPic, Math.min(1, 2 - 2 * f), now);
+            else offPic = null;
+            drawn(c, on, onPic, Math.min(1, 2 * f), now);
+            if (mood == Mood.TALK && on != null && film.moves.talking() && f >= .5f) {
+                String m = lips.at(s, Tts.loudness());
+                int[] head = film.moves.head(s);
+                if (m != null) {
+                    pic(c, m, 0, 0, 0);                              // so that it is loaded
+                    JSONArray a = at.getJSONArray("mouth");
+                    Bitmap lips = pics.get(m);
+                    c.save();
+                    c.rotate(film.moves.tilt(s), a.getInt(0) + head[0] + lips.getWidth() / 2f, a.getInt(1) + head[1] + lips.getHeight() / 2f);
+                    part(c, "mouth", m, head[0], head[1]);
+                    c.restore();
+                }
+            }
+            // the gothic Nyx needs none of these: her look says it
+            if (mood == Mood.THINK && !GOTH.equals(look)) {
+                pose = idea ? "idea" : "chin";
+                if (!idea || now < ideaUntil) doodles(c, idea ? now - (ideaUntil - GOT) : in, in);
+            }
+        } catch (Exception e) {
+            Log.w(Journal.TAG, "no picture for " + on, e);
+        }
+        c.restore();
+        if (on != null || f < 1 || id != null || mood == Mood.THINK) postInvalidateOnAnimation();
+        else postInvalidateDelayed(swinging() ? 16 : now >= blinkAt ? 45 : Math.min(200, Math.max(16, blinkAt - now)));
+        return true;
+    }
+
+    private void drawn(Canvas c, String id, Bitmap b, float much, long now) throws Exception {
+        if (id != null) {
+            if (b == null) return;
+            paint.setAlpha(Math.round(255 * much));
+            c.drawBitmap(b, null, new RectF(0, 0, SIDE, SIDE), paint);
+            return;
+        }
+        pose = "rest";
+        before = null;
+        veil = much;
+        try {
+            pic(c, "rest", 0, 0, 255);
+            blink(c, now);
+            earring(c, 0, now);
+        } finally {
+            veil = 1;
+        }
+    }
+
+    private void blink(Canvas c, long now) throws Exception {
+        if (now < blinkAt) return;
+        long b = now - blinkAt;
+        if (b > 190) blinkAt = now + 2200 + random.nextInt(3500);
+        else part(c, "eyes", b < 50 || b > 140 ? "half" : "closed", 0, 0);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (film != null) film.close();
+        film = null;
+        tried = null;
+        onPic = offPic = null;
     }
 
     // ------------------------------------------------------------------ her earring
@@ -209,7 +335,7 @@ final class Face extends View {
                 mesh[n++] = y - (1 - (float) Math.cos(a)) * under;
             }
         }
-        paint.setAlpha(255);
+        paint.setAlpha(Math.round(255 * veil));
         c.drawBitmapMesh(b, GRID, GRID, mesh, 0, null, 0, paint);
     }
 
@@ -299,10 +425,10 @@ final class Face extends View {
 
     // ------------------------------------------------------------------ the pictures
 
-    private void part(Canvas c, String where, String name) throws Exception {
+    private void part(Canvas c, String where, String name, int dx, int dy) throws Exception {
         pic(c, "rest", 0, 0, 0);                                  // so that at.json is this look's
         JSONArray a = at.getJSONArray(where);
-        pic(c, name, a.getInt(0), a.getInt(1), 255);
+        pic(c, name, a.getInt(0) + dx, a.getInt(1) + dy, 255);
     }
 
     private void pic(Canvas c, String name, float x, float y, int alpha) throws Exception {
@@ -323,7 +449,7 @@ final class Face extends View {
             pics.put(name, b);
         }
         if (alpha == 0) return;
-        paint.setAlpha(alpha);
+        paint.setAlpha(Math.round(alpha * veil));
         c.drawBitmap(b, null, new RectF(x, y, x + b.getWidth(), y + b.getHeight()), paint);
     }
 

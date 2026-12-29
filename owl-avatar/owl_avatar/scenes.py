@@ -281,6 +281,30 @@ SLEEP = Scene("sleep", outfit="nightgown", weight=0,
               loop=(("sleep", 3.0), ("sleep-deep", 3.0)),
               wake=(("sleep-wake", 0.6),))
 
+# Her gothic look's own scenes and bed (the phone that stays only; clips only, made by art/gemini_motion.py's GOTH_SCENES).
+# There are no stills of them: without their clips she just stands. Calm effects only: her look has no notes, hearts or sparkles.
+_DAY = ("morning", "midday", "afternoon", "evening")
+
+
+def _goth(name, **k):
+    return Scene("goth-" + name, outfit="goth", loop=(("goth-" + name, 9),), action=() if name == "sleep" else (("goth-" + name, 5),), **k)
+
+
+GOTH = [
+    _goth("coffee", parts=("morning",), every=(9, 15)),
+    _goth("reading", parts=_DAY, every=(12, 20)),
+    _goth("wine", parts=("evening",), every=(12, 20)),
+    _goth("tarot", parts=("afternoon", "evening"), every=(9, 15)),
+    _goth("journal", parts=("morning", "midday", "afternoon"), every=(9, 15)),
+    _goth("cat", parts=_DAY, every=(8, 14)),
+    _goth("music", parts=("midday", "afternoon", "evening"), every=(12, 20)),
+    _goth("rain", parts=_DAY, weather="rain", every=(9, 15), fx=(("rain", (240, 0)),)),
+    _goth("snow", parts=_DAY, weather="snow", every=(9, 15), fx=(("snow", (240, 0)),)),
+    _goth("fan", parts=("midday", "afternoon"), weather="hot", every=(9, 15)),
+    _goth("sleep", weight=0),
+]
+GOTH_EMOTES = (("goth-cat", "Her cat"), ("goth-tarot", "Tarot cards"), ("goth-wine", "Glass of wine"), ("goth-music", "Slow music"))
+
 # The animated scenes (art/clip_frames.py): a scene whose clips a Nyx has plays them in place of its pictures. Its loop
 # clip loops, its action clip is its action, now and then (each forward and back when its ends don't meet), its wake clip
 # its wake reaction, played whole (up to CLIP_WAKE_MAX, then her listening face). A clip's frames are "clip:<scene>:

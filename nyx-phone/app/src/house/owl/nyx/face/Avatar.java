@@ -78,6 +78,7 @@ final class Avatar {
     final Map<String, Scene> byName = new HashMap<>();
     Scene sleep;
     final Map<String, String> placeholders = new HashMap<>();
+    final Moves moves = new Moves();                       // her moves in a conversation, if the phone has them
 
     static Avatar load(AssetManager am) throws IOException, JSONException {
         String text;

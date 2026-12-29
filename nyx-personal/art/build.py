@@ -16,6 +16,8 @@ PICKS = json.load(open(os.path.join(HERE, "picks.json")))
 FACE = {"nyx": (370, 330, 705, 715), "goth": (296, 268, 700, 692)}
 EYES = {"nyx": (520, 400, 705, 590), "goth": (312, 375, 672, 505)}
 MOUTH = {"nyx": (430, 575, 610, 700), "goth": (395, 525, 605, 670)}
+# of that box only the mouth itself, open or shut: with her cheeks or jaw on it, a patch shows as soon as she tilts her head (Film)
+LIPS = {"nyx": (444, 594, 588, 692), "goth": (416, 556, 578, 656)}
 
 
 def key(im):
@@ -125,6 +127,20 @@ def soft(size, box, round_=False):
     return m.filter(ImageFilter.GaussianBlur(6))
 
 
+def lips(im, rest, box):
+    """A mouth in the resting picture's skin colour, and the shape to cut it out by: an oval as large as an open mouth or the closed one."""
+    oval = Image.new("L", im.size, 0)
+    ImageDraw.Draw(oval).ellipse(box, fill=255)
+    x0, y0, x1, y1 = box
+    ImageDraw.Draw(oval).rounded_rectangle((x0, y0, x1, y0 + (y1 - y0) * .45), 14, fill=255)       # the corners of a smile are high up
+    m = np.asarray(oval) > 0
+    ring = m & ~(np.asarray(oval.filter(ImageFilter.MinFilter(15))) > 0)
+    a, b = np.asarray(im.convert("RGB"), np.float32), np.asarray(rest.convert("RGB"), np.float32)
+    calm = ring & (a.min(-1) > 150) & (b.min(-1) > 150)                      # skin in both
+    a = np.clip(a + np.median((b - a)[calm], 0), 0, 255).round().astype(np.uint8)
+    return Image.fromarray(a).convert("RGBA"), oval.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(4))
+
+
 def build(s):
     p = PICKS[s]
     base = load(glob.glob(os.path.join(HOME, "refs", s + "-base.*"))[0])
@@ -163,7 +179,11 @@ def build(s):
             box = (EYES if part == "eyes" else MOUTH)[s]
             b = [round(v * SIDE / 1024) for v in box]
             cut = im.convert("RGBA")
-            cut.putalpha(soft(im.size, box))
+            if part == "mouth":
+                cut, shape = lips(im, rest, LIPS[s])
+                cut.putalpha(shape)
+            else:
+                cut.putalpha(soft(im.size, box))
             cut = cut.resize((SIDE, SIDE), Image.LANCZOS).crop(b)
             cut.save(os.path.join(OUT, s, name + ".webp"), "WEBP", quality=90, alpha_quality=100, method=6)
             at[part] = b[:2]
@@ -214,5 +234,6 @@ def head(s, pic):
     i.save(os.path.join(HERE, f"../app/res/drawable-nodpi/bar_{s}.webp"), "WEBP", quality=90, alpha_quality=95, method=6)
 
 
-for s in sys.argv[1:] or PICKS:
-    build(s)
+if __name__ == "__main__":
+    for s in sys.argv[1:] or PICKS:
+        build(s)

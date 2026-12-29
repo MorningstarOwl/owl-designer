@@ -687,6 +687,16 @@ on her chin first, then hum, "ooh", puffed cheeks and daydream in turn, with doo
 when a model's answer comes after more than 1.2 s, not when it is an error. Tapping her in the app plays it all. With Android's animations off
 she holds still.
 
+**Since 0.25.0 she is animated**, in both looks: she tilts her head to listen, thinks with a hand at her chin (another way when it takes long), shows that
+she has the answer as soon as it is there, while her voice still works out how to say it, talks with small moves in two ways by turns, and looks about
+her now and then while she waits. Her mouth is still a patch, laid where her own (shut) mouth is in each frame and turned with it, and opens by how loud she is (`face/Lips`, shared
+with the bedroom Nyx, as is `face/Moves`, which finds the way from one move to the next). `Film` reads the frames a third of a second ahead. Colorful Nyx keeps
+her dots and sparkles; gothic Nyx does without: her look says it. With less movement asked for, or built without the frames, she is the still pictures above.
+
+`art/moves.py` makes them: `pictures`, `make goth- nyx-` (videos with Gemini, about $0.07 a second; the limit is the one in `owl-avatar/art/gemini_motion.py`), then
+`frames`. They are 640 px, 24 a second, about 78 MB for both, outside git in ~/Desktop/Avatar-images/animation/devices/small; `app/build.sh` puts them in
+the app and says so if it finds none. Test: `app/tests/film-exam.sh goth`, and `nyx`. Not seen on a phone yet.
+
 `art/faces.py make SET NAME...` draws candidates with Gemini (key from GEMINI_API_KEY) into ~/Desktop/Avatar-images/nyx-phone-faces,
 `art/picks.json` says which are used, and `art/build.py` cuts them out. Eyes and mouths are patches on the resting picture, so nothing else moves
 when she blinks or talks. The bedroom Nyx's pictures are no longer in this app.
