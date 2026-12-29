@@ -423,13 +423,15 @@ final class KioskFront implements Site.Front {
         LinearLayout x = new LinearLayout(a);
         x.setOrientation(LinearLayout.VERTICAL);
         x.setPadding(dp(10), dp(8), dp(10), dp(8));
-        String[] names = {"Alarms", "Timers", "Stopwatch", "Clock", "Emotes", "Our conversation", "Kiosk settings", "Leave kiosk mode"};
-        int[] icons = {R.drawable.ui_alarm, R.drawable.ui_timer, R.drawable.ui_history, R.drawable.ui_night, R.drawable.ui_face, R.drawable.ui_text, R.drawable.ui_settings, R.drawable.ui_close};
-        Runnable[] what = {() -> home.alarms("alarms"), () -> home.alarms("timers"), () -> home.alarms("stopwatch"), () -> home.clock(true), home::emotes, home::chat,
+        String other = home.otherLook();                     // her looks belong here, not only at the end of the emotes: that's where they are looked for
+        String[] names = {"Alarms", "Timers", "Stopwatch", "Clock", "Emotes", other, "Our conversation", "Kiosk settings", "Leave kiosk mode"};
+        int[] icons = {R.drawable.ui_alarm, R.drawable.ui_timer, R.drawable.ui_history, R.drawable.ui_night, R.drawable.ui_face, R.drawable.ui_look, R.drawable.ui_text, R.drawable.ui_settings, R.drawable.ui_close};
+        Runnable[] what = {() -> home.alarms("alarms"), () -> home.alarms("timers"), () -> home.alarms("stopwatch"), () -> home.clock(true), home::emotes, home::changeLook, home::chat,
                 () -> a.startActivity(new android.content.Intent(a, StayActivity.class)), () -> Stay.leave(a)};
         LinearLayout row = null;
-        for (int n = 0; n < names.length; n++) {
-            if (n % 2 == 0) {
+        for (int n = 0, at = 0; n < names.length; n++) {
+            if (names[n] == null) continue;
+            if (at++ % 2 == 0) {
                 row = new LinearLayout(a);
                 x.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -437,7 +439,7 @@ final class KioskFront implements Site.Front {
             LinearLayout b = new LinearLayout(a);
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setPadding(dp(12), 0, dp(6), 0);
-            b.setMinimumHeight(dp(landscape ? 54 : 64));
+            b.setMinimumHeight(dp(!landscape ? 64 : other == null ? 54 : 44));
             GradientDrawable g = Skin.box(a, TILE, 0, 16);
             b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFC6DE), g, g));
             ImageView i = new ImageView(a);
