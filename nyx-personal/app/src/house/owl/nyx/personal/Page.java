@@ -86,8 +86,26 @@ abstract class Page extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        onUserInteraction();
         if (stale()) recreate();
         else draw();
+    }
+
+    /** A page left open at the bedside would shine all night. */
+    private static final long IDLE_MS = 180_000;
+    private final Runnable leave = this::finish;
+
+    @Override
+    public void onUserInteraction() {
+        View v = getWindow().getDecorView();
+        v.removeCallbacks(leave);
+        if (Stay.on(this)) v.postDelayed(leave, IDLE_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        getWindow().getDecorView().removeCallbacks(leave);
     }
 
     private boolean stale() {
@@ -312,14 +330,20 @@ abstract class Page extends Activity {
         list.addView(two, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** Flirty or sweet, with an example of what is chosen. */
+    /** Her styles, with an example of what is chosen. */
     void styles() {
         Style.Choice is = Manner.now(this);
         String today = Manner.today(this), always = Manner.always(this);
-        if (today != null) row(R.drawable.ui_face, today.equals(Style.SWEET) ? "Sweet, just for today" : "Flirty, just for today", "You asked for that. It ends at midnight.", "End now", true, () -> manner(() -> Manner.today(this, null)));
-        choice("Flirty", "Warm and playful, with a little teasing", always.equals(Style.FLIRTY), () -> manner(() -> Manner.always(this, Style.FLIRTY)));
-        choice("Sweet", "Sunny and gentle, like a kind friend", always.equals(Style.SWEET), () -> manner(() -> Manner.always(this, Style.SWEET)));
+        if (today != null) row(R.drawable.ui_face, Style.title(today) + ", just for today", "You asked for that. It ends at midnight.", "End now", true, () -> manner(() -> Manner.today(this, null)));
+        for (String set : Manner.styles(this)) choice(Style.title(set), switch (set) {
+            case Style.MINE -> "Openly flirty and devoted, or whatever you write";
+            case Style.SWEET -> "Sunny and gentle, like a kind friend";
+            case Style.EXECUTIVE -> Stay.on(this) ? "Precise and careful. She asks before anything big" : "Precise, composed and brief";
+            default -> "Warm and playful, with a little teasing";
+        }, always.equals(set), () -> manner(() -> Manner.always(this, set)));
         String line = Style.sample(is);
+        if (is.mine()) row(R.drawable.ui_text, "Write her personality yourself", is.prompt() == null ? "Now: the one she comes with. Tap to read or change it" : "Now: your own words", null, false, this::prompt);
+        if (line == null) return;
         TextView t = k.text(this, "“" + line + "”", 17, k.ink(), false);
         t.setPadding(dp(16), dp(12), dp(16), dp(12));
         t.setBackground(Skin.box(this, k.card(), k.line(), 16));
@@ -327,8 +351,33 @@ abstract class Page extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(8);
         list.addView(t, p);
-        if (Health.voice(this)) row(R.drawable.ui_wave, "Hear it", null, null, false, () -> Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
-        }));
+        house.owl.nyx.voice.Conductor room = Stay.on(this) ? house.owl.nyx.voice.Conductor.get() : null;       // the kiosk's voice is hers all the time: Voice would put it to sleep
+        if (Health.voice(this)) row(R.drawable.ui_wave, "Hear it", null, null, false, () -> {
+            if (room != null) room.announce(line);
+            else Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
+            });
+        });
+    }
+
+    /** Her whole personality, in your words. */
+    private void prompt() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        String is = Manner.now(this).prompt();
+        e.setText(is == null ? Style.MINE_FIRST : is);
+        e.setHint("Who she is to you and how she talks");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(Style.PROMPT)});
+        e.setMinLines(8);
+        e.setMaxLines(14);
+        e.setGravity(Gravity.TOP);
+        android.widget.FrameLayout in = new android.widget.FrameLayout(this);
+        in.setPadding(dp(20), dp(8), dp(20), 0);
+        in.addView(e);
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Her personality").setView(in)
+                .setPositiveButton("Save", (x, w) -> manner(() -> Manner.prompt(this, e.getText().toString()))).setNegativeButton("Cancel", null)
+                .setNeutralButton("Start again", null).create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> e.setText(Style.MINE_FIRST));       // only saved with Save
     }
 
     void yours() {
@@ -339,7 +388,7 @@ abstract class Page extends Activity {
     /** What she said before would pull her back into the old tone. */
     void manner(Runnable r) {
         r.run();
-        Hermes.forget();
+        Manner.forget(this);
         draw();
     }
 

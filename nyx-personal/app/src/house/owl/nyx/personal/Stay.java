@@ -1,5 +1,7 @@
 package house.owl.nyx.personal;
 
+import house.owl.nyx.brain.Move;
+import house.owl.nyx.brain.Style;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -456,5 +458,28 @@ public final class Stay {
         } catch (IOException | JSONException e) {
             Journal.put(c, "failed", "tool", "kiosk room", "error", e.getClass().getSimpleName());
         }
+    }
+
+    // ------------------------------------------------------------------ how she talks (Manner), for the kiosk's classes
+
+    public static String tone(Context c, boolean calm) {
+        return Style.forHermes(Manner.now(c), calm);
+    }
+
+    public static String persona(Context c) {
+        return Style.forPhone(Manner.now(c), false);
+    }
+
+    public static String manner(Context c) {
+        String set = Manner.now(c).set();
+        return set.equals(Style.SWEET) || set.equals(Style.EXECUTIVE) ? set : "";
+    }
+
+    public static int length(Context c) {
+        return Manner.length(c);
+    }
+
+    public static String restyle(Context c, Move m) {
+        return Manner.done(c, m);
     }
 }

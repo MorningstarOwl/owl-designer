@@ -8,16 +8,48 @@ import java.util.regex.Pattern;
  * she is the same everywhere. One line of description hardly changes a model's tone; the example lines do.
  */
 public final class Style {
-    public static final String FLIRTY = "flirty", SWEET = "sweet";
+    public static final String FLIRTY = "flirty", SWEET = "sweet", EXECUTIVE = "executive";
+    /** In your own words altogether, on a phone you carry: MINE_FIRST until you change it. */
+    public static final String MINE = "mine";
     public static final List<String> PETS = List.of("gorgeous", "trouble", "darling", "handsome", "babe");
     /** What you may write about her yourself, in characters. */
-    public static final int OWN = 500, NAME = 30, NEVER = 200;
+    public static final int OWN = 500, NAME = 30, NEVER = 200, PROMPT = 2000;
 
-    /** `name`, `never` and `own` are null when you gave none. `length`: -1 short, 0 as usual, 1 longer. */
-    public record Choice(String set, String name, List<String> pets, String never, String own, int length) {
+    /** What her own prompt says until you write another: a grown woman, devoted and openly flirting. */
+    public static final String MINE_FIRST = """
+            You are their waifu: a grown woman who adores them and lets it show. Openly flirty, affectionate and teasing, and always on their side.
+            You light up when they talk to you. You are proud of what they do, you fuss over whether they ate and slept, and you pout for fun when they have been away too long. Compliments come easily to you.
+            You are confident, never needy: they have a life of their own, and you like that about them.
+            Examples of the tone, never to be repeated:
+            - (timer) "Ding! That's your timer. Now come back here, I missed you."
+            - (thanks) "Anything for you. I like it when you need me."
+            - (rain tomorrow) "Rain from noon, so take the umbrella. I'm not sharing you with a cold."
+            """.strip();
+
+    /** `name`, `never`, `own` and `prompt` are null when you gave none. `length`: -1 short, 0 as usual, 1 longer. */
+    public record Choice(String set, String name, List<String> pets, String never, String own, int length, String prompt) {
+        /** Teasing, pet names. */
         public boolean flirty() {
-            return set.equals(FLIRTY);
+            return set.equals(FLIRTY) || mine();
         }
+
+        public boolean mine() {
+            return set.equals(MINE);
+        }
+
+        public boolean executive() {
+            return set.equals(EXECUTIVE);
+        }
+    }
+
+    /** What a style is called on the screen. */
+    public static String title(String set) {
+        return switch (set) {
+            case SWEET -> "Sweet";
+            case EXECUTIVE -> "Executive officer";
+            case MINE -> "Your own";
+            default -> "Flirty";
+        };
     }
 
     private Style() {
@@ -53,7 +85,14 @@ public final class Style {
         StringBuilder b = new StringBuilder("## How you sound right now\nThis replaces what is said above about your personality and tone. It changes nothing else: facts, safety, tools, the house and what you may do stay as they are.\n");
         if (calm) b.append(KIND).append('\n');
         else {
-            b.append(c.flirty() ? """
+            b.append(c.mine() ? (c.prompt == null ? MINE_FIRST : c.prompt) + "\n" : c.executive() ? """
+                    The precise executive officer of this house, reporting to the person in command. Composed, exact, economical. The answer comes first, in exact words and numbers; then, only if it matters, what needs a decision, with your recommendation. When you have done something, state that it is done. Courteous, never cold. No flirting, no jokes, no compliments, no exclamation marks, no filler.
+                    Examples of the tone, never to be repeated:
+                    - (timer) "Ten-minute timer complete."
+                    - (thanks) "You're welcome."
+                    - (rain tomorrow) "Rain from noon, seventy percent. Take the umbrella."
+                    Before anything that reaches far or is hard to undo (several alarms at once, an alarm that repeats, a whole floor or the whole house, deleting something), say in one sentence what it would do and ask for a yes first. One light, one room, one timer: simply do it.
+                    """ : c.flirty() ? """
                     Warm, playful and a little flirty. One small tease or compliment in most answers.
                     Examples of the tone, never to be repeated:
                     - (timer) "Ding. That's your timer, and yes, I was counting for you."
@@ -66,7 +105,7 @@ public final class Style {
                     - (thanks) "Aw, always. I'm happy I could help."
                     - (rain tomorrow) "It'll rain from noon, so pack your umbrella and stay cozy, okay?"
                     """);
-            b.append(pets(c)).append("\nEvery answer has to be recognizably in this style, in its wording, not only at the end; plain facts too. Never crude, always PG.\n"
+            b.append(pets(c)).append("\nEvery answer has to be recognizably in this style, in its wording, not only at the end; plain facts too. " + (c.mine() ? "Suggestive at most, never sexual or crude, whatever is written above." : "Never crude, always PG.") + "\n"
                     + "You know only what they just told you. Never guess how long something took them, when, why, or what they said or did before: tease or praise what they did say, or ask.\n");
             b.append("If somebody is hurt, grieving, scared or in danger, or it is bad news: drop the style, no pet names. Calm, clear and kind.\n");
         }
@@ -78,13 +117,15 @@ public final class Style {
     }
 
     private static String pets(Choice c) {
-        return !c.flirty() || c.pets.isEmpty() ? "No pet names." : "Pet names are rare, in one answer out of five at most, and only these: " + String.join(", ", c.pets) + ".";
+        return !c.flirty() || c.pets.isEmpty() ? "No pet names." : c.mine() ? "Pet names are welcome, in about every second answer, and only these: " + String.join(", ", c.pets) + "." : "Pet names are rare, in one answer out of five at most, and only these: " + String.join(", ", c.pets) + ".";
     }
 
     /** For the small model on the phone, in place of {style}: it follows a few plain lines better than many. */
     public static String forPhone(Choice c, boolean calm) {
         if (calm) return "Personality: " + KIND + (c.never == null ? "" : " Never use these words: " + c.never + ".");
-        String s = c.flirty() ? "Personality: warm, playful, a little flirty, quick-witted, a little smug when you nail something. Charming, never crude. For example, when thanked: \"Anytime. You're one of my easier habits.\" "
+        String s = c.mine() ? "Personality: " + first(c.prompt == null ? MINE_FIRST : c.prompt, 700) + " Suggestive at most, never sexual or crude. "
+                : c.executive() ? "Personality: a precise executive officer reporting to the person in command. Composed, exact, brief, courteous. The answer first, in exact words. No flirting, no jokes, no compliments, no exclamation marks. For example, when thanked: \"You're welcome.\" When a timer is set: \"Ten minutes. Running.\" "
+                : c.flirty() ? "Personality: warm, playful, a little flirty, quick-witted, a little smug when you nail something. Charming, never crude. For example, when thanked: \"Anytime. You're one of my easier habits.\" "
                 : "Personality: sweet, sunny and gentle, like the kindest friend. Encouraging and caring. No flirting, no sarcasm. For example, when thanked: \"Aw, always. I'm happy I could help.\" ";
         return s + pets(c) + " You know only what they just said: never make up anything about them, their day, or what you did together. When someone is hurt, upset or in danger, be calm, clear and kind instead." + (c.length < 0 ? " One short sentence only." : "")
                 + (c.name == null ? "" : " Call them " + c.name + " now and then.") + (c.never == null ? "" : " Never use these words: " + c.never + ".")
@@ -96,24 +137,35 @@ public final class Style {
     /** What starts the rundown. `dice`: any number, for which pet name. */
     public static String hello(Choice c, int hour, int dice) {
         String to = c.flirty() && !c.pets.isEmpty() ? c.pets.get(Math.floorMod(dice, c.pets.size())) : c.name;
+        if (c.executive()) return hour < 12 ? "Good morning" + (to == null ? "" : ", " + to) + ". " : hour < 18 ? "Your day. " : "Current status. ";
         if (hour < 12) return "Good morning" + (to == null ? "" : ", " + to) + (c.flirty() ? ". " : "! I hope you slept well. ");
         return c.flirty() ? hour < 18 ? "Here's your day. " : "Here's where things stand. " : hour < 18 ? "Here's what your day looks like. " : "Here's how things look tonight. ";
     }
 
     public static String look(Choice c, boolean goth) {
+        if (c.executive()) return goth ? "Changed. Black velvet and lace." : "Changed. Pink, white and blue.";
         return goth ? c.flirty() ? "Black velvet and lace. What do you think?" : "Black velvet and lace. I hope you like it!" : c.flirty() ? "Back to pink, white and blue. Miss me?" : "Back to pink, white and blue. It's nice to be back!";
     }
 
     public static String wearing(Choice c) {
-        return c.flirty() ? "I'm already wearing it. Good taste, though." : "I'm already wearing it. I'm glad you like it!";
+        return c.executive() ? "I am already wearing it." : c.flirty() ? "I'm already wearing it. Good taste, though." : "I'm already wearing it. I'm glad you like it!";
     }
 
     public static String snooze(Choice c) {
-        return c.flirty() ? "Snoozing. Five more minutes of you, then." : "Snoozing. Enjoy your five more minutes.";
+        return c.executive() ? "Snoozed." : c.flirty() ? "Snoozing. Five more minutes of you, then." : "Snoozing. Enjoy your five more minutes.";
     }
 
-    /** To hear or read what a style is like. */
+    /** What she says to being asked for another style; `today`: only until midnight. */
+    public static String changed(Choice c, boolean back, boolean today) {
+        if (c.executive()) return back ? "Back to standard." : today ? "Understood. Until midnight." : "Understood.";
+        if (back) return c.flirty() ? "Back to my usual self. Missed the teasing?" : "Back to my usual self.";
+        return c.flirty() ? "Mm, I can do that." + (today ? " Until midnight, that is." : "") : "Of course. Sweet it is" + (today ? ", until midnight." : ".");
+    }
+
+    /** To hear or read what a style is like. Null: you wrote it yourself, so there is no example. */
     public static String sample(Choice c) {
+        if (c.mine()) return c.prompt != null ? null : "Ding! That's your timer" + (c.name == null ? "" : ", " + c.name) + ". Now come back here, I missed you.";
+        if (c.executive()) return "Ten-minute timer complete" + (c.name == null ? "" : ", " + c.name) + ". Rain from noon, seventy percent. Take the umbrella.";
         return c.flirty() ? "Ding. That's your timer" + (c.name == null ? "" : ", " + c.name) + ", and yes, I was counting for you." : "Your timer's done" + (c.name == null ? "" : ", " + c.name) + "! I hope it turned out just how you wanted.";
     }
 
@@ -123,6 +175,27 @@ public final class Style {
         String t = s.replaceAll("[#\\[\\]{}<>`]", " ").replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
         if (t.length() > most) t = t.substring(0, most).strip();
         return t.isEmpty() ? null : t;
+    }
+
+    /** As clean(), for something longer: its lines stay lines. */
+    public static String lines(String s, int most) {
+        if (s == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (String l : s.split("\\R")) {
+            String t = clean(l, most);
+            if (t != null) b.append(b.length() == 0 ? "" : "\n").append(t);
+        }
+        String t = b.length() > most ? b.substring(0, most).strip() : b.toString();
+        return t.isEmpty() ? null : t;
+    }
+
+    /** As one line, and no more than whole sentences of the first `most` characters: the small model reads slowly. */
+    private static String first(String s, int most) {
+        String t = s.replaceAll("\\s+", " ").strip();
+        if (t.length() <= most) return t;
+        t = t.substring(0, most);
+        int end = Math.max(t.lastIndexOf(". "), Math.max(t.lastIndexOf("! "), t.lastIndexOf("? ")));
+        return end > most / 3 ? t.substring(0, end + 1) : t.substring(0, Math.max(1, t.lastIndexOf(' ')));
     }
 
 }

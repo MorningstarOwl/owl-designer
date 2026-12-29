@@ -1,7 +1,7 @@
 be sweet today	style sweet
-be more serious	style sweet
+be more serious	style executive
 be a little nicer to me	style sweet
-Always be more serious.	style sweet always
+Always be more serious.	style executive always
 from now on be sweet	style sweet always
 be sweet from now on	style sweet always
 stop flirting	style sweet
@@ -24,3 +24,13 @@ no more flirting	style sweet
 open your personality settings	settings manner
 open personality settings	settings manner
 open your look settings	settings look
+be professional	style executive
+be more professional	style executive
+be an executive officer	style executive
+Always be professional.	style executive always
+switch to executive mode	style executive
+switch to professional mode	style executive
+switch to sweet mode	style sweet
+go to flirty mode	style flirty
+use your sweet personality	style sweet
+be less professional	style back

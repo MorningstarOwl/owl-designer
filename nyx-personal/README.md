@@ -155,6 +155,22 @@ also took "I just made myself a cup of tea" for "play music", which now needs a 
 its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. Its owner
 tried it the same evening and found it good.
 
+### 0.28.0: it counts in kiosk mode, the executive officer, your own words
+
+Until 0.27.1 the kiosk never read this setting: its lines, its small model and its questions to Hermes had one flirty tone written into them. Now they
+ask `Site` (`tone`, `persona`, `manner`), which reads `Manner`: a system message to Hermes with each question, the "Personality" part of
+`nyx-phone/app/brain/prompt.txt`, and `pool.sweet` / `pool.executive` in `lines.json`. No line has a pet name in it any more. Each phone keeps its own choice;
+in the kiosk it is in the owl's menu, or by voice ("always be sweet", "be professional today").
+- **Executive officer:** precise and brief. In the kiosk she asks first (`Confirm.java`) before cancelling several alarms, switching off one that repeats, or
+  switching off a floor or the house, never for one light or room, and listens for the yes by herself. Anything else said means no.
+- **Your own**, only on a phone you carry and the default there: her whole personality as text you can edit, up to 2,000 characters. Two rules stay: never
+  sexual, and no style at all when somebody is hurt or grieving.
+- **News in the kiosk:** it waited 20 seconds for the first word and said two sentences. Now 45 seconds and six, with a word every fifteen seconds.
+
+`hermes/SOUL.md` has no tone of its own any more: install it together with this version, not before. Tests: `app/tests/style-exam.sh` (131) and `style.tsv` (36);
+on a virtual phone, 2026-12-29, with a pretend Hermes: what is sent in each style, asking first, bad news, slow news, a restart. **Not tried:** her voice, and
+listening for the yes, which need a real phone.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).

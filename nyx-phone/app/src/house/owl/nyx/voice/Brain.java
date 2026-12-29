@@ -51,7 +51,8 @@ public final class Brain {
     private final Context ctx;
     private final File files;
     private final String key;
-    private final String persona;
+    private final String written;                       // her prompt as it is in the file
+    private volatile String persona;                   // with how she talks now (Site.persona)
     /** The tools the model may call (Phase 4: assets/brain/tools.json, a pushed files/brain/tools.json wins), or null. */
     private final JSONArray tools;
     private volatile Process proc;
@@ -72,7 +73,8 @@ public final class Brain {
         byte[] r = new byte[24];
         new SecureRandom().nextBytes(r);
         key = Base64.encodeToString(r, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        persona = readPersona();
+        written = readPersona();
+        persona = styled();
         tools = readTools();
     }
 
@@ -204,6 +206,30 @@ public final class Brain {
             }
         } catch (IOException ignored) {
         }
+    }
+
+    /** The written prompt, its "Personality" part replaced by how she talks now. What she loves stays hers in every style. */
+    private String styled() {
+        return styled(written, house.owl.nyx.Site.persona(ctx));
+    }
+
+    static String styled(String written, String now) {
+        int a = written.indexOf("Personality:"), b = a < 0 ? -1 : written.indexOf("\n\n", a);
+        if (now == null || b < 0) return written;
+        int loves = written.indexOf("You love ", a);
+        return written.substring(0, a) + now + (loves < 0 || loves > b ? "" : " " + written.substring(loves, b)) + written.substring(b);
+    }
+
+    /** How she talks has changed: what was said is forgotten, and the new prompt is read in now, not at the next question. */
+    public void restyle() {
+        forget();
+        String now = styled();
+        if (now.equals(persona)) return;
+        persona = now;
+        if (!"ready".equals(state)) return;
+        Thread t = new Thread(this::warm, "nyx-brain-restyle");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** Reads the persona once more so its prefix sits in the KV cache before the first real question. */

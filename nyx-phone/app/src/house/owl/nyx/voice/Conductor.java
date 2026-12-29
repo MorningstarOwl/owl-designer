@@ -436,8 +436,12 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                 return;
             }
             finish(respond(text, turn, endToText));
+            if (asks) worker.execute(() -> listen("ask", 1, -1));      // "Shall I?" wants an answer without her name
         });
     }
+
+    /** What she said last was a question that she needs answered. */
+    private boolean asks;
 
     /**
      * On the worker, with what was heard: her mind answers aloud (Phase 4). Returns the turn's log line with the
@@ -457,6 +461,8 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                 stage("says", chunk);
             }
         });
+        // the executive officer asks only what needs an answer; the others end on a question for fun, and that must not open the microphone
+        asks = (rep.asks || house.owl.nyx.Site.careful(ctx) && rep.text.strip().endsWith("?")) && (rep.said == null || !rep.said.stopped);
         if (rep.said == null && !rep.text.isEmpty()) stage("says", rep.text);   // no voice: the words at least
         stage("capdone", "");
         long firstSound = rep.said != null && rep.said.firstSoundMs >= 0 ? endToText + rep.said.firstSoundMs : -1;

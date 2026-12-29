@@ -88,12 +88,13 @@ public final class OptionsActivity extends Page {
     private void manner() {
         Style.Choice is = Manner.now(this);
         String always = Manner.always(this);
+        boolean kiosk = Stay.on(this);
         head("Her style");
         styles();
-        say("When you're hurt or sad, or the news is bad, she drops all of it and is simply kind. Texts and emails she writes for you are never in her style.");
+        say("When you're hurt or sad, or the news is bad, she drops all of it and is simply kind." + (kiosk ? "" : " Texts and emails she writes for you are never in her style."));
         head("What she calls you");
         yours();
-        if (always.equals(Style.FLIRTY) || is.flirty()) for (String pet : Style.PETS) {
+        if (always.equals(Style.FLIRTY) || always.equals(Style.MINE) || is.flirty()) for (String pet : Style.PETS) {
             boolean on = is.pets().contains(pet);
             flip(Character.toUpperCase(pet.charAt(0)) + pet.substring(1), pet.equals(Style.PETS.get(0)) ? "Pet names, now and then. With all of them off she uses none." : null, on, () -> manner(() -> Manner.pet(this, pet, !on)));
         }
@@ -106,8 +107,8 @@ public final class OptionsActivity extends Page {
         }
         head("In your own words");
         row(R.drawable.ui_text, "Anything else about how she talks", is.own() == null ? "For example: talk like a pirate on Fridays" : is.own(), null, false, () -> write("How should she talk?", "own", "For example: talk like a pirate on Fridays", Style.OWN, true));
-        say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to the model you picked, and to Hermes if it goes that way.");
-        next("Her look", LOOK);
+        say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to " + (kiosk ? "Hermes." : "the model you picked, and to Hermes if it goes that way."));
+        if (!kiosk) next("Her look", LOOK);
     }
 
     // ------------------------------------------------------------------ how she looks, how it reads

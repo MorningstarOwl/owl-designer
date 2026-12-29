@@ -5,6 +5,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import house.owl.nyx.Json;
+import house.owl.nyx.Site;
 import house.owl.nyx.voice.Brain;
 import house.owl.nyx.voice.SpeechStream;
 import house.owl.nyx.voice.Tts;
@@ -31,7 +32,26 @@ public final class Mind {
     static final long STILL_AFTER_MS = 4500;
     /** Answering by default, with no word from the big brain this long, she says "one sec". */
     static final long HOLD_AFTER_MS = 3000;
+    static final long AGAIN_AFTER_MS = 15_000;
     private static final java.util.regex.Pattern JOKE = java.util.regex.Pattern.compile("\\b(?:joke|jokes|riddle|pun|knock knock)\\b");
+
+    /** Asked for the news, two sentences are a headline and a half. */
+    private static final java.util.regex.Pattern NEWS = java.util.regex.Pattern.compile("\\b(?:news|headlines?|briefing|brief me|rundown|report|recap|catch me up|fill me in|going on in the world)\\b");
+    static final int NEWS_SENTENCES = 6;
+    /** How long a "Shall I?" of hers stays open. */
+    static final long ASKED_MS = 60_000;
+
+    /** How much she may say to this: her usual two sentences, what you chose in the settings, or more for the news. */
+    static int sentences(String heard, int length) {
+        String t = heard.toLowerCase(Locale.US);
+        if (NEWS.matcher(t).find()) return length < 0 ? 3 : NEWS_SENTENCES;
+        int n = length < 0 ? 1 : length > 0 ? 5 : MAX_SENTENCES;
+        return JOKE.matcher(t).find() ? Math.max(n, MAX_SENTENCES) + 1 : n;
+    }
+
+    private int sentences(String heard) {
+        return sentences(heard, Site.length(ctx));
+    }
 
     private static volatile Mind instance;
     private final Context ctx;
@@ -58,11 +78,15 @@ public final class Mind {
         /** The big brain answering by default (not a question routed to it): no "let me ask my big brain", and the
          *  local model answers if it can't be reached. */
         boolean chat;
+        /** She asked "Shall I?" and waits for a yes or no. */
+        public boolean asks;
         public List<Move> moves = new ArrayList<>();
         public List<String> facts = new ArrayList<>();
         public Brain.Turn turn;
         public Tts.Said said;
         public BigBrain.Result big;
+        /** You said yes to it. */
+        boolean confirmed;
 
         public String json() {
             StringBuilder b = new StringBuilder();
@@ -156,11 +180,18 @@ public final class Mind {
         return p != null && p.matcher(heard.toLowerCase(Locale.US)).find();
     }
 
+    /** What she asked about and hasn't done yet, and the words that asked for it. */
+    private List<Move> asked;
+    private String askedFor;
+    private long askedAt;
+
     /** The rules, then her memory: a question about something she was told ("how do I take my coffee?"). */
     List<Move> byRules(String heard, Memory mem) {
+        String t = Rules.clean(heard);
+        Move how = Rules.clockMode(t) != null ? null : Site.restyle(heard);         // "be yourself" brings her back from the clock
+        if (how != null) return new ArrayList<>(List.of(how));
         List<Move> ms = Rules.parse(heard);
         if (!ms.isEmpty()) return ms;
-        String t = Rules.clean(heard);
         boolean question = heard.trim().endsWith("?") || t.matches("^(?:what|when|where|who|which|how|do|does|did|is|are|was|tell me)\\b.*");
         if (question && t.matches(".*\\b(?:my|i|i'm|me|mine)\\b.*")) {
             List<String> kw = Memory.keywords(t);
@@ -222,6 +253,24 @@ public final class Mind {
             Reply done = speak(toAlarm, heard, l, r);
             mem.turn(heard, done.text, done.route);
             return done;
+        }
+        List<Move> open = asked;
+        asked = null;
+        if (open != null && SystemClock.elapsedRealtime() - askedAt < ASKED_MS) {
+            Boolean yes = Confirm.answer(Rules.clean(heard));
+            if (yes != null) {
+                Reply done;
+                if (yes) {
+                    r.moves = open;
+                    r.confirmed = true;
+                    done = act(askedFor, l, r);
+                } else {
+                    r.route = "reflex";
+                    done = speak(Lines.get(ctx).pick("confirm_no"), heard, l, r);
+                }
+                mem.turn(heard, done.text, done.route);
+                return done;
+            }                                         // anything else is a new request, and nothing was done
         }
         r.moves = byRules(heard, mem);
         BigBrain bb = BigBrain.get(ctx);
@@ -312,6 +361,16 @@ public final class Mind {
         }
         if (m0.tool.equals("ask_big_brain")) return big(heard, m0, l, r);
         if (!r.route.startsWith("model")) r.route = m0.by.equals("memory") ? "memory" : "reflex";
+        if (Site.careful(ctx) && !r.confirmed) for (Move m : r.moves) {
+            String q = hands.ask(m, heard);
+            if (q == null) continue;
+            asked = r.moves;
+            askedFor = heard;
+            askedAt = SystemClock.elapsedRealtime();
+            r.asks = true;
+            r.facts.add("asked first: " + m.tool);
+            return speak(q, heard, l, r);
+        }
         StringBuilder say = new StringBuilder();
         for (Move m : r.moves) {
             Hands.Done d = hands.run(m, heard);
@@ -348,22 +407,12 @@ public final class Mind {
             return speak(lines.pick("big_offline"), heard, l, r);
         }
         String context = context(heard);
-        SpeechStream s = new SpeechStream(r.thought ? MAX_SENTENCES : MAX_SENTENCES + 1);  // her "let me think" + two of its sentences
+        SpeechStream s = new SpeechStream(sentences(heard) + (r.thought ? 0 : 1));  // her "let me think", then its answer
         if (!r.thought) s.add(lines.pick("big_thinking") + " ");
         // a long wait (Hermes looking something up) gets a second line, never in the middle of its answer
         java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
         Object gate = new Object();
-        Thread still = new Thread(() -> {
-            SystemClock.sleep(STILL_AFTER_MS);
-            synchronized (gate) {
-                if (!heardBack.get() && !s.ended()) {
-                    s.allow(1);
-                    s.add(lines.pick("big_still") + " ");
-                }
-            }
-        }, "nyx-big-still");
-        still.setDaemon(true);
-        still.start();
+        waiting(s, gate, heardBack, "big_still", STILL_AFTER_MS);
         Thread ask = new Thread(() -> {
             try {
                 r.big = bb.ask(question, m.why, context, piece -> {
@@ -412,20 +461,10 @@ public final class Mind {
         BigBrain bb = BigBrain.get(ctx);
         Lines lines = Lines.get(ctx);
         String context = context(heard);
-        SpeechStream s = new SpeechStream(JOKE.matcher(heard.toLowerCase(Locale.US)).find() ? MAX_SENTENCES + 1 : MAX_SENTENCES);
+        SpeechStream s = new SpeechStream(sentences(heard));
         java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
         Object gate = new Object();
-        Thread hold = new Thread(() -> {
-            SystemClock.sleep(HOLD_AFTER_MS);
-            synchronized (gate) {
-                if (!heardBack.get() && !s.ended()) {
-                    s.allow(1);
-                    s.add(lines.pick("chat_hold") + " ");
-                }
-            }
-        }, "nyx-chat-hold");
-        hold.setDaemon(true);
-        hold.start();
+        waiting(s, gate, heardBack, "chat_hold", HOLD_AFTER_MS);
         Thread ask = new Thread(() -> {
             try {
                 r.big = bb.ask(heard, m.why, context, piece -> {
@@ -480,6 +519,26 @@ public final class Mind {
         return r;
     }
 
+    /** While Hermes looks something up she says so once, and again every fifteen seconds: silence sounds like a fault. */
+    private void waiting(SpeechStream s, Object gate, java.util.concurrent.atomic.AtomicBoolean heardBack, String first, long after) {
+        Thread t = new Thread(() -> {
+            String pool = first;
+            long wait = after;
+            while (true) {
+                SystemClock.sleep(wait);
+                synchronized (gate) {
+                    if (heardBack.get() || s.ended()) return;
+                    s.allow(1);
+                    s.add(Lines.get(ctx).pick(pool) + " ");
+                }
+                pool = "big_still";
+                wait = AGAIN_AFTER_MS;
+            }
+        }, "nyx-waiting");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** What goes with a question to Hermes: the last two exchanges here, and anything she remembers about it. */
     String context(String heard) {
         StringBuilder b = new StringBuilder();
@@ -524,7 +583,7 @@ public final class Mind {
         }
         if (r.moves.isEmpty()) r.route = "local";
         // a joke's setup and punchline can be two sentences after her "okay, here's one"
-        SpeechStream s = new SpeechStream(JOKE.matcher(heard.toLowerCase(Locale.US)).find() ? MAX_SENTENCES + 1 : MAX_SENTENCES);
+        SpeechStream s = new SpeechStream(sentences(heard));
         long t0 = SystemClock.elapsedRealtime();
         String asked = note == null ? heard : heard + note;
         Thread think = new Thread(() -> {

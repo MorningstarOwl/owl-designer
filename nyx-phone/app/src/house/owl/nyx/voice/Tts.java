@@ -69,6 +69,8 @@ public final class Tts {
     static final String[][] FILLERS = {{"mm", "Mm."}, {"okay", "Okay."}};
     /** What she says when you've called her and wait: "I'm listening". */
     static final String[] ACKS = {"Hi?", "Huh?", "Yes.", "Sup?", "Here.", "Yeah?"};   // one word each: the user's pick (a flat "Yes." after Mhm?, Uh-hmm?, Uh-huh.)
+    /** The only ones when she is the executive officer: "Yes." and "Here." */
+    private static final int[] FORMAL_ACKS = {2, 4};
     /** Replies that already open with one of these need no filler. */
     static final Set<String> OPENERS = new HashSet<>(java.util.Arrays.asList("mm", "mmm", "hmm", "mhm", "ok", "okay",
             "sure", "yes", "yeah", "yep", "no", "nope", "oh", "ooh", "oops", "alright", "right", "well", "hey", "hi",
@@ -597,7 +599,8 @@ public final class Tts {
         if (a.length == 0) return null;
         synchronized (speakLock) {
             int i;
-            do i = random.nextInt(a.length); while (a.length > 2 && (i == lastAck || i == lastAck2));
+            if (house.owl.nyx.Site.careful(ctx) && a.length == ACKS.length) i = FORMAL_ACKS[random.nextInt(FORMAL_ACKS.length)];
+            else do i = random.nextInt(a.length); while (a.length > 2 && (i == lastAck || i == lastAck2));
             lastAck2 = lastAck;
             lastAck = i;
             AtomicBoolean stop = new AtomicBoolean();

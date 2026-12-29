@@ -60,6 +60,8 @@ public final class Hands {
             case "alarm":
             case "clock_mode":
             case "wear":
+            case "style":
+            case "callme":
             case "leave_kiosk":
             case "flashlight":
             case "set_volume":
@@ -92,6 +94,9 @@ public final class Hands {
                     return clockModeDone(Boolean.TRUE.equals(m.args.get("on")));
                 case "wear":
                     return wear(m.str("look"));
+                case "style":
+                case "callme":
+                    return new Done(Site.restyle(ctx, m));
                 case "flashlight":
                     return flashlight(Boolean.TRUE.equals(m.args.get("on")) || "true".equals(m.str("on")));
                 case "set_volume":
@@ -301,6 +306,29 @@ public final class Hands {
         Done d = new Done(lines.pick("alarm_set", "when", String.join(" and ", set)));
         d.fact = "alarm set for " + String.join(" and ", set);
         return d;
+    }
+
+    /** What to ask before doing `m` (Site.careful), or null: that is only for what reaches far. */
+    String ask(Move m, String heard) {
+        if (m.tool.equals("ha_call") && "turn_off".equals(m.str("action"))) {
+            String reach = Confirm.reach(clause(m, heard));
+            return reach == null ? null : lines.pick("confirm_house", "what", reach);
+        }
+        if (!m.tool.equals("alarm") || !"cancel".equals(m.str("action"))) return null;
+        String at = m.str("time");
+        Integer said = num(m, "days");
+        int days = said == null ? 0 : said;
+        Timers t = Timers.get(ctx);
+        if (at == null && days == 0 && t.snoozing() != null) return null;           // the one that rang just now
+        List<Timers.Item> all = t.list("alarm"), which = new ArrayList<>();
+        for (Timers.Item i : all) if (at == null || !i.snooze && i.minute == minute(at)) which.add(i);
+        if (days != 0) {                             // only one that repeats on just those days goes; else a day is skipped (cancelAlarm)
+            boolean once = Boolean.TRUE.equals(m.args.get("once"));
+            which.removeIf(i -> once || i.days != days);
+        }
+        if (which.isEmpty() && all.size() == 1 && days == 0) which = all;
+        if (which.size() > 1) return lines.pick("confirm_alarms", "n", String.valueOf(which.size()), "list", list(which));
+        return which.size() == 1 && which.get(0).days != 0 && !which.get(0).snooze ? lines.pick("confirm_repeat", "when", when(which.get(0))) : null;
     }
 
     private Done cancelAlarm(Timers t, String at, int days, boolean repeat, boolean once) {
