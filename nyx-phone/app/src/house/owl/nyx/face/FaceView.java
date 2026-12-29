@@ -1010,6 +1010,29 @@ public final class FaceView extends View {
         return out[0] != null ? out[0] : "{\"error\":\"timed out\"}";
     }
 
+    /** As command(), without waiting for it: from the thread that feeds the speaker. In order with command()'s. */
+    public static void post(String cmd, String arg) {
+        FaceView v = shown.get();
+        if (v == null || v.director == null) return;
+        v.h.post(() -> {
+            try {
+                v.run(cmd, arg);
+            } catch (RuntimeException e) {
+                Log.w(Rig.TAG, cmd + " " + arg, e);
+            }
+        });
+    }
+
+    /**
+     * A question with a slow answer, on her face alone (`face turn`): no sound, no brain. {ms, command, argument}.
+     * "Okay" at 2.4 s, "one sec" at 5 s, the answer from 8 s with a breath in it.
+     */
+    private static final Object[][] TURN = {{0, "state", "listening"}, {2000, "state", "processing"},
+            {2400, "mouth", "on"}, {2800, "mouth", "off"}, {5000, "state", "responding"}, {5900, "mouth", "off"},
+            {6400, "state", "processing"}, {8000, "state", "responding"}, {9600, "mouth", "off"}, {9900, "mouth", "on"},
+            {11500, "state", "wake"}};
+    private final Object turnKey = new Object();
+
     private String run(String cmd, String arg) {
         double now = now();
         switch (cmd) {
@@ -1018,6 +1041,7 @@ public final class FaceView extends View {
                 ok = !arg.equals("offline");
                 state = ok ? arg : null;
                 error = "";
+                director.mouth("responding".equals(state) ? "on" : "off", now);
                 if ("listening".equals(state)) neon.start(now);
                 else neon.stop(now);
                 if (clockFace != null) {                          // now: the clock's own tick is a second long
@@ -1028,6 +1052,20 @@ public final class FaceView extends View {
                 break;
             case "error":
                 error = (arg.isEmpty() ? "test" : arg) + ": " + (long) now;     // a new value: her oops face
+                break;
+            case "mouth":                           // on, off, done: what can be heard of her (Conductor)
+                director.mouth(arg, now);
+                break;
+            case "cut":                             // the turn was stopped or called off: no happy face after it
+                director.cut();                     // first: with the clock showing, the state is drawn at once
+                run("state", "wake");
+                break;
+            case "turn":
+                h.removeCallbacksAndMessages(turnKey);
+                if (arg.equals("off")) return run("state", "wake");
+                for (Object[] s : TURN) {
+                    h.postDelayed(() -> run((String) s[1], (String) s[2]), turnKey, (int) s[0]);
+                }
                 break;
             case "demo":
                 demoT0 = arg.equals("off") ? null : now;

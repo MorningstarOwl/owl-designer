@@ -1,6 +1,7 @@
 {
  "bases": [
   "cheer.webp",
+  "ponder.webp",
   "puzzled.webp",
   "stand.webp"
  ],
@@ -17,6 +18,14 @@
    578,
    672,
    1878
+  ],
+  "ponder.webp": [
+   355,
+   477,
+   1846,
+   578,
+   672,
+   1879
   ],
   "puzzled.webp": [
    355,
@@ -119,10 +128,18 @@
   "talking-1": "calm+talk.webp",
   "talking-1.closed": "closed+talk.webp",
   "talking-1.half": "weary+talk.webp",
-  "thinking-1": "puzzled-up-r+flat.webp",
-  "thinking-2": "puzzled-up-l+flat.webp",
-  "thinking-3": "puzzled-up-r+wavy.webp",
-  "thinking-4": "puzzled-up-l+osmall.webp",
+  "thinking-1": "ponder-1.webp",
+  "thinking-1.closed": "ponder-1-closed.webp",
+  "thinking-1.half": "ponder-1-half.webp",
+  "thinking-2": "ponder-2.webp",
+  "thinking-2.closed": "ponder-2-closed.webp",
+  "thinking-2.half": "ponder-2-half.webp",
+  "thinking-3": "ponder-3.webp",
+  "thinking-3.closed": "ponder-3-closed.webp",
+  "thinking-3.half": "ponder-3-half.webp",
+  "thinking-4": "ponder-4.webp",
+  "thinking-4.closed": "ponder-4-closed.webp",
+  "thinking-4.half": "ponder-4-half.webp",
   "wink-1": "calm+smile.webp",
   "wink-1.closed": "closed+smile.webp",
   "wink-1.half": "weary+smile.webp",
@@ -192,6 +209,10 @@
  ],
  "heads": {
   "cheer.webp": [
+   540,
+   330
+  ],
+  "ponder.webp": [
    540,
    330
   ],
@@ -403,6 +424,90 @@
    ],
    "base": "stand.webp"
   },
+  "ponder-1-closed.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-1-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-1.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-2-closed.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-2-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-2.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-3-closed.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-3-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-3.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-4-closed.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-4-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
+  "ponder-4.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "ponder.webp"
+  },
   "puzzled-closed+osmall.webp": {
    "at": [
     471,
@@ -418,34 +523,6 @@
    "base": "puzzled.webp"
   },
   "puzzled-closed+wavy.webp": {
-   "at": [
-    471,
-    201
-   ],
-   "base": "puzzled.webp"
-  },
-  "puzzled-up-l+flat.webp": {
-   "at": [
-    471,
-    201
-   ],
-   "base": "puzzled.webp"
-  },
-  "puzzled-up-l+osmall.webp": {
-   "at": [
-    471,
-    201
-   ],
-   "base": "puzzled.webp"
-  },
-  "puzzled-up-r+flat.webp": {
-   "at": [
-    471,
-    201
-   ],
-   "base": "puzzled.webp"
-  },
-  "puzzled-up-r+wavy.webp": {
    "at": [
     471,
     201

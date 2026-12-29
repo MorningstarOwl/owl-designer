@@ -101,10 +101,18 @@
   "talking-1": "calm+talk.webp",
   "talking-1.closed": "closed+talk.webp",
   "talking-1.half": "weary+talk.webp",
-  "thinking-1": "up-r+flat.webp",
-  "thinking-2": "up-l+flat.webp",
-  "thinking-3": "up-r+wavy.webp",
-  "thinking-4": "up-l+osmall.webp",
+  "thinking-1": "ponder-1.webp",
+  "thinking-1.closed": "ponder-1-closed.webp",
+  "thinking-1.half": "ponder-1-half.webp",
+  "thinking-2": "ponder-2.webp",
+  "thinking-2.closed": "ponder-2-closed.webp",
+  "thinking-2.half": "ponder-2-half.webp",
+  "thinking-3": "ponder-3.webp",
+  "thinking-3.closed": "ponder-3-closed.webp",
+  "thinking-3.half": "ponder-3-half.webp",
+  "thinking-4": "ponder-4.webp",
+  "thinking-4.closed": "ponder-4-closed.webp",
+  "thinking-4.half": "ponder-4-half.webp",
   "wink-1": "calm+smile.webp",
   "wink-1.closed": "closed+smile.webp",
   "wink-1.half": "weary+smile.webp",
@@ -321,31 +329,87 @@
    ],
    "base": "nightgown.webp"
   },
-  "up-l+flat.webp": {
+  "ponder-1-closed.webp": {
    "at": [
-    470,
-    201
+    484,
+    288
    ],
    "base": "nightgown.webp"
   },
-  "up-l+osmall.webp": {
+  "ponder-1-half.webp": {
    "at": [
-    470,
-    201
+    484,
+    288
    ],
    "base": "nightgown.webp"
   },
-  "up-r+flat.webp": {
+  "ponder-1.webp": {
    "at": [
-    470,
-    201
+    484,
+    288
    ],
    "base": "nightgown.webp"
   },
-  "up-r+wavy.webp": {
+  "ponder-2-closed.webp": {
    "at": [
-    470,
-    201
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-2-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-2.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-3-closed.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-3-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-3.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-4-closed.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-4-half.webp": {
+   "at": [
+    484,
+    288
+   ],
+   "base": "nightgown.webp"
+  },
+  "ponder-4.webp": {
+   "at": [
+    484,
+    288
    ],
    "base": "nightgown.webp"
   },

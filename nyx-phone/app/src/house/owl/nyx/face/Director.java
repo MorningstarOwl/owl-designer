@@ -12,8 +12,10 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * What she looks like at each moment: a port of owl-avatar's director.py (frame mode), kept line for line so both
- * Nyxes behave alike. pose(now, state, ok) -> Pose. Times are seconds since the epoch, as in Python's time.time().
+ * What she looks like at each moment: a port of owl-avatar's director.py (frame mode). Since 0.23.0 it differs in a
+ * conversation: her mouth moves only while she can be heard (mouth()), and the wake reaction gives way at once when
+ * she starts thinking or talking. pose(now, state, ok) -> Pose. Times are seconds since the epoch, as in Python's
+ * time.time().
  *
  *   assistant state   face
  *   wake (waiting)    calm: blinks, flourishes, idle scenes
@@ -129,6 +131,9 @@ final class Director {
     private Double nextFlourish;
     private String talkFrame = "talking-1";
     private double nextTalk;
+    private boolean mouth = true;                      // she can be heard: her lips move
+    private double thinkAt = Double.POSITIVE_INFINITY;  // she said her piece, but the turn goes on: thinking from then
+    private boolean cut;                               // this turn was stopped: no happy face after it
 
     Director(Avatar a, Night night, Random rng, Supplier<String> weather, Predicate<Avatar.Scene> sceneOk,
              Predicate<String> outfitOk) {
@@ -155,6 +160,19 @@ final class Director {
         setMood("oops", now, 3.0);
     }
 
+    /** What can be heard of her: "on", "off" (a breath, or lips closed), "done" (that was all, for now). */
+    void mouth(String how, double now) {
+        mouth = how.equals("on");
+        thinkAt = how.equals("done") ? now + THINK_AFTER_S : Double.POSITIVE_INFINITY;
+        if (mouth) nextTalk = now;
+    }
+
+    private static final double THINK_AFTER_S = 0.6;
+
+    void cut() {
+        cut = true;
+    }
+
     private void setMood(String m, double now, double secs) {
         mood = m;
         moodUntil = now + secs;
@@ -173,13 +191,22 @@ final class Director {
         if (!err.isEmpty() && !err.equals(prevError) && prevState != null) {
             setMood("oops", now, 3.0);
         } else if (("processing".equals(prevState) || "responding".equals(prevState))
-                && ("wake".equals(st) || "idle".equals(st)) && err.isEmpty()) {
+                && ("wake".equals(st) || "idle".equals(st)) && err.isEmpty() && !cut) {
             setMood("happy", now, 1.8);
         } else if (ok && Boolean.FALSE.equals(prevOk)) {
             setMood("happy", now, 1.4);
         }
         if (active(st) && ("happy".equals(mood) || "oops".equals(mood))) mood = null;
-        if (active(st) && !active(prevState) && now - tapAt > 4.0) {
+        boolean talk = "processing".equals(st) || "responding".equals(st);
+        if ("wake".equals(mood) && (talk || !active(st))) mood = null;    // her reaction to being called is over
+        if (active(st)) cut = false;
+        else if (active(prevState)) {
+            cut = false;
+            tapAt = -1e9;                                                 // nor does the tap's go on after the turn
+        }
+        if (talk && !active(prevState)) {
+            if (scene != null) endScene(now, null);                       // an announcement: straight to her words
+        } else if (active(st) && !active(prevState) && now - tapAt > 4.0) {
             Avatar.Step[] steps = wake(now);
             if (steps != null) {
                 wakeSteps = steps;
@@ -196,6 +223,7 @@ final class Director {
     // ------------------------------------------------------------------ the pose
     /** st: the assistant's state (null when unreachable); ok: it and Home Assistant are reachable. */
     Pose pose(double now, String st, boolean ok, String err) {
+        if ("responding".equals(st) && now >= thinkAt) st = "processing";
         observe(now, st, ok, err);
         double dt = lastNow == null ? 0.05 : Math.max(0.0, Math.min(0.5, now - lastNow));
         lastNow = now;
@@ -352,15 +380,33 @@ final class Director {
         return frame;
     }
 
+    /** The thinking pictures with her lips apart: only for the "Okay" she says while she thinks. */
+    private static final String THINK_OPEN = "thinking-4", THINK_HALF = "thinking-3", THINK_SHUT = "thinking-2";
+    private boolean apart;
+
+    /** Her lips in an "Okay" said while thinking: wide, less, by turns. */
+    private boolean lips(double now) {
+        if (now >= nextTalk) {
+            apart = !apart;
+            nextTalk = now + uniform(0.09, 0.16);
+        }
+        return apart;
+    }
+
     private String frame(String m, double now) {
         double t = now - moodSince;
         if (m.equals("wake")) return play(wakeSteps, t, false);
         if (m.equals("perk") && perkSteps != null) return play(perkSteps, t, false);
         if (m.equals("happy")) return play(A.sequences.get(happyKind), t, A.sequenceLoops.get(happyKind));
-        if (m.equals("processing")) return blink(now, play(A.sequences.get(m), t, A.sequenceLoops.get(m)), false);
+        if (m.equals("processing")) {
+            String f = play(A.sequences.get(m), t, A.sequenceLoops.get(m));
+            if (f.equals(THINK_OPEN) || f.equals(THINK_HALF)) f = THINK_SHUT;                     // open lips say she's talking
+            return !mouth ? blink(now, f, false) : lips(now) ? THINK_OPEN : THINK_HALF;
+        }
         if (m.equals("asleep") && Avatar.isClip(A.sleep.loop[0].frame)) return play(A.sleep.loop, t, true);
         if (A.sequences.containsKey(m)) return play(A.sequences.get(m), t, A.sequenceLoops.get(m));
         if (m.equals("responding")) {
+            if (!mouth) return blink(now, "neutral-1", false);
             if (now >= nextTalk) {
                 double hold;
                 if (rng.nextDouble() < 0.12) {
