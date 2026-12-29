@@ -5,10 +5,17 @@ import java.util.Random;
 /** The real Director with a small avatar made here (one animated scene, "reading"), for FaceMain. */
 public final class FaceProbe {
     private static final double T0 = 1_800_000_000d;
+    /** Moves as they are on this computer (key, frames, from, to), for a preview. */
+    public static java.util.List<String[]> MEASURED = java.util.List.of();
     private final Director d;
     private String state = "wake", frame = "";
 
     public FaceProbe(String scene, Random rng) {
+        this(scene, rng, false);
+    }
+
+    /** With her moves, as motion_frames.py measured the everyday ones. */
+    public FaceProbe(String scene, Random rng, boolean moves) {
         Avatar a = new Avatar();
         a.sceneAfterTalk = new double[]{60, 120};
         a.sceneLen = new double[]{180, 360};
@@ -22,6 +29,7 @@ public final class FaceProbe {
                 s("thinking-2", 1.4), s("thinking-4", .6), s("thinking-2", .7)});
         for (String m : new String[]{"happy", "wink", "excited", "oops"}) a.sequences.put(m, new Avatar.Step[]{s(m + "-1", 3)});
         for (String m : a.sequences.keySet()) a.sequenceLoops.put(m, m.equals("processing"));
+        a.flourishes.put("look", new Avatar.Step[]{s("neutral-1", 1)});
         Avatar.Scene r = new Avatar.Scene();
         r.name = "reading";
         r.outfit = "everyday";
@@ -32,6 +40,13 @@ public final class FaceProbe {
         a.scenes.add(r);
         a.byName.put(r.name, r);
         a.sleep = r;
+        if (moves) {
+            Object[][] m = {{"listen-in", 72, 10, 32}, {"listen", 96, 1, 96}, {"think-in", 72, 10, 58}, {"think", 144, 1, 144},
+                    {"think-long", 144, 1, 144}, {"talk", 144, 1, 144}, {"happy", 72, 13, 62}, {"oops", 72, 10, 52}};
+            for (Object[] x : m) a.moves.put("body/" + x[0], new Moves.Move((int) x[1], (int) x[2], (int) x[3], null, null));
+            a.moves.put("turn/reading", new Moves.Move(72, 9, 42, null, null));
+            for (String[] x : MEASURED) a.moves.put(x[0], new Moves.Move(Integer.parseInt(x[1]), Integer.parseInt(x[2]), Integer.parseInt(x[3]), null, null));
+        }
         d = new Director(a, null, rng, null, null, null);
         d.nextBlink = T0 + 3;
         if (scene != null) d.startScene(scene, T0);
@@ -50,33 +65,94 @@ public final class FaceProbe {
     /** As FaceView's "state" command. */
     public void state(String st, long ms) {
         state = st;
+        changed = true;
         d.mouth(st.equals("responding") ? "on" : "off", T0 + ms / 1000.0);
     }
 
     public void mouth(String how, long ms) {
+        changed = true;
         d.mouth(how, T0 + ms / 1000.0);
     }
 
     public void cut() {
         d.cut();
+        changed = true;
     }
 
     public void oops(long ms) {
+        changed = true;
         d.oops(T0 + ms / 1000.0);
     }
 
     /** Her mood at `ms`. */
     public String at(long ms) {
         Director.Pose p = d.pose(T0 + ms / 1000.0, state, true, "");
+        if (p.frame.startsWith("clip:moves/")) check(p, ms);
+        else due.clear();
+        lips = p.lips != null;
+        shape = p.lips;
         frame = p.frame;
         return p.mood;
+    }
+
+    private boolean lips;
+    private java.util.List<String> due = new java.util.ArrayList<>();
+    private double dueTick;
+    /** Frames of her moves that came without having been announced (so not decoded in time), though neither what she was told nor her mood changed. */
+    public int surprises, moveFrames;
+
+    /** What was announced as next must be what comes, unless what she does changed. */
+    private void check(Director.Pose p, long ms) {
+        double tick = Math.floor((T0 + ms / 1000.0) / Moves.TICK + 1e-6);
+        moveFrames++;
+        int k = (int) (tick - dueTick);
+        if (k > 0 && !due.isEmpty() && k <= due.size() && !changed && p.mood.equals(mood) && !due.get(k - 1).equals(p.frame)) surprises++;
+        changed = false;
+        mood = p.mood;
+        due = p.next;
+        dueTick = tick;
+    }
+
+    private boolean changed;
+    private String mood = "";
+
+    /** What she's doing, in short: a move's name (body/think), or the still picture's. */
+    public String doing() {
+        return frame.startsWith("clip:") ? frame.substring(5, frame.lastIndexOf(':')).replace("moves/", "").replace(':', '/') : frame.split("\\.")[0];
+    }
+
+    /** She was told something: her next frame may be another than announced. */
+    public void told() {
+        changed = true;
+    }
+
+    public void scene(String name, long ms) {
+        changed = true;
+        d.startScene(name, T0 + ms / 1000.0);
+    }
+
+    public void endScene(long ms) {
+        changed = true;
+        d.endScene(T0 + ms / 1000.0, new double[]{30, 90});
     }
 
     public String frame() {
         return frame;
     }
 
+    /** Her mouth in a talking move, or - . */
+    public String mouthNow() {
+        return shape == null ? "-" : shape;
+    }
+
+    private String shape;
+
+    /** How loud she is, for her mouth. */
+    public void loud(java.util.function.DoubleSupplier l) {
+        d.loud = l;
+    }
+
     public boolean lipsApart() {
-        return frame.contains(".talk") || frame.startsWith("thinking-4") || frame.startsWith("thinking-3");
+        return lips || frame.contains(".talk") || frame.startsWith("thinking-4") || frame.startsWith("thinking-3");
     }
 }

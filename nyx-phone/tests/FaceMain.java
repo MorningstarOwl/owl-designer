@@ -56,7 +56,7 @@ public final class FaceMain {
                 if (loud()) loudUntil = ms;
                 String m = face.at(ms);
                 if (!m.equals(last)) seen.append(seen.length() == 0 ? "" : " ").append(last = m);
-                if (show) System.out.println(ms + "\t" + (loud() ? 1 : 0) + "\t" + face.frame());
+                if (show) System.out.println(ms + "\t" + (loud() ? 1 : 0) + "\t" + face.frame() + "\t" + face.mouthNow());
                 boolean open = face.lipsApart();
                 if (open) talkFrames++;
                 silentRun = open && ms - loudUntil > 0 ? silentRun + 20 : loudUntil == ms ? 0 : open ? silentRun : 0;
@@ -97,7 +97,8 @@ public final class FaceMain {
         int a = RATE * leadMs / 1000, b = a + RATE * ms / 1000;
         for (int i = a; i < b; i++) {
             boolean stop = (i - a) / (RATE / 20) % 6 == 5;       // a 50 ms stop inside the words now and then
-            p[i] = stop ? 0 : (float) (0.2 * Math.sin(i * 0.05));
+            double syllable = show ? 0.25 + 0.75 * Math.abs(Math.sin((i - a) * 1.0 / RATE * 14) * Math.sin((i - a) * 1.0 / RATE * 5.3 + 1)) : 1;
+            p[i] = stop ? 0 : (float) (0.2 * syllable * Math.sin(i * 0.05));
         }
         return p;
     }
@@ -114,11 +115,148 @@ public final class FaceMain {
         System.out.println((y ? "ok   " : "FAIL ") + what + ": mouth open in silence at most " + t.worst + " ms");
     }
 
-    public static void main(String[] a) {
+    /** What she does, move by move, each with its length in ms (rounded to 10), from `ms` to `ms + forMs`. */
+    static String acts(FaceProbe f, long ms, long forMs) {
+        StringBuilder b = new StringBuilder();
+        String last = null;
+        long since = ms;
+        for (long t = ms; t < ms + forMs; t += 10) {
+            f.at(t);
+            String d = f.doing();
+            if (d.equals(last)) continue;
+            if (last != null) b.append(last).append(' ').append(t - since).append(", ");
+            last = d;
+            since = t;
+        }
+        return b.append(last).toString();
+    }
+
+    /** The same, without the lengths. */
+    static String order(String acts) {
+        return acts.replaceAll(" \\d+", "");
+    }
+
+    static void most(String what, long got, long limit) {
+        boolean y = got <= limit;
+        if (!y) failed++;
+        System.out.println((y ? "ok   " : "FAIL ") + what + ": " + got + " ms, at most " + limit);
+    }
+
+    static long len(String acts, String move) {
+        for (String a : acts.split(", ")) if (a.startsWith(move + " ")) return Long.parseLong(a.substring(move.length() + 1));
+        return -1;
+    }
+
+    /** With her moves: she gets from each to the next by way of standing, in time, and no frame comes as a surprise. */
+    static void moves() {
+        FaceProbe f = new FaceProbe("reading", new Random(2), true);
+        String s = acts(f, 0, 5000);
+        ok("into a scene by her turn, backwards", order(s), "turn/reading, reading/loop");
+        f.state("listening", 5000);
+        s = acts(f, 5000, 6000);
+        ok("called in a scene", order(s), "turn/reading, body/listen-in, body/listen");
+        most("turned to you", len(s, "turn/reading"), 1100);
+        f.state("processing", 11000);
+        s = acts(f, 11000, 16000);
+        ok("she thinks, and changes how after a while", order(s), "body/listen-in, body/think-in, body/think, body/think-long, body/think");
+        most("out of listening", len(s, "body/listen-in"), 400);
+        f.state("responding", 27000);
+        s = acts(f, 27000, 2000);
+        ok("the answer", order(s), "body/think-in, body/talk");
+        most("her hand down before she talks", len(s, "body/think-in"), 300);
+        f.state("processing", 29000);
+        f.at(29010);
+        s = acts(f, 29000, 1000);
+        ok("more to come", order(s), "body/think-in");
+        f.state("responding", 30000);
+        s = acts(f, 30000, 9000);
+        ok("the rest of it, longer than one talking move", order(s), "body/think-in, body/talk");
+        f.mouth("off", 39000);
+        ok("a breath: she goes on, lips shut", order(acts(f, 39000, 500)) + " " + f.lipsApart(), "body/talk false");
+        f.mouth("done", 39500);
+        f.state("wake", 39500);
+        s = acts(f, 39500, 4000);
+        ok("then happy, and she stands", order(s), "body/happy, neutral-1");
+        f.scene("reading", 43500);
+        acts(f, 43500, 500);
+        f.state("listening", 44000);
+        s = acts(f, 44000, 3000);
+        ok("called while getting into a scene", order(s), "turn/reading, body/listen-in, body/listen");
+        most("back from there", len(s, "turn/reading"), 600);
+        FaceProbe e = new FaceProbe(null, new Random(4), true);
+        e.state("listening", 0);
+        acts(e, 0, 3000);
+        e.scene("reading", 3000);
+        ok("a scene picked while she listens: she goes on listening", order(acts(e, 3040, 2500)).replace("turn/reading, ", ""), "body/listen-in, body/listen");
+        f.cut();
+        f.state("wake", 47000);
+        s = acts(f, 47000, 2500);
+        ok("called off", order(s), "body/listen-in, neutral-1");
+        f.scene("reading", 49500);
+        acts(f, 49500, 5000);
+        f.endScene(54500);
+        s = acts(f, 54500, 3000);
+        ok("a scene runs out", order(s), "turn/reading, neutral-1");
+        ok("every frame announced before it came", f.surprises + " of " + (f.moveFrames > 3000), "0 of true");
+
+        for (int seed = 0; seed < 20; seed++) {              // a whole turn with sound, as above
+            Turn t = new Turn(new FaceProbe("reading", new Random(seed), true), true);
+            t.run(3000);
+            t.face.state("listening", t.ms);
+            t.run(2500);
+            t.face.state("processing", t.ms);
+            t.run(80);
+            t.play(voice(350, 5, 140), Sounding.Now.ASIDE);
+            t.run(5000);
+            t.play(voice(1500, 200, 250), Sounding.Now.TALKING);
+            t.run(1900);
+            t.play(voice(1200, 200, 250), Sounding.Now.TALKING);
+            t.more = false;
+            t.run(1700);
+            t.done(false);
+            t.run(2500);
+            if (seed == 0 || t.worst > 260) quiet("a slow answer with her moves", t);
+            if (seed == 0) ok("the same moods as without them", t.seen, "calm listening processing responding happy calm");
+            if (seed == 0 || t.talkFrames < 80) ok("her lips move for the answer", t.talkFrames >= 80, true);
+        }
+        // interrupted at any moment, over and over: always a frame, never a mouth in silence
+        Random r = new Random(5);
+        String[] st = {"listening", "processing", "responding", "wake"};
+        f = new FaceProbe("reading", r, true);
+        long ms = 0;
+        java.util.Set<String> seen = new java.util.TreeSet<>();
+        for (int i = 0; i < 3000; i++) {
+            if (r.nextInt(12) == 0) f.scene("reading", ms);
+            else if (r.nextInt(12) == 0) f.oops(ms);
+            else f.state(st[r.nextInt(4)], ms);
+            long to = ms + 20 + r.nextInt(2500);
+            for (; ms < to; ms += 20) {
+                f.at(ms);
+                seen.add(f.doing());
+            }
+        }
+        ok("told anything at any time", f.surprises + " " + seen, "0 [body/happy, body/listen, body/listen-in, body/oops, body/talk, body/think, "
+                + "body/think-in, body/think-long, neutral-1, reading/loop, turn/reading]");
+
+        Sounding h = new Sounding(RATE);                     // the loudness her mouth follows
+        float[] p = new float[RATE];
+        for (int i = 0; i < p.length; i++) p[i] = (float) ((i < RATE / 2 ? 0.05 : 0.3) * Math.sin(i * 0.3));
+        h.add(p, Sounding.Now.TALKING);
+        h.at(RATE / 4, 1000, false);
+        float soft = h.loud(1000);
+        h.at(RATE * 3 / 4, 1500, false);
+        ok("soft, then loud", (soft > 0.1 && soft < 0.25) + " " + (h.loud(1500) > 0.9) + " " + (h.loud(1580) > 0.9), "true true true");
+    }
+
+    public static void main(String[] a) throws java.io.IOException {
         if (a.length > 0) {
-            show = true;
-            Turn t = new Turn(new FaceProbe("reading", new Random(3)), true);
-            t.run(1000);
+            show = true;                                     // --show [moves.tsv]: with her moves, as measured
+            java.util.List<String[]> m = new java.util.ArrayList<>();
+            if (a.length > 1) for (String l : java.nio.file.Files.readAllLines(java.nio.file.Path.of(a[1]))) m.add(l.split("\t"));
+            FaceProbe.MEASURED = m;
+            Turn t = new Turn(new FaceProbe("reading", new Random(3), a.length > 1), true);
+            t.face.loud(() -> t.heard.loud(t.ms));
+            t.run(a.length > 1 ? 3000 : 1000);
             t.face.state("listening", t.ms);
             t.run(2200);
             t.face.state("processing", t.ms);
@@ -130,7 +268,7 @@ public final class FaceMain {
             t.more = false;
             t.run(3800);
             t.done(false);
-            t.run(1500);
+            t.run(a.length > 1 ? 3000 : 1500);
             return;
         }
         for (int seed = 0; seed < 20; seed++) {
@@ -227,6 +365,7 @@ public final class FaceMain {
         t.face.oops(t.ms);
         t.run(300);
         ok("nothing made out", t.seen, "processing oops");
+        moves();
         System.out.println(failed == 0 ? "all ok" : failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

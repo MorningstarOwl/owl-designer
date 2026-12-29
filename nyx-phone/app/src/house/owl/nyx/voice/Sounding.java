@@ -30,7 +30,10 @@ final class Sounding {
 
     private final int rate, win;                       // a mark for every 20 ms
     private byte[] marks = new byte[512];              // 0 quiet, or the Now it sounds like
-    private long total, seen;                          // samples added, and heard so far
+    private volatile float[] levels = new float[512];  // how loud each mark is (its RMS)
+    private float loudest = 0.05f;                     // the loudest mark yet
+    private long total;                                // samples added
+    private volatile long seen, seenAt;                // heard so far, and when that was looked at (ms)
     private long voiceAt;                              // when there was last something to hear (ms)
     private Now now = Now.WAITING;
 
@@ -42,12 +45,18 @@ final class Sounding {
     /** `pcm` plays next, after what was added before; its sound counts as `as`. */
     void add(float[] pcm, Now as) {
         int need = (int) ((total + pcm.length) / win) + 1;
-        if (need > marks.length) marks = Arrays.copyOf(marks, need * 2);
+        if (need > marks.length) {
+            marks = Arrays.copyOf(marks, need * 2);
+            levels = Arrays.copyOf(levels, need * 2);
+        }
         for (int a = 0; a < pcm.length; ) {
             int w = (int) ((total + a) / win), b = (int) Math.min(pcm.length, (w + 1L) * win - total);
             double sum = 0;
             for (int i = a; i < b; i++) sum += pcm[i] * pcm[i];
-            if (Math.sqrt(sum / (b - a)) > QUIET) marks[w] = (byte) as.ordinal();
+            float rms = (float) Math.sqrt(sum / (b - a));
+            if (rms > QUIET) marks[w] = (byte) as.ordinal();
+            levels[w] = Math.max(levels[w], rms);
+            loudest = Math.max(loudest, rms);
             a = b;
         }
         total += pcm.length;
@@ -59,6 +68,7 @@ final class Sounding {
         byte heard = 0;                                // the last sound since the last look
         for (long w = seen / win; w * win < head; w++) if (marks[(int) w] != 0) heard = marks[(int) w];
         boolean moved = head > seen;
+        if (moved || seenAt == 0) seenAt = ms;
         seen = Math.max(seen, head);
         if (moved && heard != 0) {
             now = Now.values()[heard];
@@ -70,6 +80,17 @@ final class Sounding {
         }
         if (now == Now.PAUSE && more && head >= total - SLACK && ms - voiceAt > THINK_MS) now = Now.WAITING;
         return now;
+    }
+
+    /**
+     * How loud she is at `ms`, 0..1 of her loudest so far: for her mouth, between the looks at() takes (from another
+     * thread). The speaker goes on from where it was last seen, but not for long.
+     */
+    float loud(long ms) {
+        long at = seen + Math.max(0, Math.min(120, ms - seenAt)) * rate / 1000;
+        float[] l = levels;
+        int w = (int) (at / win);
+        return w >= l.length ? 0 : Math.min(1, l[w] / loudest);
     }
 
     @Override

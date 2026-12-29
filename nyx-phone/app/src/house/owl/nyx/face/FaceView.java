@@ -12,6 +12,7 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.util.Log;
+import android.view.Choreographer;
 import android.view.DisplayCutout;
 import android.view.MotionEvent;
 import android.view.View;
@@ -123,6 +124,7 @@ public final class FaceView extends View {
     private final RectF screen = new RectF(), logical = new RectF(), box = new RectF();
 
     private final Runnable tick = this::tick;
+    private final Choreographer.FrameCallback onFrame = this::frameDue;
 
     // the emote button (bottom right) and its menu: scenes to play on demand (scenes.EMOTES)
     private final Paint uiFill = new Paint(Paint.ANTI_ALIAS_FLAG), uiRing = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -174,6 +176,8 @@ public final class FaceView extends View {
             rig = new Rig(c.getAssets(), a);
             // the animated scenes: files/clips (`nyx clips push`); face.json {"clips": false} keeps her in stills
             if (cfg.optBoolean("clips", true)) a.useClips(rig.loadClips(new File(c.getFilesDir(), "clips")));
+            // her moves in a conversation: files/clips/moves (`nyx moves push`); face.json {"moves": false} leaves them out
+            if (cfg.optBoolean("moves", true)) rig.loadMoves(new File(c.getFilesDir(), "clips"));
             weather = new Weather(c);
             weather.start();
             // the room's light (v0.8.49): files/face.json {"ambient": false} leaves her dimming to the clock alone
@@ -181,6 +185,7 @@ public final class FaceView extends View {
             director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
                     weather::kind, sc -> rig.hasFrames(sc.frames()), rig::hasOutfit);
             director.ambient = ambient;
+            director.loud = house.owl.nyx.voice.Tts::loudness;
             ribbon = new Ribbon(clock24);
             Runnable again = () -> h.post(() -> {
                 lastKey = null;
@@ -295,10 +300,15 @@ public final class FaceView extends View {
         tickNow();
     }
 
+    private void stopTick() {
+        h.removeCallbacks(tick);
+        Choreographer.getInstance().removeFrameCallback(onFrame);
+    }
+
     /** The next tick now, not at the end of the current wait. */
     private void tickNow() {
         if (!running) return;
-        h.removeCallbacks(tick);
+        stopTick();
         h.post(tick);
     }
 
@@ -409,7 +419,7 @@ public final class FaceView extends View {
 
     public void pause() {
         running = false;
-        h.removeCallbacks(tick);
+        stopTick();
     }
 
     // ------------------------------------------------------------------ the assistant's state (local for now)
@@ -549,7 +559,21 @@ public final class FaceView extends View {
         } else {
             invalidate();
         }
-        h.postDelayed(tick, 1000 / Math.max(1, fps));
+        // a clip: with the screen, so its frames last evenly; else by the clock
+        if (fps >= 48) Choreographer.getInstance().postFrameCallback(onFrame);
+        else h.postDelayed(tick, 1000 / Math.max(1, fps));
+    }
+
+    private long frameAt;
+
+    /** The screen is about to draw: look (at most some 60 times a second, on a screen that draws 120). */
+    private void frameDue(long nanos) {
+        if (running && nanos - frameAt < 14_000_000L) {
+            Choreographer.getInstance().postFrameCallback(onFrame);
+            return;
+        }
+        frameAt = nanos;
+        tick();
     }
 
     // ------------------------------------------------------------------ drawing

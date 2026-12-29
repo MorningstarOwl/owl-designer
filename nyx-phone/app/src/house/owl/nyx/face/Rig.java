@@ -86,7 +86,7 @@ final class Rig {
     static final class Set_ {
         final String name;
         final Map<String, Pic> frames = new HashMap<>();
-        final Map<String, Bitmap> setFx = new HashMap<>();
+        final Map<String, Bitmap> setFx = new HashMap<>(), lips = new HashMap<>();
         final Map<String, int[]> setFxPos = new HashMap<>();
         Map<String, int[]> fxNudge = FX_NUDGE;
         int[] fxShift = {0, 0};
@@ -124,7 +124,8 @@ final class Rig {
     // ------------------------------------------------------------------ the animated scenes (art/clip_frames.py)
     // A scene's clips, as frames in files/clips/<scene>/<kind>/NNNN.webp (`nyx clips push`): in the scenes'
     // picture space, cut to the box she moves in. Decoded ahead on their own thread, a few kept.
-    private static final int CLIP_CACHE = 14, CLIP_AHEAD = 8;
+    private static final int CLIP_CACHE = 16, CLIP_AHEAD = 8;
+    private static final double CLIP_FADE_S = 0.15;          // from one clip to another
     private java.io.File clipRoot;
     private final Map<String, int[]> clips = new HashMap<>();       // scene:kind -> {frames, box x, y, w, h}
     private final Map<String, String> clipStill = new HashMap<>();  // scene -> its loop's first picture (her feet)
@@ -181,6 +182,42 @@ final class Rig {
         return ok;
     }
 
+    /** Her conversation moves in root/moves (motion_frames.py's manifest and frames) that are whole, into avatar.moves. */
+    void loadMoves(java.io.File root) {
+        java.io.File dir = new java.io.File(root, "moves"), mf = new java.io.File(dir, "manifest.json");
+        if (!mf.isFile()) return;
+        int good = 0;
+        try {
+            JSONObject m = new JSONObject(new String(java.nio.file.Files.readAllBytes(mf.toPath()), StandardCharsets.UTF_8));
+            for (Iterator<String> it = m.keys(); it.hasNext(); ) {
+                String key = it.next();
+                JSONObject c = m.getJSONObject(key);
+                int n = c.getInt("frames");
+                String[] have = new java.io.File(dir, key).list((d, f) -> f.endsWith(".webp"));
+                if (have == null || have.length != n) {
+                    Log.w(TAG, "moves: " + key + " has " + (have == null ? 0 : have.length) + " of " + n + " frames, not played");
+                    continue;
+                }
+                JSONArray b = c.getJSONArray("box"), use = c.optJSONArray("use"), head = c.optJSONArray("head");
+                int from = use == null ? 1 : use.getInt(0), to = use == null ? n : use.getInt(1);
+                int[] hx = head == null ? null : ints(head.getJSONArray(0)), hy = head == null ? null : ints(head.getJSONArray(1));
+                clips.put(Moves.ROOT + key.replace('/', ':'), new int[]{n, b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)});
+                avatar.moves.put(key, new Moves.Move(n, Math.max(1, from), Math.min(n, to), hx, hy));
+                good++;
+            }
+            clipRoot = root;
+        } catch (Exception e) {
+            Log.w(TAG, "moves: " + e);
+        }
+        Log.i(TAG, "moves: " + good);
+    }
+
+    private static int[] ints(JSONArray a) throws org.json.JSONException {
+        int[] v = new int[a.length()];
+        for (int i = 0; i < v.length; i++) v[i] = a.getInt(i);
+        return v;
+    }
+
     private int[] clipOf(String fid) {
         if (!Avatar.isClip(fid)) return null;
         String[] p = fid.split(":");
@@ -195,12 +232,10 @@ final class Rig {
         }
     }
 
-    /** A clip's frame, decoded now if it isn't yet (then the next few, ahead of her). */
+    /** A clip's frame, decoded now if it isn't yet. */
     private Pic clipPic(String fid) {
         Pic p = clipCache.get(fid);
-        if (p == null) p = decodeClip(fid);
-        clipAhead(fid);
-        return p;
+        return p != null ? p : decodeClip(fid);
     }
 
     private Pic decodeClip(String fid) {
@@ -222,6 +257,10 @@ final class Rig {
         p.oy = c[2];
         String still = clipStill.get(q[1]);
         if (still != null) p.feet = sceneFeet.get(still);          // her shadow: where she stands in the still
+        if (q[1].startsWith(Moves.ROOT)) {
+            Pic stand = set.frames.get("neutral-1");
+            if (stand != null) p.feet = stand.feet;
+        }
         clipCache.put(fid, p);
         return p;
     }
@@ -233,16 +272,19 @@ final class Rig {
         int n = Integer.parseInt(q[3]);
         for (int i = 1; i <= CLIP_AHEAD; i++) {
             int k = (n - 1 + i) % c[0] + 1;                        // round to the start (a loop)
-            String next = "clip:" + q[1] + ":" + q[2] + ":" + k;
-            if (clipCache.containsKey(next) || !clipPending.add(next)) continue;
-            clipDecoder.execute(() -> {
-                try {
-                    if (!clipCache.containsKey(next)) decodeClip(next);
-                } finally {
-                    clipPending.remove(next);
-                }
-            });
+            decodeSoon("clip:" + q[1] + ":" + q[2] + ":" + k);
         }
+    }
+
+    private void decodeSoon(String next) {
+        if (clipCache.containsKey(next) || !clipPending.add(next)) return;
+        clipDecoder.execute(() -> {
+            try {
+                if (!clipCache.containsKey(next)) decodeClip(next);
+            } finally {
+                clipPending.remove(next);
+            }
+        });
     }
     private final java.util.concurrent.ExecutorService decoder =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "nyx-scene"));
@@ -757,6 +799,45 @@ final class Rig {
         return 150 * K;
     }
 
+    /** Where her mouth is on a face patch of the standing picture, and how soft its edge is (patch pixels). */
+    private static final int LX0 = 10, LY0 = 120, LX1 = 122, LY1 = 174, LROUND = 24, LSOFT = 6;
+
+    /** Her mouth alone, from a talking face of her outfit, with a soft edge. */
+    private static Bitmap mouthOf(Bitmap face) {
+        int x0 = Math.max(0, LX0 - LSOFT), y0 = LY0 - LSOFT;
+        int w = Math.min(face.getWidth(), LX1 + LSOFT) - x0, h = Math.min(face.getHeight(), LY1 + LSOFT) - y0;
+        if (w <= 0 || h <= 0) return null;
+        int[] px = new int[w * h];
+        face.getPixels(px, 0, w, x0, y0, w, h);
+        float cx = (LX0 + LX1) / 2f, cy = (LY0 + LY1) / 2f, rx = (LX1 - LX0) / 2f - LROUND, ry = (LY1 - LY0) / 2f - LROUND;
+        for (int i = 0; i < px.length; i++) {
+            float dx = Math.max(0, Math.abs(x0 + i % w + 0.5f - cx) - rx), dy = Math.max(0, Math.abs(y0 + i / w + 0.5f - cy) - ry);
+            float out = (float) Math.sqrt(dx * dx + dy * dy) - LROUND;                  // below 0: inside
+            float k = Math.max(0, Math.min(1, (LSOFT - out) / (2 * LSOFT)));
+            k = k * k * (3 - 2 * k);
+            px[i] = (px[i] & 0xFFFFFF) | (int) ((px[i] >>> 24) * k) << 24;
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+    }
+
+    /** In a talking move: her mouth, riding on her head. */
+    private void lips(Canvas c, Director.Pose pose, float x, float y) {
+        if (pose.lips == null) return;
+        String fid = "neutral-1." + pose.lips;
+        Pic face = set.frames.get(fid);
+        if (face == null || face.patch == null) return;
+        Bitmap b = set.lips.get(fid);
+        if (b == null) {
+            b = mouthOf(face.patch);
+            if (b == null) return;
+            set.lips.put(fid, b);
+        }
+        float px = x + (face.ax + Math.max(0, LX0 - LSOFT) + pose.lipsAt[0]) * K, py = y + (face.ay + LY0 - LSOFT + pose.lipsAt[1]) * K;
+        paint.setAlpha(255);
+        dst.set(px, py, px + b.getWidth() * K, py + b.getHeight() * K);
+        c.drawBitmap(b, null, dst, paint);
+    }
+
     private void pic(Canvas c, Pic p, float x, float y, int alpha) {
         if (p == null) return;
         y -= p.top * K;                                  // a picture taller than the frame starts above it
@@ -1020,7 +1101,9 @@ final class Rig {
         double mono = mono();
         String base = fid.split("\\.")[0];
         String was0 = null;                              // the picture it just changed from
-        boolean clipStep = Avatar.isClip(base) && cur != null && Avatar.isClip(cur[0]);   // a video: frame to frame, a cut
+        // a video goes from frame to frame by cuts; from one video to another she is dissolved
+        boolean clips2 = Avatar.isClip(base) && cur != null && Avatar.isClip(cur[0]);
+        boolean clipStep = clips2 && base.substring(0, base.lastIndexOf(':')).equals(cur[0].substring(0, cur[0].lastIndexOf(':')));
         if (cur != null && !cur[0].split("\\.")[0].equals(base) && has(cur[0]) && !clipStep) {
             was0 = cur[0].split("\\.")[0];
             prev = cur;
@@ -1028,7 +1111,7 @@ final class Rig {
             // between two scene pictures (a dance step, a jumping jack) nearly a cut: her whole body moves, and a
             // cross-fade would show two of her
             boolean steps = sceneNames.contains(base) && sceneNames.contains(cur[0].split("\\.")[0]);
-            fadeLen = pose.fade != null ? pose.fade : steps ? STEP_FADE_S : FADE_S;
+            fadeLen = pose.fade != null ? pose.fade : steps ? STEP_FADE_S : clips2 ? CLIP_FADE_S : FADE_S;
         }
         if (was0 != null && sceneNames.contains(base)) readAhead(base);
         boolean dancePose = base.startsWith(DRAWN) && !INBETWEEN.matcher(base).find();
@@ -1048,6 +1131,8 @@ final class Rig {
         double k = (mono - fadeT0) / fadeLen;
         boolean fading = prev != null && k < 1 && has(prev[0]);
         Pic now_ = frame(fid), was = fading ? frame(prev[0]) : null;
+        if (!pose.next.isEmpty()) for (String f : pose.next) decodeSoon(f);
+        else if (Avatar.isClip(base)) clipAhead(base);
 
         // where she is, her shadow on its floor, and what's behind her
         RectF scr = screen != null ? screen : new RectF(0, 0, W, H);
@@ -1085,10 +1170,12 @@ final class Rig {
             layerB.setAlpha((int) (255 * Math.max(0, k)));
             c.saveLayer(scr, layerB);
             pic(c, now_, atx, aty, 255);
+            lips(c, pose, atx, aty);
             c.restore();
             c.restore();
         } else {
             pic(c, now_, atx, aty, 255);
+            lips(c, pose, atx, aty);
         }
 
         // the effects, in the waist-up frames' space, onto her

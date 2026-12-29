@@ -14,8 +14,9 @@ import java.util.function.Supplier;
 /**
  * What she looks like at each moment: a port of owl-avatar's director.py (frame mode). Since 0.23.0 it differs in a
  * conversation: her mouth moves only while she can be heard (mouth()), and the wake reaction gives way at once when
- * she starts thinking or talking. pose(now, state, ok) -> Pose. Times are seconds since the epoch, as in Python's
- * time.time().
+ * she starts thinking or talking. Since 0.24.0, with her moves on the phone (Moves), she turns to you, listens, thinks,
+ * talks and reacts in them, and goes into and out of her scenes by them; without them all is as before.
+ * pose(now, state, ok) -> Pose. Times are seconds since the epoch, as in Python's time.time().
  *
  *   assistant state   face
  *   wake (waiting)    calm: blinks, flourishes, idle scenes
@@ -28,7 +29,7 @@ import java.util.function.Supplier;
  */
 final class Director {
     static final String[] ACTIVE = {"listening", "processing", "responding"};
-    private static final String[] TALK = {"neutral-1.talk1", "neutral-1.talk2", "neutral-1.talk3", "neutral-1.talk4"};
+    private static final String[] TALK = {"talk1", "talk2", "talk3", "talk4"};
 
     /** The night hours: start and end in minutes after midnight, local time. */
     static final class Night {
@@ -71,6 +72,9 @@ final class Director {
         String frame;
         String scene;
         String place;                                    // the scene whose place she is in: the one playing, or one cut short
+        String lips;                                     // in a talking move: her mouth now (talk1..4; null: closed)
+        int[] lipsAt = {0, 0};                           // and how far her head is from the standing picture's place
+        List<String> next = List.of();                   // the frames of her move that come next, to be decoded
         List<Avatar.Effect> effects = new ArrayList<>();
         List<Object[]> bursts = new ArrayList<>();      // {id, name, x, y}
         float[] bubble;                                  // {size 0..1, x, y}
@@ -79,7 +83,7 @@ final class Director {
         Double fade;
 
         String key() {
-            return frame + "|" + fx + "|" + head[0] + "," + head[1] + "|" + body[1] + "|" + fxAt[0] + "," + fxAt[1]
+            return frame + "|" + lips + "|" + fx + "|" + head[0] + "," + head[1] + "|" + body[1] + "|" + fxAt[0] + "," + fxAt[1]
                     + "|" + fxAlpha / 16 + "|" + Math.round(dim * 100) + "|" + outfit;
         }
     }
@@ -129,10 +133,13 @@ final class Director {
     private String flourish;
     private double flourishAt;
     private Double nextFlourish;
-    private String talkFrame = "talking-1";
+    private String talkShape;
+    private double now0;
     private double nextTalk;
     private boolean mouth = true;                      // she can be heard: her lips move
     private double thinkAt = Double.POSITIVE_INFINITY;  // she said her piece, but the turn goes on: thinking from then
+    /** How loud she is right now, 0..1; below 0 when that isn't known (then her mouth makes it up). */
+    java.util.function.DoubleSupplier loud = () -> -1;
     private boolean cut;                               // this turn was stopped: no happy face after it
 
     Director(Avatar a, Night night, Random rng, Supplier<String> weather, Predicate<Avatar.Scene> sceneOk,
@@ -264,6 +271,14 @@ final class Director {
         curBubble = null;
         curTilt = 0.0;
         p.frame = frame(m, now);
+        boolean moving = p.frame.startsWith("clip:" + Moves.ROOT);
+        if (moving) {
+            p.next = A.moves.ahead(now, 6);
+            if (mouth && A.moves.talking()) {
+                p.lips = shape(now);
+                p.lipsAt = A.moves.head(now);
+            }
+        }
         p.scene = scene != null ? (sub != null ? sub : scene).name : null;
         if (m.equals("asleep")) place = null;                       // asleep she is in bed
         p.place = p.scene != null ? p.scene : place;
@@ -348,7 +363,7 @@ final class Director {
         p.body = new int[]{0, (int) Math.round(bdy)};
         // her picture's place: still, but for the moods' and scenes' own moves (the idle sway and the breathing bob
         // moved her whole picture about, which the user found disorienting; 2026-12-11)
-        p.at = new float[]{(float) (hdx - 2.4 * sway), 0f};
+        p.at = new float[]{moving ? 0f : (float) (hdx - 2.4 * sway), 0f};
         p.fxAt = new int[]{p.head[0], p.head[1] + (int) Math.round(fxdy)};
         return p;
     }
@@ -393,8 +408,66 @@ final class Director {
         return apart;
     }
 
+    private static final String[] SMALL = {"talk3"}, MIDDLE = {"talk2", "talk4", "talk3"}, WIDE = {"talk1", "talk4"};
+
+    /** Her mouth while she can be heard: talk1 (wide), talk4 (teeth), talk2 (round), talk3 (a little), or null (shut). */
+    private String shape(double now) {
+        if (now < nextTalk) return talkShape;
+        double v = loud.getAsDouble(), hold;
+        if (v < 0) {                                         // not known: any but the last, and shut now and then
+            if (rng.nextDouble() < 0.12) {
+                talkShape = null;
+                hold = uniform(0.15, 0.3);
+            } else {
+                talkShape = other(TALK);
+                hold = uniform(0.09, 0.16);
+            }
+        } else if (v < 0.1) {
+            talkShape = null;
+            hold = 0.04;
+        } else {
+            talkShape = other(v < 0.3 ? SMALL : v < 0.6 ? MIDDLE : WIDE);
+            hold = 0.085;
+        }
+        nextTalk = now + hold;
+        return talkShape;
+    }
+
+    private String other(String[] of) {
+        if (of.length == 1) return of[0];
+        List<String> c = new ArrayList<>();
+        for (String f : of) if (!f.equals(talkShape)) c.add(f);
+        return c.get(rng.nextInt(c.size()));
+    }
+
+    /** She has her moves in what she's wearing. */
+    private boolean moves(String in) {
+        return !A.moves.isEmpty() && A.moves.dressed(in);
+    }
+
+    /** What her moves should show in this mood, or null: nothing of theirs. */
+    private String doing(String m) {
+        switch (m) {
+            case "listening": return Moves.LISTEN;
+            case "processing": return mouth ? Moves.TALK : Moves.THINK;      // "Okay" is said to you, then she thinks
+            case "responding": return Moves.TALK;
+            case "happy": return Moves.HAPPY;
+            case "oops": return Moves.OOPS;
+            case "calm": return scene == null || now0 < sceneT0 ? Moves.REST : null;
+            case "perk": case "drowsy": return Moves.REST;
+            default: return null;
+        }
+    }
+
     private String frame(String m, double now) {
         double t = now - moodSince;
+        now0 = now;
+        if (!A.moves.isEmpty()) {
+            String g = doing(m), f = null;
+            if (g != null) f = A.moves.frame(now, g, outfit);
+            else A.moves.stop();
+            if (f != null) return f;
+        }
         if (m.equals("wake")) return play(wakeSteps, t, false);
         if (m.equals("perk") && perkSteps != null) return play(perkSteps, t, false);
         if (m.equals("happy")) return play(A.sequences.get(happyKind), t, A.sequenceLoops.get(happyKind));
@@ -407,25 +480,13 @@ final class Director {
         if (A.sequences.containsKey(m)) return play(A.sequences.get(m), t, A.sequenceLoops.get(m));
         if (m.equals("responding")) {
             if (!mouth) return blink(now, "neutral-1", false);
-            if (now >= nextTalk) {
-                double hold;
-                if (rng.nextDouble() < 0.12) {
-                    talkFrame = "neutral-1";
-                    hold = uniform(0.15, 0.3);
-                } else {
-                    List<String> c = new ArrayList<>();
-                    for (String f : TALK) if (!f.equals(talkFrame)) c.add(f);
-                    talkFrame = c.get(rng.nextInt(c.size()));
-                    hold = uniform(0.09, 0.16);
-                }
-                nextTalk = now + hold;
-            }
+            String s = shape(now);
             boolean closed = now - blinkAt < total(A.blink);
             if (now >= nextBlink) {
                 blinkAt = now;
                 nextBlink = now + uniform(3.5, 7.0);
             }
-            return talkFrame + (closed ? ".closed" : "");
+            return "neutral-1" + (s == null ? "" : "." + s) + (closed ? ".closed" : "");
         }
         if (m.equals("listening")) return blink(now, "happy-1", true);
         if (m.equals("calm")) {
@@ -460,9 +521,9 @@ final class Director {
         lastActivity = now;
         startScene(sc, now);
         boolean acts = sc.every != null && sc.action.length > 0;
-        if (acts) nextAction = now + EMOTE_LEAD_S;
+        if (acts) nextAction = sceneT0 + EMOTE_LEAD_S;
         emote = name;
-        emoteUntil = acts ? null : now + A.emoteS;
+        emoteUntil = acts ? null : sceneT0 + A.emoteS;
         return true;
     }
 
@@ -495,11 +556,19 @@ final class Director {
     }
 
     private Avatar.Step[] wake(double now) {
-        if ("asleep".equals(shownMood)) return A.sleep.wake.clone();
+        if ("asleep".equals(shownMood)) {
+            if (!moves(outfit)) return A.sleep.wake.clone();
+            fadeUntil = now + 0.3;                           // (there's no turn out of her sleep: a slow dissolve)
+            return null;
+        }
         if (scene == null) return null;
         Avatar.Scene sc = sub != null ? sub : scene;
         for (Avatar.Effect e : sc.wakeFx) burst(e.name, e.x, e.y, now);
         endScene(now, null);
+        if (moves(outfit)) {
+            if (!A.moves.turn(sc.name, now)) fadeUntil = now + 0.3;
+            return null;
+        }
         return sc.wake.length > 0 ? sc.wake.clone() : null;
     }
 
@@ -510,20 +579,26 @@ final class Director {
         sub = null;
         subChecked = false;
         place = null;
-        sceneT0 = now;
-        sceneUntil = now + uniform(A.sceneLen[0], A.sceneLen[1]);
+        // she gets into it by her move, if she needn't change first (the twirl hides the change)
+        boolean change = !(outfitOk.test(sc.outfit) ? sc.outfit : "everyday").equals(outfit) || now - twirlT0 <= A.twirlS;
+        double lead = !change && moves(outfit) ? A.moves.into(sc.name, now) : 0;
+        sceneT0 = now + lead;
+        sceneUntil = sceneT0 + uniform(A.sceneLen[0], A.sceneLen[1]);
         actionT0 = null;
-        nextAction = sc.every != null ? now + uniform(sc.every[0], sc.every[1]) : 0.0;
+        nextAction = sc.every != null ? sceneT0 + uniform(sc.every[0], sc.every[1]) : 0.0;
         recent.add(sc.name);
         while (recent.size() > 2) recent.remove(0);
-        fadeUntil = now + 0.3;
+        if (lead == 0) fadeUntil = now + 0.3;
         flourish = null;
         dress(now, sc.outfit);
     }
 
     /** Back to standing: for a while (after: lo, hi seconds) before the next scene, or (null) until calm again. */
     void endScene(double now, double[] after) {
-        if (scene != null && after != null) fadeUntil = now + 0.3;
+        if (scene != null && after != null) {                // it ran out: out of it by her move, or a dissolve
+            boolean out = now >= sceneT0 && moves(outfit) && A.moves.turn((sub != null ? sub : scene).name, now);
+            if (!out) fadeUntil = now + 0.3;
+        }
         // cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
         place = after != null ? null : scene != null ? (sub != null ? sub : scene).name : place;
         scene = sub = null;
@@ -591,7 +666,7 @@ final class Director {
     private String scenes(double now) {
         if (scene == null) {
             if (nextSceneAt == null) nextSceneAt = now + uniform(A.sceneAfterTalk[0], A.sceneAfterTalk[1]);
-            if (now >= nextSceneAt && flourish == null) {
+            if (now >= nextSceneAt && flourish == null && !A.moves.busy()) {
                 Avatar.Scene sc = pick(now);
                 if (sc != null) startScene(sc, now);
                 else nextSceneAt = now + 60;

@@ -5,7 +5,8 @@
 
 NAME as in gemini_motion.py (body-think, or a start: "turn-"). Frames go to ~/Desktop/Avatar-images/animation/devices/
 phone/<set>/<move>/NNNN.webp (turns: turn/<scene>), 24 fps, in the 1080x1920 picture space, cut to the box she moves in,
-like clip_frames.py's; manifest.json beside them says for each its frames, box and how it was laid.
+like clip_frames.py's; manifest.json beside them says for each its frames, box, how it was laid, and what measure() finds.
+Then: nyx-phone/tools/nyx moves push (into files/clips/moves).
 
 A video comes back up to 2 % smaller than the pictures it was made from and a few pixels off, a little differently each
 time, so each is laid on its own pictures again by her head and her shoes. One that can't be laid did not start from its
@@ -94,9 +95,17 @@ def cut(rgb, bg, gaps):
 
 
 def backdrop(im):
+    """The backdrop's colour in each row (h x 3), from the margins; where she reaches into them, from the rows around."""
     a = np.asarray(im, np.float32)
-    m = np.median(np.concatenate([a[:, 8:40], a[:, -40:-8]], 1), 1)
-    return nd.uniform_filter1d(m, 31, axis=0, mode="nearest")
+    m = np.concatenate([a[:, 8:40], a[:, -40:-8]], 1)
+    main = np.median(m.reshape(-1, 3), 0)
+    good = np.abs(m - main).sum(2) < 60                                        # (it varies a little from top to bottom)
+    rows = np.where(good.sum(1) >= 8)[0]
+    if not len(rows):
+        return np.repeat(main[None], len(a), 0)
+    v = np.array([np.median(m[r][good[r]], 0) for r in rows])
+    out = np.stack([np.interp(np.arange(len(a)), rows, v[:, k]) for k in range(3)], 1).astype(np.float32)
+    return nd.uniform_filter1d(out, 31, axis=0, mode="nearest")
 
 
 def off(rgba, pic):
@@ -161,6 +170,44 @@ def build(name, job):
                  "off": ends, "jumps": jumps}
 
 
+def _whole(rel, i, e, size, box=None):
+    c = Image.new("RGBA", (W, H), (90, 90, 120, 255))
+    c.alpha_composite(Image.open(os.path.join(OUT, rel, f"{i:04d}.webp")).convert("RGBA"), tuple(e["box"][:2]))
+    return np.asarray(c.convert("RGB").resize(size, Image.BILINEAR, box), np.float32)
+
+
+FACE = (470, 300, 660, 480)          # her cheek and nose on the standing pictures: found again in each talking frame
+
+
+def measure(rel, e):
+    """What the app needs to play a move: "use", its frames from where she starts moving to where she has arrived
+    (the videos wait at both ends), and for talking "head", how far her head is from the picture's in each frame, so
+    the mouth rides on it."""
+    n, out = e["frames"], {}
+    if not rel.endswith(("/listen", "/think", "/think-long", "/talk")):
+        f = [_whole(rel, i + 1, e, (135, 240)) for i in range(n)]
+        d = lambda a, b: float(np.sort(np.abs(a - b).sum(2).ravel())[-600:].mean())     # the part of her that moved most
+        go = [i for i in range(n) if d(f[i], f[0]) > 40]
+        there = [i for i in range(n) if d(f[i], f[-1]) > 75]
+        out["use"] = [max(1, go[0]) if go else 1, min(n, there[-1] + 3) if there else n]
+    if rel.endswith("/talk"):
+        x0, y0, x1, y1 = (v // 2 for v in FACE)
+        ref, at, last = _whole(rel, 1, e, (W // 2, H // 2)).mean(2)[y0:y1, x0:x1], [], (0, 0)
+        for i in range(n):
+            g, best = _whole(rel, i + 1, e, (W // 2, H // 2)).mean(2), (1e9, 0, 0)
+            for dy in range(last[1] - 6, last[1] + 7):
+                for dx in range(last[0] - 6, last[0] + 7):
+                    v = np.abs(g[y0 + dy:y1 + dy, x0 + dx:x1 + dx] - ref).mean()
+                    if v < best[0]:
+                        best = (v, dx, dy)
+            last = best[1:]
+            at.append((best[1] * 2, best[2] * 2))
+        k = np.ones(5) / 5                                                   # (steadier than its 2 px steps)
+        at = np.array(at, float)
+        out["head"] = [[int(round(v)) for v in np.convolve(np.pad(at[:, j], 2, "edge"), k, "valid")] for j in (0, 1)]
+    return rel, out
+
+
 def main():
     a = sys.argv[1:]
     names, all_ = [x for x in a if not x.startswith("--")], M.jobs()
@@ -185,6 +232,16 @@ def main():
                   + (f", outline jumps at {e['jumps']}" if e["jumps"] else ""), flush=True)
             with open(path, "w") as o:
                 json.dump(man, o, indent=1, sort_keys=True)
+        new = [r for r, e in man.items() if "use" not in e and "head" not in e and not r.endswith(("/listen", "/think", "/think-long"))]
+        for f in concurrent.futures.as_completed([ex.submit(measure, r, man[r]) for r in new]):
+            rel, m = f.result()
+            man[rel].update(m)
+            if "use" in m:
+                print(f"{rel}: moves from frame {m['use'][0]} to {m['use'][1]}")
+            else:
+                print(f"{rel}: her head moves {min(m['head'][0])}..{max(m['head'][0])} across, {min(m['head'][1])}..{max(m['head'][1])} down")
+        with open(path, "w") as o:
+            json.dump(man, o, indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":
