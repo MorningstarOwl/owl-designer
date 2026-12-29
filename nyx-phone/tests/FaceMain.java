@@ -237,6 +237,44 @@ public final class FaceMain {
         s = acts(f, 217500, 200000);
         ok("... with her scenes", order(s).contains("sketching/loop"), true);
 
+        // her gothic look's own scenes and bed
+        f = new FaceProbe(null, new Random(4), true).dark().own();
+        f.look(true, 0);
+        acts(f, 0, 2000);
+        ok("a scene of her gothic look, chosen", f.emote("goth-cat", 2000), true);
+        ok("... its action as soon as she is there, and back", order(acts(f, 2000, 12000)), "turn/goth-cat, goth-cat/action, turn/goth-cat, neutral-1");
+        f = new FaceProbe(null, new Random(4), true).dark().own();
+        f.look(true, 0);
+        s = acts(f, 0, 200000);
+        ok("... and it comes by itself", order(s).contains("turn/goth-cat, goth-cat/loop, goth-cat/action, goth-cat/loop") ? "yes" : order(s), "yes");
+        f = new FaceProbe(null, new Random(4), true).dark().own();
+        f.look(true, 0);
+        String was = "";
+        int pic = 0, early = 0, joints = 0;
+        for (long t = 0; t < 900000; t += 20) {
+            f.at(t);
+            String now = f.doing();
+            if (was.startsWith("goth-cat/") && !now.equals(was)) {
+                joints++;
+                if (pic < (was.endsWith("loop") ? 191 : 119) || !now.startsWith("turn/") && f.picture() > 2) early++;
+            }
+            was = now;
+            pic = f.picture();
+        }
+        ok("... every loop and action runs to its end and goes on from the first picture", (joints > 20) + " " + early, "true 0");
+        f = new FaceProbe(null, new Random(4), true).dark().own().oneWay("goth-cat");
+        f.look(true, 0);
+        acts(f, 0, 2000);
+        f.emote("goth-cat", 2000);
+        ok("... a turn that can't go backwards leads out only", order(acts(f, 2000, 12000)), "goth-cat/action, turn/goth-cat, neutral-1");
+        f = new FaceProbe(null, new Random(4), true).dark().own();
+        f.look(true, 0);
+        f.night(true);
+        s = acts(f, 0, 60000);
+        ok("by night she is in her own bed", order(s).endsWith("goth-sleep/loop"), true);
+        f.state("listening", 60000);
+        ok("... and wakes by her turn", order(acts(f, 60000, 4000)), "turn/goth-sleep, goth/listen-in, goth/listen");
+
         for (int seed = 0; seed < 20; seed++) {              // a whole turn with sound, as above
             Turn t = new Turn(new FaceProbe("reading", new Random(seed), true), true);
             t.run(3000);

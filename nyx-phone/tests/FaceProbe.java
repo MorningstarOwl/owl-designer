@@ -59,8 +59,12 @@ public final class FaceProbe {
     }
 
     private static Avatar.Step[] clip(String kind, int n) {
+        return clip("reading", kind, n);
+    }
+
+    private static Avatar.Step[] clip(String scene, String kind, int n) {
         Avatar.Step[] out = new Avatar.Step[n];
-        for (int i = 0; i < n; i++) out[i] = s("clip:reading:" + kind + ":" + (i + 1), 1 / 24.0);
+        for (int i = 0; i < n; i++) out[i] = s("clip:" + scene + ":" + kind + ":" + (i + 1), 1 / 24.0);
         return out;
     }
 
@@ -83,6 +87,47 @@ public final class FaceProbe {
     }
 
     private boolean dark;
+
+    /** Her gothic look has a scene of its own (goth-cat: an 8 s loop, a 5 s action) and a bed, each with a turn to you. */
+    public FaceProbe own() {
+        return own("goth-cat", "goth-sleep");
+    }
+
+    public FaceProbe own(String... names) {
+        for (String n : names) {
+            Avatar.Scene r = new Avatar.Scene();
+            r.name = n;
+            r.outfit = "goth";
+            r.weight = n.endsWith("sleep") ? 0 : 1;
+            r.hours = new int[][]{{0, 1440}};
+            r.loop = clip(n, "loop", 192);
+            r.action = n.endsWith("sleep") ? new Avatar.Step[0] : clip(n, "action", 120);
+            if (!n.endsWith("sleep")) r.every = new double[]{8.5, 14};
+            r.wake = new Avatar.Step[0];
+            r.fx = r.actionFx = r.wakeFx = new Avatar.Effect[0];
+            avatar.scenes.add(r);
+            avatar.byName.put(n, r);
+            if (!avatar.moves.has("turn/" + n)) avatar.moves.put("turn/" + n, new Moves.Move(72, 9, 50, null, null));
+        }
+        return this;
+    }
+
+    /** Her turn out of the scene can't be played backwards. */
+    public FaceProbe oneWay(String scene) {
+        avatar.moves.get("turn/" + scene).oneWay = true;
+        return this;
+    }
+
+    /** It is night (or day), whatever the clock says. */
+    public void night(boolean on) {
+        d.night = new Director.Night(0, 0);
+        d.night.force = on;
+    }
+
+    /** The number of the picture shown now, in its clip. */
+    public int picture() {
+        return frame.startsWith("clip:") ? Integer.parseInt(frame.substring(frame.lastIndexOf(':') + 1)) : 0;
+    }
 
     public boolean look(boolean goth, long ms) {
         changed = true;

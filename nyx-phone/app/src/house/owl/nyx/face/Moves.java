@@ -29,6 +29,8 @@ public final class Moves {
         final int[] hx, hy;
         /** How far her head is turned in each frame, in degrees clockwise; null if that isn't known. */
         public float[] tilt;
+        /** A turn that can't be played backwards to get into its scene (a cat that jumps down): dissolved to instead. */
+        public boolean oneWay;
 
         public Move(int frames, int from, int to, int[] hx, int[] hy) {
             this.frames = frames;
@@ -86,6 +88,10 @@ public final class Moves {
 
     public boolean isEmpty() {
         return all.isEmpty();
+    }
+
+    public Move get(String key) {
+        return all.get(key);
     }
 
     public boolean has(String key) {
@@ -283,7 +289,7 @@ public final class Moves {
     /** The turn backwards: from standing into the scene. How long it takes, or 0 if there is no such move. */
     double into(String scene, double now) {
         String k = "turn/" + scene;
-        if (!has(k)) return 0;
+        if (!has(k) || all.get(k).oneWay) return 0;
         goal = REST;
         Seg s = whole(k, true, 1.6);
         start(s, now);

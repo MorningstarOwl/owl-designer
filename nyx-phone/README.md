@@ -127,8 +127,12 @@ Since 0.25.0 she also stirs now and then while she just stands there (not by nig
 **Her gothic look (0.26.0).** The emote menu ("Gothic look", "Colorful look"), her voice ("switch to your gothic look", "go goth", "change your look":
 `brain/Looks`, the same words as on the phone you carry) or `tools/nyx face look goth|nyx|other` change it, with the sparkles; it is kept. To the face it is one
 more outfit, `art-full/full-body-goth`, worn for everything: standing, listening, thinking and talking in moves of her own (`moves/goth/`), without hearts and
-dots. The scenes, the other outfits and the bed are the colorful one's, so in this look she stands and stirs, and by night she stands with her eyes shut, dimmed.
+dots. The other outfits are the colorful one's.
 The set is built by owl-avatar's `art/goth_set.py` from one full-length picture and the faces of the small gothic Nyx.
+Since 0.27.0 she has ten scenes of her own in it (coffee in the morning, reading, wine in the evening, tarot cards, writing with a quill, her black cat, slow music,
+an umbrella when it rains, a long coat when it snows, a lace fan when it is hot) and a bed: `scenes.py`'s `GOTH`. They are clips only, with no stills:
+`tools/nyx clips push` sends the scenes, `tools/nyx moves push` her turns out of them. Without them she stands and stirs, and by night stands with her eyes shut, dimmed.
+Any filmed scene now goes on to its action, or ends, where its loop comes round, and no standing picture flashes up as one begins or ends.
 
 ## Building needs
 

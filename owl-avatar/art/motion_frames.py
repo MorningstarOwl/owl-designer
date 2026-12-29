@@ -27,6 +27,7 @@ import gemini_motion as M  # noqa: E402
 
 W, H, VW, VH = 1080, 1920, 720, 1280
 OUT = os.path.join(M.HOME, "devices", "phone")
+CLIPS = os.path.expanduser("~/Desktop/Avatar-images/nyx-video/devices/phone")       # the scenes, with clip_frames.py's
 HEAD, SHOES = (380, 160, 700, 440), (380, 1640, 720, 1860)      # pieces that find her, on the 1080x1920 pictures
 NEAR, SURE, FAR = 42, 16, 100       # summed distance from the backdrop: may be it, is it, is surely her (as F.cutout)
 GAP = 34                            # ... and is it, in a gap in her hair (her outlines there lie at 70 and up)
@@ -62,6 +63,24 @@ def fit(pic, frame):
 def laid(frame, s, dx, dy, bg):
     k = VW / W
     return frame.transform((W, H), Image.AFFINE, (s * k, 0, dx * k, 0, s * k, dy * k), Image.BICUBIC, fillcolor=bg)
+
+
+VEILS = {"turn/goth-rain", "turn/goth-snow", "turn/goth-sleep"}      # smoke or silk takes something away: black, half seen through
+
+
+def grey(c):
+    """What is half seen through, in patches (not her outline), without the backdrop's tint: it is all black cloth and smoke."""
+    c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]))
+    half = nd.binary_opening((c[..., 3] > 0) & (c[..., 3] < 252), iterations=3)
+    half = nd.binary_dilation(half, iterations=4) & (c[..., 3] < 252)
+    r, g, b = (c[..., i].astype(int) for i in range(3))
+    half |= (g > r + 4) & (g >= b - 6) & (c[..., :3].max(2) < 130)             # and what is all but solid, but greenish: nothing of hers is
+    low = c[..., :3].min(2, keepdims=True)
+    c[..., :3] = np.where(half[..., None], low + (c[..., :3] - low) // 6, c[..., :3])
+    return c
+
+
+EDGE = 60                             # px of the 1080
 
 
 def tidy(rgba):
@@ -123,10 +142,27 @@ def off(rgba, pic):
     return float(np.abs(rgba[..., :3].astype(np.float32) - np.asarray(pic, np.float32))[m].mean())
 
 
+def clip(rel):
+    """A gothic scene's loop or action: it goes with the other scenes' clips."""
+    return rel.endswith(("/loop", "/action"))
+
+
+def place_of(name):
+    """body-think -> body/think, turn-reading -> turn/reading, goth-reading-loop -> goth-reading/loop, goth-reading-turn -> turn/goth-reading"""
+    if name.startswith("turn-"):
+        return "turn/" + name[5:]
+    if name.startswith("goth-") and name.endswith("-turn"):
+        return "turn/" + name[:-5]
+    if name.startswith("goth-") and name.endswith(("-loop", "-action")):
+        return "/".join(name.rsplit("-", 1))
+    return name.replace("-", "/", 1)
+
+
 def build(name, job):
     _, (first, last), _, _, video = job
-    turn = name.startswith("turn-")
-    rel = "turn/" + name[5:] if turn else name.split("-", 1)[0] + "/" + name.split("-", 1)[1]
+    rel = place_of(name)
+    turn = rel.startswith("turn/")
+    home = CLIPS if clip(rel) else OUT
     pics = still(first), still(last)
     fr = list(frames(video))
     s, dx, dy, d = fit(pics[1], fr[-1]) if turn else fit(pics[0], fr[0])
@@ -139,7 +175,7 @@ def build(name, job):
     on = nd.binary_erosion(np.abs(end - bg[:, None, :]).sum(2) > FAR, iterations=4) & (np.abs(end - want).sum(2) < 60)
     tint = np.median((want - end)[on], 0) if on.sum() > 5000 else np.zeros(3)
     tint = np.clip(tint, -8, 8)
-    tmp = os.path.join(OUT, rel + ".new")
+    tmp = os.path.join(home, rel + ".new")
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     cuts, ends, box, area = [], [], [W, H, 0, 0], []
@@ -158,6 +194,11 @@ def build(name, job):
         rgb = np.asarray(im, np.float32)[py0:py1, px0:px1]
         c = tidy(M.ungreen(rgb)) if green else cut(rgb, backdrop(im)[py0:py1], max(1, GAPS_TO - py0))
         c[..., :3] = np.clip(c[..., :3] + tint, 0, 255).round().astype(np.uint8)
+        if rel in VEILS:
+            c = grey(c)
+        if green:                                              # what leaves the picture at its side (the cat) fades out there: no hard line
+            x = np.arange(px0, px1)
+            c[..., 3] = (c[..., 3] * np.clip(np.minimum(x, W - 1 - x) / EDGE, 0, 1)).round().astype(np.uint8)
         m = c[..., 3] > 40
         r, q = np.where(m.any(1))[0], np.where(m.any(0))[0]
         box = [min(box[0], px0 + q[0]), min(box[1], py0 + r[0]), max(box[2], px0 + q[-1] + 1), max(box[3], py0 + r[-1] + 1)]
@@ -171,7 +212,7 @@ def build(name, job):
         im = Image.new("RGBA", (int(x1 - x0), int(y1 - y0)))
         im.paste(Image.fromarray(c, "RGBA"), (int(x - x0), int(y - y0)))
         im.save(os.path.join(tmp, f"{i + 1:04d}.webp"), quality=82, method=4)
-    dst = os.path.join(OUT, rel)
+    dst = os.path.join(home, rel)
     shutil.rmtree(dst, ignore_errors=True)
     os.rename(tmp, dst)
     a = np.array(area, float)
@@ -190,6 +231,10 @@ def _whole(rel, i, e, size, box=None):
 FACE = (470, 300, 660, 480)          # her cheek and nose on the standing pictures: found again in each talking frame
 
 
+# where a gothic turn begins (her eyes come up) and ends (what she held is gone, her arms are down): picked by eye
+USE = {"turn/goth-" + k: v for k, v in dict(coffee=[7, 70], reading=[17, 54], wine=[11, 68], tarot=[8, 66], journal=[21, 64], cat=[18, 62], music=[19, 68], rain=[17, 57],
+                                            snow=[21, 55], fan=[11, 52], sleep=[7, 54]).items()}
+ONE_WAY = {"turn/goth-cat"}           # not to be played backwards to get into the scene: the cat would come walking in tail first
 ENDS = {"goth/listen-in": 42}         # her hand is on her hip by then; what is left is a slow tilt of her head, and the dissolve does that
 
 
@@ -204,6 +249,9 @@ def measure(rel, e):
         go = [i for i in range(n) if d(f[i], f[0]) > 40]
         there = [i for i in range(n) if d(f[i], f[-1]) > 75]
         out["use"] = [max(1, go[0]) if go else 1, min(n, there[-1] + 3) if there else n]
+        out["use"] = USE.get(rel, out["use"])
+        if rel in ONE_WAY:
+            out["one_way"] = True
         if rel in ENDS:
             out["use"][1] = min(out["use"][1], ENDS[rel])
     if rel.endswith(("/talk", "/talk-more")):
@@ -231,18 +279,32 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     man = json.load(open(path)) if os.path.exists(path) else {}
     F.BG = F.bg_of(still(M.F.pick_of("stand")))
+    cpath = os.path.join(CLIPS, "manifest.json")
+    clips = json.load(open(cpath))
     todo = []
     for n, j in all_.items():
         if j[0] != "video" or not os.path.exists(j[4]) or names and not any(n == x or x.endswith("-") and n.startswith(x) for x in names):
             continue
-        rel = "turn/" + n[5:] if n.startswith("turn-") else n.replace("-", "/", 1)
+        rel = place_of(n)
+        if clip(rel):
+            d = os.path.join(CLIPS, rel)
+            s, k = rel.split("/")
+            if "--force" in a or k not in clips["scenes"].get(s, {}) or not os.path.isdir(d) or os.path.getmtime(j[4]) > os.path.getmtime(d):
+                todo.append((n, j))
+            continue
         d = os.path.join(OUT, rel)
         if "--force" in a or rel not in man or not os.path.isdir(d) or os.path.getmtime(j[4]) > os.path.getmtime(d):
             todo.append((n, j))
-    with concurrent.futures.ProcessPoolExecutor(6) as ex:       # (each holds a whole video's frames: about 0.7 GB)
+    with concurrent.futures.ProcessPoolExecutor(4) as ex:       # (each holds a whole video's frames: about 1 GB)
         for f in concurrent.futures.as_completed([ex.submit(build, n, j) for n, j in todo]):
             rel, e = f.result()
-            man[rel] = e
+            if clip(rel):
+                s, k = rel.split("/")
+                clips["scenes"].setdefault(s, {})[k] = {"box": e["box"], "fps": 24, "frames": e["frames"], "pingpong": False}
+                with open(cpath, "w") as o:
+                    json.dump(clips, o, indent=1, sort_keys=True)
+            else:
+                man[rel] = e
             print(f"{rel}: {e['frames']} frames, box {e['box']}, off {e['off']}, fit {e['fit']}"
                   + (" -> does not start (a turn: end) in its picture: make it again" if max(e["fit"], min(e["off"])) > 20 else "")
                   + (f", outline jumps at {e['jumps']}" if e["jumps"] else ""), flush=True)

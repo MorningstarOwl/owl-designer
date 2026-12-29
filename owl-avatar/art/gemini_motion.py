@@ -28,7 +28,7 @@ STILLS, VIDEO, COSTS = os.path.join(HOME, "stills"), os.path.join(HOME, "video")
 SAMPLES = os.path.expanduser("~/Desktop/Avatar-images/thinking-samples")
 IMAGE, MOVIE = "gemini-3-pro-image", "gemini-omni-1.2-flash"
 PER_IMAGE, PER_SECOND = 0.137, 0.073                # US dollars, 2K and 720p (ai.google.dev, 2026-12-28), rounded up
-LIMIT = 41.0                                        # what the plan said all of it would cost: never past it
+LIMIT = 80.0                                        # the user's limit for all of it (41 in the plan; 80 since 2026-12-28): never past it
 OUTFITS = ["bathrobe", "nightgown", "workout", "snowcoat", "bikini"]
 SETS = ["body"] + OUTFITS
 _lock = threading.Lock()
@@ -162,6 +162,78 @@ def goth_still(pose):
     return os.path.join(STILLS, f"goth-{pose}.jpg")
 
 
+# Her scenes in this look (scenes.py's GOTH): what she has and does in the key picture, over and over (the loop, from the picture
+# back to it), now and then (the action, likewise), and what becomes of it when she turns to the viewer.
+GOTH_SCENES = {
+    "coffee": ("she holds a small black porcelain espresso cup by its handle at the height of her chest in one hand and its saucer in the other, looking down at the cup with lowered eyelids, content.",
+               "She savors the moment before she drinks: slow breathing, her eyes open halfway, rest on the cup and close again. The cup stays at her chest the whole time and never comes near her face. No steam, no smoke.",
+               "She raises the cup to her lips, takes one small elegant sip with closed eyes, and lowers it again to where it was, lips closed as soon as the cup leaves them. No steam, no smoke.",
+               "She puts the cup on its saucer, takes both in one hand and carries them behind her back, where they disappear; they never leave her hand and never fly,"),
+    "reading": ("she reads an old book bound in dark red leather with silver corners, held open in both hands in front of her at the height of her waist, her eyes lowered to its pages.",
+                "She reads: her eyes travel slowly along the lines, slow breathing, one slow blink, one corner of her closed mouth curls for a moment.",
+                "She turns one page with two fingers, unhurried, and reads on.",
+                "She closes the book and puts it away behind her back"),
+    "wine": ("she holds a stemmed wine glass by its stem at the height of her chest, filled well with opaque dark red wine, her other arm folded across her waist, a relaxed half-lidded gaze at the glass.",
+             "She turns the glass gently so that the wine swirls slowly, watching it, slow breathing, one slow blink.",
+             "She raises the glass to her lips, takes one small sip with closed eyes, and lowers it again to where it was with a faint smile.",
+             "She lowers the glass close along her side and carries it behind her back, where it disappears behind her body; it never leaves her hand,"),
+    "tarot": ("she holds a small fan of five black tarot cards with silver ornaments, their backs to the viewer, in one hand at the height of her chest, and the fingertips of her other hand rest on one card; "
+              "she looks at the cards with a mysterious smile.",
+              "She studies her cards: her fingertips glide slowly along their edges and back, her eyes follow, slow breathing, one slow blink.",
+              "She draws one card out of the fan, looks at its face with one eyebrow raised and a knowing smile, and slides it back into its place.",
+              "She folds the cards together and puts them away behind her back"),
+    "journal": ("she writes with a black feather quill in a slim black notebook that lies open on her forearm at the height of her waist, her eyes lowered to the page.",
+                "She writes unhurried: the quill moves in small strokes, her eyes follow it, slow breathing, one slow blink.",
+                "She stops, touches her chin with the soft tip of the feather and glances aside, considering, then goes back to writing.",
+                "She closes the notebook and puts it and the quill away behind her back"),
+    "cat": ("she holds a calm sleek black cat with amber eyes and a thin silver collar in her arms at the height of her waist, one hand on its back, looking down at it warmly with lowered eyelids.",
+            "She strokes the cat slowly along its back, the cat blinks and its tail tip sways, slow breathing.",
+            "She scratches the cat gently behind one ear; it closes its eyes and leans its head into her hand; she smiles with closed lips and goes back to holding it.",
+            "She lets the cat glide down out of the picture"),
+    "music": ("she wears large matte black over-ear headphones with a silver rim on her hair, eyes closed, head tilted a little, one hand lightly on one ear cup and the other arm relaxed at her side.",
+              "She is lost in slow music: she sways gently from one hip to the other and back in an even rhythm, eyes closed, her head following.",
+              "She opens her eyes halfway, gives a slow small smile with closed lips, and closes them again, swaying on.",
+              "She takes the headphones off and puts them away behind her back"),
+    "rain": ("she stands under a black lace-trimmed umbrella that is opaque black fabric, its shaft resting on her shoulder, held in one hand; the whole umbrella is inside the picture close above her head; her other hand "
+             "hangs relaxed; she looks aside dreamily.",
+             "She listens to the rain: she turns the umbrella slowly a little to one side and back on her shoulder, slow breathing, one slow blink.",
+             "She holds her free hand out flat past the edge of the umbrella as if to feel the rain, looks at her palm with a faint smile, and lets it sink again.",
+             "The umbrella does not move, tilt or fold: exactly where it is above her, the whole umbrella with its shaft and handle dissolves evenly into thin black smoke that is gone in half a second; only then her empty hand opens and sinks to her side, all this"),
+    "snow": ("she wears over her dress a long elegant black wool coat with a wide black fur collar, buttoned, reaching to her calves, and black leather gloves; both hands hold the collar together at her neck; she looks up "
+             "at the sky calmly.",
+             "She looks at the winter sky: her eyes wander slowly up and across it, slow breathing, one slow blink; the fur moves softly. The air is empty: no snow, no flakes, no particles, only the plain green backdrop.",
+             "She holds out one gloved palm, looks at it with a faint smile, and takes hold of her collar again. The air is empty: no snow, no flakes, no particles, only the plain green backdrop.",
+             "She lets go of the collar and a narrow veil of black silk sweeps once around her from her shoulders to her feet and is gone, and with it the coat and the gloves: she is in her dress; all this"),
+    "fan": ("she holds an open black lace folding fan with black opaque leaves in one hand in front of her collar, her other hand on her hip, half-lidded eyes looking at the viewer over the fan; her whole face is visible.",
+            "It is hot: she fans herself slowly and evenly, a strand of her hair moves softly, slow breathing, one slow blink.",
+            "She tips her head back a little with closed eyes and lets the fan cool her neck, then lowers her head and fans on as before.",
+            "She snaps the fan shut and puts it away behind her back"),
+    "sleep": ("she wears instead of her dress a modest floor-length black satin dressing gown with long wide sleeves, closed up to her neck and tied with a dark red sash, and black slippers, no jewelry; she is asleep on her "
+              "feet as in a cartoon, eyes closed, her head resting on a large black velvet pillow that she hugs with both arms against one shoulder.",
+              "She is fast asleep: deep slow breathing, her shoulders and the pillow rise and sink a little twice, her head nestles into the pillow once. Her eyes stay closed in every frame. Her ears are bare: no earrings, no chains, no jewelry appears.",
+              None, "She opens her eyes, lifts her head, and a narrow veil of black silk sweeps once around her from her shoulders to her feet and is gone, and with it the pillow, the gown and the slippers: she is in the dress, "
+                    "stockings and red heels of the second picture; all this"),
+}
+GOTH_SCENE = ("Edit the picture. It is the same woman in the same place, in another moment: ")
+
+
+def goth_scene_jobs():
+    out = {}
+    for n, (what, loop, action, away) in GOTH_SCENES.items():
+        pic, start = goth_still(n), GOTH_SHOT.replace(GOTH_WEARS + " ", "")
+        first = start + ("" if n in ("sleep", "snow") else GOTH_WEARS + " ") + "In the picture " + what + " "
+        out[f"goth-{n}"] = ("still", [goth_still("stand")], GOTH_SCENE + what + " Only what this needs is different: her arms, hands, head and expression, and what is named here. Her lips are closed. " + GOTH_KEEP, None, pic)
+        out[f"goth-{n}-loop"] = ("video", [pic, pic], first + loop + SAME + GOTH_END, 8, os.path.join(VIDEO, f"goth-{n}-loop.mp4"))
+        if action:
+            sip = "takes one small" in action
+            out[f"goth-{n}-action"] = ("video", [pic, pic], first + action + SAME + (GOTH_END.replace("Her lips stay closed in every frame, never parted: she does not speak. ", "She does not speak. ") if sip else GOTH_END),
+                                       5, os.path.join(VIDEO, f"goth-{n}-action.mp4"))
+        if away:
+            out[f"goth-{n}-turn"] = ("video", [pic, goth_still("stand")], first + "" + ("She wakes and turns to the viewer" if n == "sleep" else "She stops what she is doing and turns to the viewer") + ": in the first second she looks up at the viewer with a knowing little smile. " + away
+                                     + " with one smooth natural motion, and stands exactly as in the second picture, arms and all; then she stays so." + GOTH_END, 3, os.path.join(VIDEO, f"goth-{n}-turn.mp4"))
+    return out
+
+
 def goth_jobs():
     out = {"goth-stand": ("still", [os.path.join(STILLS, "goth-small-rest.png"), os.path.join(FACES, "refs", "goth-figure.png"), F.pick_of("stand")], GOTH_STILLS["stand"], None, goth_still("stand"))}
     for p in ("lean", "chin"):
@@ -207,7 +279,7 @@ def jobs():
                 f"exactly as in the second picture, arms and all, smiling with closed lips; then she stays so. {PUT.get(n, '')}")
         out[f"turn-{n}"] = ("video", [F.pick_of(sc.loop[0][0]), still(set_of(sc), "stand")], SHOT + what + SHUT + END, 3,
                             os.path.join(VIDEO, f"turn-{n}.mp4"))
-    return {n: j for n, j in (out | goth_jobs()).items() if n not in REFUSED}
+    return {n: j for n, j in (out | goth_jobs() | goth_scene_jobs()).items() if n not in REFUSED}
 
 
 def spent():

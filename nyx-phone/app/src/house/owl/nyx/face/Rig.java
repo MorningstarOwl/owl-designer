@@ -203,7 +203,9 @@ final class Rig {
                 int from = use == null ? 1 : use.getInt(0), to = use == null ? n : use.getInt(1);
                 int[] hx = head == null ? null : ints(head.getJSONArray(0)), hy = head == null ? null : ints(head.getJSONArray(1));
                 clips.put(Moves.ROOT + key.replace('/', ':'), new int[]{n, b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)});
-                avatar.moves.put(key, new Moves.Move(n, Math.max(1, from), Math.min(n, to), hx, hy));
+                Moves.Move v = new Moves.Move(n, Math.max(1, from), Math.min(n, to), hx, hy);
+                v.oneWay = c.optBoolean("one_way");
+                avatar.moves.put(key, v);
                 good++;
             }
             clipRoot = root;
@@ -258,7 +260,7 @@ final class Rig {
         p.oy = c[2];
         String still = clipStill.get(q[1]);
         if (still != null) p.feet = sceneFeet.get(still);          // her shadow: where she stands in the still
-        if (q[1].startsWith(Moves.ROOT)) {
+        if (q[1].startsWith(Moves.ROOT) || p.feet == null) {       // (her gothic look's scenes have no still: laid on her standing picture)
             Pic stand = set.frames.get("neutral-1");
             if (stand != null) p.feet = stand.feet;
         }
@@ -317,7 +319,10 @@ final class Rig {
             Map.entry("snow", "snow"), Map.entry("sunny", "beach"), Map.entry("sleep", "bedroom"),
             Map.entry("coffee", "kitchen"), Map.entry("snack", "kitchen"), Map.entry("celery", "kitchen"),
             Map.entry("reading", "living"), Map.entry("sketching", "living"), Map.entry("dozing", "living"),
-            Map.entry("workout", "gym"), Map.entry("jumping", "gym"));
+            Map.entry("workout", "gym"), Map.entry("jumping", "gym"),
+            Map.entry("goth-sleep", "bedroom"), Map.entry("goth-coffee", "kitchen"), Map.entry("goth-reading", "living"),
+            Map.entry("goth-wine", "living"), Map.entry("goth-tarot", "living"), Map.entry("goth-journal", "living"),
+            Map.entry("goth-cat", "living"), Map.entry("goth-rain", "rain"), Map.entry("goth-snow", "snow"));
     /** In the evening and at night these are their NAME-night if there is one, else the night room. */
     private static final java.util.Set<String> INDOOR = java.util.Set.of("room", "kitchen", "living", "gym");
     private static final Map<String, String> OUTFIT_SETTING = Map.of("nightgown", "bedroom", "bikini", "beach",
