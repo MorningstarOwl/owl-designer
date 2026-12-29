@@ -177,6 +177,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
 
     /** How long the music stays down after a "maybe", and how long she listens for a word to the alarm. */
     private static final long MAYBE_MS = 4000;
+    private boolean noSmile;                            // worker only: this turn ends without her happy face
     private long maybeUntil;                           // worker only; 0: not listening for one
     private double maybeP;
     private final Ears.SegmentListener maybe = this::onMaybe;
@@ -291,6 +292,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         if (!state.equals("listening")) return;
         Tts.get(ctx).stop();                       // her ack, if it's still playing
         Log.i(TAG, "listening cancelled by a tap");
+        noSmile = true;
         finish(String.format(Locale.US, "{\"at\":%d,\"why\":\"%s\",\"wake_p\":%.3f,\"ack\":%s,\"heard\":false,"
                 + "\"cancelled\":true}", System.currentTimeMillis(), why, wakeP, ackJson()));
     }
@@ -339,12 +341,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         if (!tts.ready()) return;
         // the VAD keeps going: if you start while she says it, both are in one segment and her word comes off
         long t0 = SystemClock.elapsedRealtime();
-        Tts.Said said = tts.ack(new Tts.Listener() {
-            @Override
-            public void onStart(long ms) {
-                face("responding");
-            }
-        });
+        Tts.Said said = tts.ack(new FaceFollows(false));
         if (said == null) return;
         ackUntilMs = SystemClock.elapsedRealtime() + 100;      // and the room's echo of it
         turnAck = said.spoken;
@@ -433,6 +430,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
                 return;
             }
             if (text.isEmpty() || r.error != null) {
+                noSmile = true;
                 finish(turn);
                 puzzled();
                 return;
@@ -448,11 +446,10 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     private String respond(String text, String turn, long endToText) {
         state = "thinking";
         stage("heard", text);
-        house.owl.nyx.brain.Mind.Reply rep = house.owl.nyx.brain.Mind.get(ctx).answer(text, new Tts.Listener() {
+        house.owl.nyx.brain.Mind.Reply rep = house.owl.nyx.brain.Mind.get(ctx).answer(text, new FaceFollows(true) {
             @Override
             public void onStart(long ms) {
-                state = "speaking";
-                face("responding");
+                state = "speaking";                // her "Mm," counts (a tap stops it); her face waits for words
             }
 
             @Override
@@ -485,6 +482,48 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         }).get();
     }
 
+    /**
+     * Her face follows what can be heard of her: talking while there are words, her mouth closed in a pause, and in
+     * an answer her thinking face whenever nothing plays and more is to come. Before 0.23.0 her first "Mm," put on
+     * her talking face for the rest of the turn, so she mouthed in silence for as long as the model thought.
+     * Posted, not awaited: these come between writes to the speaker.
+     */
+    private static class FaceFollows implements Tts.Listener {
+        private final boolean answering;         // or an announcement, an ack: nothing to think about
+        private boolean talking;
+
+        FaceFollows(boolean answering) {
+            this.answering = answering;
+        }
+
+        @Override
+        public void onVoice(Sounding.Now now) {
+            switch (now) {
+                case TALKING:
+                    if (talking) FaceView.post("mouth", "on");
+                    else FaceView.post("state", "responding");
+                    talking = true;
+                    break;
+                case PAUSE:
+                    FaceView.post("mouth", "off");
+                    break;
+                default:
+                    if (!answering) {
+                        FaceView.post("mouth", "off");
+                        break;
+                    }
+                    if (talking) FaceView.post("state", "processing");
+                    talking = false;
+                    FaceView.post("mouth", now == Sounding.Now.ASIDE ? "on" : "off");
+            }
+        }
+
+        @Override
+        public void onDone(boolean stopped) {
+            FaceView.post("mouth", answering ? "done" : "off");     // done: thinking again if the turn goes on
+        }
+    }
+
     /** On the worker: her talking face and the caption while she says it, then idle; null if her voice isn't loaded. */
     private Tts.Said speakNow(String text, String heard) {
         Tts.Said said = utter(text, heard);
@@ -501,10 +540,9 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         }
         tts.clearStop();
         state = "speaking";
-        Tts.Said said = tts.speak(text, heard, new Tts.Listener() {
+        Tts.Said said = tts.speak(text, heard, new FaceFollows(true) {
             @Override
             public void onStart(long ms) {
-                face("responding");
                 caption(text);
             }
         });
@@ -566,10 +604,9 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
         }
         tts.clearStop();
         state = "speaking";
-        tts.speakPlain(text, new Tts.Listener() {
+        tts.speakPlain(text, new FaceFollows(false) {
             @Override
             public void onStart(long ms) {
-                face("responding");
                 caption(text);
             }
         });
@@ -643,7 +680,9 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
      */
     private void idleAgain() {
         state = "idle";
-        face("wake");
+        // stopped, called off, or nothing made out: no smile for that
+        face(bargeAt > 0 || noSmile ? "cut" : "wake");
+        noSmile = false;
         Runnable then = afterStop;
         afterStop = null;
         if (then == null) bargeAt = 0;

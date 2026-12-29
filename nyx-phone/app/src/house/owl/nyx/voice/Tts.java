@@ -87,6 +87,10 @@ public final class Tts {
         default void onChunk(String text) {
         }
 
+        /** What can be heard of her changed (her face follows it). Called between writes to the speaker: be quick. */
+        default void onVoice(Sounding.Now now) {
+        }
+
         /** She's done (or was stopped). */
         default void onDone(boolean stopped) {
         }
@@ -460,12 +464,14 @@ public final class Tts {
             track.play();              // started now, while Kokoro works: play() itself takes ~100+ ms
             long written = 0;
             boolean started = false;
+            Ear ear = new Ear(track, l);
             if (fpcm != null) {
                 started = true;
                 said.firstSoundMs = SystemClock.elapsedRealtime() - t0;
                 if (l != null) l.onStart(said.firstSoundMs);
                 // blocks while it plays (the buffer holds 0.2 s); Kokoro is already making the reply meanwhile
-                written += writeClip(track, fpcm, stop);
+                ear.heard.add(fpcm, filler.equals("mm") ? Sounding.Now.HUM : Sounding.Now.ASIDE);
+                written += writeClip(track, fpcm, stop, ear);
             }
             try {
                 while (true) {
@@ -473,7 +479,10 @@ public final class Tts {
                     // or two); that chunk's thread finishes on its own, and nothing reads what it makes
                     float[] pcm = q.poll(20, TimeUnit.MILLISECONDS);
                     if (stop.get() || pcm == end) break;
-                    if (pcm == null) continue;
+                    if (pcm == null) {
+                        ear.look(true);
+                        continue;
+                    }
                     String said1 = texts.poll();
                     if (l != null && said1 != null) l.onChunk(said1);
                     synchronized (lastPcm) {
@@ -483,6 +492,7 @@ public final class Tts {
                             lastPcm.write((x >> 8) & 0xff);
                         }
                     }
+                    ear.heard.add(pcm, Sounding.Now.TALKING);
                     if (gain != 1f) for (int i = 0; i < pcm.length; i++) pcm[i] *= gain;
                     if (said.firstWordMs < 0) said.firstWordMs = SystemClock.elapsedRealtime() - t0;
                     if (!started) {
@@ -495,6 +505,7 @@ public final class Tts {
                         if (n <= 0) break;
                         off += n;
                         written += n;
+                        ear.look(true);
                     }
                 }
                 if (!stop.get() && started) {
@@ -502,6 +513,7 @@ public final class Tts {
                     long deadline = SystemClock.elapsedRealtime() + 2000 + said.audioMs;
                     while (!stop.get() && track.getPlaybackHeadPosition() < written - 64
                             && SystemClock.elapsedRealtime() < deadline) {
+                        ear.look(false);
                         SystemClock.sleep(20);
                     }
                 }
@@ -523,8 +535,29 @@ public final class Tts {
         }
     }
 
+    /** Tells her face what can be heard of her as she speaks, whenever that changes. */
+    private static final class Ear {
+        final Sounding heard = new Sounding(PLAY_RATE);
+        private final AudioTrack track;
+        private final Listener l;
+        private Sounding.Now told = Sounding.Now.WAITING;
+
+        Ear(AudioTrack track, Listener l) {
+            this.track = track;
+            this.l = l;
+        }
+
+        void look(boolean more) {
+            if (l == null) return;
+            Sounding.Now n = heard.at(track.getPlaybackHeadPosition(), SystemClock.elapsedRealtime(), more);
+            if (n == told) return;
+            told = n;
+            l.onVoice(n);
+        }
+    }
+
     /** Writes a pre-made clip (copied, with the gain) to the track, keeping it for `tts save`; returns samples written. */
-    private long writeClip(AudioTrack track, float[] clip, AtomicBoolean stop) {
+    private long writeClip(AudioTrack track, float[] clip, AtomicBoolean stop, Ear ear) {
         float[] g = clip.clone();
         synchronized (lastPcm) {
             for (float v : g) {
@@ -540,6 +573,7 @@ public final class Tts {
             if (n <= 0) break;
             off += n;
             written += n;
+            ear.look(true);
         }
         return written;
     }
@@ -572,11 +606,16 @@ public final class Tts {
                 track.play();
                 said.firstSoundMs = said.firstWordMs = SystemClock.elapsedRealtime() - t0;
                 if (l != null) l.onStart(said.firstSoundMs);
-                long written = writeClip(track, a[i], stop);
+                Ear ear = new Ear(track, l);
+                ear.heard.add(a[i], Sounding.Now.TALKING);
+                long written = writeClip(track, a[i], stop, ear);
                 said.audioMs = written * 1000L / PLAY_RATE;
                 long deadline = SystemClock.elapsedRealtime() + 1000 + said.audioMs;
                 while (!stop.get() && track.getPlaybackHeadPosition() < written - 64
-                        && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(10);
+                        && SystemClock.elapsedRealtime() < deadline) {
+                    ear.look(false);
+                    SystemClock.sleep(10);
+                }
             } finally {
                 said.stopped = stop.get();
                 if (said.stopped) stoppedAtMs = SystemClock.elapsedRealtime();
