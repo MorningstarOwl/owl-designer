@@ -1,30 +1,31 @@
 {
- "alpha": "alpha.png",
+ "chest": true,
  "cutout": true,
+ "earring": true,
  "files": {
   "confused-1": "worried+wavy.webp",
   "confused-1.closed": "closed+wavy.webp",
   "confused-1.half": "weary+wavy.webp",
-  "confused-2": "worried+wavy+drops.webp",
-  "confused-2.closed": "closed+wavy+drops.webp",
-  "confused-2.half": "weary+wavy+drops.webp",
-  "confused-3": "worried+frown+drops.webp",
-  "confused-3.closed": "closed+frown+drops.webp",
-  "confused-3.half": "weary+frown+drops.webp",
-  "confused-4": "worried+wavy+drops.webp",
-  "confused-4.closed": "closed+wavy+drops.webp",
-  "confused-4.half": "weary+wavy+drops.webp",
-  "error-1": "weary+frown+drops.webp",
-  "error-1.closed": "closed+frown+drops.webp",
-  "error-2": "worried+o+drops.webp",
-  "error-2.closed": "closed+o+drops.webp",
-  "error-2.half": "weary+o+drops.webp",
-  "error-3": "wide+wavy+drops.webp",
-  "error-3.closed": "closed+wavy+drops.webp",
-  "error-3.half": "weary+wavy+drops.webp",
-  "error-4": "worried+sad+drops.webp",
-  "error-4.closed": "closed+sad+drops.webp",
-  "error-4.half": "weary+sad+drops.webp",
+  "confused-2": "worried+wavy.webp",
+  "confused-2.closed": "closed+wavy.webp",
+  "confused-2.half": "weary+wavy.webp",
+  "confused-3": "worried+frown.webp",
+  "confused-3.closed": "closed+frown.webp",
+  "confused-3.half": "weary+frown.webp",
+  "confused-4": "worried+wavy.webp",
+  "confused-4.closed": "closed+wavy.webp",
+  "confused-4.half": "weary+wavy.webp",
+  "error-1": "weary+frown.webp",
+  "error-1.closed": "closed+frown.webp",
+  "error-2": "worried+o.webp",
+  "error-2.closed": "closed+o.webp",
+  "error-2.half": "weary+o.webp",
+  "error-3": "wide+wavy.webp",
+  "error-3.closed": "closed+wavy.webp",
+  "error-3.half": "weary+wavy.webp",
+  "error-4": "worried+sad.webp",
+  "error-4.closed": "closed+sad.webp",
+  "error-4.half": "weary+sad.webp",
   "excited-1": "wide+o.webp",
   "excited-1.closed": "closed+o.webp",
   "excited-1.half": "weary+o.webp",
@@ -84,10 +85,18 @@
   "talking-1": "calm+talk.webp",
   "talking-1.closed": "closed+talk.webp",
   "talking-1.half": "weary+talk.webp",
-  "thinking-1": "up-r+flat.webp",
-  "thinking-2": "up-l+flat.webp",
-  "thinking-3": "up-r+wavy.webp",
-  "thinking-4": "up-l+osmall.webp",
+  "thinking-1": "ponder-1.webp",
+  "thinking-1.closed": "ponder-1-closed.webp",
+  "thinking-1.half": "ponder-1-half.webp",
+  "thinking-2": "ponder-2.webp",
+  "thinking-2.closed": "ponder-2-closed.webp",
+  "thinking-2.half": "ponder-2-half.webp",
+  "thinking-3": "ponder-3.webp",
+  "thinking-3.closed": "ponder-3-closed.webp",
+  "thinking-3.half": "ponder-3-half.webp",
+  "thinking-4": "ponder-4.webp",
+  "thinking-4.closed": "ponder-4-closed.webp",
+  "thinking-4.half": "ponder-4-half.webp",
   "wink-1": "calm+smile.webp",
   "wink-1.closed": "closed+smile.webp",
   "wink-1.half": "weary+smile.webp",
@@ -430,7 +439,23 @@
    0,
    0
   ],
+  "thinking-1.closed": [
+   0,
+   0
+  ],
+  "thinking-1.half": [
+   0,
+   0
+  ],
   "thinking-2": [
+   0,
+   0
+  ],
+  "thinking-2.closed": [
+   0,
+   0
+  ],
+  "thinking-2.half": [
    0,
    0
   ],
@@ -438,7 +463,23 @@
    0,
    0
   ],
+  "thinking-3.closed": [
+   0,
+   0
+  ],
+  "thinking-3.half": [
+   0,
+   0
+  ],
   "thinking-4": [
+   0,
+   0
+  ],
+  "thinking-4.closed": [
+   0,
+   0
+  ],
+  "thinking-4.half": [
    0,
    0
   ],
@@ -532,197 +573,227 @@
  "heads": {
   "calm+o.webp": [
    238,
-   235
+   234
   ],
   "calm+open.webp": [
    238,
-   235
+   234
   ],
   "calm+osmall.webp": [
    238,
-   235
+   234
   ],
   "calm+smile.webp": [
    238,
-   235
+   234
   ],
   "calm+talk.webp": [
    238,
-   235
-  ],
-  "closed+frown+drops.webp": [
-   238,
-   235
+   234
   ],
   "closed+frown.webp": [
    238,
-   235
+   234
   ],
   "closed+grin.webp": [
    238,
-   235
-  ],
-  "closed+o+drops.webp": [
-   238,
-   235
+   234
   ],
   "closed+o.webp": [
    238,
-   235
+   234
   ],
   "closed+open.webp": [
    238,
-   235
+   234
   ],
   "closed+osmall.webp": [
    238,
-   235
+   234
   ],
-  "closed+sad+drops.webp": [
+  "closed+sad.webp": [
    238,
-   235
+   234
   ],
   "closed+smile.webp": [
    238,
-   235
+   234
   ],
   "closed+smug.webp": [
    238,
-   235
+   234
   ],
   "closed+talk.webp": [
    238,
-   235
-  ],
-  "closed+wavy+drops.webp": [
-   238,
-   235
+   234
   ],
   "closed+wavy.webp": [
    238,
-   235
+   234
   ],
-  "up-l+flat.webp": [
+  "ponder-1-closed.webp": [
    238,
-   235
+   234
   ],
-  "up-l+osmall.webp": [
+  "ponder-1-half.webp": [
    238,
-   235
+   234
   ],
-  "up-r+flat.webp": [
+  "ponder-1.webp": [
    238,
-   235
+   234
   ],
-  "up-r+wavy.webp": [
+  "ponder-2-closed.webp": [
    238,
-   235
+   234
   ],
-  "weary+frown+drops.webp": [
+  "ponder-2-half.webp": [
    238,
-   235
+   234
+  ],
+  "ponder-2.webp": [
+   238,
+   234
+  ],
+  "ponder-3-closed.webp": [
+   238,
+   234
+  ],
+  "ponder-3-half.webp": [
+   238,
+   234
+  ],
+  "ponder-3.webp": [
+   238,
+   234
+  ],
+  "ponder-4-closed.webp": [
+   238,
+   234
+  ],
+  "ponder-4-half.webp": [
+   238,
+   234
+  ],
+  "ponder-4.webp": [
+   238,
+   234
   ],
   "weary+frown.webp": [
    238,
-   235
+   234
   ],
   "weary+grin.webp": [
    238,
-   235
-  ],
-  "weary+o+drops.webp": [
-   238,
-   235
+   234
   ],
   "weary+o.webp": [
    238,
-   235
+   234
   ],
   "weary+open.webp": [
    238,
-   235
+   234
   ],
   "weary+osmall.webp": [
    238,
-   235
+   234
   ],
-  "weary+sad+drops.webp": [
+  "weary+sad.webp": [
    238,
-   235
+   234
   ],
   "weary+smile.webp": [
    238,
-   235
+   234
   ],
   "weary+smug.webp": [
    238,
-   235
+   234
   ],
   "weary+talk.webp": [
    238,
-   235
-  ],
-  "weary+wavy+drops.webp": [
-   238,
-   235
+   234
   ],
   "weary+wavy.webp": [
    238,
-   235
+   234
   ],
   "wide+grin.webp": [
    238,
-   235
+   234
   ],
   "wide+o.webp": [
    238,
-   235
+   234
   ],
   "wide+open.webp": [
    238,
-   235
+   234
   ],
   "wide+osmall.webp": [
    238,
-   235
+   234
   ],
   "wide+smile.webp": [
    238,
-   235
+   234
   ],
-  "wide+wavy+drops.webp": [
+  "wide+wavy.webp": [
    238,
-   235
-  ],
-  "worried+frown+drops.webp": [
-   238,
-   235
+   234
   ],
   "worried+frown.webp": [
    238,
-   235
+   234
   ],
-  "worried+o+drops.webp": [
+  "worried+o.webp": [
    238,
-   235
+   234
   ],
-  "worried+sad+drops.webp": [
+  "worried+sad.webp": [
    238,
-   235
-  ],
-  "worried+wavy+drops.webp": [
-   238,
-   235
+   234
   ],
   "worried+wavy.webp": [
    238,
-   235
+   234
   ]
  },
- "set": "body",
+ "mouths": {
+  "talk1": {
+   "file": "mouth-talk1.webp",
+   "pos": [
+    204,
+    276
+   ]
+  },
+  "talk2": {
+   "file": "mouth-talk2.webp",
+   "pos": [
+    204,
+    276
+   ]
+  },
+  "talk3": {
+   "file": "mouth-talk3.webp",
+   "pos": [
+    204,
+    276
+   ]
+  },
+  "talk4": {
+   "file": "mouth-talk4.webp",
+   "pos": [
+    204,
+    276
+   ]
+  }
+ },
+ "set": "body-bathrobe",
  "size": [
   480,
   640
  ],
- "source": "source/body/down-worried.jpg"
+ "source": "nyx-phone/app/art-full/full-body-bathrobe"
 }

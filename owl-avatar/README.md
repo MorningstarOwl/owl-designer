@@ -133,7 +133,22 @@ picture space. `scenes.with_clips` swaps a scene's loop, action and wake for its
 a loop whose ends don't meet plays forward then back), the director plays a clip's wake reaction whole (up to
 `CLIP_WAKE_MAX`, 4 s, then her listening face) and doesn't blink over a clip, and the gum's drawn bubble and pop give way
 to the clip's own. The weather and her other effects are still drawn live over the clips. A scene without clips keeps
-its pictures. `tools/clips-to-parliament.sh` copies the frames to parliament's `~/.local/share/owl-avatar/clips` (outside
+its pictures.
+
+**Her conversation moves and her gothic look (2026-12-28).** The phones' videos of her listening, thinking and talking, and
+of turning to you from each scene, play here too, 24 frames a second. `art/living_frames.py` cuts the phone's finished frames
+to this screen (nothing is laid again), with the gothic scenes and the standing pictures of all seven outfits.
+`owl_avatar/moves.py` picks the frame (the phone's `Moves.java`: change both); `director.py` says what she is doing. She
+turns to you in about a second, thinks until her voice is there (`director.heard`: the hub says "responding" from the moment
+the answer is written, and its `timings` say when the sound begins), and talks only while it lasts, her mouth riding on her
+head. The hub doesn't say how loud she is, so the mouth's shapes are made up, as before. Without the frames she uses her
+pictures. On the hub a move costs about 18% of one core.
+
+**Her look** (`owl_avatar/look.py`): colorful or gothic, from the menu's Gothic look / Colorful look tile, by voice ("go
+goth", "change your look") or with `look goth|nyx|other` in the command file. It's kept in `~/.config/owl-avatar-look`. The
+gothic look has its own scenes and bed (`scenes.GOTH`), its own emotes, and no hearts or dots.
+
+`tools/clips-to-parliament.sh` copies the frames to parliament's `~/.local/share/owl-avatar/clips` (outside
 this folder: `install.sh --to` replaces it) and restarts her; `OWL_AVATAR_CLIPS=0` in the settings turns them off.
 
 **Her conversation moves (art made 2026-12-28, for the phone, which plays them since nyx-personal 0.24.0).** `art/gemini_motion.py` makes, for each of
@@ -197,7 +212,7 @@ Her brain can't hear the alarm, and once answered "stop" by turning the TV off. 
 and the hub's alarm rings or went quiet in the last minute (`quiet_since` in `GET /api/dsp/sounds`), wiseowl-local
 2.5.0 (`tools/alarm_words.py`) tells her what it was about and refuses every tool call of that turn.
 
-`python3 -m unittest discover -s tests` checks the rules (it needs pygame, no screen, and rings nothing); `--shots` writes
+`python3 -m unittest discover -s tests` checks the rules (it needs pygame, no screen, and rings nothing; `tests/test_moves.py`, her moves and looks, does without); `--shots` writes
 `alarm-clock*.png`; the command file takes `clock on|off|split`.
 
 ## Timers
@@ -257,7 +272,7 @@ Its settings (in `~/.config/owl-avatar.env`, then `install.sh --restart`):
 `--shots DIR` writes `menu-button.png` (just the button on her), `menu.png`, `menu-emotes.png`,
 `menu-chat.png` and `menu-music.png`. From the shell (there is no admin API on the hub),
 `~/.cache/owl-avatar/command` takes one line per command, like the `play` file does for a scene:
-`menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `tap X Y` (a press through the same hit path as a
+`menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y` (a press through the same hit path as a
 finger) and `shot PATH`. Every action writes one line to `~/.cache/owl-avatar/avatar.log`.
 
 While the page is open nothing behind it is drawn at all, so a static page costs less than her: about 3% of one

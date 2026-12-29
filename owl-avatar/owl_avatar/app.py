@@ -17,7 +17,10 @@ today's frames standing in. The ribbon at the top (OWL_AVATAR_RIBBON=0 hides it)
 
 Animated scenes: the clips' frames (art/clip_frames.py) in OWL_AVATAR_CLIPS (default ~/.local/share/owl-avatar/clips,
 outside this folder, which install.sh replaces; owl-avatar/tools/clips-to-parliament.sh puts them there). A scene with
-clips plays them instead of its pictures; OWL_AVATAR_CLIPS=0 turns them off.
+clips plays them instead of its pictures; OWL_AVATAR_CLIPS=0 turns them off. Her conversation moves (moves.py;
+art/living_frames.py) are in its moves/.
+
+Her look (look.py): colorful or gothic, from the menu, by voice or by `look goth|nyx|other` in the command file.
 
 Alarm clock mode (clock_face.py): the time in big pink digits in place of her, from the menu, by voice or by itself.
 """
@@ -31,8 +34,9 @@ from .director import OWN_FX, Director, night_hours
 from .feed import VoiceFeed
 from .link import DesignLink, apply
 from .fx import FX, RIBBON_H, Ribbon, draw_bubble, draw_twirl, twirl_stars
+from .moves import ROOT as MOVES, Moves, is_move
 from .neon import NeonBorder
-from . import clock_words, cron, skin, soft
+from . import clock_words, cron, look, skin, soft
 from .scenes import BY_NAME, PLACEHOLDERS, is_clip
 from .weather import HomeAssistant
 from .alarms import AlarmBook
@@ -49,7 +53,9 @@ TIMER_BOTTOM = 80                                 # the timer cards sit above th
 SETTINGS = os.path.join(ASSETS, "settings")     # the painted places behind her (art/build_full.py, as on the phone)
 SCENE_SETTING = {"rain": "rain", "snow": "snow", "sunny": "beach", "sleep": "bedroom",
                  "coffee": "kitchen", "snack": "kitchen", "celery": "kitchen",
-                 "reading": "living", "sketching": "living", "dozing": "living", "workout": "gym", "jumping": "gym"}
+                 "reading": "living", "sketching": "living", "dozing": "living", "workout": "gym", "jumping": "gym",
+                 "goth-sleep": "bedroom", "goth-coffee": "kitchen", "goth-reading": "living", "goth-wine": "living",
+                 "goth-tarot": "living", "goth-journal": "living", "goth-cat": "living", "goth-rain": "rain", "goth-snow": "snow"}
 INDOOR = {"room", "kitchen", "living", "gym"}     # in the evening and at night: their <name>-night, else the night room
 OUTFIT_SETTING = {"nightgown": "bedroom", "bikini": "beach", "snowcoat": "snow"}
 SETTING_FADE_S = 1.0
@@ -63,6 +69,7 @@ def log(*a):
 
 FADE_S = 0.16          # frame mode: the cross-fade between two expressions
 STEP_FADE_S = 0.05                     # between two pictures of a scene (the phone does the same)
+CLIP_FADE_S = 0.15                     # from one video to another
 FX_NUDGE = {"fx-listen": (0, -170)}   # frame mode: the arcs go above her head (her hair fills the sides)
 
 
@@ -105,6 +112,8 @@ class Rig:
             self.places = {k: v["file"] for k, v in m.items()}
             self.grounds = {k: (v.get("ground"), v.get("far")) for k, v in m.items()}
         self.clips, self._clip_cache = {}, OrderedDict()   # scene -> kind -> clip (scenes.with_clips); frames
+        self.moves = {}                          # her conversation moves (moves.Moves)
+        self.mouths, self.chest, self.earring = {}, True, True     # the set's: her mouths alone; what is soft on it
         if art != "layers":
             self._load_frames(os.path.join(ASSETS, f"frames-{art}"))
             sd = os.path.join(ASSETS, "frames-scenes")       # the scenes' pictures, whatever she wears
@@ -135,6 +144,25 @@ class Rig:
                 self.clips[scene] = ok
         self.clip_root = root
         log(f"clips: {len(self.clips)} scenes animated ({', '.join(sorted(self.clips))})")
+        self._load_moves(root)
+
+    def _load_moves(self, root):
+        """Her moves in a conversation and in and out of the scenes (moves.py), those whose frames are all there."""
+        mp = os.path.join(root, MOVES, "manifest.json")
+        if not os.path.isfile(mp):
+            return
+        with open(mp) as f:
+            m = json.load(f)
+        for key, c in m.items():
+            d = os.path.join(root, MOVES, key)
+            have = len([n for n in os.listdir(d) if n.endswith(".webp")]) if os.path.isdir(d) else 0
+            if have != c["frames"]:
+                log(f"moves: {key} has {have} of {c['frames']} frames, not played")
+                continue
+            self.moves[key] = c
+            where, kind = (MOVES + key).rsplit("/", 1)
+            self.clips.setdefault(where, {})[kind] = c
+        log(f"moves: {len(self.moves)}")
 
     def _clip(self, fid):
         """A clip's frame (clip:<scene>:<kind>:<n>), decoded when first wanted."""
@@ -230,6 +258,9 @@ class Rig:
             return
         self.cutouts = cutout and bool(self.places)
         self.fx_nudge = {k: tuple(v) for k, v in m.get("fx_nudge", FX_NUDGE).items()}
+        self.mouths = {k: (pygame.image.load(os.path.join(d, v["file"])).convert_alpha(), tuple(v["pos"]))
+                       for k, v in m.get("mouths", {}).items()}
+        self.chest, self.earring = m.get("chest", True), m.get("earring", self.outfit != "snowcoat")
         self.set_fx = {k: (pygame.image.load(os.path.join(d, v["file"])).convert_alpha(), tuple(v["pos"]))
                        for k, v in m.get("fx", {}).items()}       # effects the set draws itself, at fixed places
         self.frame_bg = pygame.image.load(os.path.join(d, "bg.png")).convert()
@@ -308,8 +339,8 @@ class Rig:
         scene = fid in self.scene_frames or base in self.scene_frames
         if scene and base not in soft.MOVES:
             return pic
-        return soft.bend(pic, self.heads.get(fid, (238, 235)), self.phys, chest=base not in soft.NO_CHEST,
-                         earring=scene or self.outfit != "snowcoat", hair=base not in soft.NO_HAIR,
+        return soft.bend(pic, self.heads.get(fid, (238, 235)), self.phys, chest=base not in soft.NO_CHEST and (scene or self.chest),
+                         earring=scene or self.earring, hair=base not in soft.NO_HAIR,
                          pin=base in soft.PIN_ALWAYS)
 
     FALLBACK = {"bg-night": "bg", "eyes-wide": "eyes-open-c", "eyes-half": "eyes-closed", "eyes-happy": "eyes-closed",
@@ -374,11 +405,14 @@ class Rig:
         fid = self.resolve_frame(pose.frame or "neutral-1")
         mono = time.monotonic()
         base = fid.split(".")[0]                     # blinks and mouths are the same picture: no fade for those
-        if self.cur is not None and self.cur[0].split(".")[0] != base and not (is_clip(base) and is_clip(self.cur[0])):
-            # (from one frame of a clip to the next: a cut, it's a video)
+        clips = self.cur is not None and is_clip(base) and is_clip(self.cur[0])
+        if self.cur is not None and self.cur[0].split(".")[0] != base and not (
+                clips and base.rsplit(":", 1)[0] == self.cur[0].rsplit(":", 1)[0]):
+            # (from one frame of a clip to the next: a cut, it's a video; from one video to another she is dissolved)
             # between two scene pictures (a dance step) nearly a cut: her whole body moves, a cross-fade shows two
             steps = base in self.scene_frames and self.cur[0].split(".")[0] in self.scene_frames
-            self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or (STEP_FADE_S if steps else FADE_S)
+            self.prev, self.fade_t0, self.fade_len = self.cur, mono, pose.fade or (
+                STEP_FADE_S if steps else CLIP_FADE_S if clips else FADE_S)
         self.phys.frame(base, mono)
         if pose.twirl is None and self.twirling:
             self.phys.spun()
@@ -427,10 +461,18 @@ class Rig:
             px, py = self.fpos.get(pid, (0, 0))
             self._put(dst, self._soft(pid), (px + poff[0], py + poff[1]))
             self._put(self._mix, self._soft(fid), here)
+            self._lips(self._mix, pose, here)
             self._mix.set_alpha(int(255 * k))
             dst.blit(self._mix, (0, 0))
         else:
             self._put(dst, self._soft(fid), here)
+            self._lips(dst, pose, here)
+
+    def _lips(self, dst, pose, at):
+        """In a talking move: her mouth, riding on her head."""
+        if pose.lips in self.mouths:
+            pic, (x, y) = self.mouths[pose.lips]
+            dst.blit(pic, (round(x + at[0] + pose.lips_at[0]), round(y + at[1] + pose.lips_at[1])))
 
     @staticmethod
     def _put(dst, pic, pos):
@@ -573,7 +615,7 @@ class DemoFeed:
 
 
 def make_director(rig, night=None, weather=None, placeholders=False, rng=None):
-    return Director(night=night, rng=rng, weather=weather, outfit_ok=rig.has_outfit, clips=rig.clips,
+    return Director(night=night, rng=rng, weather=weather, outfit_ok=rig.has_outfit, clips=rig.clips, moves=Moves(rig.moves, rng),
                     scene_ok=lambda sc: placeholders or rig.has_frames(sc.frames))
 
 
@@ -631,7 +673,7 @@ def clock_lines(now, alarm, timers, clock24=False):
 
 def take_commands():
     """Lines from ~/.cache/owl-avatar/command, for driving the screen from the shell (the hub has no admin API):
-    `menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `tap X Y`, `shot PATH`."""
+    `menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y`, `shot PATH`."""
     try:
         with open(COMMAND_FILE) as f:
             lines = [ln.strip() for ln in f.read().splitlines() if ln.strip()]
@@ -937,6 +979,9 @@ def main():
     alarm_ui = ClockScreen(book, control, clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"))
     director = make_director(rig, night, weather=ha.kind, placeholders=a.placeholders)
     face = ClockMode(clock24=alarm_ui.tabs["alarms"].clock24, log=log)      # the alarm clock in her place (clock_face.py)
+    if look.load() == look.GOTH and not director.look(True, time.time(), at_once=True):
+        log("look: no pictures of her gothic look here")
+    rig.use_outfit(director.outfit)
     menu = make_menu(alarm_ui, director, face)         # the corner menu (menu.py); None with OWL_AVATAR_MENU=0
     face.offer(music=menu is not None and menu.media is not None, chat=menu is not None and menu.chat,
                auto=menu is not None)
@@ -952,6 +997,21 @@ def main():
     log(f"owl avatar: engine {a.engine}, satellite {a.satellite or 'primary'}, night {a.night}, "
         f"display {pygame.display.get_driver()} {screen.get_size()}"
         + ("; menu on" if menu is not None else "") + ("; showing the clock" if face.on else ""))
+
+    def change_look(which, now):
+        """Her other look (look.py), and remember it."""
+        goth = not director.goth if which == look.OTHER else which == look.GOTH
+        if not director.look(goth, now):
+            log("look: no pictures of it here")
+            return
+        log(f"look: {look.GOTH if goth else look.USUAL}")
+        try:
+            look.save(look.GOTH if goth else look.USUAL)
+        except OSError as e:
+            log(f"look: not remembered ({e})")
+
+    if menu is not None:
+        menu.change_look = lambda now: change_look(look.OTHER, now)
 
     def heard(text, now):
         """What the screen does itself with a sentence (clock_words.py); her brain hears it too, and only answers."""
@@ -974,6 +1034,10 @@ def main():
             elif clock_words.good_night(text):
                 log("heard: good night")
                 face.night_run = True
+            else:
+                which = look.asked(text)
+                if which:
+                    change_look(which, now)
 
     def press(pos, now):
         """A press at pos (None: the space bar), given to each surface in priority order: the clock button and
@@ -1097,6 +1161,9 @@ def main():
                     if rest == "split":
                         face.open_split(now)
                     last_key = None
+                elif word == "look" and rest in (look.GOTH, look.USUAL, look.OTHER):
+                    change_look(rest, now)
+                    last_key = None
                 elif word == "tap":
                     try:
                         x, y = (float(v) for v in rest.split()[:2])
@@ -1199,7 +1266,8 @@ def main():
         if face.on:                             # nothing moves, but the listening border must come at once
             fps = 30 if neon.active(now) else 15
         elif is_clip(pose.frame):
-            fps = max(fps, 24)                  # a clip's next frame on time (drawn only when it changes)
+            # a clip's next frame on time (drawn only when it changes); her moves have 24 a second
+            fps = 48 if is_move(pose.frame) and not busy else max(fps, 24)
         step = frame_interval([t for t in timers if alarm_ui.timer is None or not t.get("ringing")])
         clock.tick(max(fps, 1 / step) if step else fps)
     ha.stop()

@@ -6,7 +6,7 @@ life in between (breathing, blinks, glances, a talking mouth). Pure logic, no py
   idle (wake word off)     drowsy: eyes half closed
   listening                eyes wide, brows up, little sound arcs, leans in (and app.py's neon border, neon.py)
   processing               looks up to the side, thought dots
-  responding               talking: the mouth moves, small nods
+  responding               thinking still, until her voice is there (heard()); then talking: the mouth moves
   a run that ended well    happy (^ ^, grin, a heart) for a moment
   an error                 oops (worried, wavy mouth, a sweat drop) for a moment
   a tap                    perks up until listening starts
@@ -16,11 +16,16 @@ life in between (breathing, blinks, glances, a talking mouth). Pure logic, no py
 While calm she now and then goes into an idle scene (scenes.py, docs/idle-scenes.md): coffee, reading, music...
 picked by the time of day and the weather, with its own outfit, effects and a wake reaction when someone taps or
 says the wake word.
+
+With her moves (moves.py: the frames on the hub) she turns to you, leans in, thinks and talks as filmed; without them, or
+in an outfit that has none, the pictures below stand in. Her gothic look (look()) is one outfit for all she does, with
+scenes and a bed of its own (scenes.GOTH).
 """
 import math, random, time
 from dataclasses import dataclass, field
 
-from .scenes import CLIP_WAKE_MAX, EMOTE_S, GUM, MOUTH, SCENES, SLEEP, day_part, is_clip, with_clips
+from .moves import HAPPY, LISTEN, OOPS, REST, TALK, THINK, Moves, is_move
+from .scenes import CLIP_WAKE_MAX, EMOTE_S, GOTH, GUM, MOUTH, SCENES, SLEEP, day_part, is_clip, with_clips
 
 SCENE_AFTER_TALK = (60, 120)   # seconds of plain standing after a conversation, before a scene
 SCENE_LEN = (180, 360)         # how long a scene plays
@@ -32,6 +37,20 @@ VARIANT_AFTER, VARIANT_CHANCE, VARIANT_LEN = 60, 1 / 3, (20, 40)     # music -> 
 BURSTS = {"sparkle-pop", "pop", "bang"}                             # effects that are one-off puffs
 
 ACTIVE = ("listening", "processing", "responding")
+GOTH_LOOK, GOTH_BED = "goth", "goth-sleep"
+# what her moves show in each mood ("calm" only while she stands: _doing)
+DOING = {"listening": LISTEN, "processing": THINK, "responding": TALK, "happy": HAPPY, "oops": OOPS, "perk": REST, "drowsy": REST}
+
+
+def heard(v):
+    """Whether her voice is there yet: the hub says "responding" from the moment her answer is written, a second or two
+    before the sound of it. (Without its times, as in the demo: yes. When a sound ends the hub leaves "responding" by itself,
+    unless the next one is already playing: so "played" says nothing here.)"""
+    t = v.get("timings")
+    if not t:
+        return True
+    sound = t.get("reply_audio") or 0
+    return sound > 0 and sound >= max(t.get("synthesize") or 0, t.get("detection") or 0)
 
 
 @dataclass
@@ -56,11 +75,13 @@ class Pose:
     twirl: float = None       # 0..1 through the sparkle twirl of an outfit change
     outfit: str = "everyday"
     fade: float = None        # the cross-fade into this frame, when slower than usual (a scene starting or ending)
+    lips: str = None          # in a talking move: which of her mouths shows ("talk1"..), and how far her head is from its place
+    lips_at: tuple = (0, 0)
     at: tuple = (0.0, 0.0)    # where she's drawn (head x, body y), unrounded: for the physics (app.Soft)
 
     def key(self):
         return (tuple(sorted(self.layers.items(), key=lambda kv: kv[0])), self.head, self.body, self.hair, self.fx,
-                self.fx_alpha // 16, round(self.dim, 2), self.frame, self.outfit)
+                self.fx_alpha // 16, round(self.dim, 2), self.frame, self.outfit, self.lips)
 
 
 # Frame mode (whole-picture art cut from the expression sheets by art/slice_sheets.py): what each mood plays, as
@@ -91,17 +112,20 @@ OWN_FX = {"oops", "perk", "offline", "wake"}
 
 
 class Director:
-    def __init__(self, night=None, rng=None, weather=None, scene_ok=None, outfit_ok=None, clips=None):
+    def __init__(self, night=None, rng=None, weather=None, scene_ok=None, outfit_ok=None, clips=None, moves=None):
         self.night = night                       # callable(now) -> bool: night hours (.start: minute it begins)
         self.rng = rng or random.Random()
         self.weather = weather or (lambda now: None)          # callable(now) -> "rain" | "snow" | "hot" | None
         self.scene_ok = scene_ok or (lambda sc: True)          # callable(Scene) -> bool: may it play (art drawn)
         self.outfit_ok = outfit_ok or (lambda o: o == "everyday")   # callable(outfit) -> bool: its art exists
         clips = clips or {}                                   # scene -> kind -> its clip, the ones this Nyx has
-        self.scenes = [with_clips(sc, clips.get(sc.name)) for sc in SCENES]
+        self.moves = moves if moves is not None else Moves()    # her filmed moves (none: the pictures alone)
+        self.goth = False                                     # her gothic look
+        self.scenes = [with_clips(sc, clips.get(sc.name)) for sc in SCENES + GOTH]
         self.by_name = {sc.name: sc for sc in self.scenes}
         self.sleep = with_clips(SLEEP, clips.get(SLEEP.name))
         self.scene, self.sub, self.scene_t0, self.scene_until, self.sub_t0, self.sub_until = None, None, 0, 0, 0, 0
+        self.loop_t0, self.round = 0, -1                       # when her scene's loop (last) began, and which round of it she is in
         self.place = None                                     # a scene cut short (a tap, a talk): she stays in its place
         self.sub_checked, self.next_scene_at, self.recent, self.first_day = False, None, [], None
         self.action_t0, self.next_action, self.gum_pops, self.gum_popped = None, 0.0, False, False
@@ -122,7 +146,7 @@ class Director:
         self.shown_mood, self.mood_since = None, 0.0
         self.happy_kind = "happy"
         self.flourish, self.flourish_at, self.next_flourish = None, 0.0, None
-        self.talk_frame, self.next_talk = "talking-1", 0.0
+        self.talk_frame, self.next_talk = None, 0.0
 
     # ------------------------------------------------------------------ events
     def tapped(self, now):
@@ -139,6 +163,8 @@ class Director:
 
     def _observe(self, now, v, connected):
         st = v.get("state") if connected else None
+        if st == "responding" and not heard(v):
+            st = "processing"                        # her answer is written, not spoken yet: she doesn't talk in silence
         ok = bool(connected and v.get("ha") == "connected")
         err = v.get("last_error") or ""
         if st in ACTIVE:
@@ -151,7 +177,15 @@ class Director:
             self._set_mood("happy", now, 1.4)        # the engine or HA came back
         if st in ACTIVE and self.mood in ("happy", "oops"):
             self.mood = None                         # a new run takes over at once
-        if st in ACTIVE and self.prev_state not in ACTIVE and now - self.tap_at > 4.0:
+        talk = st in ("processing", "responding")
+        if self.mood == "wake" and (talk or st not in ACTIVE):
+            self.mood = None                         # her reaction to being called is over
+        if st not in ACTIVE and self.prev_state in ACTIVE:
+            self.tap_at = -1e9                       # nor does the tap's go on after the turn
+        if talk and self.prev_state not in ACTIVE:
+            if self.scene:
+                self._end_scene(now, after=None)     # an announcement: straight to her words
+        elif st in ACTIVE and self.prev_state not in ACTIVE and now - self.tap_at > 4.0:
             steps = self._wake(now)                  # the wake word (not a tap): her reaction, then listening
             if steps:
                 self.wake_steps = steps
@@ -201,11 +235,15 @@ class Director:
         p = Pose(mood=mood, dim=self.dim, asleep=mood == "asleep",
                  dark=night_now or day_part(lt.tm_hour * 60 + lt.tm_min) in ("evening", None))
         self.cur_effects, self.cur_bubble, self.cur_tilt = (), None, 0.0
+        self.moves.stirs = mood == "calm" and self.flourish is None and not night_now     # (by night she keeps still)
         p.frame = self._frame(mood, now)
+        moving = is_move(p.frame)
+        if moving and mood == "responding" and self.moves.talking():
+            p.lips, p.lips_at = self._lips(now), self.moves.head(now)
         p.scene = (self.sub or self.scene).name if self.scene else None
         if mood == "asleep":
             self.place = None                                 # asleep she is in bed
-        p.place = p.scene or self.place
+        p.place = p.scene or (GOTH_BED if p.asleep and self.goth else self.place)
         p.effects, p.bubble = tuple(self.cur_effects), self.cur_bubble
         self.bursts = [b for b in self.bursts if now - b[3] < 1.0]
         p.bursts = tuple(b[:3] for b in self.bursts)
@@ -275,12 +313,14 @@ class Director:
                 L["fx"] = "fx-question"
             p.fps = 10
 
+        if self.goth and mood != "offline":
+            L["fx"] = None                                    # no hearts, dots or drops: too cute for her
         hdx += self.cur_tilt
         p.head = (round(hdx), round(hdy))
         p.body = (0, round(bdy))
         # her picture's place: still, but for the moods' and scenes' own moves (the idle sway and the breathing bob
         # moved her whole picture about, which the user found disorienting; 2026-12-11)
-        p.at = (hdx - 2.4 * sway, 0.0)
+        p.at = (0.0 if moving else hdx - 2.4 * sway, 0.0)
         lag = now - 0.25
         p.hair = (round(2.4 * math.sin(2 * math.pi * lag / 7.3)), round(hdy * 0.8))
         p.fx = (p.head[0], p.head[1] + round(fxdy))
@@ -310,6 +350,11 @@ class Director:
 
     def _frame(self, mood, now):
         t = now - self.mood_since
+        if self.moves:
+            doing = DOING.get(mood) if mood != "calm" else REST if self.scene is None or now < self.scene_t0 else None
+            f = self.moves.frame(now, doing, self.outfit) if doing else self.moves.stop()
+            if f:
+                return f
         if mood == "wake":
             return self._play(self.wake_steps, t, False)
         if mood == "perk" and self.perk_steps:
@@ -320,31 +365,29 @@ class Director:
         if mood == "processing":
             steps, loop = SEQUENCES[mood]
             return self._blink(now, self._play(steps, t, loop))
-        if mood == "asleep" and self.sleep is not SLEEP:     # her sleep as a clip
-            return self._play(self.sleep.loop, t, True)
+        bed = self.by_name[GOTH_BED] if self.goth else self.sleep
+        if mood == "asleep" and is_clip(bed.loop[0][0]):     # her sleep as a clip
+            return self._play(bed.loop, t, True)
+        if mood == "asleep" and self.goth:
+            return "neutral-1.closed"                        # (without it: on her feet, eyes shut)
         if mood in SEQUENCES:
             steps, loop = SEQUENCES[mood]
             return self._play(steps, t, loop)
         if mood == "responding":
-            if now >= self.next_talk:
-                if self.rng.random() < 0.12:
-                    self.talk_frame, hold = "neutral-1", self.rng.uniform(0.15, 0.3)    # a breath between words
-                else:
-                    self.talk_frame = self.rng.choice([f for f in ("neutral-1.talk1", "neutral-1.talk2",
-                                                                   "neutral-1.talk3", "neutral-1.talk4")
-                                                       if f != self.talk_frame])
-                    hold = self.rng.uniform(0.09, 0.16)
-                self.next_talk = now + hold
+            lips = self._lips(now)
             bt = now - self.blink_at
             closed = bt < sum(d for _, d in BLINK)
             if now >= self.next_blink:
                 self.blink_at, self.next_blink = now, now + self.rng.uniform(3.5, 7.0)
-            return self.talk_frame + (".closed" if closed else "")
+            return "neutral-1" + (f".{lips}" if lips else "") + (".closed" if closed else "")
         if mood == "listening":
             return self._blink(now, "happy-1", slow=True)
         if mood == "calm":
-            frame = self._scenes(now)
-            if frame:
+            frame, into = self._scenes(now), None
+            if self.moves and (self.scene is None or now < self.scene_t0):     # a scene begins or ends just now: her move into or
+                into = self.moves.frame(now, REST, self.outfit)                # out of it, from this very picture on
+            if into or frame:
+                frame = into or frame
                 return frame
             if self.next_flourish is None:
                 self.next_flourish = now + self.rng.uniform(20, 45)
@@ -358,6 +401,17 @@ class Director:
                 self.flourish, self.next_flourish = None, now + self.rng.uniform(25, 60)
         return self._blink(now, "neutral-1")
 
+    def _lips(self, now):
+        """Her mouth while she can be heard: talk1 (wide), talk2 (round), talk3 (a little), talk4 (teeth), or None (shut)."""
+        if now >= self.next_talk:
+            if self.rng.random() < 0.12:
+                self.talk_frame, hold = None, self.rng.uniform(0.15, 0.3)    # a breath between words
+            else:
+                self.talk_frame = self.rng.choice([f for f in ("talk1", "talk2", "talk3", "talk4") if f != self.talk_frame])
+                hold = self.rng.uniform(0.09, 0.16)
+            self.next_talk = now + hold
+        return self.talk_frame
+
     # ------------------------------------------------------------------ idle scenes
     def start_scene(self, name, now):
         """Play a scene now (the demo and the stills; the rotation picks its own)."""
@@ -366,10 +420,15 @@ class Director:
     def emote(self, name, now, secs=EMOTE_S):
         """Play a scene now for secs only (the menu's Emotes page). False when its art is not here."""
         sc = self.by_name.get(name)
-        if sc is None or not self.scene_ok(sc):
+        if sc is None or not self.mine(sc):
             return False
         self._start_scene(sc, now)
-        self.scene_until = now + secs
+        self.scene_until = self.scene_t0 + secs
+        if sc.every and is_clip(sc.loop[0][0]):
+            self.next_action = self.scene_t0                 # (filmed: right as she gets there)
+            act, loop = (sum(d for _, d in s) for s in (sc.action, sc.loop))
+            if secs > act + loop:                            # and she leaves where the loop last comes round in that time
+                self.scene_until = self.scene_t0 + act + (secs - act) // loop * loop - 0.1
         return True
 
     def stop_emote(self, now):
@@ -385,40 +444,83 @@ class Director:
         self.bid += 1
         self.bursts.append((self.bid, name, tuple(origin), now))
 
+    def _wears(self, want):
+        """What she wears for a scene or the night: in her gothic look always that."""
+        return GOTH_LOOK if self.goth else want if self.outfit_ok(want) else "everyday"
+
+    def mine(self, sc):
+        """This scene is there, and of the look she has now."""
+        return (sc.outfit == GOTH_LOOK) == self.goth and self.scene_ok(sc)
+
+    def look(self, goth, now, at_once=False):
+        """Her other look, with the twirl (or at once: how she starts). False if there are no pictures of it."""
+        if goth and not self.outfit_ok(GOTH_LOOK):
+            return False
+        if goth == self.goth:
+            return True
+        self.goth = goth
+        if at_once:
+            self.outfit = self._wears("everyday")
+            return True
+        if self.scene:
+            self._end_scene(now, after=None)
+        self.next_scene_at = self.place = self.flourish = self.perk_steps = None
+        self.moves.stop()                                     # the sparkles hide the change
+        self.last_activity = now                              # (at night too: awake for it)
+        self._dress(now, "everyday")
+        return True
+
     def _dress(self, now, outfit):
         """Change into outfit (with the twirl) when its art exists; otherwise into everyday clothes."""
-        target = outfit if self.outfit_ok(outfit) else "everyday"
+        target = self._wears(outfit)
         busy = 0 <= now - self.twirl_t0 <= TWIRL_S
         if target != (self.twirl_to if busy else self.outfit):
             self.twirl(now, target)
 
     def _wake(self, now):
         """The wake reaction for what she's doing (its steps), and the scene ends; None if she isn't in a scene."""
+        moves = self.moves and self.moves.dressed(self.outfit)
         if self.shown_mood == "asleep":
-            return list(self.sleep.wake)
+            if not moves and not self.goth:
+                return list(self.sleep.wake)
+            # colorful Nyx has no turn out of her sleep: a slow dissolve
+            if not (self.goth and moves and self.moves.turn(GOTH_BED, now)):
+                self.fade_until = now + 0.3
+            return None
         if not self.scene:
             return None
         sc = self.sub or self.scene
         for name, origin in sc.wake_fx:
             self._burst(name, origin, now)
         self._end_scene(now, after=None)
+        if moves:
+            if not self.moves.turn(sc.name, now):
+                self.fade_until = now + 0.3
+            return None
         return list(sc.wake) or None
 
     def _start_scene(self, sc, now):
         self.scene, self.sub, self.sub_checked = sc, None, False
         self.place = None
-        self.scene_t0, self.scene_until = now, now + self.rng.uniform(*SCENE_LEN)
+        # she gets into it by her move, if she needn't change first (the twirl hides the change)
+        change = self._wears(sc.outfit) != self.outfit or now - self.twirl_t0 <= TWIRL_S
+        lead = self.moves.into(sc.name, now) if not change and self.moves and self.moves.dressed(self.outfit) else 0
+        self.scene_t0 = self.loop_t0 = t0 = now + lead
+        self.scene_until, self.round = t0 + self.rng.uniform(*SCENE_LEN), -1
         self.action_t0 = None
-        self.next_action = now + self.rng.uniform(*sc.every) if sc.every else 0.0
+        self.next_action = t0 + self.rng.uniform(*sc.every) if sc.every else 0.0
         self.recent = (self.recent + [sc.name])[-2:]
-        self.fade_until = now + 0.3
+        if not lead:
+            self.fade_until = now + 0.3
         self.flourish = None
         self._dress(now, sc.outfit)
 
     def _end_scene(self, now, after=SCENE_GAP):
         """Back to standing: for a while (after) before the next scene, or (None) until things are calm again."""
-        if self.scene and after:
-            self.fade_until = now + 0.3
+        if self.scene and after:                              # it ran out: out of it by her move, or a dissolve
+            out = now >= self.scene_t0 and self.moves and self.moves.dressed(self.outfit)
+            if not (out and self.moves.turn((self.sub or self.scene).name, now)):
+                self.fade_until = now + 0.3
         # cut short (a tap, a talk): she stays where she was until the next scene; it ran out: back to her room
         self.place = None if after else ((self.sub or self.scene).name if self.scene else self.place)
         self.scene = self.sub = None
@@ -434,13 +536,14 @@ class Director:
 
         def fits(sc):
             return part in sc.parts or any(a <= minute < b for a, b in sc.hours)
-        ok = [sc for sc in self.scenes if sc.weight > 0 and fits(sc) and self.scene_ok(sc)]
+        ok = [sc for sc in self.scenes if sc.weight > 0 and fits(sc) and self.mine(sc)]
         normal = [sc for sc in ok if not sc.weather]
         wx = [sc for sc in ok if sc.weather and sc.weather == kind]
         if self.first_day != lt.tm_yday:                     # the first scene of the morning is coffee
             self.first_day = lt.tm_yday
-            if part == "morning" and self.by_name["coffee"] in normal:
-                return self.by_name["coffee"]
+            coffee = self.by_name["goth-coffee" if self.goth else "coffee"]
+            if part == "morning" and coffee in normal:
+                return coffee
         fresh = [sc for sc in normal + wx if sc.name not in self.recent]
         if not fresh:
             fresh = [sc for sc in normal + wx if not self.recent or sc.name != self.recent[-1]]
@@ -460,7 +563,7 @@ class Director:
         if self.scene is None:
             if self.next_scene_at is None:
                 self.next_scene_at = now + self.rng.uniform(*SCENE_AFTER_TALK)
-            if now >= self.next_scene_at and self.flourish is None:
+            if now >= self.next_scene_at and self.flourish is None and not self.moves.busy():
                 sc = self._pick(now)
                 if sc:
                     self._start_scene(sc, now)
@@ -468,7 +571,8 @@ class Director:
                     self.next_scene_at = now + 60
             if self.scene is None:
                 return None
-        if now >= self.scene_until and self.action_t0 is None:     # (an action plays to its end: the dance)
+        joint = self._joint(now, self.sub or self.scene, self.sub_t0 if self.sub else self.loop_t0)
+        if now >= self.scene_until and self.action_t0 is None and joint:     # (an action plays to its end: the dance)
             self._end_scene(now)
             return None
         sc = self.scene
@@ -479,13 +583,13 @@ class Director:
                 self.sub, self.sub_t0 = v, now
                 self.sub_until = min(self.scene_until, now + self.rng.uniform(*VARIANT_LEN))
         if self.sub and now >= self.sub_until:
-            self.sub = None
+            self.sub, self.loop_t0 = None, now
         cur = self.sub or sc
-        t0 = self.sub_t0 if self.sub else self.scene_t0
+        t0 = self.sub_t0 if self.sub else self.loop_t0
         effects = [e for e in cur.fx if e[0] not in BURSTS]
         frame = None
         if cur.every:
-            if self.action_t0 is None and now >= self.next_action:
+            if self.action_t0 is None and now >= self.next_action and joint:
                 self.action_t0, self.gum_pops, self.gum_popped = now, self.rng.random() < 0.3, False
                 for name, origin in cur.action_fx:
                     if name in BURSTS:
@@ -498,7 +602,9 @@ class Director:
                     if cur.bubble:
                         self.cur_bubble = self._bubble(at, total, now)
                 else:
-                    self.action_t0, self.next_action = None, now + self.rng.uniform(*cur.every)
+                    self.action_t0, self.next_action, self.round = None, now + self.rng.uniform(*cur.every), 0
+                    if self.sub is None:
+                        t0 = self.loop_t0 = now               # (it ends where the loop begins)
         if frame is None:
             frame = self._play(cur.loop, now - t0, True)
         if cur.tilt:
@@ -506,6 +612,16 @@ class Director:
             self.cur_tilt = cur.tilt * math.sin(2 * math.pi * (now - t0) / period)
         self.cur_effects = effects
         return frame if is_clip(frame) else self._blink(now, frame)     # a clip blinks by itself
+
+    def _joint(self, now, sc, t0):
+        """May she go on from her loop here: a filmed one only where it comes round, as all that follows starts from its
+        first picture."""
+        total = sum(d for _, d in sc.loop)
+        if total <= 0 or not is_clip(sc.loop[0][0]):
+            return True
+        n = int((now - t0) // total)
+        at, self.round = n != self.round and n >= 0, n
+        return at
 
     def _bubble(self, at, total, now):
         """The gum bubble: grows, then shrinks back, or now and then pops (the gum left stuck over her lips)."""
