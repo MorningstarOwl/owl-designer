@@ -35,8 +35,11 @@ final class Cast {
     static volatile boolean picture, showing, fill = true;
     /** Why the last cast ended by itself, until you have seen it. */
     static volatile String ended;
-    /** How loud it is sent, 0 to 1. */
+    /** How loud the room gets it, 0 to 100 as on a slider, remembered for each room; and what the sound is multiplied by for that. */
+    static volatile int level = 100;
     static volatile float gain = 1;
+    /** Told on the main thread when that changes. */
+    static final java.util.Set<Runnable> heard = new java.util.concurrent.CopyOnWriteArraySet<>();
     /** An open Cast screen, told of every change. */
     static Runnable shown;
 
@@ -47,6 +50,26 @@ final class Cast {
         main.post(() -> {
             if (shown != null) shown.run();
         });
+    }
+
+    // ------------------------------------------------------------------ how loud
+
+    static void loud(Context c, int to) {
+        Room r = room;
+        if (r == null) return;
+        set(to);
+        prefs(c).edit().putInt("level " + r.id(), level).apply();
+        main.post(() -> heard.forEach(Runnable::run));
+    }
+
+    /** As loud as it last was there; never so quiet that a new cast seems broken. */
+    static void recall(Context c, Room r) {
+        set(Math.max(10, prefs(c).getInt("level " + r.id(), 100)));
+    }
+
+    private static void set(int to) {
+        level = Math.max(0, Math.min(100, to));
+        gain = level * level / 10_000f;                                          // even steps to the ear
     }
 
     // ------------------------------------------------------------------ the key
@@ -199,7 +222,7 @@ final class Cast {
 
     /** What the connected computer may know in a test. */
     static String state() {
-        return room == null ? "not casting" + (ended == null ? "" : ": " + ended) : (playing ? "casting to " : "connecting to ") + room.name() + (!picture ? "" : showing ? ", screen too" : ", no picture yet");
+        return room == null ? "not casting" + (ended == null ? "" : ": " + ended) : (playing ? "casting to " : "connecting to ") + room.name() + (!picture ? "" : showing ? ", screen too" : ", no picture yet") + ", volume " + level;
     }
 
     static void stop(Context c) {
@@ -208,27 +231,58 @@ final class Cast {
 
     // ------------------------------------------------------------------ the phone's own speaker
 
-    // The sound is captured before the media volume, so the phone goes quiet and the room does not. What the volume was is
-    // written down, in case the app is stopped before it can put it back.
+    // The sound is captured before the media volume, so the phone goes quiet and the room does not. It is muted a little above zero,
+    // so that a press of either volume button that lands here shows (CastKeys). What the volume was is written down, in case the app
+    // is stopped before it can put it back.
+
+    private static final int HOLD = 3;
+    private static boolean held;
+    /** Where that number was when we last knew. */
+    private static int at;
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("cast", 0);
     }
 
     static synchronized void hush(Context c) {
+        if (held) return;
         AudioManager am = c.getSystemService(AudioManager.class);
-        int now = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-        if (now == 0) return;
-        prefs(c).edit().putInt("volume", now).commit();
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
+        prefs(c).edit().putInt("volume", am.getStreamVolume(AudioManager.STREAM_MUSIC)).commit();
+        hold(am);
+    }
+
+    private static void hold(AudioManager am) {
+        held = true;
+        at = HOLD;
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);          // before the number, or it is heard for a moment
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, HOLD, 0);
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);          // a number above zero unmutes
+    }
+
+    /** The phone's media volume became `now`: how many presses of a volume button that was (less than 0 for down), which only the room gets. */
+    static synchronized int pressed(Context c, int now) {
+        int by = now - at;
+        if (!held || now < 0 || by == 0) return 0;
+        AudioManager am = c.getSystemService(AudioManager.class);
+        if (by > 2 * HOLD) {                                                     // more than a button held down does between two messages
+            if (!am.isStreamMute(AudioManager.STREAM_MUSIC)) held = false;       // you turned the phone up yourself, on purpose; or headphones came, which have a volume of their own
+            at = now;
+            return 0;
+        }
+        at = now;
+        if (now <= 1 || now >= 2 * HOLD - 1) hold(am);                           // not each time: Android tells only the last of what comes fast
+        else am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+        return by;
     }
 
     /** As it was, unless you have turned it up yourself meanwhile. */
     static synchronized void unhush(Context c) {
-        int was = prefs(c).getInt("volume", 0);
-        if (was == 0) return;
+        held = false;
+        int was = prefs(c).getInt("volume", -1);
+        if (was < 0) return;
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) am.setStreamVolume(AudioManager.STREAM_MUSIC, was, 0);
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+        if (am.getStreamVolume(AudioManager.STREAM_MUSIC) < 2 * HOLD) am.setStreamVolume(AudioManager.STREAM_MUSIC, was, 0);
         prefs(c).edit().remove("volume").commit();
     }
 

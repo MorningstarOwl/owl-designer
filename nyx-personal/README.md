@@ -642,7 +642,7 @@ airport") gets a list to tap there, so in the car she looks the place up herself
 real purse. In made-up recordings she hears her name through heavy muffling, or over road noise, but misses it in two of four that have
 both. The purse recording is one of the misses.
 
-## Casting to a room (app 0.11.0)
+## Casting to a room (app 0.11.0, volume 0.22.0)
 
 What other apps play on the phone goes to a room's speakers, through that room's own design: the *Phone cast* block of owl-node (`cast`) is wired
 where the music joins, so its volume, ducking and limiter apply. "Cast this phone to a room" is in the app, and *Nyx cast* is a tile for the
@@ -655,9 +655,15 @@ Notifications show on the TV as on the phone; Netflix and the like stay black.
 Android asks at every start, and its question speaks of the whole screen. With **sound only**, only the sound is taken: `CastService` never makes a virtual display,
 which is also why it goes on when the phone locks (`cast-test/README.md`). Spotify stays silent and Netflix refuses.
 
-- **The phone goes quiet, the room doesn't.** The sound is taken before the media volume, so the volume is set to 0 for the cast and put back after
-  it, unless you turned it up yourself. While she is open she gets it back, because she speaks at that volume too. The room has its own slider on the
-  Cast screen. The volume keys would turn the phone up as well.
+- **The phone goes quiet, the room doesn't.** The sound is taken before the media volume, so that is muted for the cast and put back after it,
+  unless you turned it up yourself. While she is open she gets it back, because she speaks at that volume too.
+- **The volume buttons turn the room** (0.22.0), and Android's own bar shows its level. That is the level of the cast only: what else plays in the
+  room, and the room's own volume, stay as they are, so 100% is as loud as the design lets it be. It is remembered for each room. The slider on the
+  Cast screen, *Quieter* and *Louder* on the notification, and "turn it down", "set the volume to 40" or "mute" change the same level.
+  How: `CastKeys` is a media session with a remote volume. Android 14 gives such a session the buttons only while its app also plays on a media
+  route of its own, so `CastRoute` makes one for as long as the cast lasts; no sound goes that way. A video app in front can still claim the
+  buttons for itself. The press then lands on the phone's muted volume, which is kept a little above zero so that both ways show; `Cast.pressed`
+  passes it on and has Android show the room's bar.
 - **The way back.** A broken line is tried again for 30 seconds. If another phone takes the room over, this one stops and says so.
 - **The key.** Phone and node prove to each other that they have the same key. It comes over the cable and is never typed or shown; the app encrypts
   it and deletes the file the next time it opens:
@@ -668,7 +674,9 @@ which is also why it goes on when the phone locks (`cast-test/README.md`). Spoti
 network can't see the house, `am broadcast ... --es cast "Name,PORT[,SCREEN PORT]"` makes up a room on the computer; `--es cast state` and `--es cast stop` work on
 the phone too. Tried there: a tone with the phone muted and its screen off, a node that restarts, Nyx opened in the middle, another phone taking over. On the S25 with Loud-Owl, 2026-12-26: YouTube played in the
 living room, and a tone too quiet to hear arrived for 42 seconds without one break, the last 24 of them with the phone locked. Sleepy-Owl got its block the same day;
-the tone came through from the computer. **Not tried yet:** an
+the tone came through from the computer. The volume on an Android 14 emulator, 2026-12-28, with a made-up room
+that measured what arrived: the buttons over Nyx's own screens, the home screen and a page playing in Chrome, quick presses, a second cast, the pause key still going to the player,
+asking her, and the phone's own volume afterwards. **Not tried yet:** the volume buttons on the S25 and with its screen off; an
 hour or more with the phone locked, and Jellyfin and Symfonium through the cast itself (both can be captured, see `cast-test/README.md`).
 
 ## Her looks and her thinking (app 0.8.0)
