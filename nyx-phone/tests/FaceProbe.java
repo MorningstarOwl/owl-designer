@@ -8,6 +8,7 @@ public final class FaceProbe {
     /** Moves as they are on this computer (key, frames, from, to), for a preview. */
     public static java.util.List<String[]> MEASURED = java.util.List.of();
     private final Director d;
+    private final Avatar avatar;
     private String state = "wake", frame = "";
 
     public FaceProbe(String scene, Random rng) {
@@ -47,6 +48,7 @@ public final class FaceProbe {
             a.moves.put("turn/reading", new Moves.Move(72, 9, 42, null, null));
             for (String[] x : MEASURED) a.moves.put(x[0], new Moves.Move(Integer.parseInt(x[1]), Integer.parseInt(x[2]), Integer.parseInt(x[3]), null, null));
         }
+        avatar = a;
         d = new Director(a, null, rng, null, null, null);
         d.nextBlink = T0 + 3;
         if (scene != null) d.startScene(scene, T0);
@@ -60,6 +62,17 @@ public final class FaceProbe {
         Avatar.Step[] out = new Avatar.Step[n];
         for (int i = 0; i < n; i++) out[i] = s("clip:reading:" + kind + ":" + (i + 1), 1 / 24.0);
         return out;
+    }
+
+    /** The moves that not every outfit has. */
+    public FaceProbe more(Avatar a) {
+        a.moves.put("body/idle", new Moves.Move(144, 1, 144, null, null));
+        a.moves.put("body/talk-more", new Moves.Move(144, 1, 144, null, null));
+        return this;
+    }
+
+    public FaceProbe more() {
+        return more(avatar);
     }
 
     /** As FaceView's "state" command. */

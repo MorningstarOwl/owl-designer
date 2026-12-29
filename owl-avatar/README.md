@@ -138,7 +138,7 @@ this folder: `install.sh --to` replaces it) and restarts her; `OWL_AVATAR_CLIPS=
 
 **Her conversation moves (art made 2026-12-28, for the phone, which plays them since nyx-personal 0.24.0).** `art/gemini_motion.py` makes, for each of
 her six outfits, the videos of starting to listen, listening, starting to think, thinking, thinking for longer, talking (the body; her mouth is laid on
-it live), happy and oops, and one turn to the viewer out of each scene. Every move starts and ends in the outfit's standing, listening or
+it live), happy and oops, and one turn to the viewer out of each scene. Since then also standing about (`idle`) for every outfit and a second way of talking for the everyday one. Every move starts and ends in the outfit's standing, listening or
 thinking picture, so they join; the way back is the same frames backwards. `art/motion_frames.py` cuts her out, lays each video on its own pictures again
 (they come back up to 2 % smaller) and writes the frames; it also finds where in each the move begins and ends, and her head while she talks. It says so when a video did not start from its picture. Google's filter
 refused three (thinking in the nightgown, twice, and the turn out of her sleep): `REFUSED` says what stands in for them. Videos, frames and the

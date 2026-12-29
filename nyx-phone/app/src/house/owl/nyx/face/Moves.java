@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 /**
  * Her moves in a conversation (owl-avatar/art/motion_frames.py's frames), and which frame of them shows now. The
@@ -15,18 +16,19 @@ import java.util.Map;
  * doesn't follow the one before).
  *
  * Everything runs on a clock of 24 ticks a second, so the frames that come next are known exactly (ahead()) and can be
- * decoded before they're due. No Android in here: tests/face.sh runs it.
+ * decoded before they're due. No Android in here: tests/face.sh runs it. The small Nyx of the personal app plays hers
+ * with it too (Face, Film).
  */
-final class Moves {
+public final class Moves {
     static final double TICK = 1 / 24.0;
-    static final String REST = "rest", LISTEN = "listen", THINK = "think", TALK = "talk", HAPPY = "happy", OOPS = "oops";
+    public static final String REST = "rest", LISTEN = "listen", THINK = "think", TALK = "talk", HAPPY = "happy", OOPS = "oops", IDEA = "idea";
 
     /** One move: its frames 1..frames, of which from..to are the ones where she moves; her head's place in each. */
-    static final class Move {
+    public static final class Move {
         final int frames, from, to;
         final int[] hx, hy;
 
-        Move(int frames, int from, int to, int[] hx, int[] hy) {
+        public Move(int frames, int from, int to, int[] hx, int[] hy) {
             this.frames = frames;
             this.from = from;
             this.to = to;
@@ -60,7 +62,7 @@ final class Moves {
     }
 
     /** Where the frames are among the scenes' clips: clip:moves/body:think:12 is clips/moves/body/think/0012.webp. */
-    static final String ROOT = "moves/";
+    public static final String ROOT = "moves/";
     /** The longest she takes, in seconds: turning to you, getting into a pose, and out of one again. */
     private static final double TURN_S = 1.0, IN_S = 1.6, OUT_S = 0.35, OUT_TO_TALK_S = 0.25, OUT_CALM_S = 0.9;
     private static final double FASTEST = 2.0;              // in a turn: faster than this looks like a jump
@@ -69,17 +71,22 @@ final class Moves {
     private final ArrayDeque<Seg> line = new ArrayDeque<>();
     private long t0;                                        // the tick the first of the line started at
     private String goal = REST, set = "";
-    private boolean longer;                                 // which of the two ways of thinking comes next
+    private boolean longer;                                 // which of the two ways of thinking, or of talking, comes next
+    /** Just standing, she may stir now and then ("idle"), with pauses in which she is her still picture. */
+    public boolean stirs = true;
+    private double stirAt = -1;
+    private final Random rng = new Random();
+    private static final double STILL_MIN_S = 3, STILL_MAX_S = 8;
 
-    void put(String key, Move m) {
+    public void put(String key, Move m) {
         all.put(key, m);
     }
 
-    boolean isEmpty() {
+    public boolean isEmpty() {
         return all.isEmpty();
     }
 
-    boolean has(String key) {
+    public boolean has(String key) {
         return all.containsKey(key);
     }
 
@@ -88,7 +95,7 @@ final class Moves {
     }
 
     /** She has her moves in this outfit: at least a way to listen, think and talk. */
-    boolean dressed(String outfit) {
+    public boolean dressed(String outfit) {
         String s = setOf(outfit);
         return has(s + "/listen") && has(s + "/talk") && (has(s + "/think") || has(s + "/think-long"));
     }
@@ -134,8 +141,12 @@ final class Moves {
     private Seg more() {
         String k;
         switch (goal) {
-            case LISTEN: case TALK:
-                k = set + "/" + goal;
+            case LISTEN:
+                k = set + "/listen";
+                break;
+            case TALK:
+                k = set + (longer && has(set + "/talk-more") ? "/talk-more" : "/talk");
+                longer = !longer;
                 break;
             case THINK: {
                 String a = set + "/think", b = set + "/think-long";
@@ -154,14 +165,14 @@ final class Moves {
     private Seg in(String g) {
         String k = set + "/" + g + (g.equals(LISTEN) || g.equals(THINK) ? "-in" : "");
         if (g.equals(REST) || g.equals(TALK) || !has(k)) return null;
-        return whole(k, false, g.equals(HAPPY) ? 1.8 : g.equals(OOPS) ? 2.6 : IN_S);
+        return whole(k, false, g.equals(HAPPY) || g.equals(IDEA) ? 1.8 : g.equals(OOPS) ? 2.6 : IN_S);
     }
 
     /**
      * The frame that shows her doing `g` (REST, LISTEN...) in this outfit at `now`, or null when that is just standing
      * (or there are no moves for it).
      */
-    String frame(double now, String g, String outfit) {
+    public String frame(double now, String g, String outfit) {
         String s = setOf(outfit);
         if (!s.equals(set)) {                               // other clothes: the twirl hides it
             boolean turning = !line.isEmpty() && line.peek().key.startsWith("turn/");
@@ -177,12 +188,27 @@ final class Moves {
         if (!g.equals(goal)) change(now, g);
         else if (line.isEmpty() && !g.equals(REST)) begin(now, g);
         advance(now);
+        if (line.isEmpty()) stir(now);
+        else stirAt = -1;
         return line.isEmpty() ? null : line.peek().id((int) (tick(now) - t0));
+    }
+
+    /** Standing there: after a while she looks about her, once. */
+    private void stir(double now) {
+        String k = set + "/idle";
+        if (!stirs || !goal.equals(REST) || !has(k)) {
+            stirAt = -1;
+        } else if (stirAt < 0) {
+            stirAt = now + STILL_MIN_S + rng.nextDouble() * (STILL_MAX_S - STILL_MIN_S);
+        } else if (now >= stirAt) {
+            stirAt = -1;
+            start(new Seg(k, 1, all.get(k).frames, 1), now);
+        }
     }
 
     private void begin(double now, String g) {
         goal = g;
-        if (g.equals(THINK)) longer = false;
+        longer = false;
         Seg first = in(g);
         if (first == null) first = more();
         if (first == null) line.clear();
@@ -272,18 +298,18 @@ final class Moves {
         return !line.isEmpty();
     }
 
-    void stop() {
+    public void stop() {
         line.clear();
         goal = REST;
     }
 
     /** She's in her talking move, standing towards you: her mouth can move. */
-    boolean talking() {
-        return !line.isEmpty() && line.peek().key.endsWith("/talk");
+    public boolean talking() {
+        return !line.isEmpty() && (line.peek().key.endsWith("/talk") || line.peek().key.endsWith("/talk-more"));
     }
 
     /** How far her head is from its place on the standing picture, in this frame of hers. */
-    int[] head(double now) {
+    public int[] head(double now) {
         Seg s = line.peek();
         Move m = s == null ? null : all.get(s.key);
         if (m == null || m.hx == null) return new int[]{0, 0};
@@ -292,10 +318,13 @@ final class Moves {
     }
 
     /** The next `n` frames after the one at `now`, as far as they are known. */
-    List<String> ahead(double now, int n) {
+    public List<String> ahead(double now, int n) {
         List<String> out = new ArrayList<>();
         Iterator<Seg> it = line.iterator();
-        if (!it.hasNext()) return out;
+        if (!it.hasNext()) {                                // about to stir?
+            if (stirAt >= 0 && stirAt - now < 0.4 && has(set + "/idle")) for (int i = 1; i <= n; i++) out.add("clip:" + ROOT + set + ":idle:" + i);
+            return out;
+        }
         Seg s = it.next();
         int t = (int) (tick(now) - t0);
         while (out.size() < n) {

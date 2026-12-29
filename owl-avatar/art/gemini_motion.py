@@ -75,12 +75,19 @@ MOVES = {
              "at waist height, then the other, a slight sway of her shoulders, a blink. Her head stays almost still and "
              "facing the viewer the whole time, hands well below her face. She ends exactly as she began. Her lips stay "
              "closed in a small smile the whole time; her mouth does not move."),
+    "talk-more": ("stand", "stand", 6, "Her body while she explains something to the viewer with delight: she opens one hand palm up at waist height, "
+                  "brings both hands together for a moment in front of her waist, then lets them sink, with a small sway of her hips and a blink. Her head stays almost still and "
+                  "facing the viewer the whole time, hands well below her face. She ends exactly as she began. Her lips stay "
+                  "closed in a small smile the whole time; her mouth does not move."),
+    "idle": ("stand", "stand", 6, "She just stands there, happy and at ease, alive: soft breathing, a tiny playful sway from one hip to the other, her eye "
+             "wanders aside curiously and comes back to the viewer, a quick blink. Her arms hang relaxed and barely move. She ends exactly as she began." + SHUT),
     "happy": ("stand", "stand", 3, "A quick burst of joy: her shoulders go up and she clasps both hands under her chin, "
               "eyes squeezed shut in a beaming closed-lip smile, then she settles back. She ends exactly as she began." + SHUT),
     "oops": ("stand", "stand", 3, "A cute little 'oops': her shoulders go up a little and she tilts her head with an embarrassed "
              "closed-lip smile, a light blush, looks aside and back at the viewer, then settles. Both arms stay as they are in "
              "the first picture the whole time; only her shoulders, head and face move. She ends exactly as she began." + SHUT),
 }
+ONLY = {"talk-more": ["body"]}              # moves that not every outfit has
 PUT = {     # what she does with what the scene has in her hands, on the way to the viewer
     "coffee": "She lowers the mug out of the frame's centre, and it is gone from her hands by the end.",
     "sleep": "She was asleep: she opens her eyes, lifts her head and stands up straight, a little sleepy and sweet.",
@@ -124,6 +131,8 @@ def jobs():
                                None, still(s, p))
     for s in SETS:
         for m, (a, b, secs, what) in MOVES.items():
+            if m in ONLY and s not in ONLY[m]:
+                continue
             out[f"{s}-{m}"] = ("video", [still(s, a), still(s, b)], SHOT + what + END + " " + WEARS.get(s, ""), secs,
                                os.path.join(VIDEO, f"{s}-{m}.mp4"))
     for n, sc in turn_scenes().items():
@@ -149,7 +158,7 @@ def charge(name, usd):
 
 def jpeg(path):
     im = Image.open(path).convert("RGB")
-    im.thumbnail((1080, 1935), Image.LANCZOS)
+    im.thumbnail((1080, 1935) if im.height >= im.width else (1920, 1080), Image.LANCZOS)
     b = io.BytesIO()
     im.save(b, "JPEG", quality=95)
     return base64.b64encode(b.getvalue()).decode()
@@ -168,10 +177,10 @@ def find_video(x):
     return None
 
 
-def movie(key, pics, prompt, secs):
+def movie(key, pics, prompt, secs, aspect="9:16"):
     parts = [{"type": "image", "data": jpeg(p), "mime_type": "image/jpeg"} for p in pics]
     body = {"model": MOVIE, "input": parts + [{"type": "text", "text": prompt}],
-            "response_format": {"type": "video", "aspect_ratio": "9:16", "resolution": "720p", "duration": f"{secs}s"}}
+            "response_format": {"type": "video", "aspect_ratio": aspect, "resolution": "720p", "duration": f"{secs}s"}}
     rq = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", data=json.dumps(body).encode(),
                                 headers={"x-goog-api-key": key, "Content-Type": "application/json"})
     try:
@@ -186,13 +195,14 @@ def movie(key, pics, prompt, secs):
 
 
 def make(key, name, job):
-    kind, pics, prompt, secs, out = job
+    kind, pics, prompt, secs, out, *shape = job          # (shape: the aspect ratio, if not the tall screen's)
+    aspect = shape[0] if shape else "9:16"
     cost = PER_IMAGE if kind == "still" else PER_SECOND * secs
     for attempt in range(4):
         if spent() + cost > LIMIT:
             return f"{name}: not made, it would pass the limit of ${LIMIT:.0f}"
         try:
-            data = G.generate(key, IMAGE, pics, prompt, "2K", "9:16")[0] if kind == "still" else movie(key, pics, prompt, secs)
+            data = G.generate(key, IMAGE, pics, prompt, "2K", aspect)[0] if kind == "still" else movie(key, pics, prompt, secs, aspect)
             charge(name, cost)
             break
         except Exception as e:

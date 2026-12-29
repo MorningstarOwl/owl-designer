@@ -184,13 +184,13 @@ def measure(rel, e):
     (the videos wait at both ends), and for talking "head", how far her head is from the picture's in each frame, so
     the mouth rides on it."""
     n, out = e["frames"], {}
-    if not rel.endswith(("/listen", "/think", "/think-long", "/talk")):
+    if not rel.endswith(("/listen", "/think", "/think-long", "/idle", "/talk", "/talk-more")):
         f = [_whole(rel, i + 1, e, (135, 240)) for i in range(n)]
         d = lambda a, b: float(np.sort(np.abs(a - b).sum(2).ravel())[-600:].mean())     # the part of her that moved most
         go = [i for i in range(n) if d(f[i], f[0]) > 40]
         there = [i for i in range(n) if d(f[i], f[-1]) > 75]
         out["use"] = [max(1, go[0]) if go else 1, min(n, there[-1] + 3) if there else n]
-    if rel.endswith("/talk"):
+    if rel.endswith(("/talk", "/talk-more")):
         x0, y0, x1, y1 = (v // 2 for v in FACE)
         ref, at, last = _whole(rel, 1, e, (W // 2, H // 2)).mean(2)[y0:y1, x0:x1], [], (0, 0)
         for i in range(n):
@@ -232,7 +232,7 @@ def main():
                   + (f", outline jumps at {e['jumps']}" if e["jumps"] else ""), flush=True)
             with open(path, "w") as o:
                 json.dump(man, o, indent=1, sort_keys=True)
-        new = [r for r, e in man.items() if "use" not in e and "head" not in e and not r.endswith(("/listen", "/think", "/think-long"))]
+        new = [r for r, e in man.items() if "use" not in e and "head" not in e and not r.endswith(("/listen", "/think", "/think-long", "/idle"))]
         for f in concurrent.futures.as_completed([ex.submit(measure, r, man[r]) for r in new]):
             rel, m = f.result()
             man[rel].update(m)

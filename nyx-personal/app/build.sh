@@ -51,6 +51,11 @@ if [ ! -f "$KS" ]; then
 fi
 rm -rf "$OUT" && mkdir -p "$OUT"/{gen,classes,dex,assets/voice/wake,assets/avatar,native/lib/arm64-v8a}
 cp -r brain faces "$OUT/assets/"
+# her moves, about 60 MB of frames that art/moves.py leaves outside git; without them she is her still pictures
+MOVES=${NYX_MOVES:-$HOME/Desktop/Avatar-images/animation/devices/small}
+for look in nyx goth; do
+    if [ -f "$MOVES/$look/moves.json" ]; then cp -r "$MOVES/$look" "$OUT/assets/faces/$look/moves"; else echo "no moves for $look in $MOVES: still pictures only" >&2; fi
+done
 cp -r $PHONE/fonts "$OUT/assets/"                                  # the bedside clock's digits, and their licence
 cp $PHONE/voice/wake/hey_nyx.{json,tflite} "$OUT/assets/voice/wake/"
 gzip -9nc "$STORE/kokoro-lab/lexicon-nyx.txt" > "$OUT/assets/voice/lexicon-nyx.z"        # for phones that download her voice; aapt2 would unpack a .gz

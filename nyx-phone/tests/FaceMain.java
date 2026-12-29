@@ -199,6 +199,20 @@ public final class FaceMain {
         ok("a scene runs out", order(s), "turn/reading, neutral-1");
         ok("every frame announced before it came", f.surprises + " of " + (f.moveFrames > 3000), "0 of true");
 
+        f = new FaceProbe(null, new Random(6), true).more();   // the moves that came later: standing about, and another way to talk
+        s = acts(f, 0, 40000);
+        ok("just standing, she stirs now and then", order(s).startsWith("neutral-1, body/idle, neutral-1, body/idle"), true);
+        most("a stir, once", len(s, "body/idle"), 6100);
+        f.state("listening", 40000);
+        f.state("wake", 40000);
+        long at = 40000;
+        while (!f.doing().equals("body/idle") && at < 60000) f.at(at += 20);
+        f.state("listening", at + 500);
+        ok("called while she stirs", order(acts(f, at + 500, 3000)), "body/listen-in, body/listen");
+        f.state("responding", at + 3500);
+        ok("a long answer, two ways of talking by turns", order(acts(f, at + 3500, 18000)), "body/listen-in, body/talk, body/talk-more, body/talk");
+        ok("... all announced", f.surprises, 0);
+
         for (int seed = 0; seed < 20; seed++) {              // a whole turn with sound, as above
             Turn t = new Turn(new FaceProbe("reading", new Random(seed), true), true);
             t.run(3000);
@@ -222,20 +236,20 @@ public final class FaceMain {
         // interrupted at any moment, over and over: always a frame, never a mouth in silence
         Random r = new Random(5);
         String[] st = {"listening", "processing", "responding", "wake"};
-        f = new FaceProbe("reading", r, true);
+        f = new FaceProbe("reading", r, true).more();
         long ms = 0;
         java.util.Set<String> seen = new java.util.TreeSet<>();
         for (int i = 0; i < 3000; i++) {
             if (r.nextInt(12) == 0) f.scene("reading", ms);
             else if (r.nextInt(12) == 0) f.oops(ms);
             else f.state(st[r.nextInt(4)], ms);
-            long to = ms + 20 + r.nextInt(2500);
+            long to = ms + 20 + r.nextInt(r.nextInt(10) == 0 ? 15000 : 2500);
             for (; ms < to; ms += 20) {
                 f.at(ms);
                 seen.add(f.doing());
             }
         }
-        ok("told anything at any time", f.surprises + " " + seen, "0 [body/happy, body/listen, body/listen-in, body/oops, body/talk, body/think, "
+        ok("told anything at any time", f.surprises + " " + seen, "0 [body/happy, body/idle, body/listen, body/listen-in, body/oops, body/talk, body/talk-more, body/think, "
                 + "body/think-in, body/think-long, neutral-1, reading/loop, turn/reading]");
 
         Sounding h = new Sounding(RATE);                     // the loudness her mouth follows

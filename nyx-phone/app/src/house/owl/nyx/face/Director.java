@@ -29,7 +29,6 @@ import java.util.function.Supplier;
  */
 final class Director {
     static final String[] ACTIVE = {"listening", "processing", "responding"};
-    private static final String[] TALK = {"talk1", "talk2", "talk3", "talk4"};
 
     /** The night hours: start and end in minutes after midnight, local time. */
     static final class Night {
@@ -133,7 +132,7 @@ final class Director {
     private String flourish;
     private double flourishAt;
     private Double nextFlourish;
-    private String talkShape;
+    private final Lips lips;
     private double now0;
     private double nextTalk;
     private boolean mouth = true;                      // she can be heard: her lips move
@@ -147,6 +146,7 @@ final class Director {
         this.A = a;
         this.night = night;
         this.rng = rng != null ? rng : new Random();
+        lips = new Lips(this.rng);
         this.weather = weather != null ? weather : () -> null;
         this.sceneOk = sceneOk != null ? sceneOk : sc -> true;
         this.outfitOk = outfitOk != null ? outfitOk : o -> o.equals("everyday");
@@ -171,7 +171,10 @@ final class Director {
     void mouth(String how, double now) {
         mouth = how.equals("on");
         thinkAt = how.equals("done") ? now + THINK_AFTER_S : Double.POSITIVE_INFINITY;
-        if (mouth) nextTalk = now;
+        if (mouth) {
+            nextTalk = now;
+            lips.now(now);
+        }
     }
 
     private static final double THINK_AFTER_S = 0.6;
@@ -270,10 +273,11 @@ final class Director {
         curEffects = new ArrayList<>();
         curBubble = null;
         curTilt = 0.0;
+        A.moves.stirs = m.equals("calm") && flourish == null && !darkNow;          // (by night she keeps still)
         p.frame = frame(m, now);
         boolean moving = p.frame.startsWith("clip:" + Moves.ROOT);
+        if (!A.moves.isEmpty()) p.next = A.moves.ahead(now, 6);
         if (moving) {
-            p.next = A.moves.ahead(now, 6);
             if (mouth && A.moves.talking()) {
                 p.lips = shape(now);
                 p.lipsAt = A.moves.head(now);
@@ -408,36 +412,9 @@ final class Director {
         return apart;
     }
 
-    private static final String[] SMALL = {"talk3"}, MIDDLE = {"talk2", "talk4", "talk3"}, WIDE = {"talk1", "talk4"};
-
-    /** Her mouth while she can be heard: talk1 (wide), talk4 (teeth), talk2 (round), talk3 (a little), or null (shut). */
+    /** Her mouth while she can be heard. */
     private String shape(double now) {
-        if (now < nextTalk) return talkShape;
-        double v = loud.getAsDouble(), hold;
-        if (v < 0) {                                         // not known: any but the last, and shut now and then
-            if (rng.nextDouble() < 0.12) {
-                talkShape = null;
-                hold = uniform(0.15, 0.3);
-            } else {
-                talkShape = other(TALK);
-                hold = uniform(0.09, 0.16);
-            }
-        } else if (v < 0.1) {
-            talkShape = null;
-            hold = 0.04;
-        } else {
-            talkShape = other(v < 0.3 ? SMALL : v < 0.6 ? MIDDLE : WIDE);
-            hold = 0.085;
-        }
-        nextTalk = now + hold;
-        return talkShape;
-    }
-
-    private String other(String[] of) {
-        if (of.length == 1) return of[0];
-        List<String> c = new ArrayList<>();
-        for (String f : of) if (!f.equals(talkShape)) c.add(f);
-        return c.get(rng.nextInt(c.size()));
+        return lips.at(now, loud.getAsDouble());
     }
 
     /** She has her moves in what she's wearing. */
