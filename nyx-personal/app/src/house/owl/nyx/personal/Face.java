@@ -219,7 +219,15 @@ final class Face extends View {
             if (mood == Mood.TALK && on != null && film.moves.talking() && f >= .5f) {
                 String m = lips.at(s, Tts.loudness());
                 int[] head = film.moves.head(s);
-                if (m != null) part(c, "mouth", m, head[0], head[1]);
+                if (m != null) {
+                    pic(c, m, 0, 0, 0);                              // so that it is loaded
+                    JSONArray a = at.getJSONArray("mouth");
+                    Bitmap lips = pics.get(m);
+                    c.save();
+                    c.rotate(film.moves.tilt(s), a.getInt(0) + head[0] + lips.getWidth() / 2f, a.getInt(1) + head[1] + lips.getHeight() / 2f);
+                    part(c, "mouth", m, head[0], head[1]);
+                    c.restore();
+                }
             }
             // the gothic Nyx needs none of these: her look says it
             if (mood == Mood.THINK && !GOTH.equals(look)) {

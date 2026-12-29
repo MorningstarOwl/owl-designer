@@ -147,7 +147,6 @@ def make(names, again):
 
 SIDE = 640                              # the app's frames (its stills are 560: she is drawn at up to about 780 on the S25)
 OUT = os.path.join(M.HOME, "devices", "small")
-FACE = {"goth": (430, 470, 640, 560), "nyx": (430, 480, 640, 590)}      # nose and cheeks at 1024 px, found again in each talking frame
 
 
 def builder():
@@ -174,6 +173,24 @@ def clear(im, green):
     c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]) + 4)
     side = np.clip(np.minimum(np.arange(im.width), np.arange(im.width)[::-1]) / (im.width * .07), 0, 1)     # a hand that comes in from the side
     return Image.fromarray(np.dstack([np.clip(c, 0, 255), alpha * side * 255]).round().astype(np.uint8), "RGBA")
+
+
+def follow(g, box):
+    """Where her mouth is in each frame, from its place in the first one: across, down, and how far it is turned (degrees, clockwise). She keeps
+    it shut in these videos, so it is found again by itself, with her nose and chin."""
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    yy, xx = (v.ravel().astype(np.float32) for v in np.mgrid[-52:46:3, -62:63:3])
+    pick = lambda f, dx, dy, a: f[np.clip(np.rint(cy + dy + xx * np.sin(a) + yy * np.cos(a)).astype(int), 0, SIDE - 1),
+                                  np.clip(np.rint(cx + dx + xx * np.cos(a) - yy * np.sin(a)).astype(int), 0, SIDE - 1)]
+    ref, at, last = pick(g[0], 0, 0, 0), [], (0, 0, 0)
+    for f in g:
+        for far, step, turn in ((21, 3, 4), (3, 1, 2), (1, .5, 1)):
+            n = round(far / step)
+            last = min((float(np.abs(pick(f, last[0] + i * step, last[1] + k * step, np.radians(last[2] + t * turn)) - ref).mean()), last[0] + i * step, last[1] + k * step, last[2] + t * turn)
+                       for i in range(-n, n + 1) for k in range(-n, n + 1) for t in (-1, 0, 1))[1:]
+        at.append(last)
+    at = np.pad(np.array(at, float), ((1, 1), (0, 0)), "edge")
+    return (at[:-2] + 2 * at[1:-1] + at[2:]) / 4
 
 
 def cut(name):
@@ -203,16 +220,9 @@ def cut(name):
         there = [i for i, f in enumerate(small) if d(f, small[-1]) > 60]
         use = [max(0, go[0] - 1) if go else 0, min(len(fr) - 1, there[-1] + 2) if there else len(fr) - 1]
     out = {"frames": use[1] - use[0] + 1}
-    if move in ("talk", "talk-more"):                                              # how far her face is from its place on the resting picture, for the mouth
-        x0, y0, x1, y1 = (round(v * SIDE / 1024) for v in FACE[look])
-        g = [np.asarray(f.convert("L"), np.float32) for f in laid]
-        at, last = [], (0, 0)
-        for f in g:
-            last = min((float(np.abs(f[y0 + dy:y1 + dy, x0 + dx:x1 + dx] - g[0][y0:y1, x0:x1]).mean()), dx, dy)
-                       for dy in range(last[1] - 5, last[1] + 6) for dx in range(last[0] - 5, last[0] + 6))[1:]
-            at.append(last)
-        w = np.ones(5) / 5
-        out["head"] = [[round(float(v) * 560 / SIDE, 1) for v in np.convolve(np.pad(np.array(at, float)[:, i], 2, "edge"), w, "valid")] for i in (0, 1)]
+    if move in ("talk", "talk-more"):                                              # where her mouth is, for the one that is laid over it
+        at = follow([np.asarray(f.convert("L"), np.float32) for f in laid], [v * SIDE / 1024 for v in b["LIPS"][look]])
+        out["head"] = [[round(float(v), 1) for v in at[:, i] * (1 if i == 2 else 560 / SIDE)] for i in (0, 1, 2)]
     d = os.path.join(OUT, look, move)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
@@ -225,7 +235,7 @@ def cut(name):
         c.save(p, "WEBP", quality=75, alpha_quality=90, method=4)
         size += os.path.getsize(p)
     jumps = [i + 2 for i, (p, q) in enumerate(zip(area, area[1:])) if abs(q - p) > .03 * p]
-    head = f", her face moves {min(out['head'][0])}..{max(out['head'][0])} across, {min(out['head'][1])}..{max(out['head'][1])} down" if "head" in out else ""
+    head = f", her mouth moves {min(out['head'][0])}..{max(out['head'][0])} across, {min(out['head'][1])}..{max(out['head'][1])} down, turns {min(out['head'][2])}..{max(out['head'][2])}" if "head" in out else ""
     return f"{look}/{move}", out, (f"{name}: {out['frames']} of {len(fr)} frames, {size / 1e6:.1f} MB, first and last {e:.1f} and {e2[0]:.1f} from their pictures"
                                    f" (the last off by {2 * (e2[2] - x):+.0f},{2 * (e2[3] - y):+.0f}){head}" + (f", outline jumps at {jumps}" if jumps else ""))
 

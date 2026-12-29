@@ -36,7 +36,7 @@ public final class FilmExam {
             if (show) {
                 String m = goal.equals(Moves.TALK) && moves.talking() ? lips.at(now, Math.abs(Math.sin(now * 11) * Math.sin(now * 3.1))) : null;
                 int[] h = moves.head(now);
-                System.out.println(goal + "\t" + (id == null ? "-" : id) + "\t" + (m == null ? "-" : m) + "\t" + h[0] + "\t" + h[1]);
+                System.out.println(goal + "\t" + (id == null ? "-" : id) + "\t" + (m == null ? "-" : m) + "\t" + h[0] + "\t" + h[1] + "\t" + moves.tilt(now));
             }
             if (part.equals(last)) continue;
             if (last != null) b.append(last).append(' ').append(Math.round((now - since) * 1000)).append(", ");
@@ -55,7 +55,13 @@ public final class FilmExam {
         for (String l : java.nio.file.Files.readAllLines(new File(a[0]).toPath())) {
             String[] p = l.split("\t", -1);
             int n = Integer.parseInt(p[1]);
-            moves.put(look + "/" + p[0], new Moves.Move(n, 1, n, ints(p[2]), ints(p[3])));
+            Moves.Move m = new Moves.Move(n, 1, n, ints(p[2]), ints(p[3]));
+            int[] tilt = ints(p[4]);
+            if (tilt != null) {
+                m.tilt = new float[n];
+                for (int i = 0; i < n; i++) m.tilt[i] = tilt[i];
+            }
+            moves.put(look + "/" + p[0], m);
         }
         Lips lips = new Lips(new Random(1));
         if (a.length > 1) {
@@ -64,7 +70,7 @@ public final class FilmExam {
             acts(Moves.LISTEN, 4, true, lips);
             acts(Moves.THINK, 9, true, lips);
             acts(Moves.IDEA, 1.9, true, lips);
-            acts(Moves.TALK, 5, true, lips);
+            acts(Moves.TALK, 11, true, lips);
             moves.stirs = true;
             acts(Moves.REST, 9, true, lips);
             return;

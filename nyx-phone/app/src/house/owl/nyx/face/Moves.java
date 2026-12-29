@@ -27,6 +27,8 @@ public final class Moves {
     public static final class Move {
         final int frames, from, to;
         final int[] hx, hy;
+        /** How far her head is turned in each frame, in degrees clockwise; null if that isn't known. */
+        public float[] tilt;
 
         public Move(int frames, int from, int to, int[] hx, int[] hy) {
             this.frames = frames;
@@ -315,6 +317,15 @@ public final class Moves {
         if (m == null || m.hx == null) return new int[]{0, 0};
         int i = s.frame((int) (tick(now) - t0)) - 1;
         return i < m.hx.length ? new int[]{m.hx[i], m.hy[i]} : new int[]{0, 0};
+    }
+
+    /** How far it is turned in this frame, in degrees clockwise. */
+    public float tilt(double now) {
+        Seg s = line.peek();
+        Move m = s == null ? null : all.get(s.key);
+        if (m == null || m.tilt == null) return 0;
+        int i = s.frame((int) (tick(now) - t0)) - 1;
+        return i < m.tilt.length ? m.tilt[i] : 0;
     }
 
     /** The next `n` frames after the one at `now`, as far as they are known. */

@@ -66,7 +66,13 @@ final class Film {
                 JSONObject m = all.getJSONObject(name);
                 JSONArray head = m.optJSONArray("head");
                 int n = m.getInt("frames");
-                f.moves.put(look + "/" + name, new Moves.Move(n, 1, n, head == null ? null : ints(head.getJSONArray(0)), head == null ? null : ints(head.getJSONArray(1))));
+                Moves.Move v = new Moves.Move(n, 1, n, head == null ? null : ints(head.getJSONArray(0)), head == null ? null : ints(head.getJSONArray(1)));
+                if (head != null) {
+                    JSONArray t = head.getJSONArray(2);
+                    v.tilt = new float[t.length()];
+                    for (int i = 0; i < v.tilt.length; i++) v.tilt[i] = (float) t.getDouble(i);
+                }
+                f.moves.put(look + "/" + name, v);
             }
         } catch (IOException e) {
             return null;                                              // built without them
