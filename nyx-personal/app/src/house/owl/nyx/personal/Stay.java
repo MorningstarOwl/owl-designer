@@ -475,6 +475,10 @@ public final class Stay {
         return set.equals(Style.SWEET) || set.equals(Style.EXECUTIVE) ? set : "";
     }
 
+    public static house.owl.nyx.voice.Tts.Far far(Context c) {
+        return Voices.far(c);
+    }
+
     public static String tidy(Context c, String said) {
         return Style.tidy(Manner.now(c), said);
     }

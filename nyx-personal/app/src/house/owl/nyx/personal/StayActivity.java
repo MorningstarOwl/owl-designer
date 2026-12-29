@@ -110,6 +110,8 @@ public final class StayActivity extends Page {
         head("Nyx");
         String today = Manner.today(this);
         row(R.drawable.ui_text, "Personality", Style.title(Manner.now(this).set()) + (today != null ? ", just for today" : ""), null, false, () -> startActivity(OptionsActivity.page(this, OptionsActivity.MANNER)));
+        Voices.One voice = Voices.now(this);
+        row(R.drawable.ui_wave, "Voice", voice == null ? "The phone's own" : voice.title(), null, false, () -> startActivity(OptionsActivity.page(this, OptionsActivity.VOICE)));
         head("Connections");
         connections();
         head("At night");

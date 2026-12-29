@@ -173,6 +173,27 @@ in the kiosk it is in the owl's menu, or by voice ("always be sweet", "be profes
 on a virtual phone, 2026-12-29, with a pretend Hermes: what is sent in each style, asking first, bad news, slow news, a restart. **Not tried:** her voice, and
 listening for the yes, which need a real phone.
 
+### Her voices (0.29.0)
+
+Settings, *Voice* (in kiosk mode: hold the owl, then *Voice*): the phone's own, or one of those a computer at home makes with
+[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp) (`Voices`, `brain/VoiceWire`, `Tts.Far`). Each phone has its own choice.
+
+- **The list** is the server's: every saved voice with a `title` in its metadata; `order` sorts, `gain_db` makes it as loud as the phone's own
+  (about -16 LUFS), its description is the second line. Breeze's weights are for non-commercial use and no voice is in this repository.
+- **What she says is private**, and Breeze has no encryption or key. So put a TLS end in front of it (`socat OPENSSL-LISTEN:10203,cert=...`):
+  the first time you connect, the phone remembers that certificate, and never says a word to anything that shows another. Only addresses
+  inside a house, only over Wi-Fi.
+- **Never silent because of it:** no connection within 0.7 s, nothing for 3 s or a cut line, and the phone's own voice says that sentence again
+  and the rest; after 30 s she tries the other one again. Her alarms never needed a voice.
+- **Speed**, Breeze on a Radeon RX 580: first sound 0.85 s after asking on the computer, about 1.2 s in the virtual phone (its own: 0.7 s). Her "Mm."
+  and "Yes." are made once per voice and kept on the phone, so an answer still opens at once. Short sentences go together (130 letters).
+- From the computer: `am broadcast -n house.owl.nyx.personal/.ShellReceiver --es voices ADDRESS:PORT --es who ID` (`own`: the phone's).
+
+`tests/voice-exam.sh` has the wire against a made-up server (28). In a virtual phone with x86 libraries, 2026-12-29: all three voices and her
+own checked by a speech recognizer, a spoken conversation, a tap that stops her in under 0.1 s, a refused, silent, cut and stalled line, a timer
+with the server gone, both kinds of phone. Her question before big actions was answered by voice there for the first time ("no" and "yes"). Not
+tried: a real phone, "Hey Nyx" with these voices.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).

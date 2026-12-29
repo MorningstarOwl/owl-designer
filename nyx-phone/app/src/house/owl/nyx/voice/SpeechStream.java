@@ -76,6 +76,19 @@ public final class SpeechStream {
 
     /** The next chunk to say (raw text), or null when there is no more. Blocks until one is ready. */
     public synchronized String next() throws InterruptedException {
+        return take(true);
+    }
+
+    /** The next chunk if it is there already, else null. */
+    public synchronized String ready() {
+        try {
+            return take(false);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);              // it doesn't wait
+        }
+    }
+
+    private String take(boolean waiting) throws InterruptedException {
         while (true) {
             if (stopped) return null;
             if (sentences >= maxSentences) {
@@ -101,6 +114,7 @@ public final class SpeechStream {
                 spoken.append(c);
                 return c;
             }
+            if (!waiting) return null;
             wait();
         }
     }

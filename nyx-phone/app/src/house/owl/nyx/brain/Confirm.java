@@ -17,6 +17,7 @@ public final class Confirm {
     /** Null: neither, so it is a new request. */
     public static Boolean answer(String t) {
         String s = t.strip().replaceAll("[.!?]+$", "").toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+        s = s.replaceFirst("^(?:(?:oh|or|um|uh|well|hmm|mm)[, ]+)+(?=\\w)", "");            // "No, leave them" is sometimes written down as "Oh, leave them"
         if (NO.matcher(s).matches()) return false;
         return YES.matcher(s).matches() ? true : null;
     }

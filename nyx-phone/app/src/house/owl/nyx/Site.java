@@ -268,6 +268,11 @@ public final class Site {
         return false;
     }
 
+    /** A voice made on another computer at home, in place of the phone's own; null: there is none in this app. */
+    public static house.owl.nyx.voice.Tts.Far far(Context c) {
+        return null;
+    }
+
     /** What a model wrote, a piece at a time, before she says it: a style without pet names has none, whatever the model does. */
     public static String tidy(Context c, String said) {
         return said;

@@ -119,7 +119,7 @@ final class Voice {
         one.execute(() -> {
             long t0 = SystemClock.elapsedRealtime();
             boolean there = usable(app);             // else there is nothing to wait for
-            while (there && !t.ready() && turn.get() == mine && SystemClock.elapsedRealtime() - t0 < WAIT_MS) SystemClock.sleep(30);
+            while (there && !t.ready() && !t.far() && turn.get() == mine && SystemClock.elapsedRealtime() - t0 < WAIT_MS) SystemClock.sleep(30);
             if (turn.get() != mine) return;
             long waited = SystemClock.elapsedRealtime() - t0;
             Tts.Said said = t.speakPlain(text, new Tts.Listener() {

@@ -157,6 +157,10 @@ public final class Site {
         return Stay.manner(c).equals(Style.EXECUTIVE);
     }
 
+    public static house.owl.nyx.voice.Tts.Far far(Context c) {
+        return Stay.far(c);
+    }
+
     public static String tidy(Context c, String said) {
         return Stay.tidy(c, said);
     }
