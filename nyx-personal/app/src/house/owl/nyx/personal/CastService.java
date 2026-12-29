@@ -31,7 +31,7 @@ import house.owl.nyx.brain.CastWire;
  */
 public final class CastService extends Service {
     static final String RESULT = "result", DATA = "data";
-    private static final String STOP = "stop";
+    private static final String STOP = "stop", QUIETER = "quieter", LOUDER = "louder";
     private static final int RATE = 48000, CHUNK = RATE / 100 * 2;             // 10 ms, left and right
     private static final long PATIENCE_MS = 30_000;
 
@@ -46,6 +46,13 @@ public final class CastService extends Service {
     private volatile CastWire wire;
     private volatile boolean over;
     private boolean begun;
+    private CastKeys keys;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable tell = () -> getSystemService(NotificationManager.class).notify(3, note());
+    private final Runnable heard = () -> {
+        main.removeCallbacks(tell);
+        main.postDelayed(tell, 300);                                             // Android drops what comes faster
+    };
 
     @Override
     public IBinder onBind(Intent i) {
@@ -54,6 +61,10 @@ public final class CastService extends Service {
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
+        if (i != null && begun && !over && (QUIETER.equals(i.getAction()) || LOUDER.equals(i.getAction()))) {
+            Cast.loud(this, Cast.level + (LOUDER.equals(i.getAction()) ? 10 : -10));
+            return START_NOT_STICKY;
+        }
         if (i == null || STOP.equals(i.getAction()) || next == null || begun) {
             if (!begun || i != null && STOP.equals(i.getAction())) stopSelf();
             return START_NOT_STICKY;
@@ -62,15 +73,12 @@ public final class CastService extends Service {
         Cast.picture = nextPicture && next.screen() > 0;
         Cast.room = next;
         Cast.ended = null;
+        Cast.recall(this, next);
         next = null;
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("cast", "Casting to a room", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent stop = PendingIntent.getService(this, 5, new Intent(this, CastService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent open = PendingIntent.getActivity(this, 6, new Intent(this, CastActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         try {
-            startForeground(3, new Notification.Builder(this, "cast").setSmallIcon(R.drawable.cast).setColor(0xFFF39AC7).setContentTitle("Casting to " + Cast.room.name())
-                    .setContentText(Cast.picture ? "Your screen and its sound. Tap for the volume." : "Tap for the volume.").setOngoing(true).setContentIntent(open)
-                    .addAction(new Notification.Action.Builder(null, "Stop", stop).build()).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            startForeground(3, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             projection = getSystemService(MediaProjectionManager.class).getMediaProjection(i.getIntExtra(RESULT, 0), i.getParcelableExtra(DATA, Intent.class));
         } catch (RuntimeException e) {
             Journal.put(this, "cast failed", "error", e.getClass().getSimpleName());
@@ -91,6 +99,8 @@ public final class CastService extends Service {
         wifi = getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "nyx:cast");
         wifi.acquire();
         Cast.hush(this);
+        keys = new CastKeys(this);
+        Cast.heard.add(heard);
         Cast.changed();
         new Thread(this::send, "nyx-cast").start();
         if (Cast.picture) {
@@ -100,6 +110,17 @@ public final class CastService extends Service {
             picture = new CastPicture(this, projection, Cast.room, this::end);
         }
         return START_NOT_STICKY;
+    }
+
+    private Notification note() {
+        PendingIntent open = PendingIntent.getActivity(this, 6, new Intent(this, CastActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, "cast").setSmallIcon(R.drawable.cast).setColor(0xFFF39AC7).setContentTitle("Casting to " + Cast.room.name())
+                .setContentText((Cast.picture ? "Your screen and its sound" : "This phone's sound") + ", volume " + Cast.level + "%").setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+                .addAction(act("Quieter", QUIETER, 8)).addAction(act("Louder", LOUDER, 9)).addAction(act("Stop", STOP, 5)).build();
+    }
+
+    private Notification.Action act(String says, String what, int id) {
+        return new Notification.Action.Builder(null, says, PendingIntent.getService(this, id, new Intent(this, CastService.class).setAction(what), PendingIntent.FLAG_IMMUTABLE)).build();
     }
 
     @SuppressWarnings("MissingPermission")
@@ -171,6 +192,9 @@ public final class CastService extends Service {
     @Override
     public void onDestroy() {
         over = true;
+        Cast.heard.remove(heard);
+        main.removeCallbacks(tell);
+        if (keys != null) keys.close();
         if (picture != null) picture.close();
         CastWire w = wire;
         if (w != null) new Thread(w::close).start();                             // closing a socket isn't for the main thread
