@@ -93,6 +93,11 @@ PUT = {     # what she does with what the scene has in her hands, on the way to 
 }
 
 
+# Google's filter refused these, in plainer words too: not asked for again. Instead of them: nightgown-think-long for
+# thinking, and a dissolve into it and out of her sleep.
+REFUSED = {"nightgown-think-in", "nightgown-think", "turn-sleep"}
+
+
 def turn_scenes():
     return {s.name: s for s in SCENES + [SLEEP] if s.name != "bestie"}
 
@@ -127,7 +132,7 @@ def jobs():
                 f"relaxed with her arms at her sides, smiling with closed lips; then she stays so. {PUT.get(n, '')}")
         out[f"turn-{n}"] = ("video", [F.pick_of(sc.loop[0][0]), still(set_of(sc), "stand")], SHOT + what + SHUT + END, 3,
                             os.path.join(VIDEO, f"turn-{n}.mp4"))
-    return out
+    return {n: j for n, j in out.items() if n not in REFUSED}
 
 
 def spent():
@@ -170,7 +175,7 @@ def movie(key, pics, prompt, secs):
     rq = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", data=json.dumps(body).encode(),
                                 headers={"x-goog-api-key": key, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(rq, timeout=300) as r:
+        with urllib.request.urlopen(rq, timeout=150) as r:         # (30 to 60 s when it works; some never answer)
             d = json.load(r)
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}".replace(key, "<key>"))
@@ -183,7 +188,7 @@ def movie(key, pics, prompt, secs):
 def make(key, name, job):
     kind, pics, prompt, secs, out = job
     cost = PER_IMAGE if kind == "still" else PER_SECOND * secs
-    for attempt in range(2):
+    for attempt in range(4):
         if spent() + cost > LIMIT:
             return f"{name}: not made, it would pass the limit of ${LIMIT:.0f}"
         try:
@@ -192,7 +197,7 @@ def make(key, name, job):
             break
         except Exception as e:
             err = str(e).replace(key, "<key>")[:300]
-            if attempt or "HTTP 4" in err and "429" not in err:
+            if attempt == 3 or "HTTP 4" in err and "429" not in err:
                 return f"{name}: FAILED {err}"
             time.sleep(15)
     if os.path.exists(out):

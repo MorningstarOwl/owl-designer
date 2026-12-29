@@ -28,6 +28,7 @@ W, H, VW, VH = 1080, 1920, 720, 1280
 OUT = os.path.join(M.HOME, "devices", "phone")
 HEAD, SHOES = (380, 160, 700, 440), (380, 1640, 720, 1860)      # pieces that find her, on the 1080x1920 pictures
 NEAR, SURE, FAR = 42, 16, 100       # summed distance from the backdrop: may be it, is it, is surely her (as F.cutout)
+GAP = 34                            # ... and is it, in a gap in her hair (her outlines there lie at 70 and up)
 GAPS_TO = round(H * 0.46)           # backdrop seen through her hair or arms is looked for above her (dark) jeans only
 
 
@@ -62,8 +63,9 @@ def laid(frame, s, dx, dy, bg):
     return frame.transform((W, H), Image.AFFINE, (s * k, 0, dx * k, 0, s * k, dy * k), Image.BICUBIC, fillcolor=bg)
 
 
-def cut(rgb, bg):
-    """RGBA of her alone. rgb: H x W x 3 float, bg: H x 3 (the backdrop, row by row)."""
+def cut(rgb, bg, gaps):
+    """RGBA of her alone. rgb: h x w x 3 float, bg: h x 3 (the backdrop, row by row), gaps: look for it inside her down
+    to this row."""
     diff = rgb - bg[:, None, :]
     dist = np.abs(diff).sum(2)
     near = nd.uniform_filter(dist, 3) < NEAR
@@ -71,11 +73,11 @@ def cut(rgb, bg):
     lab, n = nd.label(core)
     edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
     back = np.isin(lab, edge[edge > 0])
-    calm = nd.uniform_filter(dist, 5)
-    lab2, n2 = nd.label(calm[:GAPS_TO] < SURE)
+    calm = nd.uniform_filter(dist[:gaps], 3)
+    lab2, n2 = nd.label((calm < GAP) & (nd.uniform_filter(rgb[:gaps, :, 2] - rgb[:gaps, :, 0], 5) > 15))      # bluish: her black strap is not
     if n2:
         size = nd.sum_labels(np.ones_like(lab2), lab2, np.arange(1, n2 + 1))
-        back[:GAPS_TO] |= np.isin(lab2, 1 + np.where(size > 60)[0])
+        back[:gaps] |= np.isin(lab2, 1 + np.where(size > 40)[0])
     back = nd.binary_dilation(back, iterations=3, mask=near)
     her = ~back
     lab3, n3 = nd.label(her)                                                  # specks of noise in the backdrop
@@ -111,7 +113,7 @@ def build(name, job):
     fr = list(frames(video))
     s, dx, dy, d = fit(pics[1], fr[-1]) if turn else fit(pics[0], fr[0])
     bg0 = tuple(int(v) for v in np.median(backdrop(fr[0]), 0))
-    bg = backdrop(laid(fr[0], s, dx, dy, bg0))
+    bg = backdrop(laid(fr[-1] if turn else fr[0], s, dx, dy, bg0))
     # the video's colours are a shade off too: evened out by what differs on her in the frame that must match
     end = np.asarray(laid(fr[-1] if turn else fr[0], s, dx, dy, bg0), np.float32)
     want = np.asarray(pics[1] if turn else pics[0], np.float32)
@@ -122,16 +124,27 @@ def build(name, job):
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     cuts, ends, box, area = [], [], [W, H, 0, 0], []
+    # the part of the picture she is ever in, with room around it: the rest needs no work
+    ever = np.zeros((VH, VW), bool)
     for f in fr:
-        c = cut(np.asarray(laid(f, s, dx, dy, bg0), np.float32), bg)
+        v = np.asarray(f, np.float32)
+        ever |= nd.uniform_filter(np.abs(v - np.asarray(bg0)).sum(2), 5) > NEAR * 1.5
+    ever = nd.binary_opening(ever, iterations=2)
+    r, q = np.where(ever.any(1))[0], np.where(ever.any(0))[0]
+    k = W / VW
+    px0, px1 = max(0, int((q[0] * k - dx) / s) - 24), min(W, int((q[-1] * k - dx) / s) + 26)
+    py0, py1 = max(0, int((r[0] * k - dy) / s) - 24), min(H, int((r[-1] * k - dy) / s) + 26)
+    for f in fr:
+        im = laid(f, s, dx, dy, bg0)
+        c = cut(np.asarray(im, np.float32)[py0:py1, px0:px1], backdrop(im)[py0:py1], max(1, GAPS_TO - py0))
         c[..., :3] = np.clip(c[..., :3] + tint, 0, 255).round().astype(np.uint8)
         m = c[..., 3] > 40
         r, q = np.where(m.any(1))[0], np.where(m.any(0))[0]
-        box = [min(box[0], q[0]), min(box[1], r[0]), max(box[2], q[-1] + 1), max(box[3], r[-1] + 1)]
+        box = [min(box[0], px0 + q[0]), min(box[1], py0 + r[0]), max(box[2], px0 + q[-1] + 1), max(box[3], py0 + r[-1] + 1)]
         area.append(int(m.sum()))
-        cuts.append((int(q[0]), int(r[0]), c[r[0]:r[-1] + 1, q[0]:q[-1] + 1].copy()))        # (only her: it all stays in memory)
+        cuts.append((int(px0 + q[0]), int(py0 + r[0]), c[r[0]:r[-1] + 1, q[0]:q[-1] + 1].copy()))        # (only her: it all stays in memory)
         if len(cuts) in (1, len(fr)):
-            ends.append(round(off(c, pics[len(cuts) > 1]), 1))
+            ends.append(round(off(c, pics[len(cuts) > 1].crop((px0, py0, px1, py1))), 1))
     x0, y0 = max(0, box[0] - 8) // 2 * 2, max(0, box[1] - 8) // 2 * 2
     x1, y1 = min(W, (box[2] + 9) // 2 * 2), min(H, (box[3] + 9) // 2 * 2)
     for i, (x, y, c) in enumerate(cuts):
@@ -163,7 +176,7 @@ def main():
         d = os.path.join(OUT, rel)
         if "--force" in a or rel not in man or not os.path.isdir(d) or os.path.getmtime(j[4]) > os.path.getmtime(d):
             todo.append((n, j))
-    with concurrent.futures.ProcessPoolExecutor(4) as ex:       # (each holds a whole video's frames: about 1 GB)
+    with concurrent.futures.ProcessPoolExecutor(6) as ex:       # (each holds a whole video's frames: about 0.7 GB)
         for f in concurrent.futures.as_completed([ex.submit(build, n, j) for n, j in todo]):
             rel, e = f.result()
             man[rel] = e
