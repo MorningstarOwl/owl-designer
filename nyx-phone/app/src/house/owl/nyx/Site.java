@@ -268,6 +268,11 @@ public final class Site {
         return false;
     }
 
+    /** What a model wrote, a piece at a time, before she says it: a style without pet names has none, whatever the model does. */
+    public static String tidy(Context c, String said) {
+        return said;
+    }
+
     /** -1 short, 0 as usual, 1 longer. */
     public static int length(Context c) {
         return 0;

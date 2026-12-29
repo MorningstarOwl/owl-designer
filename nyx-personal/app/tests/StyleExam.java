@@ -33,6 +33,11 @@ public final class StyleExam {
         String[][] reach = {{"turn off everything", "the whole house"}, {"turn off all the lights", "the whole house"}, {"turn everything off downstairs", "everything downstairs"}, {"turn off the first floor", "the first floor"}, {"turn off the lights on the second floor", "the second floor"}, {"turn off all the lights in the house", "the whole house"}, {"shut off every light", "the whole house"},
                 {"turn off the light", null}, {"turn off the bedroom light", null}, {"turn off the bedroom lights", null}, {"turn off all the lights in the kitchen", null}, {"turn off everything in the bedroom", null}, {"turn off the floor lamp", null}, {"turn off the fan", null}, {"lights off", null}, {"turn off all the living room lights", null}, {"turn off all the lights in here", null}};
         for (String[] r : reach) is(java.util.Objects.equals(Confirm.reach(r[0]), r[1]), "reach: " + r[0] + " -> " + Confirm.reach(r[0]));
+        // the last look before she speaks
+        String[][] tidy = {{"The lights are on, sweetie.", "The lights are on."}, {"Good morning, sunshine.", "Good morning."}, {"Good morning, sunshine!", "Good morning!"}, {"Darling, it's six thirty.", "It's six thirty."}, {"Love, the news is short.", "The news is short."}, {"Of course, my dear. Rest well.", "Of course. Rest well."}, {"sweetie.", ""},
+                {"You need milk, eggs, honey.", null}, {"Add milk, honey, and flour.", null}, {"I love that song.", null}, {"They found a honey bee.", null}, {"Rain, then clouds, then sunshine.", null}, {"The council said yes.", null}, {"It's a beautiful day.", null}, {"He plays for the Phoenix Suns, no trouble there.", null}};
+        for (String[] t : tidy) is(Style.tidy(s, t[0]).equals(t[1] == null ? t[0] : t[1]) && Style.tidy(e, t[0]).equals(Style.tidy(s, t[0])), "tidy: " + t[0] + " -> " + Style.tidy(s, t[0]));
+        is(Style.tidy(m, "Hello, gorgeous.").equals("Hello, gorgeous."), "flirty keeps hers"); is(Style.tidy(new Style.Choice(Style.SWEET, "Babe", List.of(), null, null, 0, null), "Hello, babe.").equals("Hello, babe."), "your own name stays");
         System.out.println(ok + " of " + n);
     }
 }

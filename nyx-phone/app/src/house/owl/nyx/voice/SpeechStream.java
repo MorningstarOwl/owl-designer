@@ -22,6 +22,8 @@ public final class SpeechStream {
     private final AtomicBoolean cancel = new AtomicBoolean();
     private boolean ended, stopped, first = true;
     private int sentences;
+    /** A last look at each piece before it is said; what it makes empty is skipped. */
+    public volatile java.util.function.UnaryOperator<String> check;
 
     public SpeechStream(int maxSentences) {
         this.maxSentences = maxSentences;
@@ -94,6 +96,7 @@ public final class SpeechStream {
             if (c != null) {
                 if (!hasWord(c)) continue;
                 first = false;
+                if (check != null && !hasWord(c = check.apply(c))) continue;
                 if (spoken.length() > 0) spoken.append(' ');
                 spoken.append(c);
                 return c;

@@ -157,6 +157,10 @@ public final class Site {
         return Stay.manner(c).equals(Style.EXECUTIVE);
     }
 
+    public static String tidy(Context c, String said) {
+        return Stay.tidy(c, said);
+    }
+
     public static int length(Context c) {
         return Stay.length(c);
     }

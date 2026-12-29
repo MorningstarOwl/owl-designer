@@ -165,9 +165,11 @@ in the kiosk it is in the owl's menu, or by voice ("always be sweet", "be profes
   switching off a floor or the house, never for one light or room, and listens for the yes by herself. Anything else said means no.
 - **Your own**, only on a phone you carry and the default there: her whole personality as text you can edit, up to 2,000 characters. Two rules stay: never
   sexual, and no style at all when somebody is hurt or grieving.
+- **A last check:** in a style without pet names the kiosk takes them out of what a model wrote (`Style.tidy`), for models slip. As the executive officer she
+  doesn't wink and has no hearts.
 - **News in the kiosk:** it waited 20 seconds for the first word and said two sentences. Now 45 seconds and six, with a word every fifteen seconds.
 
-`hermes/SOUL.md` has no tone of its own any more: install it together with this version, not before. Tests: `app/tests/style-exam.sh` (131) and `style.tsv` (36);
+`hermes/SOUL.md` has no tone of its own any more: install it together with this version, not before. Tests: `app/tests/style-exam.sh` (148) and `style.tsv` (36);
 on a virtual phone, 2026-12-29, with a pretend Hermes: what is sent in each style, asking first, bad news, slow news, a restart. **Not tried:** her voice, and
 listening for the yes, which need a real phone.
 

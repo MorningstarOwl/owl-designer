@@ -1069,6 +1069,11 @@ public final class FaceView extends View {
         return out[0] != null ? out[0] : "{\"error\":\"timed out\"}";
     }
 
+    /** She is the executive officer now: no winks, no hearts. */
+    public static void formal(boolean on) {
+        Director.formal = on;
+    }
+
     /** As command(), without waiting for it: from the thread that feeds the speaker. In order with command()'s. */
     public static void post(String cmd, String arg) {
         FaceView v = shown.get();

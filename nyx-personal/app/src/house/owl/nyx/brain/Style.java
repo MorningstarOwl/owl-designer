@@ -1,6 +1,7 @@
 package house.owl.nyx.brain;
 
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -175,6 +176,30 @@ public final class Style {
         String t = s.replaceAll("[#\\[\\]{}<>`]", " ").replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
         if (t.length() > most) t = t.substring(0, most).strip();
         return t.isEmpty() ? null : t;
+    }
+
+    private static final String SURE = "sweetie|sweetheart|hon|darling|gorgeous|handsome|babe|cutie|sleepyhead", MAYBE = "honey|love|trouble|sunshine|sugar|dear|beautiful|baby";
+    /** Said to you: after a comma, or first with one after it. */
+    private static final Pattern CALLED = Pattern.compile("(?i),\\s+(?:my )?(" + SURE + ")(?=\\s*[.!?,;:\u2014]|$)"), OPENING = Pattern.compile("(?i)^(?:(?:oh|okay|yes|no|hi|hey),? )?(?:my )?(" + SURE + "|" + MAYBE + "),\\s+"),
+            ALONE = Pattern.compile("(?i)^(?:my )?(" + SURE + "|" + MAYBE + ")\\s*[.!?,]*$"),
+            /* these are also things: only at the end of a sentence without another comma, so not in "milk, eggs, honey" */
+            LAST = Pattern.compile("(?i)^([^,.!?]*[^,.!?\\s]),\\s+(?:my )?(" + MAYBE + ")(?=\\s*[.!?]|$)");
+
+    /** Without pet names, in a style that has none: told so, the model still says "love" in one answer out of twenty. `c.name` stays. */
+    public static String tidy(Choice c, String said) {
+        if (c.flirty() && !c.pets.isEmpty()) return said;
+        String s = said;
+        for (Pattern p : new Pattern[]{ALONE, OPENING, CALLED, LAST}) {
+            Matcher m = p.matcher(s);
+            StringBuilder b = new StringBuilder();
+            while (m.find()) {
+                String pet = m.group(p == LAST ? 2 : 1);
+                m.appendReplacement(b, Matcher.quoteReplacement(pet.equalsIgnoreCase(c.name) ? m.group() : p == LAST ? m.group(1) : ""));
+            }
+            s = m.appendTail(b).toString();
+        }
+        s = s.strip();
+        return s.equals(said.strip()) || s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     /** As clean(), for something longer: its lines stay lines. */

@@ -450,6 +450,7 @@ public final class Conductor implements WakeWord.Listener, Ears.SegmentListener 
     private String respond(String text, String turn, long endToText) {
         state = "thinking";
         stage("heard", text);
+        FaceView.formal(house.owl.nyx.Site.careful(ctx));
         house.owl.nyx.brain.Mind.Reply rep = house.owl.nyx.brain.Mind.get(ctx).answer(text, new FaceFollows(true) {
             @Override
             public void onStart(long ms) {

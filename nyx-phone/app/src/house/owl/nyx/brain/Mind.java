@@ -408,6 +408,7 @@ public final class Mind {
         }
         String context = context(heard);
         SpeechStream s = new SpeechStream(sentences(heard) + (r.thought ? 0 : 1));  // her "let me think", then its answer
+        s.check = x -> Site.tidy(ctx, x);
         if (!r.thought) s.add(lines.pick("big_thinking") + " ");
         // a long wait (Hermes looking something up) gets a second line, never in the middle of its answer
         java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
@@ -462,6 +463,7 @@ public final class Mind {
         Lines lines = Lines.get(ctx);
         String context = context(heard);
         SpeechStream s = new SpeechStream(sentences(heard));
+        s.check = x -> Site.tidy(ctx, x);
         java.util.concurrent.atomic.AtomicBoolean heardBack = new java.util.concurrent.atomic.AtomicBoolean();
         Object gate = new Object();
         waiting(s, gate, heardBack, "chat_hold", HOLD_AFTER_MS);
@@ -584,6 +586,7 @@ public final class Mind {
         if (r.moves.isEmpty()) r.route = "local";
         // a joke's setup and punchline can be two sentences after her "okay, here's one"
         SpeechStream s = new SpeechStream(sentences(heard));
+        s.check = x -> Site.tidy(ctx, x);
         long t0 = SystemClock.elapsedRealtime();
         String asked = note == null ? heard : heard + note;
         Thread think = new Thread(() -> {

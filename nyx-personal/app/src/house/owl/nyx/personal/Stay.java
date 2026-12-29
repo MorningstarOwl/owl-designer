@@ -475,6 +475,10 @@ public final class Stay {
         return set.equals(Style.SWEET) || set.equals(Style.EXECUTIVE) ? set : "";
     }
 
+    public static String tidy(Context c, String said) {
+        return Style.tidy(Manner.now(c), said);
+    }
+
     public static int length(Context c) {
         return Manner.length(c);
     }
