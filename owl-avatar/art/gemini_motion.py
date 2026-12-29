@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Her conversation moves, with Gemini: the key pictures and the videos between them (the animation plan, 2026-12-28).
+
+  python3 art/gemini_motion.py --list [NAME...]     what each needs and says, and what is still to make (no API call)
+  python3 art/gemini_motion.py NAME... [--again]    make them (a name, or a start: "body-" is all of the everyday set)
+  python3 art/gemini_motion.py --spent              what this has cost so far
+
+Everything goes to ~/Desktop/Avatar-images/animation (outside git): stills/<set>-<pose>.jpg, video/<name>.mp4, and
+costs.jsonl. An older take is kept as <name>~N.mp4. art/motion_frames.py makes the phone's frames from them.
+
+Every move starts or ends in the set's standing picture, so any can follow any other. A video gets its first and last
+picture; the way back is the same frames backwards. The style (the user): colorful Nyx as cute as can be.
+"""
+import base64, concurrent.futures, io, json, os, re, sys, threading, time, urllib.error, urllib.request
+
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, ".."))
+import gemini_full as F  # noqa: E402
+import gemini_scenes as G  # noqa: E402
+from owl_avatar.scenes import SCENES, SLEEP  # noqa: E402
+
+HOME = os.path.expanduser("~/Desktop/Avatar-images/animation")
+STILLS, VIDEO, COSTS = os.path.join(HOME, "stills"), os.path.join(HOME, "video"), os.path.join(HOME, "costs.jsonl")
+SAMPLES = os.path.expanduser("~/Desktop/Avatar-images/thinking-samples")
+IMAGE, MOVIE = "gemini-3-pro-image", "gemini-omni-1.2-flash"
+PER_IMAGE, PER_SECOND = 0.137, 0.073                # US dollars, 2K and 720p (ai.google.dev, 2026-12-28), rounded up
+LIMIT = 41.0                                        # what the plan said all of it would cost: never past it
+OUTFITS = ["bathrobe", "nightgown", "workout", "snowcoat", "bikini"]
+SETS = ["body"] + OUTFITS
+_lock = threading.Lock()
+
+POSES = {
+    "chin": "She takes the pose and the expression of the woman in the second picture: one index finger resting lightly on "
+            "her chin, her other arm folded across her waist holding that elbow, eyes looking up to one side, mouth closed "
+            "in a small soft pout. Curious, sweet, thoughtful.",
+    "lean": "She takes the pose and the expression of the woman in the second picture: both hands loosely together in front "
+            "of her waist, attentive, eye wide open and looking straight at the viewer, mouth closed in a small smile.",
+}
+STILL = ("Edit the first picture of Nyx. Change only her arms' pose and her expression. She keeps the clothes, the hair, "
+         "the shoes and everything she wears in the FIRST picture; nothing of the second picture's clothes. Same place and "
+         "size in the frame, head and feet exactly where they are in the first picture. ")
+
+WEARS = {       # what got lost on the way in the first tries
+    "bathrobe": "She keeps the small pink plush bunny sitting on her shoulder, on the picture's right.",
+    "workout": "She keeps the high ponytail with its pink scrunchie on top of her head.",
+    "snowcoat": "She keeps the pink fluffy earmuffs with their band over her hair, the white mittens on both hands, the "
+                "scarf and the fur-trimmed hood.",
+}
+
+SHOT = ("The video starts exactly on the first picture and ends exactly on the second. Single continuous shot, no cuts, locked camera, no zoom, flat plain dark slate-blue studio backdrop that never "
+        "changes. 2D anime animation, clean line art, of the same young adult woman. ")
+END = (" The long white lock of hair always covers the eye on the picture's left completely: only one eye is ever seen. Her arms "
+       "stay whole and joined to her shoulders in every frame. Her clothes, hair colours and jewellery never change. Her feet do not move. Her hair and earring follow the motion "
+       "softly. Nothing else appears. Silent, no music, no text.")
+SHUT = " Her lips stay closed in every frame, never parted: she does not speak, laugh or gasp."
+#        name: first, last, seconds, what happens
+MOVES = {
+    "listen-in": ("stand", "lean", 3, "In the first second, with a closed-lip smile, she straightens, turns her attention to the viewer and brings her hands "
+                  "together in front of her, bright-eyed and eager; then she stays in that pose and breathes softly." + SHUT),
+    "listen": ("lean", "lean", 4, "She listens closely to the viewer with sweet, bright attention: soft breathing, one tiny "
+               "nod, one quick blink. She ends exactly as she began." + SHUT),
+    "think-in": ("stand", "chin", 3, "In the first second and a half her hand rises smoothly and one fingertip comes to rest on "
+                 "her chin while her other arm folds across her waist and her eyes look up; then she stays so, breathing "
+                 "softly." + SHUT),
+    "think": ("chin", "chin", 6, "She is thinking, adorable and thoughtful: her eyes wander slowly from one upper corner to the "
+              "other, her fingertip taps her chin twice, she blinks once, soft breathing. She ends exactly as she began." + SHUT),
+    "think-long": ("chin", "chin", 6, "She concentrates, in a cute way: she closes her eyes and puffs one cheek with her lips "
+                   "pressed together, holds it for two seconds, lets the cheek go, then opens her eye and looks up to the "
+                   "side again, still thinking. Calm; no smile, no laugh, no surprise; her lips never part. Her head stays at "
+                   "the same angle and her fingertip stays on her chin. She ends exactly as she began." + SHUT),
+    "talk": ("stand", "stand", 6, "Her body while she tells the viewer something friendly: small lively gestures with one hand "
+             "at waist height, then the other, a slight sway of her shoulders, a blink. Her head stays almost still and "
+             "facing the viewer the whole time, hands well below her face. She ends exactly as she began. Her lips stay "
+             "closed in a small smile the whole time; her mouth does not move."),
+    "happy": ("stand", "stand", 3, "A quick burst of joy: her shoulders go up and she clasps both hands under her chin, "
+              "eyes squeezed shut in a beaming closed-lip smile, then she settles back. She ends exactly as she began." + SHUT),
+    "oops": ("stand", "stand", 3, "A cute little 'oops': her shoulders go up a little and she tilts her head with an embarrassed "
+             "closed-lip smile, a light blush, looks aside and back at the viewer, then settles. Both arms stay as they are in "
+             "the first picture the whole time; only her shoulders, head and face move. She ends exactly as she began." + SHUT),
+}
+PUT = {     # what she does with what the scene has in her hands, on the way to the viewer
+    "coffee": "She lowers the mug out of the frame's centre, and it is gone from her hands by the end.",
+    "sleep": "She was asleep: she opens her eyes, lifts her head and stands up straight, a little sleepy and sweet.",
+    "dozing": "She was dozing: she wakes with a soft start, blinks and straightens up.",
+    "headphones": "With one hand she quickly pulls the headphones off her head and puts them away behind her back; by the end her head is bare, no "
+             "headphones, exactly like the second picture.",
+    "music": "With one hand she quickly pulls the headphones off her head and puts them away behind her back; by the end her head is bare, no "
+             "headphones, exactly like the second picture.",
+    "gum": "She tucks the gum away in her cheek; no bubble.",
+}
+
+
+# Google's filter refused these, in plainer words too: not asked for again. Instead of them: nightgown-think-long for
+# thinking, and a dissolve into it and out of her sleep.
+REFUSED = {"nightgown-think-in", "nightgown-think", "turn-sleep"}
+
+
+def turn_scenes():
+    return {s.name: s for s in SCENES + [SLEEP] if s.name != "bestie"}
+
+
+def set_of(sc):
+    return "body" if sc.outfit == "everyday" else sc.outfit
+
+
+def still(setname, pose):
+    if pose == "stand":
+        return F.pick_of("stand" if setname == "body" else setname)
+    if setname == "body":
+        return os.path.join(SAMPLES, {"chin": "think-A-chin.jpg", "lean": "listen-A-lean.jpg"}[pose])
+    return os.path.join(STILLS, f"{setname}-{pose}.jpg")
+
+
+def jobs():
+    """{name: (kind, the pictures it needs, prompt, seconds or None, the file it makes)}, in the order to make them."""
+    style, _ = F.load()
+    out = {}
+    for s in OUTFITS:
+        for p, what in POSES.items():
+            out[f"{s}-{p}"] = ("still", [still(s, "stand"), still("body", p)], " ".join((STILL + WEARS.get(s, "") + " " + what + " " + style).split()),
+                               None, still(s, p))
+    for s in SETS:
+        for m, (a, b, secs, what) in MOVES.items():
+            out[f"{s}-{m}"] = ("video", [still(s, a), still(s, b)], SHOT + what + END + " " + WEARS.get(s, ""), secs,
+                               os.path.join(VIDEO, f"{s}-{m}.mp4"))
+    for n, sc in turn_scenes().items():
+        what = (f"She stops what she is doing and turns to the viewer: in the first second she looks up at the viewer with a "
+                f"happy, surprised little look, puts away whatever is in her hands with one quick natural motion, and stands "
+                f"exactly as in the second picture, arms and all, smiling with closed lips; then she stays so. {PUT.get(n, '')}")
+        out[f"turn-{n}"] = ("video", [F.pick_of(sc.loop[0][0]), still(set_of(sc), "stand")], SHOT + what + SHUT + END, 3,
+                            os.path.join(VIDEO, f"turn-{n}.mp4"))
+    return {n: j for n, j in out.items() if n not in REFUSED}
+
+
+def spent():
+    if not os.path.exists(COSTS):
+        return 0.0
+    with open(COSTS) as f:
+        return sum(json.loads(x)["usd"] for x in f)
+
+
+def charge(name, usd):
+    with _lock, open(COSTS, "a") as f:
+        f.write(json.dumps({"at": int(time.time()), "name": name, "usd": round(usd, 4)}) + "\n")
+
+
+def jpeg(path):
+    im = Image.open(path).convert("RGB")
+    im.thumbnail((1080, 1935), Image.LANCZOS)
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=95)
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def find_video(x):
+    if isinstance(x, dict):
+        if str(x.get("mime_type", "")).startswith("video") and x.get("data"):
+            return x["data"]
+        x = list(x.values())
+    if isinstance(x, list):
+        for v in x:
+            got = find_video(v)
+            if got:
+                return got
+    return None
+
+
+def movie(key, pics, prompt, secs):
+    parts = [{"type": "image", "data": jpeg(p), "mime_type": "image/jpeg"} for p in pics]
+    body = {"model": MOVIE, "input": parts + [{"type": "text", "text": prompt}],
+            "response_format": {"type": "video", "aspect_ratio": "9:16", "resolution": "720p", "duration": f"{secs}s"}}
+    rq = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", data=json.dumps(body).encode(),
+                                headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(rq, timeout=150) as r:         # (30 to 60 s when it works; some never answer)
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}".replace(key, "<key>"))
+    v = find_video(d)
+    if not v:
+        raise RuntimeError("no video in the answer: " + re.sub(r"[A-Za-z0-9+/=]{200,}", "...", json.dumps(d))[:300])
+    return base64.b64decode(v)
+
+
+def make(key, name, job):
+    kind, pics, prompt, secs, out = job
+    cost = PER_IMAGE if kind == "still" else PER_SECOND * secs
+    for attempt in range(4):
+        if spent() + cost > LIMIT:
+            return f"{name}: not made, it would pass the limit of ${LIMIT:.0f}"
+        try:
+            data = G.generate(key, IMAGE, pics, prompt, "2K", "9:16")[0] if kind == "still" else movie(key, pics, prompt, secs)
+            charge(name, cost)
+            break
+        except Exception as e:
+            err = str(e).replace(key, "<key>")[:300]
+            if attempt == 3 or "HTTP 4" in err and "429" not in err:
+                return f"{name}: FAILED {err}"
+            time.sleep(15)
+    if os.path.exists(out):
+        root, ext = os.path.splitext(out)
+        k = 1
+        while os.path.exists(f"{root}~{k}{ext}"):
+            k += 1
+        os.replace(out, f"{root}~{k}{ext}")
+    if kind == "still":
+        Image.open(io.BytesIO(data)).convert("RGB").save(out, quality=95)
+    else:
+        with open(out, "wb") as f:
+            f.write(data)
+    return f"{name}: ok"
+
+
+def main():
+    a = sys.argv[1:]
+    if "--spent" in a:
+        return print(f"${spent():.2f} of at most ${LIMIT:.0f}")
+    names, all_ = [x for x in a if not x.startswith("--")], jobs()
+    pick = [n for n in all_ if not names or n in names or any(x.endswith("-") and n.startswith(x) for x in names)]
+    if "--list" in a or not names:
+        for n in pick:
+            kind, pics, prompt, secs, out = all_[n]
+            print(f"{n}: {kind} {secs or ''} {'made' if os.path.exists(out) else 'to make'}  from "
+                  + ", ".join(os.path.basename(str(p)) for p in pics) + (f"\n    {prompt}" if names else ""))
+        return
+    os.makedirs(STILLS, exist_ok=True)
+    os.makedirs(VIDEO, exist_ok=True)
+    todo = [n for n in pick if "--again" in a or not os.path.exists(all_[n][4])]
+    waits = [n for n in todo if any(not p or not os.path.exists(p) for p in all_[n][1])]
+    for n in waits:
+        print(f"{n}: waits for a picture not made yet")
+    key = G.api_key()
+    with concurrent.futures.ThreadPoolExecutor(5) as ex:
+        for r in ex.map(lambda n: make(key, n, all_[n]), [n for n in todo if n not in waits]):
+            print(r, flush=True)
+    print(f"spent so far: ${spent():.2f}")
+
+
+if __name__ == "__main__":
+    main()

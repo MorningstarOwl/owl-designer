@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""The phone's frames of her conversation moves, from the videos of gemini_motion.py.
+
+  ~/genai/venv/bin/python owl-avatar/art/motion_frames.py [NAME...] [--force] [--check]
+
+NAME as in gemini_motion.py (body-think, or a start: "turn-"). Frames go to ~/Desktop/Avatar-images/animation/devices/
+phone/<set>/<move>/NNNN.webp (turns: turn/<scene>), 24 fps, in the 1080x1920 picture space, cut to the box she moves in,
+like clip_frames.py's; manifest.json beside them says for each its frames, box and how it was laid.
+
+A video comes back up to 2 % smaller than the pictures it was made from and a few pixels off, a little differently each
+time, so each is laid on its own pictures again by her head and her shoes. One that can't be laid did not start from its
+picture, and says so. The flat backdrop goes clear, and its colour is taken out
+of her edge. What can still be wrong is printed: how far the first and last frame are from their pictures, and frames
+whose outline jumps (a hole in her, or something that came loose).
+"""
+import concurrent.futures, json, os, shutil, subprocess, sys
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build_full as F  # noqa: E402
+import gemini_motion as M  # noqa: E402
+
+W, H, VW, VH = 1080, 1920, 720, 1280
+OUT = os.path.join(M.HOME, "devices", "phone")
+HEAD, SHOES = (380, 160, 700, 440), (380, 1640, 720, 1860)      # pieces that find her, on the 1080x1920 pictures
+NEAR, SURE, FAR = 42, 16, 100       # summed distance from the backdrop: may be it, is it, is surely her (as F.cutout)
+GAP = 34                            # ... and is it, in a gap in her hair (her outlines there lie at 70 and up)
+GAPS_TO = round(H * 0.46)           # backdrop seen through her hair or arms is looked for above her (dark) jeans only
+
+
+def still(path):
+    im = Image.open(path).convert("RGB")
+    h = round(im.height * W / im.width)
+    im = im.resize((W, max(h, H)), Image.LANCZOS)
+    return im.crop((0, im.height - H, W, im.height))
+
+
+def frames(path):
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    while len(b := p.stdout.read(VW * VH * 3)) == VW * VH * 3:
+        yield Image.frombytes("RGB", (VW, VH), b)
+    p.wait()
+
+
+def fit(pic, frame):
+    """(s, dx, dy): frame (at 1080x1920) = s * picture + (dx, dy), by her head and her shoes."""
+    big = frame.resize((W, H), Image.LANCZOS)
+    at = []
+    for x0, y0, x1, y1 in (HEAD, SHOES):
+        d, s, x, y = F.locate(pic.crop((x0, y0, x1, y1)), big, [0.93, 0.96, 0.98, 1.0, 1.03], (x0 - 72, y0 - 72, x0 + 72, min(y0 + 72, H - (y1 - y0))), step=6)
+        at.append((x + s * (x1 - x0) / 2, y + s * (y1 - y0) / 2, (x0 + x1) / 2, (y0 + y1) / 2, d))
+    (ax, ay, px, py, d1), (bx, by, qx, qy, d2) = at
+    s = (by - ay) / (qy - py)
+    return s, ((ax - s * px) + (bx - s * qx)) / 2, ay - s * py, max(d1, d2)
+
+
+def laid(frame, s, dx, dy, bg):
+    k = VW / W
+    return frame.transform((W, H), Image.AFFINE, (s * k, 0, dx * k, 0, s * k, dy * k), Image.BICUBIC, fillcolor=bg)
+
+
+def cut(rgb, bg, gaps):
+    """RGBA of her alone. rgb: h x w x 3 float, bg: h x 3 (the backdrop, row by row), gaps: look for it inside her down
+    to this row."""
+    diff = rgb - bg[:, None, :]
+    dist = np.abs(diff).sum(2)
+    near = nd.uniform_filter(dist, 3) < NEAR
+    core = nd.binary_erosion(near, iterations=2, border_value=1)              # (a thin way in through her outline is none)
+    lab, n = nd.label(core)
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    back = np.isin(lab, edge[edge > 0])
+    calm = nd.uniform_filter(dist[:gaps], 3)
+    lab2, n2 = nd.label((calm < GAP) & (nd.uniform_filter(rgb[:gaps, :, 2] - rgb[:gaps, :, 0], 5) > 15))      # bluish: her black strap is not
+    if n2:
+        size = nd.sum_labels(np.ones_like(lab2), lab2, np.arange(1, n2 + 1))
+        back[:gaps] |= np.isin(lab2, 1 + np.where(size > 40)[0])
+    back = nd.binary_dilation(back, iterations=3, mask=near)
+    her = ~back
+    lab3, n3 = nd.label(her)                                                  # specks of noise in the backdrop
+    if n3 > 1:
+        size = nd.sum_labels(her, lab3, np.arange(1, n3 + 1))
+        her = np.isin(lab3, 1 + np.where(size > 400)[0])
+    band = her & nd.binary_dilation(~her, iterations=3)
+    a = her.astype(np.float32)
+    a[band] = np.clip((dist[band] - SURE) / (FAR - SURE), 0, 1)
+    a[band] = np.minimum(a, nd.gaussian_filter(a, 1.0) * 1.15)[band]                                # no stair steps
+    k = np.maximum(a, 0.05)[..., None]
+    out = np.where(band[..., None], (rgb - (1 - k) * bg[:, None, :]) / k, rgb)
+    return np.dstack([np.clip(out, 0, 255), a * 255]).round().astype(np.uint8)
+
+
+def backdrop(im):
+    a = np.asarray(im, np.float32)
+    m = np.median(np.concatenate([a[:, 8:40], a[:, -40:-8]], 1), 1)
+    return nd.uniform_filter1d(m, 31, axis=0, mode="nearest")
+
+
+def off(rgba, pic):
+    """How far a frame is from the picture it should be, on her (0..255, summed over the colours / 3)."""
+    m = rgba[..., 3] > 250
+    return float(np.abs(rgba[..., :3].astype(np.float32) - np.asarray(pic, np.float32))[m].mean())
+
+
+def build(name, job):
+    _, (first, last), _, _, video = job
+    turn = name.startswith("turn-")
+    rel = "turn/" + name[5:] if turn else name.split("-", 1)[0] + "/" + name.split("-", 1)[1]
+    pics = still(first), still(last)
+    fr = list(frames(video))
+    s, dx, dy, d = fit(pics[1], fr[-1]) if turn else fit(pics[0], fr[0])
+    bg0 = tuple(int(v) for v in np.median(backdrop(fr[0]), 0))
+    bg = backdrop(laid(fr[-1] if turn else fr[0], s, dx, dy, bg0))
+    # the video's colours are a shade off too: evened out by what differs on her in the frame that must match
+    end = np.asarray(laid(fr[-1] if turn else fr[0], s, dx, dy, bg0), np.float32)
+    want = np.asarray(pics[1] if turn else pics[0], np.float32)
+    on = nd.binary_erosion(np.abs(end - bg[:, None, :]).sum(2) > FAR, iterations=4) & (np.abs(end - want).sum(2) < 60)
+    tint = np.median((want - end)[on], 0) if on.sum() > 5000 else np.zeros(3)
+    tint = np.clip(tint, -8, 8)
+    tmp = os.path.join(OUT, rel + ".new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    cuts, ends, box, area = [], [], [W, H, 0, 0], []
+    # the part of the picture she is ever in, with room around it: the rest needs no work
+    ever = np.zeros((VH, VW), bool)
+    for f in fr:
+        v = np.asarray(f, np.float32)
+        ever |= nd.uniform_filter(np.abs(v - np.asarray(bg0)).sum(2), 5) > NEAR * 1.5
+    ever = nd.binary_opening(ever, iterations=2)
+    r, q = np.where(ever.any(1))[0], np.where(ever.any(0))[0]
+    k = W / VW
+    px0, px1 = max(0, int((q[0] * k - dx) / s) - 24), min(W, int((q[-1] * k - dx) / s) + 26)
+    py0, py1 = max(0, int((r[0] * k - dy) / s) - 24), min(H, int((r[-1] * k - dy) / s) + 26)
+    for f in fr:
+        im = laid(f, s, dx, dy, bg0)
+        c = cut(np.asarray(im, np.float32)[py0:py1, px0:px1], backdrop(im)[py0:py1], max(1, GAPS_TO - py0))
+        c[..., :3] = np.clip(c[..., :3] + tint, 0, 255).round().astype(np.uint8)
+        m = c[..., 3] > 40
+        r, q = np.where(m.any(1))[0], np.where(m.any(0))[0]
+        box = [min(box[0], px0 + q[0]), min(box[1], py0 + r[0]), max(box[2], px0 + q[-1] + 1), max(box[3], py0 + r[-1] + 1)]
+        area.append(int(m.sum()))
+        cuts.append((int(px0 + q[0]), int(py0 + r[0]), c[r[0]:r[-1] + 1, q[0]:q[-1] + 1].copy()))        # (only her: it all stays in memory)
+        if len(cuts) in (1, len(fr)):
+            ends.append(round(off(c, pics[len(cuts) > 1].crop((px0, py0, px1, py1))), 1))
+    x0, y0 = max(0, box[0] - 8) // 2 * 2, max(0, box[1] - 8) // 2 * 2
+    x1, y1 = min(W, (box[2] + 9) // 2 * 2), min(H, (box[3] + 9) // 2 * 2)
+    for i, (x, y, c) in enumerate(cuts):
+        im = Image.new("RGBA", (int(x1 - x0), int(y1 - y0)))
+        im.paste(Image.fromarray(c, "RGBA"), (int(x - x0), int(y - y0)))
+        im.save(os.path.join(tmp, f"{i + 1:04d}.webp"), quality=82, method=4)
+    dst = os.path.join(OUT, rel)
+    shutil.rmtree(dst, ignore_errors=True)
+    os.rename(tmp, dst)
+    a = np.array(area, float)
+    jumps = [int(i) + 1 for i in np.where(np.abs(np.diff(a)) > 0.03 * a[:-1])[0]]
+    return rel, {"frames": len(fr), "fps": 24, "box": [int(v) for v in (x0, y0, x1 - x0, y1 - y0)], "video": os.path.basename(video),
+                 "laid": [round(float(v), 4) for v in (1 / s, -dx / s, -dy / s)], "fit": round(float(d), 1),
+                 "off": ends, "jumps": jumps}
+
+
+def main():
+    a = sys.argv[1:]
+    names, all_ = [x for x in a if not x.startswith("--")], M.jobs()
+    path = os.path.join(OUT, "manifest.json")
+    os.makedirs(OUT, exist_ok=True)
+    man = json.load(open(path)) if os.path.exists(path) else {}
+    F.BG = F.bg_of(still(M.F.pick_of("stand")))
+    todo = []
+    for n, j in all_.items():
+        if j[0] != "video" or not os.path.exists(j[4]) or names and not any(n == x or x.endswith("-") and n.startswith(x) for x in names):
+            continue
+        rel = "turn/" + n[5:] if n.startswith("turn-") else n.replace("-", "/", 1)
+        d = os.path.join(OUT, rel)
+        if "--force" in a or rel not in man or not os.path.isdir(d) or os.path.getmtime(j[4]) > os.path.getmtime(d):
+            todo.append((n, j))
+    with concurrent.futures.ProcessPoolExecutor(6) as ex:       # (each holds a whole video's frames: about 0.7 GB)
+        for f in concurrent.futures.as_completed([ex.submit(build, n, j) for n, j in todo]):
+            rel, e = f.result()
+            man[rel] = e
+            print(f"{rel}: {e['frames']} frames, box {e['box']}, off {e['off']}, fit {e['fit']}"
+                  + (" -> does not start (a turn: end) in its picture: make it again" if max(e["fit"], min(e["off"])) > 20 else "")
+                  + (f", outline jumps at {e['jumps']}" if e["jumps"] else ""), flush=True)
+            with open(path, "w") as o:
+                json.dump(man, o, indent=1, sort_keys=True)
+
+
+if __name__ == "__main__":
+    main()
