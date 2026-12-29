@@ -135,6 +135,13 @@ to the clip's own. The weather and her other effects are still drawn live over t
 its pictures. `tools/clips-to-parliament.sh` copies the frames to parliament's `~/.local/share/owl-avatar/clips` (outside
 this folder: `install.sh --to` replaces it) and restarts her; `OWL_AVATAR_CLIPS=0` in the settings turns them off.
 
+**Her conversation moves (art made 2026-12-28, for the phone; the app does not play them yet).** `art/gemini_motion.py` makes, for each of
+her six outfits, the videos of starting to listen, listening, starting to think, thinking, thinking for longer, talking (the body; her mouth is laid on
+it live), happy and oops, and one turn to the viewer out of each scene. Every move starts and ends in the outfit's standing, listening or
+thinking picture, so they join; the way back is the same frames backwards. `art/motion_frames.py` cuts her out, lays each video on its own pictures again
+(they come back up to 2 % smaller) and writes the frames; it says so when a video did not start from its picture. Videos, frames and the
+costs are in `~/Desktop/Avatar-images/animation`, outside git.
+
 To try it in a window: `python3 -m owl_avatar --windowed --placeholders`. Press `n` for the next scene now and `t` for
 the twirl. `--shots DIR` also writes a still of several scenes, the twirl and a wake reaction.
 
