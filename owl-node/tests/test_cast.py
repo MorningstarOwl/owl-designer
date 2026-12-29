@@ -189,16 +189,17 @@ class Live(unittest.TestCase):
         t = threading.Thread(target=phone, daemon=True)
         t.start()
         time.sleep(1.5)
-        raw = os.path.join(d, "out.raw")
-        r = subprocess.Popen(["pw-record", "--target", "owl-tcast-out", "--rate", "48000", "--channels", "2", "--format", "s16", "--raw", raw])
+        wav = os.path.join(d, "out.wav")                # (not --raw: Ubuntu 24.04's pw-record doesn't know it)
+        r = subprocess.Popen(["pw-record", "--target", "owl-tcast-out", "--rate", "48000", "--channels", "2", "--format", "s16", wav])
         time.sleep(7)
         r.terminate()
         r.wait(5)
         stop.set()
         t.join()
         s.close()
-        with open(raw, "rb") as f:
-            pcm = array.array("h", f.read()[: 2 * 2 * 48000 * 6 // 4 * 4])
+        with open(wav, "rb") as f:
+            got = f.read()
+        pcm = array.array("h", got[got.index(b"data") + 8:][: 2 * 2 * 48000 * 6])
         left = pcm[0::2][48000 * 3:]                    # past the tunnel's settling
         self.assertGreater(len(left), 48000)
         self.assertGreater(max(left), 7500)
