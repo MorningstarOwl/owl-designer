@@ -109,7 +109,8 @@ Her mouth moves only while she can be heard: `voice/Sounding.java` compares what
 played, and `Conductor.FaceFollows` passes that on (talking, a pause, thinking again). "Mm." is hummed with closed lips in
 her thinking pose, "Okay." said from it. The wake clip ends as soon as she thinks or speaks, an announcement skips it, and a
 turn that was stopped ends without her happy face. The thinking pictures are a finger on her chin, looking up, and a puffed
-cheek (`owl-avatar/art/ponder.py`; the other outfits have the face without the hand). Parliament's Nyx is as she was.
+cheek (the other outfits have the face without the hand). `owl-avatar/art/faces.py` draws every expression's brow, eye and
+mouth from clean pictures made for it. Parliament's Nyx is as she was.
 `tests/face.sh` plays whole turns on the computer; `tools/nyx face turn` shows a slow answer on her face, without sound or brain.
 
 ## Building needs

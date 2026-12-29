@@ -570,9 +570,9 @@ def main():
             build_scenes(pictures)
         else:
             build_set(s, sheet_dir)
-            import ponder                                    # her thinking face, over the one made here
-            ponder.F = sys.modules[__name__]
-            ponder.install(s)
+            import faces                                     # her expressions, clean, over the ones made here
+            faces.F = sys.modules[__name__]
+            faces.install(s)
 
 
 if __name__ == "__main__":
