@@ -34,7 +34,7 @@ from .alarms import CARD, INK, PALE, PINK, SOFT, _clock_icon, _pill, _rrect, _te
 from .clock_screen import IDLE_S, _stopwatch_icon
 from .cron import say_minute
 from .fx import _font
-from .scenes import EMOTES
+from .scenes import EMOTES, GOTH_EMOTES
 from .skin import EDGE, PAGE, PICKED, RIM, TILE
 
 WHITE = (255, 255, 255)
@@ -48,11 +48,12 @@ MUSIC_POLL_S = 2.0
 # the phone's launcher colours
 COLOURS = {"emotes": (242, 155, 192), "music": (185, 160, 227), "alarms": (255, 171, 130),
            "timers": (127, 201, 187), "stopwatch": (128, 185, 232), "chat": (231, 140, 173),
-           "clock": (201, 143, 214), "auto": (160, 150, 226), "nyx": (242, 155, 192)}
+           "clock": (201, 143, 214), "auto": (160, 150, 226), "nyx": (242, 155, 192), "look": (104, 78, 126)}
 TILES = [("emotes", "Emotes", "faces & poses"), ("music", "Music", "listen together"),
          ("alarms", "Alarms", "wake up gently"), ("timers", "Timers", "count it down"),
          ("stopwatch", "Stopwatch", "lap the moment"), ("chat", "Chat", "our conversation"),
          ("clock", "Clock", "big pink numbers"), ("auto", "Auto clock", "on by itself")]
+LOOK = {False: ("look", "Gothic look", "black velvet & lace"), True: ("look", "Colorful look", "pink, blue & bright")}
 TAB = {"alarms": "alarms", "timers": "timers", "stopwatch": "stopwatch"}
 RUNNING = ("listening", "processing", "responding")
 
@@ -64,9 +65,9 @@ def log(*a):
 def emote_choices(director):
     """The emotes this screen can play: the phone's list, filtered by what the art (or a clip) has."""
     out = []
-    for name, label in EMOTES:
+    for name, label in GOTH_EMOTES if director.goth else EMOTES:
         sc = director.by_name.get(name)
-        if sc is not None and director.scene_ok(sc):
+        if sc is not None and director.mine(sc):
             out.append((name, label))
     return out
 
@@ -172,8 +173,18 @@ def clock_icon_small(surf, cx, cy, color):
     _dial_auto(surf, cx, cy, 10, color, 2)
 
 
+def _moon(surf, cx, cy, r, color, w=3):
+    """Her other look: a crescent moon."""
+    n = int(r * 8)                                        # (drawn four times as big, for a clean edge)
+    big = pygame.Surface((n, n), pygame.SRCALPHA)
+    pygame.draw.circle(big, color, (n // 2, n // 2), n * 0.42)
+    pygame.draw.circle(big, (0, 0, 0, 0), (n * 0.68, n * 0.38), n * 0.36)
+    pic = pygame.transform.smoothscale(big, (n // 3, n // 3))
+    surf.blit(pic, pic.get_rect(center=(cx, cy)))
+
+
 ICONS = {"clock": _dial, "auto": _dial_auto, "nyx": _heart, "emotes": _smiley, "music": _note, "alarms": _clock, "timers": _hourglass,
-         "stopwatch": _watch, "chat": _bubble}
+         "stopwatch": _watch, "chat": _bubble, "look": _moon}
 
 
 # ---------------------------------------------------------------------------- the room's music
@@ -317,6 +328,7 @@ class Menu:
         self.pressed_at = -1e9
         self.source = "tap"                               # app.py sets "command" for shell-driven opens
         self.status = {}                                  # the engine's voice status, set by app.py each frame
+        self.change_look = None                           # app.py's: to her other look (now)
         self.played = (None, 0.0)                         # (emote name, until) for the Emotes page's Stop
         self._page_surf = None                            # the page drawn once, and what was on it
         self._page_drawn, self._page_hits = None, []
@@ -334,7 +346,12 @@ class Menu:
             if key == "emotes" and not self.emotes():
                 continue
             out.append((key, label, caption))
+            if key == "emotes" and self.can_change():
+                out.append(LOOK[self.director.goth])
         return out
+
+    def can_change(self):
+        return self.change_look is not None and self.director.outfit_ok("goth")
 
     def show(self, page, now):
         if not self.open:
@@ -362,7 +379,9 @@ class Menu:
         page = self.page
         fading = now - self.fade_t0 < FADE_S
         k = [True, page, skin.dark(), int(now // 60), int((now - self.fade_t0) / FADE_S * 4) if fading else 0]   # a few steps through the fade
-        if page == "emotes":
+        if page == "grid":
+            k.append(self.director.goth)
+        elif page == "emotes":
             k.append(tuple(n for n, _ in self.emotes()))
             k.append(self.played[0] if now < self.played[1] else None)
         elif page == "auto":
@@ -437,20 +456,24 @@ class Menu:
 
     def _grid(self, surf, now, W, H):
         self._header(surf, W, "Menu", back="Nyx", now=now)
-        for i, (key, label, caption) in enumerate(self.tiles()):
+        tiles = self.tiles()
+        full = len(tiles) > 8                              # a fifth row: lower tiles
+        tile_h = 94 if full else TILE_H
+        for i, (key, label, caption) in enumerate(tiles):
             x = MARGIN + (i % 2) * (TILE_W + GAP)
-            y = TOP + (i // 2) * (TILE_H + GAP)
-            rect = pygame.Rect(x, y, TILE_W, TILE_H)
-            sh = pygame.Surface((TILE_W + 8, TILE_H + 8), pygame.SRCALPHA)
-            pygame.draw.rect(sh, SHADOW, (6, 8, TILE_W, TILE_H), border_radius=26)
+            y = TOP + (i // 2) * (tile_h + (8 if full else GAP))
+            w = 2 * TILE_W + GAP if i == len(tiles) - 1 and i % 2 == 0 else TILE_W     # (the odd one out: as wide as two)
+            rect = pygame.Rect(x, y, w, tile_h)
+            sh = pygame.Surface((w + 8, tile_h + 8), pygame.SRCALPHA)
+            pygame.draw.rect(sh, SHADOW, (6, 8, w, tile_h), border_radius=26)
             surf.blit(sh, (x - 4, y - 4))
             pygame.draw.rect(surf, TILE, rect, border_radius=26)
             pygame.draw.rect(surf, EDGE, rect, 2, border_radius=26)
-            cx, cy = rect.centerx, rect.top + 36
-            pygame.draw.circle(surf, COLOURS[key], (cx, cy), 27)
-            ICONS[key](surf, cx, cy, 14, WHITE, 3)
-            _text(surf, label, 24, INK, center=(cx, rect.top + 80))
-            _text(surf, caption, 14, SOFT, center=(cx, rect.top + 103), bold=False)
+            cx, cy = rect.centerx, rect.top + (26 if full else 36)
+            pygame.draw.circle(surf, COLOURS[key], (cx, cy), 20 if full else 27)
+            ICONS[key](surf, cx, cy, 11 if full else 14, WHITE, 3)
+            _text(surf, label, 22 if full else 24, INK, center=(cx, rect.top + (60 if full else 80)))
+            _text(surf, caption, 14, SOFT, center=(cx, rect.top + (80 if full else 103)), bold=False)
             self.hits.insert(0, (rect, ("tile", key)))
         _text(surf, f"{IDLE_S} s with no tap closes it", 17, SOFT, center=(W // 2, H - 14), bold=False)
 
@@ -652,7 +675,10 @@ class Menu:
             pass
         elif what == "tile":
             key = action[1]
-            if key == "clock":
+            if key == "look":
+                self.close(now, key)                      # (she changes in sight)
+                self.change_look(now)
+            elif key == "clock":
                 self.close(now, key)
                 self.face.set(True, now, "menu")
             elif key in TAB:
