@@ -1,6 +1,6 @@
 # Casting to the bedroom TV: plan
 
-Status, 2026-12-28: steps 1 and 3 are done (the user picked the quiet owl); step 2 waits for the TV, step 4 for the user. This finishes step 2 of `picture-routing-plan.md` for phones. Goal, in the user's words:
+Status, 2026-12-28: steps 1 and 3 are done (the user picked the quiet owl). Step 4 is switched on, and the user says that casting works; the TV turning itself on, a wide film and sound only with the phone locked are still to try. Steps 2, 5, 6 and 7 are open. The volume of a cast is Phone Nyx 0.22.0 (branch `nyx-personal/cast-volume`), by the phone's volume buttons. This finishes step 2 of `picture-routing-plan.md` for phones. Goal, in the user's words:
 "I want to ensure we can cast to the bedroom TV from the nyx app", and "when casting isn't happening, I also want a graphic up on screen with
 instruction on how to cast from a phone".
 
