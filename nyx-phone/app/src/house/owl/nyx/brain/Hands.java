@@ -59,6 +59,7 @@ public final class Hands {
             case "timer":
             case "alarm":
             case "clock_mode":
+            case "wear":
             case "leave_kiosk":
             case "flashlight":
             case "set_volume":
@@ -89,6 +90,8 @@ public final class Hands {
                     return Site.leave(ctx) ? new Done("It's on the screen. Tap how you want to leave.") : null;
                 case "clock_mode":
                     return clockModeDone(Boolean.TRUE.equals(m.args.get("on")));
+                case "wear":
+                    return wear(m.str("look"));
                 case "flashlight":
                     return flashlight(Boolean.TRUE.equals(m.args.get("on")) || "true".equals(m.str("on")));
                 case "set_volume":
@@ -468,6 +471,19 @@ public final class Hands {
         if (c == null || c.on != on) return new Done(lines.pick("clock_fail")).fail("clock mode isn't available");
         if (on && !c.shown) return new Done(lines.pick("clock_turn"));          // upright: the clock is a landscape thing
         return new Done(lines.pick(was.on == on ? (on ? "clock_already" : "clock_off_already") : on ? "clock_on" : "clock_off"));
+    }
+
+    /** Her gothic look or her usual one (Looks), if the phone has pictures of it. */
+    Done wear(String look) {
+        try {
+            org.json.JSONObject j = new org.json.JSONObject(FaceView.command("look", look));
+            if (!j.optBoolean("there")) return new Done(lines.pick("look_fail")).fail("there are no pictures of that look on this phone");
+            if (!j.optBoolean("changed")) return new Done(lines.pick("look_already"));
+            return new Done(lines.pick(j.getString("look").equals(Looks.GOTH) ? "look_goth" : "look_usual"));
+        } catch (Exception e) {
+            Log.w(Mind.TAG, "look", e);
+            return new Done(lines.pick("look_fail")).fail("her screen didn't answer");
+        }
     }
 
     static LocalDateTime local(long epochMs) {

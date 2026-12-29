@@ -94,6 +94,7 @@ final class Rig {
         int bg = 0xFF333F4F;
         Bitmap hoop;                                 // her gold hoop, hung at hoopAt + pivot (picture pixels)
         float[] hoopAt, hoopPivot;
+        int[] mouth = {10, 120, 122, 174};           // where her mouth is on a face patch (patch pixels)
 
         Set_(String name) {
             this.name = name;
@@ -658,6 +659,8 @@ final class Rig {
                 s.hoopAt = floats(hoop.getJSONArray("at"), null);
                 s.hoopPivot = floats(hoop.getJSONArray("pivot"), null);
             }
+            JSONArray lips = m.optJSONArray("mouth");
+            if (lips != null) for (int i = 0; i < 4; i++) s.mouth[i] = lips.getInt(i);
             Map<String, Bitmap> loaded = new HashMap<>();
             Map<String, Pic> pics = new HashMap<>();
             for (Iterator<String> it = fr.keys(); it.hasNext(); ) {
@@ -679,6 +682,7 @@ final class Rig {
                     if (fa != null) p.feet = floats(fa, null);
                     p.soft = true;
                     p.hoop = s.hoop != null;
+                    p.chest = m.optBoolean("chest", true);        // (a corset doesn't give)
                 }
                 s.frames.put(fid, p);
             }
@@ -799,17 +803,18 @@ final class Rig {
         return 150 * K;
     }
 
-    /** Where her mouth is on a face patch of the standing picture, and how soft its edge is (patch pixels). */
-    private static final int LX0 = 10, LY0 = 120, LX1 = 122, LY1 = 174, LROUND = 24, LSOFT = 6;
+    /** How round the place of her mouth is (Set_.mouth), and how soft its edge (patch pixels). */
+    private static final int LROUND = 24, LSOFT = 6;
 
     /** Her mouth alone, from a talking face of her outfit, with a soft edge. */
-    private static Bitmap mouthOf(Bitmap face) {
-        int x0 = Math.max(0, LX0 - LSOFT), y0 = LY0 - LSOFT;
-        int w = Math.min(face.getWidth(), LX1 + LSOFT) - x0, h = Math.min(face.getHeight(), LY1 + LSOFT) - y0;
+    private static Bitmap mouthOf(Bitmap face, int[] at) {
+        int l = at[0], t = at[1], r = at[2], b = at[3];
+        int x0 = Math.max(0, l - LSOFT), y0 = t - LSOFT;
+        int w = Math.min(face.getWidth(), r + LSOFT) - x0, h = Math.min(face.getHeight(), b + LSOFT) - y0;
         if (w <= 0 || h <= 0) return null;
         int[] px = new int[w * h];
         face.getPixels(px, 0, w, x0, y0, w, h);
-        float cx = (LX0 + LX1) / 2f, cy = (LY0 + LY1) / 2f, rx = (LX1 - LX0) / 2f - LROUND, ry = (LY1 - LY0) / 2f - LROUND;
+        float cx = (l + r) / 2f, cy = (t + b) / 2f, rx = (r - l) / 2f - LROUND, ry = (b - t) / 2f - LROUND;
         for (int i = 0; i < px.length; i++) {
             float dx = Math.max(0, Math.abs(x0 + i % w + 0.5f - cx) - rx), dy = Math.max(0, Math.abs(y0 + i / w + 0.5f - cy) - ry);
             float out = (float) Math.sqrt(dx * dx + dy * dy) - LROUND;                  // below 0: inside
@@ -828,11 +833,11 @@ final class Rig {
         if (face == null || face.patch == null) return;
         Bitmap b = set.lips.get(fid);
         if (b == null) {
-            b = mouthOf(face.patch);
+            b = mouthOf(face.patch, set.mouth);
             if (b == null) return;
             set.lips.put(fid, b);
         }
-        float px = x + (face.ax + Math.max(0, LX0 - LSOFT) + pose.lipsAt[0]) * K, py = y + (face.ay + LY0 - LSOFT + pose.lipsAt[1]) * K;
+        float px = x + (face.ax + Math.max(0, set.mouth[0] - LSOFT) + pose.lipsAt[0]) * K, py = y + (face.ay + set.mouth[1] - LSOFT + pose.lipsAt[1]) * K;
         paint.setAlpha(255);
         dst.set(px, py, px + b.getWidth() * K, py + b.getHeight() * K);
         c.drawBitmap(b, null, dst, paint);

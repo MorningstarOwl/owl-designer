@@ -1,0 +1,299 @@
+{
+ "bases": [
+  "goth.webp"
+ ],
+ "bg": [
+  51,
+  63,
+  79
+ ],
+ "chest": false,
+ "feet": {
+  "goth.webp": [
+   356,
+   477,
+   1847,
+   578,
+   673,
+   1879
+  ]
+ },
+ "format": "webp",
+ "frames": {
+  "confused-1": "half+smile.webp",
+  "confused-1.closed": "closed+smile.webp",
+  "confused-1.half": "half+smile.webp",
+  "confused-2": "half+smile.webp",
+  "confused-2.closed": "closed+smile.webp",
+  "confused-2.half": "half+smile.webp",
+  "confused-3": "half+smile.webp",
+  "confused-3.closed": "closed+smile.webp",
+  "confused-3.half": "half+smile.webp",
+  "confused-4": "half+smile.webp",
+  "confused-4.closed": "closed+smile.webp",
+  "confused-4.half": "half+smile.webp",
+  "error-1": "half+smile.webp",
+  "error-1.closed": "closed+smile.webp",
+  "error-2": "half+o.webp",
+  "error-2.closed": "closed+o.webp",
+  "error-2.half": "half+o.webp",
+  "error-3": "calm+smile.webp",
+  "error-3.closed": "closed+smile.webp",
+  "error-3.half": "half+smile.webp",
+  "error-4": "half+smile.webp",
+  "error-4.closed": "closed+smile.webp",
+  "error-4.half": "half+smile.webp",
+  "excited-1": "calm+o.webp",
+  "excited-1.closed": "closed+o.webp",
+  "excited-1.half": "half+o.webp",
+  "excited-2": "calm+open.webp",
+  "excited-2.closed": "closed+open.webp",
+  "excited-2.half": "half+open.webp",
+  "excited-3": "closed+laugh.webp",
+  "excited-4": "calm+open.webp",
+  "excited-4.closed": "closed+open.webp",
+  "excited-4.half": "half+open.webp",
+  "happy-1": "calm+smile.webp",
+  "happy-1.closed": "closed+smile.webp",
+  "happy-1.half": "half+smile.webp",
+  "happy-2": "closed+smile.webp",
+  "happy-3": "closed+laugh.webp",
+  "happy-4": "closed+laugh.webp",
+  "neutral-1": "calm+smile.webp",
+  "neutral-1.closed": "closed+smile.webp",
+  "neutral-1.half": "half+smile.webp",
+  "neutral-1.talk1": "calm+talk.webp",
+  "neutral-1.talk1.closed": "closed+talk.webp",
+  "neutral-1.talk2": "calm+o.webp",
+  "neutral-1.talk2.closed": "closed+o.webp",
+  "neutral-1.talk3": "calm+osmall.webp",
+  "neutral-1.talk3.closed": "closed+osmall.webp",
+  "neutral-1.talk4": "calm+open.webp",
+  "neutral-1.talk4.closed": "closed+open.webp",
+  "neutral-2": "half+smile.webp",
+  "neutral-2.closed": "closed+smile.webp",
+  "neutral-3": "closed+smile.webp",
+  "sad-1": "half+smile.webp",
+  "sad-1.closed": "closed+smile.webp",
+  "sad-1.half": "half+smile.webp",
+  "shy-1": "calm+smile.webp",
+  "shy-1.closed": "closed+smile.webp",
+  "shy-1.half": "half+smile.webp",
+  "shy-2": "half+smile.webp",
+  "shy-2.closed": "closed+smile.webp",
+  "shy-3": "closed+smile.webp",
+  "shy-4": "half+smile.webp",
+  "shy-4.closed": "closed+smile.webp",
+  "smug-1": "calm+smile.webp",
+  "smug-1.closed": "closed+smile.webp",
+  "smug-1.half": "half+smile.webp",
+  "smug-2": "half+smile.webp",
+  "smug-2.closed": "closed+smile.webp",
+  "smug-3": "half+smile.webp",
+  "smug-3.closed": "closed+smile.webp",
+  "smug-4": "half+smile.webp",
+  "smug-4.closed": "closed+smile.webp",
+  "surprised-1": "calm+osmall.webp",
+  "surprised-1.closed": "closed+osmall.webp",
+  "surprised-1.half": "half+osmall.webp",
+  "surprised-2": "calm+osmall.webp",
+  "surprised-2.closed": "closed+osmall.webp",
+  "surprised-2.half": "half+osmall.webp",
+  "talking-1": "calm+talk.webp",
+  "talking-1.closed": "closed+talk.webp",
+  "talking-1.half": "half+talk.webp",
+  "thinking-1": "aside+smile.webp",
+  "thinking-1.closed": "closed+smile.webp",
+  "thinking-1.half": "half+smile.webp",
+  "thinking-2": "aside+smile.webp",
+  "thinking-2.closed": "closed+smile.webp",
+  "thinking-2.half": "half+smile.webp",
+  "thinking-3": "closed+smile.webp",
+  "thinking-3.closed": "closed+smile.webp",
+  "thinking-3.half": "closed+smile.webp",
+  "thinking-4": "aside+smile.webp",
+  "thinking-4.closed": "closed+smile.webp",
+  "thinking-4.half": "half+smile.webp",
+  "wink-1": "wink+smile.webp",
+  "wink-1.closed": "closed+smile.webp",
+  "wink-1.half": "half+smile.webp",
+  "wink-2": "wink+smile.webp",
+  "wink-2.closed": "closed+smile.webp",
+  "wink-3": "wink+smile.webp",
+  "wink-4": "wink+open.webp"
+ },
+ "full": true,
+ "fx": {},
+ "fx_nudge": {
+  "fx-listen": [
+   0,
+   -150
+  ],
+  "fx-zzz": [
+   0,
+   50
+  ]
+ },
+ "head": [
+  234,
+  260
+ ],
+ "heads": {
+  "goth.webp": [
+   540,
+   330
+  ]
+ },
+ "hoop": null,
+ "map": [
+  0.71867,
+  69.01,
+  -22.38
+ ],
+ "mouth": [
+  61,
+  117,
+  139,
+  166
+ ],
+ "patches": {
+  "aside+smile.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "calm+o.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "calm+open.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "calm+osmall.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "calm+smile.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "calm+talk.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "closed+laugh.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "closed+o.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "closed+open.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "closed+osmall.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "closed+smile.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "closed+talk.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "half+o.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "half+open.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "half+osmall.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "half+smile.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "half+talk.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "wink+open.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  },
+  "wink+smile.webp": {
+   "at": [
+    432,
+    294
+   ],
+   "base": "goth.webp"
+  }
+ },
+ "set": "goth",
+ "size": [
+  1080,
+  1920
+ ]
+}

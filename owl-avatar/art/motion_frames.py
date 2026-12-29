@@ -64,6 +64,15 @@ def laid(frame, s, dx, dy, bg):
     return frame.transform((W, H), Image.AFFINE, (s * k, 0, dx * k, 0, s * k, dy * k), Image.BICUBIC, fillcolor=bg)
 
 
+def tidy(rgba):
+    """Without the specks that came loose from the backdrop."""
+    lab, n = nd.label(rgba[..., 3] > 20)
+    if n > 1:
+        size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1))
+        rgba[~nd.binary_dilation(np.isin(lab, 1 + np.where(size > 400)[0]), iterations=2), 3] = 0
+    return rgba
+
+
 def cut(rgb, bg, gaps):
     """RGBA of her alone. rgb: h x w x 3 float, bg: h x 3 (the backdrop, row by row), gaps: look for it inside her down
     to this row."""
@@ -122,6 +131,7 @@ def build(name, job):
     fr = list(frames(video))
     s, dx, dy, d = fit(pics[1], fr[-1]) if turn else fit(pics[0], fr[0])
     bg0 = tuple(int(v) for v in np.median(backdrop(fr[0]), 0))
+    green = bg0[1] > 180 and max(bg0[0], bg0[2]) < 90              # (her gothic look, whose clothes are too dark for the usual backdrop)
     bg = backdrop(laid(fr[-1] if turn else fr[0], s, dx, dy, bg0))
     # the video's colours are a shade off too: evened out by what differs on her in the frame that must match
     end = np.asarray(laid(fr[-1] if turn else fr[0], s, dx, dy, bg0), np.float32)
@@ -145,7 +155,8 @@ def build(name, job):
     py0, py1 = max(0, int((r[0] * k - dy) / s) - 24), min(H, int((r[-1] * k - dy) / s) + 26)
     for f in fr:
         im = laid(f, s, dx, dy, bg0)
-        c = cut(np.asarray(im, np.float32)[py0:py1, px0:px1], backdrop(im)[py0:py1], max(1, GAPS_TO - py0))
+        rgb = np.asarray(im, np.float32)[py0:py1, px0:px1]
+        c = tidy(M.ungreen(rgb)) if green else cut(rgb, backdrop(im)[py0:py1], max(1, GAPS_TO - py0))
         c[..., :3] = np.clip(c[..., :3] + tint, 0, 255).round().astype(np.uint8)
         m = c[..., 3] > 40
         r, q = np.where(m.any(1))[0], np.where(m.any(0))[0]
@@ -179,6 +190,9 @@ def _whole(rel, i, e, size, box=None):
 FACE = (470, 300, 660, 480)          # her cheek and nose on the standing pictures: found again in each talking frame
 
 
+ENDS = {"goth/listen-in": 42}         # her hand is on her hip by then; what is left is a slow tilt of her head, and the dissolve does that
+
+
 def measure(rel, e):
     """What the app needs to play a move: "use", its frames from where she starts moving to where she has arrived
     (the videos wait at both ends), and for talking "head", how far her head is from the picture's in each frame, so
@@ -190,6 +204,8 @@ def measure(rel, e):
         go = [i for i in range(n) if d(f[i], f[0]) > 40]
         there = [i for i in range(n) if d(f[i], f[-1]) > 75]
         out["use"] = [max(1, go[0]) if go else 1, min(n, there[-1] + 3) if there else n]
+        if rel in ENDS:
+            out["use"][1] = min(out["use"][1], ENDS[rel])
     if rel.endswith(("/talk", "/talk-more")):
         x0, y0, x1, y1 = (v // 2 for v in FACE)
         ref, at, last = _whole(rel, 1, e, (W // 2, H // 2)).mean(2)[y0:y1, x0:x1], [], (0, 0)

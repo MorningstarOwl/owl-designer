@@ -56,7 +56,7 @@ public final class FaceMain {
                 if (loud()) loudUntil = ms;
                 String m = face.at(ms);
                 if (!m.equals(last)) seen.append(seen.length() == 0 ? "" : " ").append(last = m);
-                if (show) System.out.println(ms + "\t" + (loud() ? 1 : 0) + "\t" + face.frame() + "\t" + face.mouthNow());
+                if (show) System.out.println(ms + "\t" + (loud() ? 1 : 0) + "\t" + face.frame() + "\t" + face.mouthNow() + "\t" + face.wears());
                 boolean open = face.lipsApart();
                 if (open) talkFrames++;
                 silentRun = open && ms - loudUntil > 0 ? silentRun + 20 : loudUntil == ms ? 0 : open ? silentRun : 0;
@@ -213,6 +213,30 @@ public final class FaceMain {
         ok("a long answer, two ways of talking by turns", order(acts(f, at + 3500, 18000)), "body/listen-in, body/talk, body/talk-more, body/talk");
         ok("... all announced", f.surprises, 0);
 
+        f = new FaceProbe("reading", new Random(7), true);
+        f.at(0);
+        ok("no pictures of her gothic look: she stays as she is", f.look(true, 100) + " " + f.wears(), "false everyday");
+        f = new FaceProbe("reading", new Random(7), true).dark();
+        acts(f, 0, 5000);
+        ok("asked for it in a scene", f.look(true, 5000), true);
+        s = acts(f, 5000, 200000);
+        ok("she changes at once, and no colorful scene comes", order(s) + " " + f.wears(), "neutral-1 goth");
+        ok("... nor can one be chosen", f.emote("reading", 205000), false);
+        f.state("listening", 206000);
+        s = acts(f, 206000, 3000);
+        f.state("processing", 209000);
+        s += ", " + acts(f, 209000, 3000);
+        f.state("responding", 212000);
+        s += ", " + acts(f, 212000, 3000);
+        ok("she listens, thinks and talks in it", order(s), "goth/listen-in, goth/listen, goth/listen-in, goth/think-in, goth/think, goth/think-in, goth/talk");
+        f.state("wake", 215000);
+        f.at(215000);
+        ok("and back", f.look(false, 216000), true);
+        acts(f, 216000, 1500);
+        ok("... in her everyday clothes", f.wears(), "everyday");
+        s = acts(f, 217500, 200000);
+        ok("... with her scenes", order(s).contains("sketching/loop"), true);
+
         for (int seed = 0; seed < 20; seed++) {              // a whole turn with sound, as above
             Turn t = new Turn(new FaceProbe("reading", new Random(seed), true), true);
             t.run(3000);
@@ -264,15 +288,19 @@ public final class FaceMain {
 
     public static void main(String[] a) throws java.io.IOException {
         if (a.length > 0) {
-            show = true;                                     // --show [moves.tsv]: with her moves, as measured
+            show = true;                                     // --show [moves.tsv [goth]]: with her moves, as measured; she changes into her gothic look first
             java.util.List<String[]> m = new java.util.ArrayList<>();
             if (a.length > 1) for (String l : java.nio.file.Files.readAllLines(java.nio.file.Path.of(a[1]))) m.add(l.split("\t"));
             FaceProbe.MEASURED = m;
             Turn t = new Turn(new FaceProbe("reading", new Random(3), a.length > 1), true);
             t.face.loud(() -> t.heard.loud(t.ms));
             t.run(a.length > 1 ? 3000 : 1000);
+            if (a.length > 2) {
+                t.face.dark().look(true, t.ms);
+                t.run(12000);
+            }
             t.face.state("listening", t.ms);
-            t.run(2200);
+            t.run(a.length > 2 ? 4000 : 2200);
             t.face.state("processing", t.ms);
             t.run(100);
             t.play(voice(350, 5, 140), Sounding.Now.ASIDE);

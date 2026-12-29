@@ -181,6 +181,20 @@
     "Here I am!",
     "I'm back!"
   ],
+  "look_goth": [
+    "Black velvet and lace. What do you think?",
+    "Mm. Something darker, then."
+  ],
+  "look_usual": [
+    "Back to pink, white and blue!",
+    "Colorful me is back!"
+  ],
+  "look_already": [
+    "I'm already wearing it. Good taste, though."
+  ],
+  "look_fail": [
+    "I don't have that look here yet."
+  ],
   "clock_already": [
     "I'm already your clock."
   ],

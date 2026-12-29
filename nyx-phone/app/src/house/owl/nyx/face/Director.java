@@ -109,6 +109,9 @@ final class Director {
     private double nextAction;
     private boolean gumPops, gumPopped;
     String outfit = "everyday", twirlTo;
+    /** Her gothic look: one outfit of its own (assets full-body-goth) for all she does; the colorful scenes stay away. */
+    static final String GOTH = "goth";
+    private boolean goth;
     private double twirlT0 = -1e9;
     private final List<Object[]> bursts = new ArrayList<>();   // {id, name, x, y, t}
     private int bid;
@@ -362,6 +365,7 @@ final class Director {
             default:
                 break;
         }
+        if (goth && !m.equals("offline")) p.fx = null;       // no hearts, dots or drops: too cute for her
         hdx += curTilt;
         p.head = new int[]{(int) Math.round(hdx), (int) Math.round(hdy)};
         p.body = new int[]{0, (int) Math.round(bdy)};
@@ -453,6 +457,7 @@ final class Director {
             if (f.equals(THINK_OPEN) || f.equals(THINK_HALF)) f = THINK_SHUT;                     // open lips say she's talking
             return !mouth ? blink(now, f, false) : lips(now) ? THINK_OPEN : THINK_HALF;
         }
+        if (m.equals("asleep") && goth) return "neutral-1.closed";              // (she has no bed of her own yet)
         if (m.equals("asleep") && Avatar.isClip(A.sleep.loop[0].frame)) return play(A.sleep.loop, t, true);
         if (A.sequences.containsKey(m)) return play(A.sequences.get(m), t, A.sequenceLoops.get(m));
         if (m.equals("responding")) {
@@ -491,7 +496,7 @@ final class Director {
      *  then she goes back to what she was doing. False if she can't (no such scene, or its pictures missing). */
     boolean emote(String name, double now) {
         Avatar.Scene sc = A.byName.get(name);
-        if (sc == null || !sceneOk.test(sc)) return false;
+        if (sc == null || !mine(sc)) return false;
         mood = null;
         tapAt = -1e9;
         perkSteps = null;
@@ -526,15 +531,49 @@ final class Director {
         bursts.add(new Object[]{++bid, name, x, y, now});
     }
 
+    /** What she wears for a scene or the night: in her gothic look always that. */
+    private String wears(String want) {
+        return goth ? GOTH : outfitOk.test(want) ? want : "everyday";
+    }
+
+    /** This scene is there, and of the look she has now. */
+    boolean mine(Avatar.Scene sc) {
+        return sc.outfit.equals(GOTH) == goth && sceneOk.test(sc);
+    }
+
+    boolean goth() {
+        return goth;
+    }
+
+    /** Her other look, with a twirl (or at once: how she starts). False if there are no pictures of it. */
+    boolean look(boolean gothic, double now, boolean atOnce) {
+        if (gothic && !outfitOk.test(GOTH)) return false;
+        if (gothic == goth) return true;
+        goth = gothic;
+        if (atOnce) {
+            outfit = wears("everyday");
+            return true;
+        }
+        if (scene != null || emote != null) endScene(now, null);
+        nextSceneAt = null;
+        place = null;
+        flourish = null;
+        perkSteps = null;
+        A.moves.stop();                                      // the sparkles hide the change
+        lastActivity = now;                                  // (at night too: awake for it)
+        dress(now, "everyday");
+        return true;
+    }
+
     private void dress(double now, String want) {
-        String target = outfitOk.test(want) ? want : "everyday";
+        String target = wears(want);
         boolean busy = now - twirlT0 >= 0 && now - twirlT0 <= A.twirlS;
         if (!target.equals(busy ? twirlTo : outfit)) twirl(now, target);
     }
 
     private Avatar.Step[] wake(double now) {
         if ("asleep".equals(shownMood)) {
-            if (!moves(outfit)) return A.sleep.wake.clone();
+            if (!moves(outfit) && !goth) return A.sleep.wake.clone();
             fadeUntil = now + 0.3;                           // (there's no turn out of her sleep: a slow dissolve)
             return null;
         }
@@ -557,7 +596,7 @@ final class Director {
         subChecked = false;
         place = null;
         // she gets into it by her move, if she needn't change first (the twirl hides the change)
-        boolean change = !(outfitOk.test(sc.outfit) ? sc.outfit : "everyday").equals(outfit) || now - twirlT0 <= A.twirlS;
+        boolean change = !wears(sc.outfit).equals(outfit) || now - twirlT0 <= A.twirlS;
         double lead = !change && moves(outfit) ? A.moves.into(sc.name, now) : 0;
         sceneT0 = now + lead;
         sceneUntil = sceneT0 + uniform(A.sceneLen[0], A.sceneLen[1]);
@@ -597,7 +636,7 @@ final class Director {
         for (Avatar.Scene sc : A.scenes) {
             boolean fits = (part != null && sc.parts.contains(part));
             for (int[] h : sc.hours) fits |= h[0] <= minute && minute < h[1];
-            if (sc.weight > 0 && fits && sceneOk.test(sc)) ok.add(sc);
+            if (sc.weight > 0 && fits && mine(sc)) ok.add(sc);
         }
         List<Avatar.Scene> normal = new ArrayList<>(), wx = new ArrayList<>();
         for (Avatar.Scene sc : ok) {

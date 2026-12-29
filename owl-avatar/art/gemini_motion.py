@@ -9,7 +9,8 @@ Everything goes to ~/Desktop/Avatar-images/animation (outside git): stills/<set>
 costs.jsonl. An older take is kept as <name>~N.mp4. art/motion_frames.py makes the phone's frames from them.
 
 Every move starts or ends in the set's standing picture, so any can follow any other. A video gets its first and last
-picture; the way back is the same frames backwards. The style (the user): colorful Nyx as cute as can be.
+picture; the way back is the same frames backwards. The style (the user): colorful Nyx as cute as can be, the
+gothic one (goth-...) mature and sultry; she is drawn on green, and art/goth_set.py makes her still set.
 """
 import base64, concurrent.futures, io, json, os, re, sys, threading, time, urllib.error, urllib.request
 
@@ -105,6 +106,71 @@ PUT = {     # what she does with what the scene has in her hands, on the way to 
 REFUSED = {"nightgown-think-in", "nightgown-think", "turn-sleep"}
 
 
+# ------------------------------------------------------------------ her gothic look
+# A set of its own (goth), on flat green, for her clothes are darker than the usual backdrop. From the user's style sheet, number 04, as the
+# small gothic Nyx of the personal app; mature and sultry where the colorful one is cute.
+FACES = os.path.expanduser("~/Desktop/Avatar-images/nyx-phone-faces")
+GREEN = "The background is one flat pure green (#00FF00) everywhere, with nothing in it: no floor, no shadow, no text."
+GOTH_WEARS = ("She is a poised, confident grown woman in her late twenties: straight black shoulder-length hair parted at the side and tucked behind one ear, blue eyes, dark red lipstick, a black "
+              "lace high collar with an oval garnet brooch, a silver ear cuff joined by thin chains to a black stud, an elegant black velvet corset dress with off-shoulder lace sleeves and a closed "
+              "knee-length pencil skirt with a lace hem, black lace wrist cuffs, black opaque tights and dark red high-heeled shoes.")
+GOTH_STILLS = {
+    "stand": ("Draw a full-length picture of the woman of the first two pictures: the first shows her face, hair, brooch and jewelry (take them exactly), the second her clothes and figure. " + GOTH_WEARS
+              + " She stands facing the viewer, relaxed and elegant, weight on one leg, both arms hanging loosely at her sides with her hands empty and free of her body, a calm knowing closed-lip smile. "
+              "Take ONLY the framing, the size and place of the figure in the picture, the stance of the feet and the drawing style (crisp dark outlines, soft cel shading) from the third picture, which is "
+              "another character: her head exactly as high up and as large, her shoes exactly as far down. Tasteful evening wear, the skirt is closed. " + GREEN),
+    "lean": ("Edit the picture. Change only her arms, head and expression: she listens closely to the viewer, her head tilted slightly to one side, one hand resting lightly on her hip and the other hanging "
+             "relaxed, eyelids a little lowered, a warm steady gaze straight at the viewer, one eyebrow slightly raised, closed lips in a faint smile. "),
+    "chin": ("Edit the picture. Change only her arms, head and expression: she is thinking, elegant and self-assured, one arm folded across her waist, the other elbow resting on it, the back of her loosely "
+             "curled fingers lightly under her chin, eyelids lowered halfway, a cool sidelong glance to one side, lips closed in the faintest knowing smile. No blush. "),
+}
+GOTH_KEEP = ("Everything else stays exactly as it is: her face, hair, clothes and jewelry, the drawing style, her size and place in the picture, her legs and shoes. Exactly five fingers on each hand. " + GREEN)
+GOTH_SHOT = ("The video starts exactly on the first picture and ends exactly on the second. Single continuous shot, no cuts, locked camera, no zoom, flat plain pure green (#00FF00) backdrop that never "
+             "changes, with nothing in it. 2D anime animation, clean line art. " + GOTH_WEARS + " ")
+GOTH_END = (" She moves with unhurried grace. Her lips stay closed in every frame, never parted: she does not speak. Her arms stay whole and joined to her shoulders in every frame; five fingers on each hand. Her face "
+            "shape, clothes, hair and jewelry never change. Her feet do not move. Her hair and ear chains follow the motion softly. No effects, no text. Silent.")
+SAME = " She ends exactly as she began."
+GOTH_MOVES = {
+    "listen-in": ("stand", "lean", 3, "In the first second the hand on the right side of the picture glides up along her side by the shortest way and comes to rest on her hip, staying close to her body, while her head tilts. The arm on the left side of the picture hangs still at her side the whole time. No arm swings outward. Then she stays in that pose and breathes softly."),
+    "listen": ("lean", "lean", 4, "She listens closely, her steady warm gaze on the viewer: soft breathing, one slow blink, one small slow nod." + SAME),
+    "think-in": ("stand", "chin", 3, "In the first second and a half one arm folds across her waist and her other hand rises to rest under her chin, while her eyelids lower and her gaze glides aside; then she stays so."),
+    "think": ("chin", "chin", 6, "She is thinking, cool and composed: her sidelong gaze travels slowly to the other side and back from under lowered lashes, one finger strokes slowly along her jaw, one slow blink." + SAME),
+    "think-long": ("chin", "chin", 6, "She considers it at leisure: she closes her eyes slowly and keeps them closed for a moment, then opens them halfway with one eyebrow raised. Her lips are sealed together in every single frame, no breath through the mouth, no teeth, no gap between the lips." + SAME),
+    "talk": ("stand", "stand", 6, "Her body while she tells the viewer something in an unhurried manner: one hand turns gracefully palm up at waist height and sinks again, a slight turn of one shoulder, a slow blink. "
+             "Her head stays almost still and facing the viewer, hands well below her face. Her mouth does not move." + SAME),
+    "talk-more": ("stand", "stand", 6, "Her body while she explains something, calm and sure of it: she rests one hand on her hip, makes one small elegant gesture with the other at waist height, then lets both sink, a slow "
+                  "blink. Her head stays almost still and facing the viewer, hands well below her face. Her mouth does not move." + SAME),
+    "idle": ("stand", "stand", 6, "She stands at ease, quietly confident: slow breathing, her weight shifts softly from one hip to the other, her gaze wanders aside for a moment and returns to the viewer as one corner of "
+             "her closed mouth curls a little, one slow blink." + SAME),
+    "happy": ("stand", "stand", 3, "She is pleased: a low, quiet chuckle with closed lips, eyes half closed, her fingertips touch her collarbone for a moment, then she gives the viewer a slow wink and settles." + SAME),
+    "oops": ("stand", "stand", 3, "Something went wrong and she takes it with grace: a small wry closed-lip smile, one eyebrow up, a slight shrug of one shoulder, she glances aside and back." + SAME),
+}
+
+
+def ungreen(a):
+    """a (h x w x 3, float) on flat green, as RGBA: her alone. Nothing she wears is green, so it goes wherever it shows."""
+    import numpy as np
+    d = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
+    k = 1 - np.clip((d - 22) / 170, 0, 1)
+    k[k < .08] = 0
+    c = np.where(k[..., None] > .08, (a - (1 - k[..., None]) * np.array([0, 255, 0], np.float32)) / np.maximum(k[..., None], .08), 0)
+    c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]) + 4)
+    return np.dstack([np.clip(c, 0, 255), k * 255]).round().astype(np.uint8)
+
+
+def goth_still(pose):
+    return os.path.join(STILLS, f"goth-{pose}.jpg")
+
+
+def goth_jobs():
+    out = {"goth-stand": ("still", [os.path.join(STILLS, "goth-small-rest.png"), os.path.join(FACES, "refs", "goth-figure.png"), F.pick_of("stand")], GOTH_STILLS["stand"], None, goth_still("stand"))}
+    for p in ("lean", "chin"):
+        out[f"goth-{p}"] = ("still", [goth_still("stand")], GOTH_STILLS[p] + GOTH_KEEP, None, goth_still(p))
+    for m, (a, b, secs, what) in GOTH_MOVES.items():
+        out[f"goth-{m}"] = ("video", [goth_still(a), goth_still(b)], GOTH_SHOT + what + GOTH_END, secs, os.path.join(VIDEO, f"goth-{m}.mp4"))
+    return out
+
+
 def turn_scenes():
     return {s.name: s for s in SCENES + [SLEEP] if s.name != "bestie"}
 
@@ -141,7 +207,7 @@ def jobs():
                 f"exactly as in the second picture, arms and all, smiling with closed lips; then she stays so. {PUT.get(n, '')}")
         out[f"turn-{n}"] = ("video", [F.pick_of(sc.loop[0][0]), still(set_of(sc), "stand")], SHOT + what + SHUT + END, 3,
                             os.path.join(VIDEO, f"turn-{n}.mp4"))
-    return {n: j for n, j in out.items() if n not in REFUSED}
+    return {n: j for n, j in (out | goth_jobs()).items() if n not in REFUSED}
 
 
 def spent():

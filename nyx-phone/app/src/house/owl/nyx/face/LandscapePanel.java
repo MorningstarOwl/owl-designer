@@ -552,6 +552,12 @@ public final class LandscapePanel extends FrameLayout {
             });
             list.addView(b, buttonParams());
         }
+        if (face.twoLooks()) {
+            list.addView(button(face.lookLabel(), v -> {
+                face.look(!face.goth());
+                showEmotes();
+            }), buttonParams());
+        }
         if (list.getChildCount() == 0) {
             TextView empty = text("No emotes are available in this outfit.", 17, skin.soft, false);
             empty.setPadding((int) dp(18), (int) dp(18), (int) dp(18), (int) dp(18));

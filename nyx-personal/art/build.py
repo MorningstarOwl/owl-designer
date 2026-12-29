@@ -234,5 +234,6 @@ def head(s, pic):
     i.save(os.path.join(HERE, f"../app/res/drawable-nodpi/bar_{s}.webp"), "WEBP", quality=90, alpha_quality=95, method=6)
 
 
-for s in sys.argv[1:] or PICKS:
-    build(s)
+if __name__ == "__main__":
+    for s in sys.argv[1:] or PICKS:
+        build(s)

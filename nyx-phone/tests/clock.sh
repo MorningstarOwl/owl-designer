@@ -8,6 +8,6 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 "$JAVAC" -encoding UTF-8 -d "$OUT" \
     app/src/house/owl/nyx/face/ClockMode.java app/src/house/owl/nyx/face/ClockSchedule.java \
-    app/src/house/owl/nyx/brain/AlarmTimes.java app/src/house/owl/nyx/brain/AlarmWords.java app/src/house/owl/nyx/brain/Move.java app/src/house/owl/nyx/brain/Rules.java \
+    app/src/house/owl/nyx/brain/AlarmTimes.java app/src/house/owl/nyx/brain/AlarmWords.java app/src/house/owl/nyx/brain/Move.java app/src/house/owl/nyx/brain/Rules.java app/src/house/owl/nyx/brain/Looks.java \
     tests/ClockMain.java
 "$JAVA_HOME/bin/java" -cp "$OUT" ClockMain

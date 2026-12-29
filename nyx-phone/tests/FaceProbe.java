@@ -49,7 +49,7 @@ public final class FaceProbe {
             for (String[] x : MEASURED) a.moves.put(x[0], new Moves.Move(Integer.parseInt(x[1]), Integer.parseInt(x[2]), Integer.parseInt(x[3]), null, null));
         }
         avatar = a;
-        d = new Director(a, null, rng, null, null, null);
+        d = new Director(a, null, rng, null, null, o -> o.equals("everyday") || o.equals("goth") && dark);
         d.nextBlink = T0 + 3;
         if (scene != null) d.startScene(scene, T0);
     }
@@ -62,6 +62,40 @@ public final class FaceProbe {
         Avatar.Step[] out = new Avatar.Step[n];
         for (int i = 0; i < n; i++) out[i] = s("clip:reading:" + kind + ":" + (i + 1), 1 / 24.0);
         return out;
+    }
+
+    /** There are pictures of her gothic look, with moves of their own. */
+    public FaceProbe dark() {
+        dark = true;
+        Avatar.Scene r = new Avatar.Scene();                 // and a scene that comes by itself, at any hour
+        r.name = "sketching";
+        r.outfit = "everyday";
+        r.weight = 1;
+        r.hours = new int[][]{{0, 1440}};
+        r.loop = new Avatar.Step[]{s("clip:sketching:loop:1", 1)};
+        r.action = r.wake = new Avatar.Step[0];
+        r.fx = r.actionFx = r.wakeFx = new Avatar.Effect[0];
+        avatar.scenes.add(r);
+        avatar.byName.put(r.name, r);
+        Object[][] m = {{"listen-in", 72, 10, 32}, {"listen", 96, 1, 96}, {"think-in", 72, 10, 58}, {"think", 144, 1, 144}, {"think-long", 144, 1, 144}, {"talk", 144, 1, 144}, {"happy", 72, 13, 62}};
+        if (MEASURED.isEmpty()) for (Object[] x : m) avatar.moves.put("goth/" + x[0], new Moves.Move((int) x[1], (int) x[2], (int) x[3], null, null));
+        return this;
+    }
+
+    private boolean dark;
+
+    public boolean look(boolean goth, long ms) {
+        changed = true;
+        return d.look(goth, T0 + ms / 1000.0, false);
+    }
+
+    public String wears() {
+        return d.outfit;
+    }
+
+    public boolean emote(String name, long ms) {
+        changed = true;
+        return d.emote(name, T0 + ms / 1000.0);
     }
 
     /** The moves that not every outfit has. */

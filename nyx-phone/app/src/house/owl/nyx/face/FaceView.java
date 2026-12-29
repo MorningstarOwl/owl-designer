@@ -185,6 +185,7 @@ public final class FaceView extends View {
             director = new Director(a, Director.Night.parse(cfg.optString("night", "22:00-07:00")), null,
                     weather::kind, sc -> rig.hasFrames(sc.frames()), rig::hasOutfit);
             director.ambient = ambient;
+            director.look(Director.GOTH.equals(looks(c).getString("set", "")), 0, true);
             director.loud = house.owl.nyx.voice.Tts::loudness;
             ribbon = new Ribbon(clock24);
             Runnable again = () -> h.post(() -> {
@@ -200,6 +201,31 @@ public final class FaceView extends View {
             failure = e.getClass().getSimpleName() + ": " + e.getMessage();
             Log.e(Rig.TAG, "face failed to load", e);
         }
+    }
+
+    /** Which of her looks: the same setting as on the phone you carry ("nyx" or "goth"; personal/Face). */
+    private static android.content.SharedPreferences looks(Context c) {
+        return c.getSharedPreferences("look", 0);
+    }
+
+    /** There are pictures of her gothic look, so there is something to choose. */
+    public boolean twoLooks() {
+        return rig != null && rig.hasOutfit(Director.GOTH);
+    }
+
+    public boolean goth() {
+        return director != null && director.goth();
+    }
+
+    /** Her gothic look, or her usual one; kept. False if she can't. On the main thread. */
+    public boolean look(boolean goth) {
+        if (director == null || !director.look(goth, now(), false)) return false;
+        looks(getContext()).edit().putString("set", goth ? Director.GOTH : "nyx").apply();
+        emotes = null;                                       // the other look's scenes
+        lastKey = null;
+        invalidate();
+        Log.i(Rig.TAG, "look: " + (goth ? "gothic" : "usual"));
+        return true;
     }
 
     /** files/face.json: {"night": "22:00-07:00" or "off", "clock24": false}; optional. */
@@ -685,7 +711,7 @@ public final class FaceView extends View {
             emotes = new java.util.ArrayList<>();
             for (String[] e : avatar.emotes) {
                 Avatar.Scene sc = avatar.byName.get(e[0]);
-                if (rig.hasFrames(sc.frames()) && rig.hasOutfit(sc.outfit)) emotes.add(e);
+                if (director.mine(sc) && rig.hasOutfit(sc.outfit)) emotes.add(e);
             }
         }
         return emotes;
@@ -693,7 +719,7 @@ public final class FaceView extends View {
 
     /** The button shows unless she's asleep, in a conversation, or there's nothing to choose. */
     private boolean emoteButton(double now) {
-        if (pose == null || pose.asleep || emotes().isEmpty()) return false;
+        if (pose == null || pose.asleep || emotes().isEmpty() && !twoLooks()) return false;
         return !talking(now);
     }
 
@@ -738,6 +764,12 @@ public final class FaceView extends View {
             Log.i(Rig.TAG, "music closed: " + why);
             m.apply("close");
         }
+    }
+
+    private static final String LOOK_ITEM = "@look";         // among the menu's scenes: her other look
+
+    public String lookLabel() {
+        return goth() ? "Colorful look" : "Gothic look";
     }
 
     private void openMenu(boolean open, double now) {
@@ -786,6 +818,7 @@ public final class FaceView extends View {
         double a = menuOpen ? k : 1 - k;
         if (a <= 0) return;
         java.util.List<String[]> items = new java.util.ArrayList<>(emotes());
+        if (twoLooks()) items.add(new String[]{LOOK_ITEM, lookLabel()});
         if (director.emote != null) items.add(0, new String[]{"", "Stop"});
         float ph = w * 0.105f, gap = w * 0.022f, pw = w * 0.5f, right = cx + r, y = cy - r - gap * 1.5f;
         float lift = (float) ((1 - a) * w * 0.04f);
@@ -831,6 +864,8 @@ public final class FaceView extends View {
             if (name.isEmpty()) {
                 director.stopEmote(now);
                 Log.i(Rig.TAG, "emote stopped");
+            } else if (name.equals(LOOK_ITEM)) {
+                look(!goth());
             } else {
                 Log.i(Rig.TAG, "emote " + name + (director.emote(name, now) ? "" : ": can't"));
             }
@@ -1012,7 +1047,7 @@ public final class FaceView extends View {
 
     /**
      * A test from the admin API (any thread): state=wake|idle|listening|processing|responding|offline,
-     * demo=on|off, tap, oops, twirl[=outfit], next, scene=NAME, emote[=NAME|menu|close|stop], alarms=open|close, night=on|off|auto, ambient[=LUX|auto], say=TEXT (hers, alone),
+     * demo=on|off, tap, oops, twirl[=outfit], look[=goth|nyx|other], next, scene=NAME, emote[=NAME|menu|close|stop], alarms=open|close, night=on|off|auto, ambient[=LUX|auto], say=TEXT (hers, alone),
      * heard=TEXT (yours, quieter), says=TEXT (one more of hers), capdone, error[=WHY], lab=on [QUERY]|off|stats|CMD,
      * music=open|close|status|js CODE|result (Music Assistant: HomeActivity)
      * (the 3D lab, a test: HomeActivity). Returns a short JSON answer.
@@ -1114,6 +1149,12 @@ public final class FaceView extends View {
                 if (!director.sceneNames().contains(arg)) return "{\"error\":\"no scene " + arg + "\"}";
                 director.startScene(arg, now);
                 break;
+            case "look": {                          // look goth|nyx|other, or nothing: which she has
+                boolean was = goth(), want = arg.isEmpty() ? was : arg.equals("other") ? !was : arg.equals(Director.GOTH);
+                boolean there = !want || twoLooks();
+                boolean changed = there && want != was && look(want);
+                return "{\"look\":\"" + (goth() ? Director.GOTH : "nyx") + "\",\"there\":" + (arg.equals("other") ? twoLooks() : there) + ",\"changed\":" + changed + "}";
+            }
             case "night":
                 if (director.night == null) return "{\"error\":\"night hours are off\"}";
                 director.night.force = arg.equals("on") ? Boolean.TRUE : arg.equals("off") ? Boolean.FALSE : null;
@@ -1216,7 +1257,7 @@ public final class FaceView extends View {
                 return p == null ? "{\"error\":\"no panel hook\"}" : p.apply(arg);
             }
             default:
-                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, next, scene, emote, night, ambient, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, clock, panel, transcript or status\"}";
+                return "{\"error\":\"cmd = state, error, demo, tap, oops, twirl, look, next, scene, emote, night, ambient, say, heard, says, capdone, alarms, alarmtap, lab, music, layout, clock, panel, transcript or status\"}";
         }
         lastKey = null;
         Director.Pose p = pose;

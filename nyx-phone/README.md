@@ -120,9 +120,15 @@ from one to the next (every move starts and ends standing; a pose is left by its
 next, so they are decoded in time; where one clip can't lead to the next she is dissolved, 0.15 s. Her mouth is drawn over the
 talking move and follows how loud she is (`Tts.loudness`). Clips are drawn in step with the screen.
 The frames are made by owl-avatar's `art/gemini_motion.py` and `art/motion_frames.py`, and are in neither git nor the APK:
-Since 0.25.0 she also stirs now and then while she just stands there (not by night), and has a second way of talking in her everyday clothes.
 `tools/nyx moves push` sends them (about 500 MB) to `files/clips/moves`, found when the app next starts. Without them, or
 with `files/face.json` `{"moves": false}`, her face is as in 0.23.0.
+Since 0.25.0 she also stirs now and then while she just stands there (not by night), and has a second way of talking in her everyday clothes.
+
+**Her gothic look (0.26.0).** The emote menu ("Gothic look", "Colorful look"), her voice ("switch to your gothic look", "go goth", "change your look":
+`brain/Looks`, the same words as on the phone you carry) or `tools/nyx face look goth|nyx|other` change it, with the sparkles; it is kept. To the face it is one
+more outfit, `art-full/full-body-goth`, worn for everything: standing, listening, thinking and talking in moves of her own (`moves/goth/`), without hearts and
+dots. The scenes, the other outfits and the bed are the colorful one's, so in this look she stands and stirs, and by night she stands with her eyes shut, dimmed.
+The set is built by owl-avatar's `art/goth_set.py` from one full-length picture and the faces of the small gothic Nyx.
 
 ## Building needs
 

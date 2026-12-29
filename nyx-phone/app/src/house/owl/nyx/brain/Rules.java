@@ -103,6 +103,8 @@ public final class Rules {
         if (has(ALARM, t)) t = t.replaceFirst("^((?:(?:please|can you|could you) )*)schedule\\b", "$1set");
         if (leaves && has(LEAVE, t)) return new Move("leave_kiosk");
         if ((m = clockMode(t)) != null) return m;
+        String look = Looks.asked(t);
+        if (look != null) return new Move("wear").arg("look", look);       // ("look" is what her eyes will do)
         if ((m = explicitBig(t)) != null) return m;
         if ((m = camera(t)) != null) return m;
         if ((m = emergency(t)) != null) return m;
