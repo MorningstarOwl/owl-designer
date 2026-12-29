@@ -115,6 +115,8 @@ final class Director {
     static final String GOTH = "goth";
     private static final String GOTH_BED = "goth-sleep";
     private boolean goth;
+    /** She is the executive officer now: a smile when she is done, never a wink or a heart. */
+    public static volatile boolean formal;
     private double twirlT0 = -1e9;
     private final List<Object[]> bursts = new ArrayList<>();   // {id, name, x, y, t}
     private int bid;
@@ -268,7 +270,7 @@ final class Director {
         if (!m.equals(shownMood)) {
             shownMood = m;
             moodSince = now;
-            if (m.equals("happy")) happyKind = choose(new String[]{"happy", "wink", "excited"}, new double[]{6, 2, 2});
+            if (m.equals("happy")) happyKind = formal ? "happy" : choose(new String[]{"happy", "wink", "excited"}, new double[]{6, 2, 2});
         }
         if (!m.equals("calm") && scene != null) endScene(now, null);
         if (m.equals("asleep")) dress(now, "nightgown");
@@ -352,7 +354,7 @@ final class Director {
                 p.fps = 30;
                 break;
             case "happy":
-                p.fx = "fx-heart";
+                if (!formal) p.fx = "fx-heart";
                 hdy -= 3 * Math.abs(Math.sin(2 * Math.PI * now * 1.5));
                 p.fps = 30;
                 break;

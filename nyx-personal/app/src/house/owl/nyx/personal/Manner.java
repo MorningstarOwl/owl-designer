@@ -7,7 +7,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import house.owl.nyx.brain.BigBrain;
+import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.Style;
+import house.owl.nyx.voice.Brain;
 
 /** How you want her to talk: kept here, on the phone, and nowhere else. `Style` makes the words of it. */
 final class Manner {
@@ -18,9 +21,17 @@ final class Manner {
         return c.getSharedPreferences("manner", 0);
     }
 
-    /** The setting, whatever today is like. */
+    /** The setting, whatever today is like. Her own prompt is for a phone you carry: anyone in the room talks to a kiosk. */
     static String always(Context c) {
-        return Style.SWEET.equals(prefs(c).getString("set", null)) ? Style.SWEET : Style.FLIRTY;
+        String set = prefs(c).getString("set", null);
+        boolean kiosk = Stay.on(c);
+        if (set == null || set.equals(Style.MINE)) return kiosk ? Style.FLIRTY : Style.MINE;
+        return styles(c).contains(set) ? set : Style.FLIRTY;
+    }
+
+    /** What there is to choose from on this phone. */
+    static List<String> styles(Context c) {
+        return Stay.on(c) ? List.of(Style.FLIRTY, Style.SWEET, Style.EXECUTIVE) : List.of(Style.MINE, Style.FLIRTY, Style.SWEET, Style.EXECUTIVE);
     }
 
     /** Only until midnight, or null. */
@@ -43,7 +54,7 @@ final class Manner {
 
     static Style.Choice now(Context c) {
         String t = test != null ? test : today(c);
-        return new Style.Choice(t == null ? always(c) : t, prefs(c).getString("name", null), pets(c), prefs(c).getString("never", null), prefs(c).getString("own", null), length(c));
+        return new Style.Choice(t == null ? always(c) : t, prefs(c).getString("name", null), pets(c), prefs(c).getString("never", null), prefs(c).getString("own", null), length(c), prefs(c).getString("prompt", null));
     }
 
     static List<String> pets(Context c) {
@@ -76,5 +87,51 @@ final class Manner {
     static void no(Context c, String word) {
         String was = prefs(c).getString("never", null);
         if (was == null || !List.of(was.split(", ")).contains(word)) write(c, "never", was == null ? word : was + ", " + word, Style.NEVER);
+    }
+
+    /** Her own prompt, in your words; empty: the one she came with. */
+    static void prompt(Context c, String s) {
+        String t = Style.lines(s, Style.PROMPT);
+        if (t == null || t.equals(Style.lines(Style.MINE_FIRST, Style.PROMPT))) prefs(c).edit().remove("prompt").apply();
+        else prefs(c).edit().putString("prompt", t).apply();
+    }
+
+    /** What was said before would pull her back into the old tone: every conversation starts afresh. */
+    static void forget(Context c) {
+        Hermes.forget();
+        if (!Stay.on(c)) return;
+        BigBrain.get(c).newSession();
+        Brain b = Brain.get();
+        if (b != null) b.restyle();
+    }
+
+    /** "Be sweet today" goes until midnight, "always be sweet" is the setting. "Call me Sam". Returns what she says to it. */
+    static String done(Context c, Move m) {
+        String say;
+        if (m.tool.equals("callme")) {
+            String name = m.str("name"), drop = m.str("drop");
+            if (name != null) {
+                write(c, "name", name, Style.NAME);
+                say = now(c).executive() ? "Understood, " + now(c).name() + "." : "Okay, " + now(c).name() + " it is.";
+            } else if (drop.equals("*")) {
+                for (String s : Style.PETS) pet(c, s, false);
+                say = "Okay, no more pet names.";
+            } else {
+                if (drop.equalsIgnoreCase(now(c).name())) write(c, "name", null, Style.NAME);
+                pet(c, drop, false);
+                no(c, drop);
+                say = "Okay, I won't call you that again.";
+            }
+        } else {
+            String set = m.str("set"), always = always(c);
+            // "be flirty" where she flirts already, in your own words: that is what she goes back to
+            if (Style.FLIRTY.equals(set) && always.equals(Style.MINE)) set = Style.MINE;
+            if (set == null) today(c, null);
+            else if (Boolean.TRUE.equals(m.args.get("always"))) always(c, set);
+            else today(c, set.equals(always) ? null : set);
+            say = Style.changed(now(c), set == null, today(c) != null);
+        }
+        forget(c);
+        return say;
     }
 }

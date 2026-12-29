@@ -71,6 +71,20 @@ public final class ShellReceiver extends BroadcastReceiver {
             setResultData(Mistakes.all(c).toString());
             return;
         }
+        if (i.hasExtra("voices")) {                                                         // the address of the computer that makes her other voices, as if typed; then "who", one of them, or "own"
+            PendingResult r = goAsync();
+            Hermes.background(() -> {
+                String at = i.getStringExtra("voices"), who = i.getStringExtra("who"), wrong = Voices.look(c, at.isEmpty() ? null : at);
+                if (wrong == null && who != null) {
+                    for (Voices.One o : Voices.list(c)) if (o.id().equals(who)) Voices.choose(c, o);
+                    if (who.equals("own")) Voices.choose(c, null);
+                }
+                Voices.One has = Voices.now(c);
+                r.setResultData(wrong != null ? wrong : Voices.list(c).size() + " voices, now " + (has == null ? "her own" : has.title()));
+                r.finish();
+            });
+            return;
+        }
         if (i.hasExtra("stay")) {                                                           // the kiosk of a phone that stays in one place (Stay.shell)
             setResultData(Stay.shell(c, i.getStringExtra("stay")));
             return;

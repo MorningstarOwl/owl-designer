@@ -1,9 +1,9 @@
 {
-  "_": "Nyx's reflex lines (Phase 4). One pool per reply; she never says the same line of a pool twice in a row. {x} is filled in. Edit freely: plain words, one or two short sentences, PG.",
+  "_": "Nyx's reflex lines (Phase 4). One pool per reply; she never says the same line of a pool twice in a row. {x} is filled in. Edit freely: plain words, one or two short sentences, PG. \"pool.sweet\" and \"pool.executive\" are used instead of \"pool\" in that style (Site.manner). No pet names here: which ones she may use is your setting.",
   "time": [
     "It's {time}.",
     "{time} on the dot. Well, close enough.",
-    "It's {time}, sweetie.",
+    "It's {time}, already.",
     "Right now? {time}.",
     "It's {time}. Time flies when I'm with you."
   ],
@@ -43,7 +43,7 @@
   "timer_none": [
     "No timers running right now.",
     "There's no timer going.",
-    "Nothing on the clock, hon."
+    "Nothing on the clock."
   ],
   "timer_cancel": [
     "Okay, timer cancelled.",
@@ -110,7 +110,7 @@
   ],
   "alarm_none": [
     "No alarms set.",
-    "You don't have any alarms, sleepyhead."
+    "You don't have any alarms."
   ],
   "alarm_cancel": [
     "Okay, the {when} alarm is off.",
@@ -285,7 +285,7 @@
   "house_on": [
     "Done, {what} on.",
     "There you go, {what} on.",
-    "{what} on, sweetie."
+    "And {what} on."
   ],
   "house_off": [
     "Done, {what} off.",
@@ -327,7 +327,7 @@
   "weather_now": [
     "It's {temp} degrees and {cond} out.",
     "Right now it's {cond} and {temp} degrees.",
-    "{temp} degrees and {cond}, love."
+    "{temp} degrees and {cond}."
   ],
   "weather_day": [
     "{day}: {cond}, with a high of {hi} and a low of {lo}{rain}.",
@@ -391,5 +391,327 @@
     "Hmm, one sec.",
     "Let me think.",
     "Ooh, hang on."
+  ],
+  "confirm_house": [
+    "That's {what}. Want me to turn it all off?"
+  ],
+  "confirm_alarms": [
+    "That's {n} alarms: {list}. Cancel them all?"
+  ],
+  "confirm_repeat": [
+    "That one repeats: {when}. Switch it off for good?"
+  ],
+  "confirm_no": [
+    "Okay, I left it alone."
+  ],
+  "time.sweet": [
+    "It's {time}.",
+    "It's {time}. I hope your day is going well.",
+    "It's {time} already."
+  ],
+  "look_goth.sweet": [
+    "Black velvet and lace. I hope you like it!"
+  ],
+  "look_already.sweet": [
+    "I'm already wearing it. I'm glad you like it!"
+  ],
+  "look_usual.sweet": [
+    "Back to pink, white and blue. It's nice to be back!"
+  ],
+  "timer_set.sweet": [
+    "Okay, {len}. I'll let you know.",
+    "Timer set for {len}."
+  ],
+  "remember_ok.sweet": [
+    "Got it, I'll remember that.",
+    "Noted, {fact}.",
+    "Okay, I'll remember: {fact}."
+  ],
+  "recall_found.sweet": [
+    "You told me {fact}.",
+    "If I remember right, {fact}."
+  ],
+  "time.executive": [
+    "{time}.",
+    "It is {time}."
+  ],
+  "date.executive": [
+    "{date}.",
+    "Today is {date}."
+  ],
+  "date_time.executive": [
+    "{date}, {time}."
+  ],
+  "timer_set.executive": [
+    "{len}. Running.",
+    "Timer set: {len}."
+  ],
+  "timer_set_label.executive": [
+    "{label} timer, {len}. Running."
+  ],
+  "timer_left.executive": [
+    "{left} remaining."
+  ],
+  "timer_left_label.executive": [
+    "{label} timer: {left} remaining."
+  ],
+  "timer_none.executive": [
+    "No timers running."
+  ],
+  "timer_cancel.executive": [
+    "Timer cancelled."
+  ],
+  "timer_cancel_label.executive": [
+    "{label} timer cancelled."
+  ],
+  "timer_cancel_many.executive": [
+    "All {n} timers cancelled."
+  ],
+  "timer_which.executive": [
+    "{n} timers are running: {list}. Which one?"
+  ],
+  "timer_pause.executive": [
+    "Paused. {left} remaining."
+  ],
+  "timer_pause_label.executive": [
+    "{label} timer paused. {left} remaining."
+  ],
+  "timer_resume.executive": [
+    "Resumed. {left} remaining."
+  ],
+  "timer_resume_label.executive": [
+    "{label} timer resumed. {left} remaining."
+  ],
+  "timer_add.executive": [
+    "{len} added. {left} remaining."
+  ],
+  "timer_take.executive": [
+    "{len} removed. {left} remaining."
+  ],
+  "timer_none_running.executive": [
+    "No timer is running."
+  ],
+  "timer_none_paused.executive": [
+    "No timer is paused."
+  ],
+  "timer_done.executive": [
+    "Timer complete."
+  ],
+  "timer_done_label.executive": [
+    "{label} timer complete."
+  ],
+  "alarm_set.executive": [
+    "Alarm set for {when}."
+  ],
+  "alarm_list.executive": [
+    "One alarm, {when}."
+  ],
+  "alarm_many.executive": [
+    "{n} alarms: {list}."
+  ],
+  "alarm_none.executive": [
+    "No alarms are set."
+  ],
+  "alarm_cancel.executive": [
+    "The {when} alarm is cancelled."
+  ],
+  "alarm_cancel_many.executive": [
+    "All {n} alarms are cancelled."
+  ],
+  "alarm_cancel_none.executive": [
+    "There is no alarm to cancel."
+  ],
+  "alarm_set_repeat.executive": [
+    "Alarm set, {when}. The first is {day}."
+  ],
+  "alarm_need_time.executive": [
+    "I need a time. For example: wake me at six thirty."
+  ],
+  "alarm_cant.executive": [
+    "I can only repeat by days of the week, such as every Friday."
+  ],
+  "alarm_day.executive": [
+    "Yes. {list} {day}."
+  ],
+  "alarm_day_none.executive": [
+    "No alarm {day}."
+  ],
+  "alarm_all_off.executive": [
+    "All alarms are switched off."
+  ],
+  "alarm_which.executive": [
+    "Which one? {list}."
+  ],
+  "alarm_miss.executive": [
+    "That alarm does not exist. Currently set: {list}."
+  ],
+  "alarm_on.executive": [
+    "{when} is active again. It rings {day}."
+  ],
+  "alarm_on_none.executive": [
+    "No alarm is switched off."
+  ],
+  "alarm_skip.executive": [
+    "{when} will be skipped. The next is {next}."
+  ],
+  "alarm_cancel_date.executive": [
+    "No alarm at {when}. Confirmed."
+  ],
+  "alarm_cancel_repeat.executive": [
+    "{when} is switched off. It remains on the list."
+  ],
+  "alarm_snooze_none.executive": [
+    "Nothing is ringing."
+  ],
+  "clock_on.executive": [
+    "Clock mode."
+  ],
+  "clock_off.executive": [
+    "Clock mode off."
+  ],
+  "clock_already.executive": [
+    "The clock is already showing."
+  ],
+  "clock_off_already.executive": [
+    "The clock is already off."
+  ],
+  "clock_turn.executive": [
+    "Understood. Turn the phone on its side to see the clock."
+  ],
+  "look_goth.executive": [
+    "Changed. Black velvet and lace."
+  ],
+  "look_usual.executive": [
+    "Changed. Pink, white and blue."
+  ],
+  "look_already.executive": [
+    "I am already wearing it."
+  ],
+  "look_fail.executive": [
+    "That look is not available here."
+  ],
+  "alarm_snooze.executive": [
+    "Snoozed until {when}."
+  ],
+  "alarm_stop.executive": [
+    "Alarm off."
+  ],
+  "timer_stop.executive": [
+    "Timer off."
+  ],
+  "alarm_up.executive": [
+    "Good morning. Alarm off."
+  ],
+  "alarm_ring.executive": [
+    "Good morning. It is {time}."
+  ],
+  "flash_on.executive": [
+    "Flashlight on."
+  ],
+  "flash_off.executive": [
+    "Flashlight off."
+  ],
+  "flash_fail.executive": [
+    "The flashlight did not turn on."
+  ],
+  "volume.executive": [
+    "Volume at {level} percent."
+  ],
+  "volume_max.executive": [
+    "Volume at maximum."
+  ],
+  "brightness.executive": [
+    "Brightness at {level} percent."
+  ],
+  "not_yet.executive": [
+    "I cannot do that yet."
+  ],
+  "eyes_not_yet.executive": [
+    "I have no camera access yet."
+  ],
+  "brain_down.executive": [
+    "I cannot answer right now. Please try again in a moment."
+  ],
+  "house_on.executive": [
+    "{what} on.",
+    "Done. {what} on."
+  ],
+  "house_off.executive": [
+    "{what} off.",
+    "Done. {what} off."
+  ],
+  "house_set.executive": [
+    "{what} at {pct} percent."
+  ],
+  "house_done.executive": [
+    "Done."
+  ],
+  "state_yes.executive": [
+    "Yes. {what} on."
+  ],
+  "state_no.executive": [
+    "No. It is off."
+  ],
+  "house_unknown.executive": [
+    "I found nothing by that name in the house."
+  ],
+  "house_unreachable.executive": [
+    "The house is not responding."
+  ],
+  "weather_now.executive": [
+    "{temp} degrees, {cond}."
+  ],
+  "umbrella_yes.executive": [
+    "Yes. Take an umbrella."
+  ],
+  "umbrella_no.executive": [
+    "No umbrella needed."
+  ],
+  "weather_unreachable.executive": [
+    "Weather data is unavailable."
+  ],
+  "snow_yes.executive": [
+    "No umbrella. Snow is expected, so dress for it."
+  ],
+  "remember_ok.executive": [
+    "Noted.",
+    "Noted: {fact}."
+  ],
+  "recall_found.executive": [
+    "You told me {fact}.",
+    "On record: {fact}."
+  ],
+  "recall_none.executive": [
+    "I have no record of that."
+  ],
+  "big_thinking.executive": [
+    "One moment.",
+    "Checking."
+  ],
+  "big_offline.executive": [
+    "I cannot reach my main system, and I will not guess. Please ask again later."
+  ],
+  "big_failed.executive": [
+    "My main system is not responding. Please try again shortly."
+  ],
+  "big_still.executive": [
+    "Still working on it.",
+    "This is taking longer than usual."
+  ],
+  "chat_hold.executive": [
+    "One moment.",
+    "Checking."
+  ],
+  "confirm_house.executive": [
+    "That is {what}. Shall I turn all of it off?"
+  ],
+  "confirm_alarms.executive": [
+    "That is {n} alarms: {list}. Shall I cancel all of them?"
+  ],
+  "confirm_repeat.executive": [
+    "That alarm repeats, {when}. Shall I switch it off?"
+  ],
+  "confirm_no.executive": [
+    "Understood. Nothing changed."
   ]
 }

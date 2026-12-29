@@ -424,9 +424,9 @@ final class KioskFront implements Site.Front {
         x.setOrientation(LinearLayout.VERTICAL);
         x.setPadding(dp(10), dp(8), dp(10), dp(8));
         String other = home.otherLook();                     // her looks belong here, not only at the end of the emotes: that's where they are looked for
-        String[] names = {"Alarms", "Timers", "Stopwatch", "Clock", "Emotes", other, "Our conversation", "Kiosk settings", "Leave kiosk mode"};
-        int[] icons = {R.drawable.ui_alarm, R.drawable.ui_timer, R.drawable.ui_history, R.drawable.ui_night, R.drawable.ui_face, R.drawable.ui_look, R.drawable.ui_text, R.drawable.ui_settings, R.drawable.ui_close};
-        Runnable[] what = {() -> home.alarms("alarms"), () -> home.alarms("timers"), () -> home.alarms("stopwatch"), () -> home.clock(true), home::emotes, home::changeLook, home::chat,
+        String[] names = {"Alarms", "Timers", "Stopwatch", "Clock", "Emotes", other, "Our conversation", "Personality", "Kiosk settings", "Leave kiosk mode"};
+        int[] icons = {R.drawable.ui_alarm, R.drawable.ui_timer, R.drawable.ui_history, R.drawable.ui_night, R.drawable.ui_face, R.drawable.ui_look, R.drawable.ui_text, R.drawable.ui_brain, R.drawable.ui_settings, R.drawable.ui_close};
+        Runnable[] what = {() -> home.alarms("alarms"), () -> home.alarms("timers"), () -> home.alarms("stopwatch"), () -> home.clock(true), home::emotes, home::changeLook, home::chat, () -> a.startActivity(OptionsActivity.page(a, OptionsActivity.MANNER)),
                 () -> a.startActivity(new android.content.Intent(a, StayActivity.class)), () -> Stay.leave(a)};
         LinearLayout row = null;
         for (int n = 0, at = 0; n < names.length; n++) {

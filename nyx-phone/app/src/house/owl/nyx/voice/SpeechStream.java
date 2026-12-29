@@ -22,6 +22,8 @@ public final class SpeechStream {
     private final AtomicBoolean cancel = new AtomicBoolean();
     private boolean ended, stopped, first = true;
     private int sentences;
+    /** A last look at each piece before it is said; what it makes empty is skipped. */
+    public volatile java.util.function.UnaryOperator<String> check;
 
     public SpeechStream(int maxSentences) {
         this.maxSentences = maxSentences;
@@ -74,6 +76,19 @@ public final class SpeechStream {
 
     /** The next chunk to say (raw text), or null when there is no more. Blocks until one is ready. */
     public synchronized String next() throws InterruptedException {
+        return take(true);
+    }
+
+    /** The next chunk if it is there already, else null. */
+    public synchronized String ready() {
+        try {
+            return take(false);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);              // it doesn't wait
+        }
+    }
+
+    private String take(boolean waiting) throws InterruptedException {
         while (true) {
             if (stopped) return null;
             if (sentences >= maxSentences) {
@@ -94,10 +109,12 @@ public final class SpeechStream {
             if (c != null) {
                 if (!hasWord(c)) continue;
                 first = false;
+                if (check != null && !hasWord(c = check.apply(c))) continue;
                 if (spoken.length() > 0) spoken.append(' ');
                 spoken.append(c);
                 return c;
             }
+            if (!waiting) return null;
             wait();
         }
     }

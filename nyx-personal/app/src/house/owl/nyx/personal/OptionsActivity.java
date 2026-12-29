@@ -88,12 +88,13 @@ public final class OptionsActivity extends Page {
     private void manner() {
         Style.Choice is = Manner.now(this);
         String always = Manner.always(this);
+        boolean kiosk = Stay.on(this);
         head("Her style");
         styles();
-        say("When you're hurt or sad, or the news is bad, she drops all of it and is simply kind. Texts and emails she writes for you are never in her style.");
+        say("When you're hurt or sad, or the news is bad, she drops all of it and is simply kind." + (kiosk ? "" : " Texts and emails she writes for you are never in her style."));
         head("What she calls you");
         yours();
-        if (always.equals(Style.FLIRTY) || is.flirty()) for (String pet : Style.PETS) {
+        if (always.equals(Style.FLIRTY) || always.equals(Style.MINE) || is.flirty()) for (String pet : Style.PETS) {
             boolean on = is.pets().contains(pet);
             flip(Character.toUpperCase(pet.charAt(0)) + pet.substring(1), pet.equals(Style.PETS.get(0)) ? "Pet names, now and then. With all of them off she uses none." : null, on, () -> manner(() -> Manner.pet(this, pet, !on)));
         }
@@ -106,8 +107,9 @@ public final class OptionsActivity extends Page {
         }
         head("In your own words");
         row(R.drawable.ui_text, "Anything else about how she talks", is.own() == null ? "For example: talk like a pirate on Fridays" : is.own(), null, false, () -> write("How should she talk?", "own", "For example: talk like a pirate on Fridays", Style.OWN, true));
-        say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to the model you picked, and to Hermes if it goes that way.");
-        next("Her look", LOOK);
+        say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to " + (kiosk ? "Hermes." : "the model you picked, and to Hermes if it goes that way."));
+        next("Her voice", VOICE);
+        if (!kiosk) next("Her look", LOOK);
     }
 
     // ------------------------------------------------------------------ how she looks, how it reads
@@ -178,18 +180,74 @@ public final class OptionsActivity extends Page {
     // ------------------------------------------------------------------ her voice, her ears
 
     private void voice() {
+        voices();
+        if (Stay.on(this)) return;
         head("When you talk to her, she answers");
         String now = Voice.when(this);
         choice("Out loud", null, now.equals(Voice.ALOUD), () -> when(Voice.ALOUD));
         choice("Out loud, unless the phone is on silent or vibrate", "With headphones she still speaks", now.equals(Voice.RINGER), () -> when(Voice.RINGER));
         choice("In writing only", null, now.equals(Voice.WRITTEN), () -> when(Voice.WRITTEN));
         say("When you type, she always answers in writing. In the car she always speaks, because there is nothing to read.");
-        head("Try it");
-        boolean voice = Health.voice(this);
+    }
+
+    /** The phone's own voice, or one that a computer at home makes. */
+    private void voices() {
+        Voices.One now = Voices.now(this);
+        java.util.List<Voices.One> all = Voices.list(this);
+        head("Her voice");
+        choice("The phone's own", all.isEmpty() ? "High and cute" : "High and cute. Works everywhere, also without Wi-Fi", now == null, () -> who(null));
+        for (Voices.One o : all) choice(o.title(), o.what(), now != null && now.id().equals(o.id()), () -> who(o));
+        boolean voice = Health.voice(this) || now != null;
         row(R.drawable.ui_wave, "Hear her voice", voice ? null : "Its files aren't on this phone yet", voice ? null : NOT_YET, !voice, () -> {
-            if (voice) Voice.say(this, "Hi. This is me.", android.os.SystemClock.elapsedRealtime(), () -> {
+            if (!voice) startActivity(StartActivity.page(this, StartActivity.FILES));
+            else hear();
+        });
+        if (all.isEmpty()) {
+            row(R.drawable.ui_plug, "Voices from a computer at home", "More voices, if you run Breeze there", null, false, this::from);
+            return;
+        }
+        say("The others are made by a computer in your home. What she says goes there encrypted, over Wi-Fi. Away from home, or when it doesn't answer, she uses the phone's own.");
+        row(R.drawable.ui_plug, "Look for new voices", Voices.place(this).at(), null, false, () -> look(null));
+        row(R.drawable.ui_close, "Forget that computer", null, null, false, () -> {
+            Voices.forget(this);
+            draw();
+        });
+    }
+
+    private void who(Voices.One o) {
+        Voices.choose(this, o);
+        draw();
+        hear();
+    }
+
+    private void hear() {
+        String line = "Hi, it's Nyx. This is how I sound now.";
+        house.owl.nyx.voice.Conductor room = Stay.on(this) ? house.owl.nyx.voice.Conductor.get() : null;
+        if (room != null) room.announce(line);
+        else Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
+        });
+    }
+
+    private void from() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setHint("192.168.1.10:10203");
+        e.setSingleLine();
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        android.widget.FrameLayout in = new android.widget.FrameLayout(this);
+        in.setPadding(dp(20), dp(8), dp(20), 0);
+        in.addView(e);
+        new android.app.AlertDialog.Builder(this).setTitle("Voices from home").setMessage("The address of the computer that makes them. This phone remembers which one it is, and never uses another.").setView(in)
+                .setPositiveButton("Connect", (d, w) -> look(e.getText().toString())).setNegativeButton("Cancel", null).show();
+    }
+
+    private void look(String typed) {
+        Hermes.background(() -> {
+            String wrong = Voices.look(getApplicationContext(), typed);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                draw();
+                if (wrong != null) new android.app.AlertDialog.Builder(this).setMessage(wrong).setPositiveButton("OK", null).show();
             });
-            else startActivity(StartActivity.page(this, StartActivity.FILES));
         });
     }
 

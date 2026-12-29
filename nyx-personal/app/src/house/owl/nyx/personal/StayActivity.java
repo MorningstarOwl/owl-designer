@@ -21,12 +21,11 @@ import java.util.Calendar;
 import java.util.List;
 
 import house.owl.nyx.Owner;
+import house.owl.nyx.brain.Style;
 import house.owl.nyx.brain.Timers;
 
 /** Kiosk mode for a phone that stays in one place: setting it up, what it is set to, and the ways out of it. */
 public final class StayActivity extends Page {
-    private static final long IDLE_MS = 180_000;
-    private final Handler main = new Handler(Looper.getMainLooper());
 
     static Intent leaving(Context c) {
         return new Intent(c, StayActivity.class).putExtra("leave", true);
@@ -54,25 +53,6 @@ public final class StayActivity extends Page {
         super.onNewIntent(i);
         setIntent(i);
         draw();
-    }
-
-    /** Left open at the bedside it would shine all night. */
-    @Override
-    protected void onResume() {
-        super.onResume();
-        onUserInteraction();
-    }
-
-    @Override
-    public void onUserInteraction() {
-        main.removeCallbacksAndMessages(null);
-        if (Stay.on(this)) main.postDelayed(this::finish, IDLE_MS);
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        main.removeCallbacksAndMessages(null);
     }
 
     // ------------------------------------------------------------------ before
@@ -127,6 +107,11 @@ public final class StayActivity extends Page {
     // ------------------------------------------------------------------ while it is on
 
     private void running() {
+        head("Nyx");
+        String today = Manner.today(this);
+        row(R.drawable.ui_text, "Personality", Style.title(Manner.now(this).set()) + (today != null ? ", just for today" : ""), null, false, () -> startActivity(OptionsActivity.page(this, OptionsActivity.MANNER)));
+        Voices.One voice = Voices.now(this);
+        row(R.drawable.ui_wave, "Voice", voice == null ? "The phone's own" : voice.title(), null, false, () -> startActivity(OptionsActivity.page(this, OptionsActivity.VOICE)));
         head("Connections");
         connections();
         head("At night");

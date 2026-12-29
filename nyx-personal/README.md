@@ -155,6 +155,45 @@ also took "I just made myself a cup of tea" for "play music", which now needs a 
 its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. Its owner
 tried it the same evening and found it good.
 
+### 0.28.0: it counts in kiosk mode, the executive officer, your own words
+
+Until 0.27.1 the kiosk never read this setting: its lines, its small model and its questions to Hermes had one flirty tone written into them. Now they
+ask `Site` (`tone`, `persona`, `manner`), which reads `Manner`: a system message to Hermes with each question, the "Personality" part of
+`nyx-phone/app/brain/prompt.txt`, and `pool.sweet` / `pool.executive` in `lines.json`. No line has a pet name in it any more. Each phone keeps its own choice;
+in the kiosk it is in the owl's menu, or by voice ("always be sweet", "be professional today").
+- **Executive officer:** precise and brief. In the kiosk she asks first (`Confirm.java`) before cancelling several alarms, switching off one that repeats, or
+  switching off a floor or the house, never for one light or room, and listens for the yes by herself. Anything else said means no.
+- **Your own**, only on a phone you carry and the default there: her whole personality as text you can edit, up to 2,000 characters. Two rules stay: never
+  sexual, and no style at all when somebody is hurt or grieving.
+- **A last check:** in a style without pet names the kiosk takes them out of what a model wrote (`Style.tidy`), for models slip. As the executive officer she
+  doesn't wink and has no hearts.
+- **News in the kiosk:** it waited 20 seconds for the first word and said two sentences. Now 45 seconds and six, with a word every fifteen seconds.
+
+`hermes/SOUL.md` has no tone of its own any more: install it together with this version, not before. Tests: `app/tests/style-exam.sh` (148) and `style.tsv` (36);
+on a virtual phone, 2026-12-29, with a pretend Hermes: what is sent in each style, asking first, bad news, slow news, a restart. **Not tried:** her voice, and
+listening for the yes, which need a real phone.
+
+### Her voices (0.29.0)
+
+Settings, *Voice* (in kiosk mode: hold the owl, then *Voice*): the phone's own, or one of those a computer at home makes with
+[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp) (`Voices`, `brain/VoiceWire`, `Tts.Far`). Each phone has its own choice.
+
+- **The list** is the server's: every saved voice with a `title` in its metadata; `order` sorts, `gain_db` makes it as loud as the phone's own
+  (about -16 LUFS), its description is the second line. Breeze's weights are for non-commercial use and no voice is in this repository.
+- **What she says is private**, and Breeze has no encryption or key. So put a TLS end in front of it (`socat OPENSSL-LISTEN:10203,cert=...`):
+  the first time you connect, the phone remembers that certificate, and never says a word to anything that shows another. Only addresses
+  inside a house, only over Wi-Fi.
+- **Never silent because of it:** no connection within 0.7 s, nothing for 3 s or a cut line, and the phone's own voice says that sentence again
+  and the rest; after 30 s she tries the other one again. Her alarms never needed a voice.
+- **Speed**, Breeze on a Radeon RX 580: first sound 0.85 s after asking on the computer, about 1.2 s in the virtual phone (its own: 0.7 s). Her "Mm."
+  and "Yes." are made once per voice and kept on the phone, so an answer still opens at once. Short sentences go together (130 letters).
+- From the computer: `am broadcast -n house.owl.nyx.personal/.ShellReceiver --es voices ADDRESS:PORT --es who ID` (`own`: the phone's).
+
+`tests/voice-exam.sh` has the wire against a made-up server (28). In a virtual phone with x86 libraries, 2026-12-29: all three voices and her
+own checked by a speech recognizer, a spoken conversation, a tap that stops her in under 0.1 s, a refused, silent, cut and stalled line, a timer
+with the server gone, both kinds of phone. Her question before big actions was answered by voice there for the first time ("no" and "yes"). On both
+real phones since the same day (list and short words checked, nothing said aloud). Not tried: "Hey Nyx" with these voices.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).

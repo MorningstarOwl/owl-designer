@@ -11,7 +11,6 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
-import com.k2fsa.sherpa.onnx.GeneratedAudio;
 import com.k2fsa.sherpa.onnx.OfflineTts;
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig;
@@ -57,7 +56,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class Tts {
     public static final String TAG = "NyxTts";
     static final String DIR = "models/tts/kokoro";
-    static final int SID = 5, PLAY_RATE = 25_920;
+    static final int SID = 5;
+    public static final int PLAY_RATE = 25_920;
     // fp32 on 5 threads: 25-35% faster than the int8 model (which doesn't scale past 1 thread) on the 8 Gen 2
     private volatile int threads = 5;
     private volatile String provider = "cpu", modelFile = "model.fp32.onnx";
@@ -68,7 +68,9 @@ public final class Tts {
     static final int FILLER_GAP_MS = 120;
     static final String[][] FILLERS = {{"mm", "Mm."}, {"okay", "Okay."}};
     /** What she says when you've called her and wait: "I'm listening". */
-    static final String[] ACKS = {"Hi?", "Huh?", "Yes.", "Sup?", "Here.", "Yeah?"};   // one word each: the user's pick (a flat "Yes." after Mhm?, Uh-hmm?, Uh-huh.)
+    public static final String[] ACKS = {"Hi?", "Huh?", "Yes.", "Sup?", "Here.", "Yeah?"};   // one word each: the user's pick (a flat "Yes." after Mhm?, Uh-hmm?, Uh-huh.)
+    /** The only ones when she is the executive officer: "Yes." and "Here." */
+    private static final int[] FORMAL_ACKS = {2, 4};
     /** Replies that already open with one of these need no filler. */
     static final Set<String> OPENERS = new HashSet<>(java.util.Arrays.asList("mm", "mmm", "hmm", "mhm", "ok", "okay",
             "sure", "yes", "yeah", "yep", "no", "nope", "oh", "ooh", "oops", "alright", "right", "well", "hey", "hi",
@@ -94,6 +96,26 @@ public final class Tts {
         /** She's done (or was stopped). */
         default void onDone(boolean stopped) {
         }
+    }
+
+    /** A voice made elsewhere (Site.far), in place of the phone's own while it can be had. */
+    public interface Far {
+        /** It is chosen and in reach, as far as anyone knows. Quick: asked before every utterance. */
+        boolean on();
+
+        /** Has `text` (normalized) made, handing it over at PLAY_RATE as it comes. False: stopped. An exception: it failed. */
+        boolean say(String text, java.util.function.Consumer<float[]> to, java.util.function.BooleanSupplier stop) throws java.io.IOException;
+
+        /** One of her short words ("Mm.", "Yes.") in that voice, trimmed; null while there is none. */
+        float[] word(String text);
+    }
+
+    private volatile Far far;
+
+    /** Another voice speaks for her now, so she can do without her own. */
+    public boolean far() {
+        Far f = far;
+        return f != null && f.on();
     }
 
     /** One utterance's facts, for the turn log. */
@@ -150,6 +172,7 @@ public final class Tts {
     private Tts(Context c) {
         ctx = c.getApplicationContext();
         dir = new File(house.owl.nyx.Site.files(ctx), DIR);
+        far = house.owl.nyx.Site.far(ctx);
     }
 
     public static synchronized Tts get(Context c) {
@@ -229,7 +252,7 @@ public final class Tts {
     }
 
     /** Cuts the silence Kokoro leaves around a phrase, then adds gapMs of silence. */
-    static float[] trimmed(float[] pcm, int gapMs) {
+    public static float[] trimmed(float[] pcm, int gapMs) {
         float th = 0.01f;
         int a = 0, b = pcm.length;
         while (a < b && Math.abs(pcm[a]) < th) a++;
@@ -246,20 +269,21 @@ public final class Tts {
      * or it opens with one already. "Mm," when what she heard was a question (or isn't known), "Okay," for a request.
      */
     String fillerFor(String heard, List<String> chunks) {
-        if (!fillersOn || fillers.isEmpty() || (chunks != null && chunks.isEmpty())) return null;
+        if (!fillersOn || !far() && fillers.isEmpty() || (chunks != null && chunks.isEmpty())) return null;
         if (chunks != null) {      // a reply known up front: none if it comes quickly anyway or opens with one
             String[] first = chunks.get(0).trim().split("\\s+");
             if (first.length < FILLER_MIN_WORDS) return null;
             if (OPENERS.contains(bare(first[0]))) return null;
         }
-        if (heard == null || heard.isBlank()) return "mm";
+        String mm = house.owl.nyx.Site.careful(ctx) ? null : "mm";        // the executive officer doesn't hum
+        if (heard == null || heard.isBlank()) return mm;
         String h = heard.trim();
         String w0 = bare(h.split("\\s+")[0]);
         if (w0.equals("hey") || w0.equals("nyx")) {          // "Hey Nyx, what's..."
             String[] ws = h.split("\\s+");
             for (String w : ws) if (!bare(w).equals("hey") && !bare(w).equals("nyx")) { w0 = bare(w); break; }
         }
-        return h.endsWith("?") || QUESTION_WORDS.contains(w0) ? "mm" : "okay";
+        return h.endsWith("?") || QUESTION_WORDS.contains(w0) ? mm : "okay";
     }
 
     private static String bare(String w) {
@@ -331,28 +355,28 @@ public final class Tts {
 
     /** As speak(text, l); `heard` is what she's answering (it picks the filler: "Mm," or "Okay,"), or null. */
     public Said speak(String text, String heard, Listener l) {
-        OfflineTts t = tts;
-        if (t == null) return null;
+        boolean f = far();
+        if (tts == null && !f) return null;
         Said said = new Said();
         said.text = text;
-        String prepared = prepare(text, said);
+        String prepared = f ? TextNorm.normalize(text) : prepare(text, said);
         said.spoken = prepared;
         List<String> chunks = TextNorm.sentences(prepared);
         if (chunks.isEmpty()) return said;
-        return play(t, said, written(said, text, chunks), fillerFor(heard, chunks), null, l);
+        return play(f, said, written(said, text, chunks), fillerFor(heard, chunks), null, l);
     }
 
     /** As speak(text, l) with no filler: an announcement (a timer going off), not an answer. */
     public Said speakPlain(String text, Listener l) {
-        OfflineTts t = tts;
-        if (t == null) return null;
+        boolean f = far();
+        if (tts == null && !f) return null;
         Said said = new Said();
         said.text = text;
-        String prepared = prepare(text, said);
+        String prepared = f ? TextNorm.normalize(text) : prepare(text, said);
         said.spoken = prepared;
         List<String> chunks = TextNorm.sentences(prepared);
         if (chunks.isEmpty()) return said;
-        return play(t, said, written(said, text, chunks), null, null, l);
+        return play(f, said, written(said, text, chunks), null, null, l);
     }
 
     /**
@@ -361,22 +385,34 @@ public final class Tts {
      * too. A stop() stops the stream as well. Null if her voice isn't loaded.
      */
     public Said speak(SpeechStream s, String heard, Listener l) {
-        OfflineTts t = tts;
-        if (t == null) {
+        boolean f = far();
+        if (tts == null && !f) {
             s.cancel();
             return null;
         }
         Said said = new Said();
         String filler = fillerFor(heard, null);
-        return play(t, said, () -> {
-            String c = s.next();
-            if (c == null) return null;
-            said.text = said.text.isEmpty() ? c : said.text + " " + c;
-            if (said.filler != null && !said.filler.isEmpty() && said.chunks == 0) c = dropOpener(c, said.filler);
-            said.shown = c.trim();
-            String p = prepare(c, said);
-            said.spoken = said.spoken.isEmpty() ? p : said.spoken + " " + p;
-            return p;
+        return play(f, said, new Chunks() {
+            @Override
+            public String next() throws InterruptedException {
+                return as(s.next());
+            }
+
+            @Override
+            public String ready() {
+                return as(s.ready());
+            }
+
+            private String as(String c) {
+                if (c == null) return null;
+                boolean opens = said.text.isEmpty();
+                said.text = opens ? c : said.text + " " + c;
+                if (said.filler != null && !said.filler.isEmpty() && said.chunks == 0 && (opens || !f)) c = dropOpener(c, said.filler);
+                said.shown = c.trim();
+                String p = f ? TextNorm.normalize(c) : prepare(c, said);
+                said.spoken = said.spoken.isEmpty() ? p : said.spoken + " " + p;
+                return p;
+            }
         }, filler, s, l);
     }
 
@@ -396,20 +432,50 @@ public final class Tts {
         List<String> raw = TextNorm.sentences(text.trim());
         boolean same = raw.size() == chunks.size();
         java.util.Iterator<String> it = chunks.iterator(), rit = raw.iterator();
-        return () -> {
-            if (!it.hasNext()) return null;
-            String c = it.next();
-            said.shown = same ? rit.next().trim() : null;
-            return c;
+        return new Chunks() {
+            @Override
+            public String next() {
+                return ready();
+            }
+
+            @Override
+            public String ready() {
+                if (!it.hasNext()) return null;
+                String c = it.next();
+                said.shown = same ? rit.next().trim() : null;
+                return c;
+            }
         };
     }
 
     interface Chunks {
         /** The next chunk, normalized, or null at the end. */
         String next() throws InterruptedException;
+
+        /** The next one if there is no wait for it, else null. */
+        String ready();
     }
 
-    private Said play(OfflineTts t, Said said, Chunks chunks, String filler, SpeechStream stream, Listener l) {
+    /** The other voice gets sentences together up to about here: each request costs it a moment, and it flows better. */
+    private static final int TOGETHER = 130;
+
+    /** How long the phone's own voice may take to load when the other one fails in the middle of something. */
+    private static final int OWN_MS = 8_000;
+
+    /** A sentence in the phone's own voice; null when it hasn't one, or was stopped before it had. */
+    private float[] own(String c, boolean raw, AtomicBoolean stop) {
+        for (long t0 = SystemClock.elapsedRealtime(); tts == null; SystemClock.sleep(30)) {
+            if (stop.get() || SystemClock.elapsedRealtime() - t0 > OWN_MS || !"loading".equals(state)) return null;
+        }
+        String s = raw ? TextNorm.guard(c, words, w -> {
+        }) : c;
+        synchronized (this) {
+            OfflineTts t = tts;
+            return t == null ? null : t.generate(s, SID, 1.0f).getSamples();
+        }
+    }
+
+    private Said play(boolean elsewhere, Said said, Chunks chunks, String filler, SpeechStream stream, Listener l) {
         synchronized (speakLock) {
             AtomicBoolean stop = new AtomicBoolean();
             stopFlag = stop;
@@ -422,25 +488,67 @@ public final class Tts {
             BlockingQueue<float[]> q = new ArrayBlockingQueue<>(64);
             java.util.Queue<String> texts = new java.util.concurrent.ConcurrentLinkedQueue<>();
             float[] end = new float[0];
-            float[] fpcm = filler == null ? null : fillers.get(filler);
+            Far f = far;
+            float[] fpcm = filler == null ? null : elsewhere ? f.word(filler.equals("mm") ? "Mm." : "Okay.") : fillers.get(filler);
             if (fpcm != null) said.filler = filler;     // before the first chunk is made: dropOpener reads it
             Thread synth = new Thread(() -> {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
                 try {
+                    boolean out = elsewhere;             // until it fails: then the phone's own voice says the rest
+                    String kept = null, keptShown = null;    // one that didn't go with the last ones any more
                     while (!stop.get()) {
-                        String c = chunks.next();
+                        String c = kept;
+                        if (c != null) said.shown = keptShown;
+                        else c = chunks.next();
+                        kept = null;
                         if (c == null) break;
                         if (c.isBlank()) continue;
-                        long s0 = SystemClock.elapsedRealtime();
-                        GeneratedAudio a;
-                        synchronized (Tts.this) {
-                            a = t.generate(c, SID, 1.0f);
+                        String shows = said.shown;
+                        for (String more; out && c.length() < TOGETHER && (more = chunks.ready()) != null; ) {
+                            if (more.isBlank()) continue;
+                            if (c.length() + more.length() > TOGETHER) {
+                                kept = more;
+                                keptShown = said.shown;
+                                break;
+                            }
+                            shows = shows == null || said.shown == null ? null : shows + " " + said.shown;
+                            c += " " + more;
                         }
+                        said.shown = shows;
+                        long s0 = SystemClock.elapsedRealtime();
+                        if (out) {
+                            String shown = said.shown, whole = c;
+                            said.shown = null;
+                            boolean[] any = {false};
+                            try {
+                                if (!f.say(whole, pcm -> {
+                                    if (!any[0]) {
+                                        any[0] = true;
+                                        said.chunks++;
+                                        if (said.firstChunkMs < 0) said.firstChunkMs = SystemClock.elapsedRealtime() - t0;
+                                        texts.add(shown != null && !shown.isEmpty() ? shown : whole);
+                                    } else texts.add("");            // more of the same sentence
+                                    said.audioMs += pcm.length * 1000L / PLAY_RATE;
+                                    try {
+                                        q.put(pcm);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                }, () -> stop.get() || Thread.currentThread().isInterrupted())) break;
+                                said.totalSynthMs += SystemClock.elapsedRealtime() - s0;
+                                continue;
+                            } catch (java.io.IOException e) {
+                                Log.w(TAG, "the other voice failed, so her own: " + e.getMessage());
+                                out = false;
+                                said.shown = shown;                  // the whole sentence again, also when half of it was heard
+                            }
+                        }
+                        float[] pcm = own(c, elsewhere, stop);
+                        if (pcm == null) break;
                         long ms = SystemClock.elapsedRealtime() - s0;
                         said.totalSynthMs += ms;
                         said.chunks++;
                         if (said.firstChunkMs < 0) said.firstChunkMs = SystemClock.elapsedRealtime() - t0;
-                        float[] pcm = a.getSamples();
                         said.audioMs += pcm.length * 1000L / PLAY_RATE;          // as she's heard, sped up
                         Log.i(TAG, String.format(Locale.US, "%d words in %d ms → %.2f s: %s", c.split(" ").length, ms,
                                 pcm.length / (double) PLAY_RATE, c));
@@ -484,7 +592,7 @@ public final class Tts {
                         continue;
                     }
                     String said1 = texts.poll();
-                    if (l != null && said1 != null) l.onChunk(said1);
+                    if (l != null && said1 != null && !said1.isEmpty()) l.onChunk(said1);
                     synchronized (lastPcm) {
                         for (float v : pcm) {
                             int x = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
@@ -594,10 +702,18 @@ public final class Tts {
      */
     public Said ack(Listener l) {
         float[][] a = acks;
+        if (far()) {                                         // in the voice she has now, those of them that are made
+            Far f = far;
+            a = new float[ACKS.length][];
+            int have = 0;
+            for (int i = 0; i < a.length; i++) if ((a[i] = f.word(ACKS[i])) != null) have++;
+            if (have < 3 || a[FORMAL_ACKS[0]] == null || a[FORMAL_ACKS[1]] == null) return null;
+        }
         if (a.length == 0) return null;
         synchronized (speakLock) {
             int i;
-            do i = random.nextInt(a.length); while (a.length > 2 && (i == lastAck || i == lastAck2));
+            if (house.owl.nyx.Site.careful(ctx) && a.length == ACKS.length) i = FORMAL_ACKS[random.nextInt(FORMAL_ACKS.length)];
+            else do i = random.nextInt(a.length); while (a[i] == null || a.length > 2 && (i == lastAck || i == lastAck2));
             lastAck2 = lastAck;
             lastAck = i;
             AtomicBoolean stop = new AtomicBoolean();

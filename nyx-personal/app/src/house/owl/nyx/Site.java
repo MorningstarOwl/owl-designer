@@ -10,6 +10,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Set;
 
+import house.owl.nyx.brain.Move;
+import house.owl.nyx.brain.Style;
+import house.owl.nyx.brain.StyleWords;
 import house.owl.nyx.personal.Stay;
 
 /**
@@ -136,6 +139,46 @@ public final class Site {
 
     static Front front(Activity a, Home home) {
         return Stay.front(a, home);
+    }
+
+    public static String tone(Context c, boolean calm) {
+        return Stay.tone(c, calm);
+    }
+
+    public static String persona(Context c) {
+        return Stay.persona(c);
+    }
+
+    public static String manner(Context c) {
+        return Stay.manner(c);
+    }
+
+    public static boolean careful(Context c) {
+        return Stay.manner(c).equals(Style.EXECUTIVE);
+    }
+
+    public static house.owl.nyx.voice.Tts.Far far(Context c) {
+        return Stay.far(c);
+    }
+
+    public static String tidy(Context c, String said) {
+        return Stay.tidy(c, said);
+    }
+
+    public static int length(Context c) {
+        return Stay.length(c);
+    }
+
+    public static boolean grave(String heard) {
+        return Style.grave(heard);
+    }
+
+    public static Move restyle(String heard) {
+        return StyleWords.parse(heard);
+    }
+
+    public static String restyle(Context c, Move m) {
+        return Stay.restyle(c, m);
     }
 
     static final boolean UPRIGHT_CLOCK = true, AUTO_CLOCK = true;

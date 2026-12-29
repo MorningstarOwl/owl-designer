@@ -23,8 +23,10 @@ public final class Lines {
     private final Map<String, String[]> pools = new HashMap<>();
     private final Map<String, Integer> last = new HashMap<>();
     private final Random random = new Random();
+    private final Context ctx;
 
     private Lines(Context c) {
+        ctx = c.getApplicationContext();
         try {
             File custom = new File(c.getFilesDir(), "brain/lines.json");
             String s;
@@ -56,8 +58,15 @@ public final class Lines {
         instance = null;
     }
 
-    /** A line from `pool` with {k} replaced by the following values: pick("timer_set", "len", "ten minutes"). */
+    /** Her pools, for the test. */
+    Map<String, String[]> pools() {
+        return pools;
+    }
+
+    /** A line from `pool` (or the one of today's style, "time.executive", if there is one) with {k} replaced by the following values: pick("timer_set", "len", "ten minutes"). */
     public synchronized String pick(String pool, String... kv) {
+        String style = pool + "." + house.owl.nyx.Site.manner(ctx);
+        if (pools.containsKey(style)) pool = style;
         String[] p = pools.get(pool);
         if (p == null || p.length == 0) return "";
         int i = random.nextInt(p.length);

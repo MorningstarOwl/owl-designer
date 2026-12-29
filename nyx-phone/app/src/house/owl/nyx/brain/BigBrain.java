@@ -46,7 +46,7 @@ public final class BigBrain {
     static final String TAG = "NyxBigBrain";
     static final int CONNECT_MS = 3000;
     /** Hermes may look things up before it writes (web, HA): it gets this long for its first word. */
-    static final long FIRST_TOKEN_MS = 20_000, TOTAL_MS = 60_000;
+    static final long FIRST_TOKEN_MS = 45_000, TOTAL_MS = 90_000;     // the news took it 21 s and more (2026-12-29)
     static final long SESSION_IDLE_MS = 5 * 60_000;
 
     private static volatile BigBrain instance;
@@ -54,6 +54,8 @@ public final class BigBrain {
     private final ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor();
     private String session;
     private long sessionAt;
+    /** Something was wrong in this conversation: she stays calm and kind until it ends. */
+    private boolean calm;
     /** Routes to try, in order (files/brain.json "big_routes" overrides, for tests: ["lan"], []). */
     private volatile List<String> routes = new ArrayList<>(List.of("lan"));
     /** The big brain answers whatever the rules and the phone's tools don't (brain.json "big_primary", default on). */
@@ -155,7 +157,7 @@ public final class BigBrain {
             for (String route : routes) {
                 r.tried.add(route);
                 r.error = null;
-                stream(route, content, l, cancel, r, t0);
+                stream(route, content, house.owl.nyx.Site.grave(question), l, cancel, r, t0);
                 if (r.answered() || (cancel != null && cancel.get())) {
                     r.route = route;
                     break;
@@ -169,7 +171,7 @@ public final class BigBrain {
         return r;
     }
 
-    private void stream(String route, String content, Listener l, AtomicBoolean cancel, Result r, long t0) {
+    private void stream(String route, String content, boolean grave, Listener l, AtomicBoolean cancel, Result r, long t0) {
         java.util.concurrent.atomic.AtomicReference<Site.Talk> open = new java.util.concurrent.atomic.AtomicReference<>();
         Runnable cut = () -> {
             Site.Talk t = open.get();
@@ -177,12 +179,16 @@ public final class BigBrain {
         };
         ScheduledFuture<?> dog = null, hangUp = null;
         try {
-            JSONObject body = new JSONObject().put("model", Site.agent(ctx)).put("stream", true)
-                    .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", content)));
-            String had;
+            String had, tone;
             synchronized (this) {
                 had = session != null && System.currentTimeMillis() - sessionAt < SESSION_IDLE_MS ? session : null;
+                calm = grave || had != null && calm;
+                tone = Site.tone(ctx, calm);
             }
+            JSONArray say = new JSONArray();
+            if (tone != null) say.put(new JSONObject().put("role", "system").put("content", tone));      // Hermes puts it after its own character, for this answer only
+            JSONObject body = new JSONObject().put("model", Site.agent(ctx)).put("stream", true)
+                    .put("messages", say.put(new JSONObject().put("role", "user").put("content", content)));
             AtomicBoolean gotFirst = new AtomicBoolean();
             dog = watchdog.schedule(() -> {
                 if (!gotFirst.get()) cut.run();           // no first word in time: give up this route
@@ -251,6 +257,7 @@ public final class BigBrain {
     /** A new conversation: the next escalation starts a new Hermes session. */
     public synchronized void newSession() {
         session = null;
+        calm = false;
     }
 
     // ------------------------------------------------------------------ the escalation log

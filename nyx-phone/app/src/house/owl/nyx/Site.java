@@ -246,6 +246,58 @@ public final class Site {
         return null;
     }
 
+    // How she talks. This app has the one way that is written in her lines and her prompt; the merged app has a setting.
+
+    /** For Hermes, after its own character: how she sounds right now. Null: nothing. */
+    public static String tone(Context c, boolean calm) {
+        return null;
+    }
+
+    /** In place of the "Personality" part of the small model's prompt. Null: as it is written there. */
+    public static String persona(Context c) {
+        return null;
+    }
+
+    /** Which of her ready lines she uses first ("sweet", "executive"), or "". */
+    public static String manner(Context c) {
+        return "";
+    }
+
+    /** She asks before anything that reaches far. */
+    public static boolean careful(Context c) {
+        return false;
+    }
+
+    /** A voice made on another computer at home, in place of the phone's own; null: there is none in this app. */
+    public static house.owl.nyx.voice.Tts.Far far(Context c) {
+        return null;
+    }
+
+    /** What a model wrote, a piece at a time, before she says it: a style without pet names has none, whatever the model does. */
+    public static String tidy(Context c, String said) {
+        return said;
+    }
+
+    /** -1 short, 0 as usual, 1 longer. */
+    public static int length(Context c) {
+        return 0;
+    }
+
+    /** Something is wrong: no style at all then. */
+    public static boolean grave(String heard) {
+        return false;
+    }
+
+    /** "Be more professional", "call me Sam": a move, or null. */
+    public static house.owl.nyx.brain.Move restyle(String heard) {
+        return null;
+    }
+
+    /** Does that, and returns what she says to it. */
+    public static String restyle(Context c, house.owl.nyx.brain.Move m) {
+        return "";
+    }
+
     /** The clock also when the phone stands upright. */
     static final boolean UPRIGHT_CLOCK = false;
     /** The clock comes on by itself, until someone says otherwise. */

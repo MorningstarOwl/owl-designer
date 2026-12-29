@@ -248,8 +248,8 @@ final class Hands {
                 case "rundown" -> rundown(m, heard);
                 case "wrong" -> ui.say(Mistakes.keep(c) ? "Sorry about that. I wrote it down on this phone, in my settings." : "I don't remember what I last did, so I can't note it down.");
                 case "look" -> look(m.str("which"));
-                case "style" -> style(m);
-                case "callme" -> callme(m);
+                case "style" -> ui.say(Manner.done(c, m));
+                case "callme" -> ui.say(Manner.done(c, m));
                 case "settings" -> ui.open(SettingsActivity.open(c, m.str("page")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here are " + SettingsActivity.name(m.str("page")).replaceFirst("^(?!my )", "the ") + ".");
                 case "kiosk" -> kiosk(Boolean.TRUE.equals(m.args.get("on")), locked, heard);
                 case "wake" -> wake(m.str("mode"), heard);
@@ -397,34 +397,6 @@ final class Hands {
         }
         Face.look(c, next);
         ui.say(Style.look(Manner.now(c), next.equals(Face.GOTH)));
-    }
-
-    /** "Be sweet today" goes until midnight, "always be sweet" is the setting. */
-    private void style(Move m) {
-        String set = m.str("set");
-        if (set == null) Manner.today(c, null);
-        else if (Boolean.TRUE.equals(m.args.get("always"))) Manner.always(c, set);
-        else Manner.today(c, set.equals(Manner.always(c)) ? null : set);
-        Hermes.forget();                    // or she would go on in the tone of what she said before
-        boolean flirty = Manner.now(c).flirty(), today = Manner.today(c) != null;
-        ui.say(set == null ? flirty ? "Back to my usual self. Missed the teasing?" : "Back to my usual self." : (flirty ? "Mm, I can do that." : "Of course. Sweet it is") + (today ? flirty ? " Until midnight, that is." : ", until midnight." : flirty ? "" : "."));
-    }
-
-    private void callme(Move m) {
-        String name = m.str("name"), drop = m.str("drop");
-        if (name != null) {
-            Manner.write(c, "name", name, Style.NAME);
-            ui.say("Okay, " + Manner.now(c).name() + " it is.");
-        } else if (drop.equals("*")) {
-            for (String s : Style.PETS) Manner.pet(c, s, false);
-            ui.say("Okay, no more pet names.");
-        } else {
-            if (drop.equalsIgnoreCase(Manner.now(c).name())) Manner.write(c, "name", null, Style.NAME);
-            Manner.pet(c, drop, false);
-            Manner.no(c, drop);
-            ui.say("Okay, I won't call you that again.");
-        }
-        Hermes.forget();
     }
 
     /** "Listen for your name". Only while the battery allows it: that is the deal until its cost is measured. */

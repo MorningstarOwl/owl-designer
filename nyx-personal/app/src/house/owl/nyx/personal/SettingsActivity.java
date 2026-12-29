@@ -72,7 +72,7 @@ public final class SettingsActivity extends Page {
         int bad = Health.problems(this), hidden = Today.hidden(this).size(), size = Comfort.size(this);
         head("Nyx");
         String day = Manner.today(this);
-        page(R.drawable.ui_text, OptionsActivity.MANNER, (Manner.now(this).flirty() ? "Flirty" : "Sweet") + (day != null ? ", just for today" : ""));
+        page(R.drawable.ui_text, OptionsActivity.MANNER, house.owl.nyx.brain.Style.title(Manner.now(this).set()) + (day != null ? ", just for today" : ""));
         page(R.drawable.ui_face, OptionsActivity.LOOK, (Face.look(this).equals(Face.GOTH) ? "Gothic" : "Colorful") + switch (Comfort.light(this)) {
             case Comfort.LIGHT -> ", always light";
             case Comfort.DARK -> ", always dark";
@@ -138,7 +138,7 @@ public final class SettingsActivity extends Page {
     private List<Entry> all() {
         if (all != null) return all;
         all = new ArrayList<>();
-        add(R.drawable.ui_text, OptionsActivity.MANNER, "Personality", "character style tone manner talk", "Flirty or sweet", "style tone teasing serious kind", "What she calls you", "name nickname pet names gorgeous", "Words she never uses", "ban avoid swear",
+        add(R.drawable.ui_text, OptionsActivity.MANNER, "Personality", "character style tone manner talk", "Flirty, sweet, executive or your own", "style tone teasing serious kind professional prompt waifu", "What she calls you", "name nickname pet names gorgeous", "Words she never uses", "ban avoid swear",
                 "How much she says", "short long brief length answers", "In your own words", "custom instructions personality pirate");
         add(R.drawable.ui_face, OptionsActivity.LOOK, "Look", "style avatar appearance", "Colorful or Gothic", "style avatar outfit theme goth pink", "How large she is", "size hide hidden small picture avatar", "Light or dark", "theme night day mode dark light", "Less movement", "animation motion sway still");
         add(R.drawable.ui_display, OptionsActivity.DISPLAY, "Text and display", "accessibility screen", "Text size", "font bigger larger big letters", "Size of her answers", "font bigger larger text extra large", "More contrast", "accessibility colors readable",
