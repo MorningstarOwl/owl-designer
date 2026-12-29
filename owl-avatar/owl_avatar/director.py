@@ -121,6 +121,7 @@ class Director:
         clips = clips or {}                                   # scene -> kind -> its clip, the ones this Nyx has
         self.moves = moves if moves is not None else Moves()    # her filmed moves (none: the pictures alone)
         self.goth = False                                     # her gothic look
+        self.formal = False                                   # the executive officer: a smile when she is done, never a wink or a heart
         self.scenes = [with_clips(sc, clips.get(sc.name)) for sc in SCENES + GOTH]
         self.by_name = {sc.name: sc for sc in self.scenes}
         self.sleep = with_clips(SLEEP, clips.get(SLEEP.name))
@@ -226,7 +227,7 @@ class Director:
         if mood != self.shown_mood:
             self.shown_mood, self.mood_since = mood, now
             if mood == "happy":
-                self.happy_kind = self.rng.choices(["happy", "wink", "excited"], [6, 2, 2])[0]
+                self.happy_kind = "happy" if self.formal else self.rng.choices(["happy", "wink", "excited"], [6, 2, 2])[0]
         if mood != "calm" and self.scene:
             self._end_scene(now, after=None)                 # a conversation (or the night) ends the scene
         if mood == "asleep":
@@ -313,7 +314,7 @@ class Director:
                 L["fx"] = "fx-question"
             p.fps = 10
 
-        if self.goth and mood != "offline":
+        if self.goth and mood != "offline" or self.formal and mood == "happy":
             L["fx"] = None                                    # no hearts, dots or drops: too cute for her
         hdx += self.cur_tilt
         p.head = (round(hdx), round(hdy))
@@ -392,7 +393,7 @@ class Director:
             if self.next_flourish is None:
                 self.next_flourish = now + self.rng.uniform(20, 45)
             if self.flourish is None and now >= self.next_flourish:
-                self.flourish, self.flourish_at = self.rng.choice(sorted(FLOURISHES)), now
+                self.flourish, self.flourish_at = self.rng.choice(["smug"] if self.formal else sorted(FLOURISHES)), now
             if self.flourish:
                 steps = FLOURISHES[self.flourish]
                 ft = now - self.flourish_at

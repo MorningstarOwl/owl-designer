@@ -45,6 +45,7 @@ from .clock_screen import ClockScreen
 from .menu import TAB, Menu, MusicFeed
 from .timers import TimerCards, demo as demo_timers, fmt_left, frame_interval, order, remaining, title
 from .timer_panel import LIVING_ROOM_SATELLITE, TimerControl
+from .tone import EXECUTIVE, FLIRTY, SWEET, Tones
 from .voices import Voices
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -660,7 +661,16 @@ def make_menu(alarm_ui, director, face=None, hub="127.0.0.1:8362"):
                         hub, os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
         if not voices.available():
             voices = None
-    return Menu(alarm_ui, director, media=media, voices=voices, chat=os.environ.get("OWL_AVATAR_MENU_CHAT", "1") not in OFF,
+    tones = None
+    if os.environ.get("OWL_AVATAR_MENU_PERSONALITY", "1") not in OFF:
+        tones = Tones(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""),
+                      os.environ.get("OWL_AVATAR_PERSONALITY", "input_select.nyx_living_room_personality"),
+                      os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
+        if tones.available():
+            tones.start()
+        else:
+            tones = None
+    return Menu(alarm_ui, director, media=media, voices=voices, tones=tones, chat=os.environ.get("OWL_AVATAR_MENU_CHAT", "1") not in OFF,
                 clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"), face=face)
 
 
@@ -870,10 +880,13 @@ def shots(out, art="auto"):
     menu.voices.refresh = lambda: None
     menu.voices.data.update(ok=True, chosen="nyx-cute", voices=[("nyx", "Her own", "as on the phones"), ("nyx-cute", "Cute", "soft and lively"),
                                                                 ("nyx-dark", "Dark", "low, velvety and slow"), ("nyx-executive", "Executive", "smooth and deliberate")])
+    menu.tones = Tones("", "", path=os.path.join(out, "no-personality"), log=lambda *a: None)
+    menu.tones.refresh = lambda: None
+    menu.tones.data.update(ok=True, chosen=SWEET, all=[FLIRTY, SWEET, EXECUTIVE])
     menu.status = {"last_text": "what's the weather like?", "last_reply": "36 and partly cloudy, love."}
     menu.played = ("dance", t + 10)
     for name, page in (("menu-button", None), ("menu", "grid"), ("menu-emotes", "emotes"),
-                       ("menu-chat", "chat"), ("menu-music", "music"), ("menu-voice", "voice")):
+                       ("menu-chat", "chat"), ("menu-music", "music"), ("menu-voice", "voice"), ("menu-personality", "personality")):
         rig.cur = rig.place = None
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
         menu.open = page is not None               # menu-button: just the corner button on her
@@ -1045,6 +1058,8 @@ def main():
             elif clock_words.good_night(text):
                 log("heard: good night")
                 face.night_run = True
+            elif menu is not None and menu.tones is not None and menu.tones.say(text):
+                log("heard: another personality")
             else:
                 which = look.asked(text)
                 if which:
@@ -1150,7 +1165,8 @@ def main():
                 if word == "menu" and menu is not None:
                     if rest in ("close", "hide"):
                         menu.close(now, "command")
-                    elif rest in ("grid", "open", "emotes", "music", "chat", "auto") or (rest == "voice" and menu.voices is not None):
+                    elif rest in ("grid", "open", "emotes", "music", "chat", "auto") or (rest == "voice" and menu.voices is not None) \
+                            or (rest == "personality" and menu.tones is not None):
                         menu.source = "command"
                         menu.show("grid" if rest == "open" else rest, now)
                     else:
@@ -1203,6 +1219,7 @@ def main():
             alarm_ui.close()                               # her words are on the clock behind it
         if menu is not None:                               # the menu's own life: idle close, a ring, her talking
             menu.status = v
+            director.formal = menu.tones is not None and menu.tones.formal()
             if menu.open and alarm_ui.ringing():
                 menu.close(now, "ringing")
                 last_key = None
