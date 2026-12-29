@@ -45,6 +45,7 @@ from .clock_screen import ClockScreen
 from .menu import TAB, Menu, MusicFeed
 from .timers import TimerCards, demo as demo_timers, fmt_left, frame_interval, order, remaining, title
 from .timer_panel import LIVING_ROOM_SATELLITE, TimerControl
+from .voices import Voices
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
@@ -636,7 +637,7 @@ def make_ribbon():
 OFF = ("0", "off", "no")
 
 
-def make_menu(alarm_ui, director, face=None):
+def make_menu(alarm_ui, director, face=None, hub="127.0.0.1:8362"):
     """The corner menu (menu.py), or None with OWL_AVATAR_MENU=0 (the frame is then as it was before the menu).
 
     OWL_AVATAR_MENU_MUSIC=0, OWL_AVATAR_MENU_CHAT=0 leave out a tile; OWL_AVATAR_MEDIA_ENTITY names the room's
@@ -653,7 +654,13 @@ def make_menu(alarm_ui, director, face=None):
             media = feed
         else:
             log("menu: no Home Assistant token, so no Music tile")
-    return Menu(alarm_ui, director, media=media, chat=os.environ.get("OWL_AVATAR_MENU_CHAT", "1") not in OFF,
+    voices = None
+    if os.environ.get("OWL_AVATAR_MENU_VOICE", "1") not in OFF:
+        voices = Voices(os.environ.get("OWL_AVATAR_HA_URL", ""), os.environ.get("OWL_AVATAR_HA_TOKEN", ""), os.environ.get("OWL_AVATAR_TTS", "tts.nyx"),
+                        hub, os.environ.get("OWL_AVATAR_TIMER_DEVICE", LIVING_ROOM_SATELLITE), log=log)
+        if not voices.available():
+            voices = None
+    return Menu(alarm_ui, director, media=media, voices=voices, chat=os.environ.get("OWL_AVATAR_MENU_CHAT", "1") not in OFF,
                 clock24=os.environ.get("OWL_AVATAR_CLOCK", "12h").lower() in ("24", "24h"), face=face)
 
 
@@ -673,7 +680,7 @@ def clock_lines(now, alarm, timers, clock24=False):
 
 def take_commands():
     """Lines from ~/.cache/owl-avatar/command, for driving the screen from the shell (the hub has no admin API):
-    `menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y`, `shot PATH`."""
+    `menu open|close|grid|emotes|music|chat|auto|voice`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y`, `shot PATH`."""
     try:
         with open(COMMAND_FILE) as f:
             lines = [ln.strip() for ln in f.read().splitlines() if ln.strip()]
@@ -859,10 +866,14 @@ def shots(out, art="auto"):
     menu = Menu(ui, d, media=_Player(), clock24=False, log=lambda *a: None,
                 emotes=lambda: [("dance", "Groove"), ("posing", "Strike a pose"),
                                 ("jumping", "Jumping jacks"), ("gum", "Bubble gum")])
+    menu.voices = Voices("", "", log=lambda *a: None)
+    menu.voices.refresh = lambda: None
+    menu.voices.data.update(ok=True, chosen="nyx-cute", voices=[("nyx", "Her own", "as on the phones"), ("nyx-cute", "Cute", "soft and lively"),
+                                                                ("nyx-dark", "Dark", "low, velvety and slow"), ("nyx-executive", "Executive", "smooth and deliberate")])
     menu.status = {"last_text": "what's the weather like?", "last_reply": "36 and partly cloudy, love."}
     menu.played = ("dance", t + 10)
     for name, page in (("menu-button", None), ("menu", "grid"), ("menu-emotes", "emotes"),
-                       ("menu-chat", "chat"), ("menu-music", "music")):
+                       ("menu-chat", "chat"), ("menu-music", "music"), ("menu-voice", "voice")):
         rig.cur = rig.place = None
         rig.draw(surf, p, t, ribbon.surface(t, wx, None, False))
         menu.open = page is not None               # menu-button: just the corner button on her
@@ -982,7 +993,7 @@ def main():
     if look.load() == look.GOTH and not director.look(True, time.time(), at_once=True):
         log("look: no pictures of her gothic look here")
     rig.use_outfit(director.outfit)
-    menu = make_menu(alarm_ui, director, face)         # the corner menu (menu.py); None with OWL_AVATAR_MENU=0
+    menu = make_menu(alarm_ui, director, face, f"{host or '127.0.0.1'}:{port or 8362}")         # the corner menu (menu.py); None with OWL_AVATAR_MENU=0
     face.offer(music=menu is not None and menu.media is not None, chat=menu is not None and menu.chat,
                auto=menu is not None)
     ribbon = make_ribbon()
@@ -1139,7 +1150,7 @@ def main():
                 if word == "menu" and menu is not None:
                     if rest in ("close", "hide"):
                         menu.close(now, "command")
-                    elif rest in ("grid", "open", "emotes", "music", "chat", "auto"):
+                    elif rest in ("grid", "open", "emotes", "music", "chat", "auto") or (rest == "voice" and menu.voices is not None):
                         menu.source = "command"
                         menu.show("grid" if rest == "open" else rest, now)
                     else:

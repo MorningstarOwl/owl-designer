@@ -252,6 +252,10 @@ page and its pages; `app.py` gives it the taps after the ringing alarm and befor
   clock screen, one Stop card, one place where the timers are changed.
 - **Chat** — her last exchange. The engine's status carries `last_text` and `last_reply` and nothing older, so
   this is not a transcript; the page says so. A real one wants a turn log in owl-node first.
+- **Voice** (`owl_avatar/voices.py`) — which voice she speaks with, from those the text-to-speech engine offers in Home
+  Assistant. A tap sets it for the voice assistant that speaks through that engine (the same setting as in Home Assistant under
+  Voice assistants, and nothing else of it), then for the hub's spoken timer line, and she says a few words in it. It needs an
+  administrator's token; with another the page says it can't.
 
 The page covers her, so it takes every tap while it is open and push-to-talk waits: 45 s without a tap closes it
 (`ClockScreen.IDLE_S`), as do the `‹` pill, a tile that opens the clock screen, an alarm starting to ring (the
@@ -267,12 +271,14 @@ Its settings (in `~/.config/owl-avatar.env`, then `install.sh --restart`):
 | `OWL_AVATAR_MENU=0` | no button at all (the screen is then exactly as it was before the menu) |
 | `OWL_AVATAR_MENU_MUSIC=0` | no Music tile, and nothing polls Home Assistant |
 | `OWL_AVATAR_MENU_CHAT=0` | no Chat tile |
+| `OWL_AVATAR_MENU_VOICE=0` | no Voice tile |
+| `OWL_AVATAR_TTS` | the text-to-speech engine the Voice page is about (default `tts.nyx`) |
 | `OWL_AVATAR_MEDIA_ENTITY` | the player the Music page follows |
 
 `--shots DIR` writes `menu-button.png` (just the button on her), `menu.png`, `menu-emotes.png`,
-`menu-chat.png` and `menu-music.png`. From the shell (there is no admin API on the hub),
+`menu-chat.png`, `menu-music.png` and `menu-voice.png`. From the shell (there is no admin API on the hub),
 `~/.cache/owl-avatar/command` takes one line per command, like the `play` file does for a scene:
-`menu open|close|grid|emotes|music|chat|auto`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y` (a press through the same hit path as a
+`menu open|close|grid|emotes|music|chat|auto|voice`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y` (a press through the same hit path as a
 finger) and `shot PATH`. Every action writes one line to `~/.cache/owl-avatar/avatar.log`.
 
 While the page is open nothing behind it is drawn at all, so a static page costs less than her: about 3% of one

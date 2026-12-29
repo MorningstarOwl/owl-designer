@@ -191,8 +191,8 @@ Settings, *Voice* (in kiosk mode: hold the owl, then *Voice*): the phone's own, 
 
 `tests/voice-exam.sh` has the wire against a made-up server (28). In a virtual phone with x86 libraries, 2026-12-29: all three voices and her
 own checked by a speech recognizer, a spoken conversation, a tap that stops her in under 0.1 s, a refused, silent, cut and stalled line, a timer
-with the server gone, both kinds of phone. Her question before big actions was answered by voice there for the first time ("no" and "yes"). Not
-tried: a real phone, "Hey Nyx" with these voices.
+with the server gone, both kinds of phone. Her question before big actions was answered by voice there for the first time ("no" and "yes"). On both
+real phones since the same day (list and short words checked, nothing said aloud). Not tried: "Hey Nyx" with these voices.
 
 ## History and memory (0.16.0)
 
