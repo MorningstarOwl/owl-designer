@@ -127,6 +127,11 @@ public final class Site {
         void chat();
 
         void emotes();
+
+        /** What her other look is called ("Gothic look"), or null if she has no other here. */
+        String otherLook();
+
+        void changeLook();
     }
 
     static Front front(Activity a, Home home) {

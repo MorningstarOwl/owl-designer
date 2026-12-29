@@ -142,6 +142,16 @@ public class HomeActivity extends Activity {
             public void emotes() {
                 page(house.owl.nyx.face.LandscapePanel::showEmotesPage);
             }
+
+            @Override
+            public String otherLook() {
+                return face.twoLooks() ? face.lookLabel() : null;
+            }
+
+            @Override
+            public void changeLook() {
+                face.look(!face.goth());
+            }
         });
         if (front != null) {
             face.setBar(front.height());

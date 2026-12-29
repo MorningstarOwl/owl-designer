@@ -124,7 +124,7 @@ The frames are made by owl-avatar's `art/gemini_motion.py` and `art/motion_frame
 with `files/face.json` `{"moves": false}`, her face is as in 0.23.0.
 Since 0.25.0 she also stirs now and then while she just stands there (not by night), and has a second way of talking in her everyday clothes.
 
-**Her gothic look (0.26.0).** The emote menu ("Gothic look", "Colorful look"), her voice ("switch to your gothic look", "go goth", "change your look":
+**Her gothic look (0.26.0).** The owl's menu (since 0.27.1), the emote menu ("Gothic look", "Colorful look"), her voice ("switch to your gothic look", "go goth", "change your look":
 `brain/Looks`, the same words as on the phone you carry) or `tools/nyx face look goth|nyx|other` change it, with the sparkles; it is kept. To the face it is one
 more outfit, `art-full/full-body-goth`, worn for everything: standing, listening, thinking and talking in moves of her own (`moves/goth/`), without hearts and
 dots. The other outfits are the colorful one's.
