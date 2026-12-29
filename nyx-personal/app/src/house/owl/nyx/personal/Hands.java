@@ -38,10 +38,16 @@ import java.util.Random;
 import java.util.function.Consumer;
 
 import house.owl.nyx.brain.AlarmWords;
+import house.owl.nyx.brain.CloudWords;
 import house.owl.nyx.brain.HermesWords;
+import house.owl.nyx.brain.HouseWords;
+import house.owl.nyx.brain.Keep;
+import house.owl.nyx.brain.MemoryWords;
 import house.owl.nyx.brain.Move;
 import house.owl.nyx.brain.PhoneRules;
+import house.owl.nyx.brain.Prices;
 import house.owl.nyx.brain.Say;
+import house.owl.nyx.brain.Style;
 
 /**
  * Does what was asked, within the proposal's safety rules: harmless things at once, a call or directions after three
@@ -80,6 +86,10 @@ final class Hands {
 
         /** Shown and spoken with its small print; stays a little longer than `say`. */
         void tell(String line, String credit);
+
+        /** The pages the next answer rests on, and what Google wants shown with them (or null). Come before `tell` or `offer`. */
+        default void sources(List<house.owl.nyx.brain.CloudWords.Source> pages, String suggestions) {
+        }
 
         /** Changes the line while still waiting. */
         void working(String line);
@@ -122,7 +132,7 @@ final class Hands {
     private static final Random random = new Random();
 
     private final Context c;
-    private final Ui ui;
+    private final Noter ui;
     private final Folks folks;
     private final Around around;
     private final Mail mail;
@@ -136,15 +146,23 @@ final class Hands {
 
     Hands(Context c, Ui ui, boolean car) {
         this.c = c;
-        this.ui = ui;
+        this.ui = new Noter(c, ui);
         this.car = car;
-        folks = new Folks(c, ui, car);
-        around = new Around(c, ui, this, folks);
-        mail = new Mail(c, ui, folks);
+        folks = new Folks(c, this.ui, car);
+        around = new Around(c, this.ui, this, folks);
+        mail = new Mail(c, this.ui, folks);
     }
 
     void run(String heard) {
+        ui.begin("mail", "draft", null, heard);
         if (!car && !locked() && mail.draft(heard)) return;
+        ui.begin("hermes", null, null, heard);
+        Move mine = PhoneRules.parse(heard).tool.equals("learn") ? null : MemoryWords.parse(heard);
+        // in the car "private" is about your texts (CarWords), and there is no page to look at
+        if (mine != null && (!car || "add".equals(mine.str("action")))) {
+            run(mine, heard);
+            return;
+        }
         Move model = HermesWords.model(heard);
         if (model != null) {
             run(model, heard);
@@ -154,13 +172,20 @@ final class Hands {
         if (house != null) {
             Journal.put(c, "asked", "tool", house, "by", "rule", "locked", locked());
             Mistakes.last(heard, house);
+            if (house.equals("lock")) ui.begin("door", null, null, heard);
             if (car) ui.unlock(heard);
-            else if (!Hermes.ready(c)) ui.say(notYet("home"));
+            else if (house.equals("house") && direct(heard)) return;
+            else if (!Hermes.ready(c)) no(house.equals("lock") ? "lock" : House.usable(c) ? "thing" : "home");
             else if (house.equals("lock")) door(heard);
             else hermes(heard);                      // which asks for your PIN first when the phone is locked
             return;
         }
-        if (Hermes.ready(c) && HermesWords.first(heard)) {
+        // by a name you gave it: "turn on the coffee maker". The phone's own things come first
+        if (!car && House.usable(c) && PhoneRules.parse(heard).tool.matches("chat|not_yet") && direct(heard)) {
+            Mistakes.last(heard, "house");
+            return;
+        }
+        if (Models.ready(c) && HermesWords.first(heard)) {
             Journal.put(c, "asked", "tool", "hermes", "by", "rule", "locked", locked());
             Mistakes.last(heard, "hermes");
             hermes(heard);
@@ -182,6 +207,7 @@ final class Hands {
     void run(Move m, String heard) {
         boolean locked = locked();
         Journal.put(c, "asked", "tool", m.tool, "action", m.str("action"), "by", m.by, "locked", locked);
+        ui.begin(m.tool, m.str("action"), m.str("who") != null ? m.str("who") : m.str("from"), heard);
         if (car ? !(Car.yours(c) ? driving(m) : fineWhileLocked(m)) : locked && !fineWhileLocked(m)) {
             ui.unlock(heard);                        // and then she is asked again
             return;
@@ -206,7 +232,12 @@ final class Hands {
                 case "place" -> around.run(m);
                 case "navigate" -> navigate(m.str("where"), m.str("mode"));
                 case "calendar" -> new Day(c, ui).run(m, heard);
-                case "read_messages" -> folks.read(m);
+                case "read_messages" -> {
+                    if (!"seen".equals(m.str("action"))) folks.read(m);
+                    // "mark it as read" is about what she read to you last
+                    else if (Mail.lastRead() > Folks.lastRead() && !PhoneRules.plain(heard).matches(".*\\b(?:text|message)s?\\b.*")) ui.say(notYet("mail_change"));
+                    else folks.seen();
+                }
                 case "text" -> folks.text(m.str("who"), m.str("body"));
                 case "reply" -> {
                     // "reply" is to whatever she read to you last, a text or an email
@@ -217,6 +248,10 @@ final class Hands {
                 case "rundown" -> rundown(m, heard);
                 case "wrong" -> ui.say(Mistakes.keep(c) ? "Sorry about that. I wrote it down on this phone, in my settings." : "I don't remember what I last did, so I can't note it down.");
                 case "look" -> look(m.str("which"));
+                case "style" -> style(m);
+                case "callme" -> callme(m);
+                case "settings" -> ui.open(SettingsActivity.open(c, m.str("page")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here are " + SettingsActivity.name(m.str("page")).replaceFirst("^(?!my )", "the ") + ".");
+                case "kiosk" -> kiosk(Boolean.TRUE.equals(m.args.get("on")), locked, heard);
                 case "wake" -> wake(m.str("mode"), heard);
                 case "contact" -> folks.contact(m.str("who"), m.str("what"));
                 case "learn" -> {
@@ -224,14 +259,17 @@ final class Hands {
                     if (People.find(c, m.str("who")).isEmpty()) chat(heard, locked);
                     else folks.learn(m.str("relation"), m.str("who"), null);
                 }
+                case "private" -> secret(Boolean.TRUE.equals(m.args.get("on")));
+                case "history" -> ui.open(new Intent(c, HistoryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here's what we talked about.");
+                case "memory" -> memory(m);
                 case "model" -> model(m.str("which"));
                 case "not_yet" -> {
                     String what = m.str("what");
-                    if (Hermes.ready(c) && ("web".equals(what) || "weather".equals(what) || "home".equals(what))) {
+                    if ("home".equals(what) ? Hermes.ready(c) : Models.ready(c) && ("web".equals(what) || "weather".equals(what))) {
                         if (car && "home".equals(what)) ui.unlock(heard);
                         else if (locked && !car) ui.unlock(heard);
-                        else hermes(heard);
-                    } else ui.say(notYet(what));
+                        else hermes(heard, "home".equals(what), null);
+                    } else no("home".equals(what) && House.usable(c) ? "thing" : what);
                 }
                 default -> chat(heard, locked);
             }
@@ -241,10 +279,22 @@ final class Hands {
         }
     }
 
+    /** The bedside clock. It shows nothing of yours, so a locked phone may have it too. */
+    private void kiosk(boolean on, boolean locked, String heard) {
+        if (car) ui.say("Not while you're driving. That one is for your nightstand.");
+        else if (!on) {
+            boolean was = KioskActivity.showing();
+            KioskActivity.close();
+            ui.say(was ? "Okay, the clock is gone." : "The clock isn't on.");
+        } else if (Kiosk.chosen(c)) ui.open(Kiosk.intent(c), "Here's your clock.");
+        else if (locked) ui.unlock(heard);
+        else ui.open(Kiosk.intent(c).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "One question first.");
+    }
+
     /** What she does in the car: useful on the road, and nothing that opens the house, your email or your cards. */
     private static boolean driving(Move m) {
         return fineWhileLocked(m) || switch (m.tool) {
-            case "find", "place", "navigate", "read_messages", "text", "reply", "play" -> true;
+            case "find", "place", "navigate", "read_messages", "text", "reply", "play", "memory" -> true;
             default -> false;
         };
     }
@@ -255,7 +305,7 @@ final class Hands {
 
     private static boolean fineWhileLocked(Move m) {
         return switch (m.tool) {
-            case "stop", "time", "battery", "timer", "flashlight", "volume", "media", "call", "chat", "not_yet", "wrong", "look" -> true;
+            case "stop", "time", "battery", "timer", "flashlight", "volume", "media", "call", "chat", "not_yet", "wrong", "look", "kiosk" -> true;
             // anyone may make her stop listening; starting is for you
             case "wake" -> WakeService.OFF.equals(m.str("mode"));
             // the list of alarms opens the clock, which the lock screen would hide anyway
@@ -264,25 +314,117 @@ final class Hands {
         };
     }
 
+    /** She can't, and says so; when something you could connect would help, there is a button for it. */
+    private void no(String what) {
+        String line = notYet(what);
+        Intent go = car || what == null ? null : switch (what) {
+            case "home" -> House.ready(c) || !Hermes.ready(c) ? HouseActivity.page(c, null) : null;
+            case "weather", "web" -> StartActivity.page(c, StartActivity.BRAIN);
+            default -> null;
+        };
+        if (go == null) ui.say(line);
+        else ui.ask(line, List.of(new Choice(what.equals("home") ? "Connect Home Assistant" : "Choose my brain", () -> ui.open(go, null), true)));
+    }
+
     private static String notYet(String what) {
         return switch (what == null ? "" : what) {
             case "email" -> "I didn't get that. I can check your email, read one, or write one.";
             case "mail_change" -> "I can read and write email, but I can't delete, move or forward it. That one's for you, in Gmail.";
+            case "text_change" -> "Only your messages app can change or delete texts. I can read them, or stop counting them as new: say, mark my texts as read.";
             case "messages" -> "I can read your texts, or send one if you say text, and a name.";
-            case "home" -> "I can't reach the house until you connect me to Hermes, in the Nyx app.";
-            case "weather", "web" -> "I can't look things up until you connect me to Hermes, in the Nyx app.";
+            case "home" -> "I can't reach the house until you connect me to it. That's in the Nyx app: Settings, Setup and connections.";
+            case "thing" -> "I can't do that one by myself. I can switch, dim or check the things you chose for me, one request at a time.";
+            case "lock" -> "Locks go through Hermes, and that isn't connected.";
+            case "weather", "web" -> "I can't look things up until you connect me to Hermes, or give me a key for Claude, ChatGPT or Gemini, in the Nyx app.";
             default -> "I can't do that one yet.";
         };
+    }
+
+    /** What the small model on the phone answered. */
+    void chatted(String heard, String line) {
+        ui.begin("chat", null, null, heard);
+        ui.say(line);
+    }
+
+    /** From here on nothing is kept; the end of it is a tap in the app, or your word. */
+    private void secret(boolean on) {
+        if (on == History.hidden()) {
+            ui.say(on ? "This is already a private chat." : "This isn't a private chat.");
+            return;
+        }
+        History.hide(c, on);
+        ui.say(on ? "Private chat is on. I won't keep any of it. Say “end private chat” when you're done." : History.owed(c) > 0 ? "Private chat is over. Your phone kept nothing, and I'm asking Hermes to delete its copy." : "Private chat is over, and nothing was kept.");
+    }
+
+    /** Your notes: only what you ask her to keep, and only while the phone is unlocked. */
+    private void memory(Move m) {
+        String what = m.str("what");
+        List<String> all = Memory.notes(c);
+        switch (m.str("action")) {
+            case "add" -> {
+                if (!Memory.learns(c)) ui.say("Saving new notes is off, in my settings, under What I remember.");
+                else if (Keep.secret(what)) ui.say("That has a code, a number or an address in it, and I don't keep those. A password app or your contacts is the safer place.");
+                else if (Memory.add(c, what)) ui.say("Okay, I'll remember that: " + what + ".");
+                else ui.say("I couldn't keep that one. Have a look at What I remember, in my settings.");
+            }
+            case "forget" -> {
+                List<String> fit = MemoryWords.fit(what, all);
+                if (fit.isEmpty()) ui.say("I have no note about that.");
+                else {
+                    List<Choice> which = new java.util.ArrayList<>();
+                    for (String s : fit) which.add(new Choice(s, () -> {
+                        Memory.change(c, s, null);
+                        Hermes.forget();
+                        ui.say("Okay, forgotten.");
+                    }));
+                    ui.ask(fit.size() == 1 ? "Forget this one?" : "Which one should I forget?", which);
+                }
+            }
+            case "recall" -> {
+                List<String> fit = MemoryWords.fit(what, all);
+                if (!fit.isEmpty()) ui.say("You asked me to remember: " + String.join(". ", fit) + ".");
+                else ui.say("I have no note about that.");
+            }
+            default -> ui.open(OptionsActivity.page(c, OptionsActivity.MEMORY), all.isEmpty() ? "No notes yet. Say “remember that”, and what." : "Here's what I remember.");
+        }
     }
 
     private void look(String which) {
         String now = Face.look(c), next = which != null ? which : now.equals(Face.GOTH) ? Face.NYX : Face.GOTH;
         if (next.equals(now)) {
-            ui.say("I'm already wearing it. Good taste, though.");
+            ui.say(Style.wearing(Manner.now(c)));
             return;
         }
         Face.look(c, next);
-        ui.say(next.equals(Face.GOTH) ? "Black velvet and lace. What do you think?" : "Back to pink, white and blue. Miss me?");
+        ui.say(Style.look(Manner.now(c), next.equals(Face.GOTH)));
+    }
+
+    /** "Be sweet today" goes until midnight, "always be sweet" is the setting. */
+    private void style(Move m) {
+        String set = m.str("set");
+        if (set == null) Manner.today(c, null);
+        else if (Boolean.TRUE.equals(m.args.get("always"))) Manner.always(c, set);
+        else Manner.today(c, set.equals(Manner.always(c)) ? null : set);
+        Hermes.forget();                    // or she would go on in the tone of what she said before
+        boolean flirty = Manner.now(c).flirty(), today = Manner.today(c) != null;
+        ui.say(set == null ? flirty ? "Back to my usual self. Missed the teasing?" : "Back to my usual self." : (flirty ? "Mm, I can do that." : "Of course. Sweet it is") + (today ? flirty ? " Until midnight, that is." : ", until midnight." : flirty ? "" : "."));
+    }
+
+    private void callme(Move m) {
+        String name = m.str("name"), drop = m.str("drop");
+        if (name != null) {
+            Manner.write(c, "name", name, Style.NAME);
+            ui.say("Okay, " + Manner.now(c).name() + " it is.");
+        } else if (drop.equals("*")) {
+            for (String s : Style.PETS) Manner.pet(c, s, false);
+            ui.say("Okay, no more pet names.");
+        } else {
+            if (drop.equalsIgnoreCase(Manner.now(c).name())) Manner.write(c, "name", null, Style.NAME);
+            Manner.pet(c, drop, false);
+            Manner.no(c, drop);
+            ui.say("Okay, I won't call you that again.");
+        }
+        Hermes.forget();
     }
 
     /** "Listen for your name". Only while the battery allows it: that is the deal until its cost is measured. */
@@ -325,6 +467,50 @@ final class Hands {
         }
     }
 
+    // ------------------------------------------------------------------ the house, straight from the phone
+
+    /** True when this was for one of the things you chose, and she sees to it. Only ever from your own words, by rule: no model, and nothing Hermes wrote. */
+    private boolean direct(String heard) {
+        if (!House.usable(c)) return false;
+        HouseWords.Plan p = HouseWords.plan(heard, House.things(c));
+        if (p == null) return false;
+        Journal.put(c, "asked", "tool", "house direct", "by", "rule", "locked", locked());
+        ui.begin("house", null, null, heard);
+        if (locked()) ui.unlock(heard);
+        else if (!House.may(c)) ui.say("Give the phone a PIN or a fingerprint first. Without one I'd do this for anybody.");
+        else if (p.rooms().isEmpty()) house(p, heard);
+        else {
+            List<Choice> which = new java.util.ArrayList<>();
+            if (p.rooms().size() <= 5) for (String r : p.rooms()) which.add(new Choice(r, () -> house(p.in(r), null)));
+            which.add(new Choice("All of them", () -> house(p.in(null), null)));
+            ui.offer("Which room?", "Which room?", null, which, said -> {
+                String s = PhoneRules.plain(said);
+                for (String r : p.rooms()) if (s.contains(r.toLowerCase(Locale.US))) {
+                    house(p.in(r), null);
+                    return;
+                }
+                if (s.matches("(?:all|both|every)\\b.*")) house(p.in(null), null);
+                else if (s.matches("(?:no|nope|never ?mind|cancel|none)\\b.*")) ui.quiet();
+                else run(said);
+            });
+        }
+        return true;
+    }
+
+    /** `heard`: what Hermes may try instead when Home Assistant wasn't reached, or null. */
+    private void house(HouseWords.Plan p, String heard) {
+        hangUp();
+        int ticket = ui.wait(p.looks() ? "Having a look…" : "One moment…");
+        House.run(c, p, s -> {
+            if (ui.waiting(ticket)) ui.say(s);
+        }, bad -> {
+            if (!ui.waiting(ticket)) return;
+            // nothing was sent, so nothing happens twice
+            if (!bad.sent && heard != null && Hermes.ready(c) && !bad.why.equals("locked")) hermes(heard, true, null);
+            else ui.say(House.why(bad));
+        });
+    }
+
     // ------------------------------------------------------------------ Hermes
 
     private Hermes.Call call;
@@ -332,11 +518,11 @@ final class Hands {
     /** Talk, or a question no rule knows. Locked, only the phone's own model answers: nothing goes out without you. */
     private void chat(String heard, boolean locked) {
         if (car) locked = !Car.yours(c);
-        if (!Hermes.ready(c)) ui.think(heard, false);
+        if (!Models.ready(c)) ui.think(heard, false);
         else if (locked) {
             if (HermesWords.direct(heard)) ui.unlock(heard);
             else ui.think(heard, false);
-        } else if (HermesWords.direct(heard) || Hermes.talking()) hermes(heard);
+        } else if (HermesWords.direct(heard) || Hermes.talking() || Style.grave(heard)) hermes(heard);
         else ui.think(heard, true);
     }
 
@@ -358,7 +544,7 @@ final class Hands {
             return;
         }
         if (!what.equals("state")) {
-            if (!Door.there()) ui.say("Set that up first: open the Nyx app and tap Front door with your fingerprint.");
+            if (!Door.there()) ui.say("Set that up first, in the Nyx app: Settings, Setup and connections, Front door.");
             else ui.open(DoorActivity.intent(c, what), null);
             return;
         }
@@ -370,13 +556,34 @@ final class Hands {
     }
 
     void hermes(String heard) {
+        hermes(heard, HermesWords.house(heard) != null, null);
+    }
+
+    /** `house`: something only Hermes can reach. `other`: this model, just this once, because you tapped it; else the one you picked. */
+    private void hermes(String heard, boolean house, Models.Model other) {
         if (car ? !Car.yours(c) : locked()) {
             ui.unlock(heard);
             return;
         }
+        if (house && !Hermes.ready(c)) {
+            no(House.usable(c) ? "thing" : "home");
+            return;
+        }
+        Models.Model m = other != null ? other : house ? Models.hermes(c) : Models.now(c);
+        if (m.where().equals("cloud") && Models.over(c)) {
+            Models.Model home = Models.home(c);
+            if (home != null) m = home;
+            else if (!house && Mind.get(c).there()) {
+                ui.think(heard, false);
+                return;
+            } else {
+                ui.say("This month's $" + Models.limit(c) + " for cloud models is used up. You can raise it in my settings, under Model.");
+                return;
+            }
+        }
         hangUp();
         int ticket = ui.wait(pick("Let me think…", "Thinking…", "Mm, one moment…"));
-        call = Hermes.ask(c, heard, car, new Hermes.Listener() {
+        call = Hermes.ask(c, heard, car, m, new Hermes.Listener() {
             @Override
             public void doing(String tool) {
                 if (ui.waiting(ticket)) ui.working(switch (tool) {
@@ -393,12 +600,24 @@ final class Hands {
                 call = null;
                 if (!ui.waiting(ticket)) return;
                 if (a.error() != null) {
-                    ui.say(switch (a.error()) {
-                        case "key" -> "Hermes wouldn't let me in. The connection needs a look in the Nyx app.";
+                    String who = a.model().own() == null ? null : CloudWords.name(a.model().own()), line = who != null ? switch (a.error()) {
+                        case "key" -> who + " didn't take your key. Have a look in the Nyx app: Settings, Setup and connections.";
+                        case "money" -> "Your " + CloudWords.company(a.model().own()) + " account has nothing left to spend, so " + who + " won't answer.";
+                        case "busy" -> who + " is too busy right now. Try again in a minute.";
+                        case "slow" -> a.model().name() + " is taking too long. Ask me again, or pick a faster model.";
+                        case "offline" -> "I can't reach " + who + " right now. Everything on the phone still works.";
+                        case "refused" -> who + " didn't want to answer that one.";
+                        default -> a.model().name() + " didn't give me an answer. Try again, or pick another model.";
+                    } : switch (a.error()) {
+                        case "address" -> "Hermes isn't at the address I have. Have a look in the Nyx app: Settings, Setup and connections.";
+                        case "key" -> "Hermes wouldn't let me in. Have a look in the Nyx app: Settings, Setup and connections.";
                         case "slow" -> a.model().name() + " is taking too long. Ask me again, or pick a faster model.";
                         case "offline" -> "I can't reach Hermes right now, so that one has to wait. Everything on the phone still works.";
                         default -> a.model().name() + " didn't give me an answer. Try again, or pick another model.";
-                    });
+                    };
+                    Models.Model next = house || car ? null : instead(a.model());
+                    if (next == null) ui.say(line);
+                    else ui.ask(line, List.of(new Choice("Ask " + next.name() + " " + next.place(), () -> hermes(heard, false, next))));
                     return;
                 }
                 answered(a);
@@ -406,12 +625,23 @@ final class Hands {
         });
     }
 
+    /** Another way to ask when one is down: only ever offered, for it may lead from your house to the cloud. */
+    private Models.Model instead(Models.Model failed) {
+        if (failed.own() != null && Models.home(c) != null) return Models.home(c);
+        if (Models.over(c)) return null;
+        for (Models.Model m : Models.all(c)) if (m.first() && m.own() != null && !m.provider().equals(failed.provider())) return m;
+        return null;
+    }
+
     private void answered(Hermes.Answer a) {
-        String text = a.reply().text(), credit = a.model().name() + (a.model().home() ? " · on WiseOwl" : " · in the cloud");
+        String text = a.reply().text(), credit = a.model().name() + " · " + a.model().place();
         Move next = HermesWords.handed(a.reply().action());
         if (text.isEmpty()) text = "Shall I?";
-        if (next == null && !text.endsWith("?")) {
-            ui.tell(text, credit);
+        ui.from(a);
+        ui.sources(a.sources(), a.suggestions());
+        if (next == null && !CloudWords.spoken(text).endsWith("?")) {
+            String more = a.model().where().equals("cloud") ? Models.remark(c) : null;
+            ui.tell(more == null ? text : text + "\n\n" + more, credit);
             return;
         }
         // whatever Hermes hands over happens only from your tap or your yes, and a text still gets its own card
@@ -430,8 +660,13 @@ final class Hands {
     }
 
     private void model(String which) {
-        if (!Hermes.ready(c)) {
-            ui.say("Connect me to Hermes in the Nyx app first, then you can pick.");
+        if ("spend".equals(which)) {
+            int l = Models.limit(c);
+            ui.say(Models.spent(c) == 0 ? "Nothing on cloud models this month." : "About " + Prices.dollars(Models.spent(c)) + " on cloud models this month" + (l > 0 ? ", of the $" + l + " you allow." : "."));
+            return;
+        }
+        if (!Hermes.ready(c) && Models.all(c).isEmpty()) {
+            ui.say("Connect me to Hermes in the Nyx app first, or give me a key for Claude, ChatGPT or Gemini. Then you can pick.");
             return;
         }
         Models.Model m = which == null ? null : Models.called(c, which);
@@ -440,7 +675,7 @@ final class Hands {
             return;
         }
         List<Choice> list = new ArrayList<>();
-        for (Models.Model x : Models.all(c)) if (x.first()) list.add(new Choice(x.name() + (x.home() ? " · on WiseOwl" : " · in the cloud"), () -> pick(x)));
+        for (Models.Model x : Models.all(c)) if (x.first() && list.size() < 6) list.add(new Choice(x.name() + " · " + x.place(), () -> pick(x)));
         list.add(new Choice("All models", () -> ui.open(new Intent(c, ModelsActivity.class), null)));
         ui.ask(which == null ? "I'm thinking with " + Models.now(c).name() + "." : "I don't have that one. Pick one of these?", list);
     }
@@ -448,7 +683,8 @@ final class Hands {
     private void pick(Models.Model m) {
         Models.pick(c, m);
         Hermes.forget();
-        ui.say("Okay, " + m.name() + (m.home() ? ", at home on WiseOwl." : ", in the cloud.") + (m.note() != null ? " Careful: " + m.note() + "." : ""));
+        ui.say("Okay, " + m.name() + (m.home() ? ", on your home computer." : ", " + m.place() + ".") + (m.note() != null ? " Careful: " + m.note() + "." : "")
+                + (m.where().equals("cloud") && Models.over(c) ? " But this month's $" + Models.limit(c) + " is used up, so " + (Models.home(c) != null ? Models.home(c).name() + " at home" : "the phone's own small model") + " answers until you raise it." : ""));
     }
 
     private static String pick(String... lines) {
@@ -457,8 +693,12 @@ final class Hands {
 
     // ------------------------------------------------------------------ the time, the battery
 
-    private static String time(boolean date) {
-        if (!date) return pick("It's %s.", "It's %s, sweetie.", "Right now? %s.").formatted(Say.clock(LocalTime.now()));
+    private String time(boolean date) {
+        if (!date) {
+            // a pet name only if you like them, and only one you chose
+            Style.Choice how = Manner.now(c);
+            return (how.flirty() && !how.pets().isEmpty() ? pick("It's %s.", "It's %s, " + pick(how.pets().toArray(String[]::new)) + ".", "Right now? %s.", "It's %s.") : pick("It's %s.", "It's %s right now.")).formatted(Say.clock(LocalTime.now()));
+        }
         return "It's " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)) + ".";
     }
 
@@ -483,7 +723,10 @@ final class Hands {
                 Intent i = new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, secs).putExtra(AlarmClock.EXTRA_SKIP_UI, true);
                 if (label != null) i.putExtra(AlarmClock.EXTRA_MESSAGE, label);
                 String len = Say.length(secs);
-                if (clock(i)) ui.say(label != null ? "Okay, " + len + " for " + label + "." : pick("Okay, %s on the clock.", "Timer set for %s.", "%s, starting now.").formatted(len));
+                if (clock(i)) {
+                    Today.timer(c, secs, label);
+                    ui.say(label != null ? "Okay, " + len + " for " + label + "." : pick("Okay, %s on the clock.", "Timer set for %s.", "%s, starting now.").formatted(len));
+                }
             }
             case "need_time" -> ui.listenFor("For how long?", a -> run("set a timer for " + a));
             // Android has no request for changing a timer that is running
@@ -497,7 +740,7 @@ final class Hands {
             case "set" -> setAlarm(m);
             case "need_time" -> ui.listenFor("What time?", a -> run("set an alarm for " + a));
             case "snooze" -> {
-                if (clock(new Intent(AlarmClock.ACTION_SNOOZE_ALARM))) ui.say("Snoozing. Five more minutes of you, then.");
+                if (clock(new Intent(AlarmClock.ACTION_SNOOZE_ALARM))) ui.say(Style.snooze(Manner.now(c)));
             }
             case "list" -> {
                 AlarmManager.AlarmClockInfo next = c.getSystemService(AlarmManager.class).getNextAlarmClock();
@@ -594,6 +837,12 @@ final class Hands {
     }
 
     private void volume(Move m) {
+        Cast.Room r = Cast.room;
+        if (r != null) {                                                         // the phone is muted: you mean what you hear
+            Cast.loud(c, m.args.get("level") instanceof Integer level ? level : Cast.level + (Integer) m.args.get("by"));
+            ui.say(Cast.level == 0 ? "Muted in " + r.name() + "." : "The cast to " + r.name() + " is at " + Cast.level + " percent.");
+            return;
+        }
         AudioManager am = c.getSystemService(AudioManager.class);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), now = am.getStreamVolume(AudioManager.STREAM_MUSIC), to;
         if (m.args.get("level") instanceof Integer level) to = Math.round(max * level / 100f);
@@ -684,7 +933,7 @@ final class Hands {
             ui.open(found.get(0).open(), "Opening " + found.get(0).name() + ".");
         } else if (found.isEmpty()) {
             if (Boolean.TRUE.equals(m.args.get("maybe_place"))) navigate(said, null);
-            else if (heard != null && m.by.equals("rule")) ui.think(heard, Hermes.ready(c));      // "start counting" isn't an app
+            else if (heard != null && m.by.equals("rule")) ui.think(heard, Models.ready(c));      // "start counting" isn't an app
             else ui.say("I can't find an app called " + said + ".");
         } else {
             List<Choice> list = new ArrayList<>();

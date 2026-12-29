@@ -215,6 +215,33 @@ final class Folks {
         });
     }
 
+    /** "mark my texts as read": she stops counting them as new. */
+    void seen() {
+        look(true, null, true, 40, all -> {
+            if (all.isEmpty()) {
+                ui.say("Nothing is new here already.");
+                return;
+            }
+            long before = Messages.seen(c);
+            Messages.seen(c, all.get(0).at());
+            String n = all.size() == 1 ? "that text" : all.size() == 40 ? "those texts" : "those " + all.size() + " texts";
+            String line = "Okay, I won't count " + n + " as new anymore. Your messages app may still show " + (all.size() == 1 ? "it" : "them") + " as unread, because only it can change that.";
+            if (car) {
+                ui.say("Okay, I won't count " + n + " as new anymore.");
+                return;
+            }
+            List<Hands.Choice> list = new ArrayList<>();
+            String app = android.provider.Telephony.Sms.getDefaultSmsPackage(c);
+            android.content.Intent open = app == null ? null : c.getPackageManager().getLaunchIntentForPackage(app);
+            if (open != null) list.add(new Hands.Choice("Open messages app", () -> ui.open(open, "Opening your messages.")));
+            list.add(new Hands.Choice("Undo", () -> {
+                Messages.seen(c, before);
+                ui.say("Okay, they count as new again.");
+            }));
+            ui.after(line, list);
+        });
+    }
+
     private void unread(List<Messages.Msg> all) {
         if (all.isEmpty()) {
             ui.say("Nothing new.");

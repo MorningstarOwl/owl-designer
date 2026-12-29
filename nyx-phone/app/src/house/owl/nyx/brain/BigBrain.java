@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities;
 import android.os.SystemClock;
 import android.util.Log;
 
+import house.owl.nyx.Site;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -14,9 +16,6 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -32,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Her big brain (plan.md §3 tier 3; docs/remote-brain.md R2–R4): the `nyx-bedroom` Hermes profile on WiseOwl
  * (DeepSeek, Home Assistant, the web), streamed back into her voice.
  *
- * One route, the home network: http://192.168.1.212:8642/p/nyx-bedroom/v1/… with the profile's key. She never leaves
+ * One route, the home network (Site.hermes has the address and the profile's key). She never leaves
  * the bedroom, so the tunnel (nyx.schumannmedia.net) isn't hers any more: it belongs to the carried phone's Nyx,
  * profile `nyx-phone`. If it fails she says plainly that she can't reach her big brain. She never makes up an answer.
  *
@@ -45,7 +44,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class BigBrain {
     static final String TAG = "NyxBigBrain";
-    static final String LAN = "http://192.168.1.212:8642/p/nyx-bedroom/v1/chat/completions";
     static final int CONNECT_MS = 3000;
     /** Hermes may look things up before it writes (web, HA): it gets this long for its first word. */
     static final long FIRST_TOKEN_MS = 20_000, TOTAL_MS = 60_000;
@@ -66,6 +64,16 @@ public final class BigBrain {
 
     private BigBrain(Context c) {
         ctx = c.getApplicationContext();
+        read();
+    }
+
+    private long stamp;
+
+    /** brain.json, again when it changes. */
+    private synchronized void read() {
+        long at = new File(ctx.getFilesDir(), "brain.json").lastModified();
+        if (at == stamp) return;
+        stamp = at;
         try {
             File f = new File(ctx.getFilesDir(), "brain.json");
             if (f.isFile()) {
@@ -86,6 +94,7 @@ public final class BigBrain {
 
     public static synchronized BigBrain get(Context c) {
         if (instance == null) instance = new BigBrain(c);
+        else instance.read();
         return instance;
     }
 
@@ -125,7 +134,7 @@ public final class BigBrain {
     }
 
     public boolean configured() {
-        return new File(ctx.getFilesDir(), "secrets/hermes.key").isFile();
+        return Site.hermes(ctx);
     }
 
     /**
@@ -161,39 +170,31 @@ public final class BigBrain {
     }
 
     private void stream(String route, String content, Listener l, AtomicBoolean cancel, Result r, long t0) {
-        HttpURLConnection c = null;
+        java.util.concurrent.atomic.AtomicReference<Site.Talk> open = new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable cut = () -> {
+            Site.Talk t = open.get();
+            if (t != null) t.close();
+        };
         ScheduledFuture<?> dog = null, hangUp = null;
         try {
-            String key = new String(Files.readAllBytes(new File(ctx.getFilesDir(), "secrets/hermes.key").toPath()),
-                    StandardCharsets.UTF_8).trim();
-            JSONObject body = new JSONObject().put("model", "nyx-bedroom").put("stream", true)
+            JSONObject body = new JSONObject().put("model", Site.agent(ctx)).put("stream", true)
                     .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", content)));
-            c = (HttpURLConnection) new URL(LAN).openConnection();
-            c.setRequestMethod("POST");
-            c.setDoOutput(true);
-            c.setConnectTimeout(CONNECT_MS);
-            c.setReadTimeout((int) FIRST_TOKEN_MS + 5000);       // keepalives come every 10 s once it streams
-            c.setRequestProperty("Content-Type", "application/json");
-            c.setRequestProperty("Accept", "text/event-stream");
-            c.setRequestProperty("Authorization", "Bearer " + key);
+            String had;
             synchronized (this) {
-                if (session != null && System.currentTimeMillis() - sessionAt < SESSION_IDLE_MS)
-                    c.setRequestProperty("X-Hermes-Session-Id", session);
+                had = session != null && System.currentTimeMillis() - sessionAt < SESSION_IDLE_MS ? session : null;
             }
-            final HttpURLConnection conn = c;
             AtomicBoolean gotFirst = new AtomicBoolean();
             dog = watchdog.schedule(() -> {
-                if (!gotFirst.get()) conn.disconnect();           // no first word in time: give up this route
+                if (!gotFirst.get()) cut.run();           // no first word in time: give up this route
             }, FIRST_TOKEN_MS, TimeUnit.MILLISECONDS);
-            ScheduledFuture<?> cap = watchdog.schedule(conn::disconnect, TOTAL_MS, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> cap = watchdog.schedule(cut, TOTAL_MS, TimeUnit.MILLISECONDS);
             // a barge-in cancels at once, even while Hermes is still looking something up (no line to read yet)
             if (cancel != null) hangUp = watchdog.scheduleWithFixedDelay(() -> {
-                if (cancel.get()) conn.disconnect();
+                if (cancel.get()) cut.run();
             }, 100, 100, TimeUnit.MILLISECONDS);
-            try (OutputStream o = c.getOutputStream()) {
-                o.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            int code = c.getResponseCode();
+            // keepalives come every 10 s once it streams
+            Site.Talk c = Site.hermes(ctx, body.toString(), had, CONNECT_MS, (int) FIRST_TOKEN_MS + 5000, open::set);
+            int code = c.code();
             r.connectMs = SystemClock.elapsedRealtime() - t0;
             if (code != 200) {
                 // 401: the key; 404: no such profile
@@ -201,7 +202,7 @@ public final class BigBrain {
                 cap.cancel(false);
                 return;
             }
-            String sid = c.getHeaderField("X-Hermes-Session-Id");
+            String sid = c.header("X-Hermes-Session-Id");
             if (sid != null && !sid.isEmpty()) {
                 r.session = sid;
                 synchronized (this) {
@@ -210,7 +211,7 @@ public final class BigBrain {
                 }
             }
             StringBuilder text = new StringBuilder();
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(c.in(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = in.readLine()) != null) {
                     if (cancel != null && cancel.get()) break;
@@ -243,7 +244,7 @@ public final class BigBrain {
         } finally {
             if (dog != null) dog.cancel(false);
             if (hangUp != null) hangUp.cancel(false);
-            if (c != null) c.disconnect();
+            cut.run();
         }
     }
 
@@ -266,7 +267,7 @@ public final class BigBrain {
                     .put("why", why == null ? "" : why)
                     .put("context", context == null ? "" : context)
                     .put("sent_chars", r.sentChars)
-                    .put("to", r.route.equals("lan") ? "Hermes nyx-bedroom on the LAN (192.168.1.212)" : "nobody")
+                    .put("to", r.route.equals("lan") ? "Hermes " + Site.agent(ctx) + " at home" : "nobody")
                     .put("route", r.route)
                     .put("tried", new JSONArray(r.tried))
                     .put("session", r.session == null ? JSONObject.NULL : r.session)

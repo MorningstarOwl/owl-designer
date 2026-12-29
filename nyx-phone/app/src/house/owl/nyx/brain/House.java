@@ -8,9 +8,6 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -40,20 +37,26 @@ public final class House {
     static final String TAG = "NyxHouse";
     private static final int TIMEOUT_MS = 4000;
     private final Context ctx;
-    private String url = "", token = "", weatherEntity = "weather.openweathermap", room = "";
+    private String weatherEntity = "weather.openweathermap", room = "";
     private final Map<String, String> aliases = new LinkedHashMap<>();
     private List<String[]> areas;            // {id, name}
     private long areasAt;
 
+    /** brain.json has changed since: her room, say. */
+    boolean stale() {
+        return new File(ctx.getFilesDir(), "brain.json").lastModified() != stamp;
+    }
+
+    private final long stamp;
+
     public House(Context c) {
         ctx = c.getApplicationContext();
+        stamp = new File(ctx.getFilesDir(), "brain.json").lastModified();
         try {
             JSONObject j = new JSONObject(read(new File(ctx.getFilesDir(), "ha.json")));
-            url = j.optString("url", "").replaceAll("/+$", "");
-            token = j.optString("token", "");
             weatherEntity = j.optString("weather", weatherEntity);
         } catch (Exception e) {
-            Log.w(TAG, "no files/ha.json: the house is out of reach");
+            if (!house.owl.nyx.Site.house(ctx)) Log.w(TAG, "the house is out of reach");
         }
         aliases.put("bedroom", "master bedroom");
         aliases.put("main bedroom", "master bedroom");
@@ -77,7 +80,7 @@ public final class House {
     }
 
     public boolean configured() {
-        return !url.isEmpty() && !token.isEmpty();
+        return house.owl.nyx.Site.house(ctx);
     }
 
     /** What HA did or said. ok=false with reason "unreachable" when the LAN or HA is down. */
@@ -92,26 +95,7 @@ public final class House {
     // ------------------------------------------------------------------ talking to HA
 
     private String call(String method, String path, String body) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url + path).openConnection();
-        c.setRequestMethod(method);
-        c.setConnectTimeout(TIMEOUT_MS);
-        c.setReadTimeout(TIMEOUT_MS * 2);
-        c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("Content-Type", "application/json");
-        if (body != null) {
-            c.setDoOutput(true);
-            try (OutputStream o = c.getOutputStream()) {
-                o.write(body.getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        int code = c.getResponseCode();
-        try (InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream()) {
-            String s = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            if (code >= 400) throw new java.io.IOException("HA answered " + code);
-            return s;
-        } finally {
-            c.disconnect();
-        }
+        return house.owl.nyx.Site.house(ctx, method, path, body, TIMEOUT_MS);
     }
 
     /** "In here" → the phone's room; "bedroom" → "master bedroom" (whole words, once each). */

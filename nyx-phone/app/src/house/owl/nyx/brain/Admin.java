@@ -109,7 +109,7 @@ public final class Admin {
                 return "{\"big_primary\":" + bb.primary + "}";
             }
             case "timers":
-                // tests: pace SNOOZE_S RING_S VOLUME (0 0 -1 = as usual), alarm HH:MM DAYS (AlarmTimes' bits), remove ID
+                // tests: pace SNOOZE_S RING_S VOLUME (0 0 -1 = as usual), in SECONDS, alarm HH:MM DAYS (AlarmTimes' bits), remove ID
                 if (arg.equals("hush")) Timers.get(ctx).hush();
                 else if (arg.equals("snooze")) Timers.get(ctx).snooze();
                 else if (arg.equals("quiet")) Timers.get(ctx).quiet();
@@ -120,6 +120,8 @@ public final class Admin {
                     String[] p = arg.split("\\s+");
                     java.time.LocalTime at = java.time.LocalTime.parse(p[1]);
                     Timers.get(ctx).setAlarm(0, at.getHour() * 60 + at.getMinute(), Integer.parseInt(p[2]));
+                } else if (arg.startsWith("in ")) {          // an alarm that many seconds from now
+                    Timers.get(ctx).add("alarm", System.currentTimeMillis() + Integer.parseInt(arg.substring(3).trim()) * 1000L, 0, "");
                 } else if (arg.startsWith("remove ")) Timers.get(ctx).remove(Integer.parseInt(arg.substring(7).trim()));
                 return "{\"timers\":" + Timers.get(ctx).json() + "}";
             case "lines":

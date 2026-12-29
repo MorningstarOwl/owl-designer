@@ -35,6 +35,15 @@ def fake(system, user, most=0, wait=0):
     seen.append((system, user))
     if "exactly one line" in system: return "Here you go\n" + "\n".join(f"{k} | {'YES' if k % 2 else 'no'} | Line {k}" for k in range(1, user.count("EMAIL ") + 1) if not (k == 3 and len(seen) == 1))
     return "**Subject:** Lunch\n\nHi Sam,\n\nI'm late.\n\nGrace" if "Subject:" in system else "Dana wants the lease signed."
+real = p._model
+class Empty:
+    def __init__(s, *a, **k): pass
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
+    def read(s, *a): return b'{"message": {"content": "", "thinking": "Subject: Lunch"}}'
+keep, p.urllib.request.urlopen = p.urllib.request.urlopen, Empty
+is_("an empty answer is a failure", job({"do": "draft", "say": "late", "me": "Grace", "to": "Sam"})[0] == {"error": "model"})
+p.urllib.request.urlopen = keep
 p._model = fake
 is_("others pass", p.on_message(user_message="what's the weather") is None and p.on_message(user_message="tell me about [[mail start x]]") is None)
 r, i = job({"do": "sum", "mails": M}); is_("a skipped one is asked again", [x["n"] for x in r["lines"]] == list(range(1, 8)))

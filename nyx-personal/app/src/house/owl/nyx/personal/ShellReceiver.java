@@ -44,6 +44,7 @@ public final class ShellReceiver extends BroadcastReceiver {
         }
         if (i.hasExtra("pretend")) Places.pretend(i.getStringExtra("pretend"));           // does nothing on a real phone
         if (i.hasExtra("hermes")) Hermes.pretend(i.getStringExtra("hermes"));               // nor this
+        if (i.hasExtra("cloud")) Cloud.pretend(i.getStringExtra("cloud"));                  // nor this
         if (i.hasExtra("gmail")) Gmail.pretend(i.getStringExtra("gmail"));                  // nor this
         if (i.hasExtra("offer")) Rundown.offer(c);                                          // the rundown's notification, now
         if (i.hasExtra("wake")) {                                                           // a recording from files/hear, as if the microphone heard it: she does what it says
@@ -70,6 +71,16 @@ public final class ShellReceiver extends BroadcastReceiver {
             setResultData(Mistakes.all(c).toString());
             return;
         }
+        if (i.hasExtra("stay")) {                                                           // the kiosk of a phone that stays in one place (Stay.shell)
+            setResultData(Stay.shell(c, i.getStringExtra("stay")));
+            return;
+        }
+        if (i.hasExtra("kiosk")) {                                                          // the bedside clock: "state", or in the emulator a made-up room in lux ("0", "50", "real")
+            String s = i.getStringExtra("kiosk");
+            if (!s.equals("state")) KioskActivity.pretend(s.equals("real") ? null : Float.valueOf(s));
+            setResultData(KioskActivity.state());
+            return;
+        }
         if (i.hasExtra("door")) {
             // the public half of the door key, for the computer on the cable; it opens nothing by itself
             String k = Door.key();
@@ -82,6 +93,11 @@ public final class ShellReceiver extends BroadcastReceiver {
             if (s.equals("stop")) Cast.stop(c);
             else if (!s.equals("state")) Cast.pretend(s);
             setResultData(Cast.state() + (Keys.has(c, "cast") ? "" : ", no key"));
+            return;
+        }
+        if (i.hasExtra("files")) {                                                          // a made-up site for her files, in the emulator only
+            Fetch.pretend(i.getStringExtra("files"));
+            setResultData("voice " + Fetch.state(c, Fetch.VOICE) + ", mind " + Fetch.state(c, Fetch.MIND));
             return;
         }
         if (i.hasExtra("car")) Car.pretend(c, i.getStringExtra("car").equals("on"));        // does nothing on a real phone
@@ -108,7 +124,9 @@ public final class ShellReceiver extends BroadcastReceiver {
             }
             PendingResult r = goAsync();
             // "route": only phone or Hermes, without making up small talk
+            Manner.test = i.getStringExtra("style");
             Mind.get(c).ask(judge, false, i.hasExtra("route"), a -> {
+                Manner.test = null;
                 r.setResultData("model " + (a.move() != null ? shown(a.move()) : a.text() != null ? "chat {" + a.text() + "}" : a.error() == null ? "chat" : a.error()));
                 r.finish();
             });

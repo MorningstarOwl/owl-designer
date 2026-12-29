@@ -25,7 +25,7 @@ public final class TalkActivity extends Activity {
         else if (tries++ < 15) {
             main.postDelayed(this::go, 100);
             return;
-        } else startActivity(new Intent(this, SetupActivity.class));          // she isn't this phone's assistant
+        } else startActivity(new Intent(this, ConnectActivity.class));          // she isn't this phone's assistant
         finish();
     }
 

@@ -8,6 +8,11 @@ public final class Picked {
     }
 
     /** The numbers come from what was said, not from the model: it is bad at them ("nine minutes" became 9 seconds). */
+    private static final java.util.regex.Pattern SOUND = java.util.regex.Pattern.compile("\\b(?:play\\w*|music|songs?|tracks?|tunes?|(?:un)?paus\\w*|resume|skip|next|previous|last one|back|stop|podcast|audio\\w*|books?|videos?|continue|again|restart|sound|spotify|youtube|radio|albums?|playlist|rewind|forward|quiet|shut up|listening|halt|one more time)\\b");
+
+    private static final java.util.regex.Pattern LIGHT = java.util.regex.Pattern.compile("\\b(?:flash\\w*|torch|\\w*lights?|lit|dark\\w*|black|dim|lamp|beam|see|bright\\w*|illuminat\\w*|shin\\w*|(?:turn|switch) (?:it|that) o(?:n|ff))\\b");
+    private static final java.util.regex.Pattern LOUD = java.util.regex.Pattern.compile("\\b(?:volume|loud\\w*|quiet\\w*|sounds?|nois\\w*|hear\\w*|ears?|mut\\w*|unmute|silen\\w*|soft\\w*|shush|crank|blast\\w*|deaf\\w*|percent|turn|up|down|lower|raise|level|max\\w*|full)\\b|%");
+
     public static Move move(String name, Map<String, Object> a, String heard) {
         String t = Rules.clean(heard);
         Integer secs = Rules.duration(t.replaceAll("\\b(?:a )?quarter of an hour\\b", "15 minutes"));
@@ -23,6 +28,10 @@ public final class Picked {
         // "let Emma know I'm running late" once became an alarm for 5:00
         if (name.equals("alarm") && "set".equals(s(a, "action")) && !t.matches(".*(?:\\d|\\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)\\b).*"))
             a.remove("time");
+        // "I just made myself a cup of tea" once started the music
+        if (name.equals("media") && !SOUND.matcher(t).find()) return new Move("chat");
+        // "mark my text messages as read" once turned on the flashlight: she acts only when your words have something to do with it
+        if (name.equals("flashlight") && !LIGHT.matcher(t).find() || name.equals("volume") && !LOUD.matcher(t).find()) return new Move("chat");
         Move m = make(name, a);
         if (m != null) m.by = "model";
         return m;
@@ -117,5 +126,10 @@ public final class Picked {
 
     private static Integer n(Map<String, Object> a, String k) {
         return a.get(k) instanceof Number x ? x.intValue() : null;
+    }
+
+    /** What she has a proper answer for when she can't do it; the rest was often no request at all. */
+    public static boolean cant(String what) {
+        return what != null && what.matches("email|mail_change|messages|home|thing|lock|weather|web|reminders|settings");
     }
 }

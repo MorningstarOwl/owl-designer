@@ -29,7 +29,7 @@ public final class Lines {
             File custom = new File(c.getFilesDir(), "brain/lines.json");
             String s;
             if (custom.isFile()) s = new String(Files.readAllBytes(custom.toPath()), StandardCharsets.UTF_8);
-            else try (InputStream in = c.getAssets().open("brain/lines.json")) {
+            else try (InputStream in = c.getAssets().open(house.owl.nyx.Site.BRAIN + "/lines.json")) {
                 s = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
             JSONObject j = new JSONObject(s);

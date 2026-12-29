@@ -85,6 +85,7 @@ final class Gmail {
     }
 
     static void forget(Context c) {
+        Health.refused(c, Health.GMAIL, false);
         Keys.forget(c, KEY);
         Keys.forget(c, SEAL);
         synchronized (tokens) {
@@ -183,6 +184,7 @@ final class Gmail {
             }
         }
         Journal.put(c, "mail found", "count", out.size(), "accounts", all.size(), "failed", failed, "why", bad == null ? null : bad.why, "ms", System.currentTimeMillis() - t0);
+        if (bad == null || bad.why.equals("signin")) Health.refused(c, Health.GMAIL, bad != null);
         if (failed == all.size()) throw bad;
         missing = bad == null ? null : bad.why;
         out.sort((x, y) -> Long.compare(y.at, x.at));

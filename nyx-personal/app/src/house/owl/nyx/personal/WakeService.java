@@ -118,7 +118,8 @@ public final class WakeService extends Service {
         return null;
     }
 
-    private static boolean connected(Context c) {
+    /** A car, or something on your ears. */
+    static boolean connected(Context c) {
         if (Car.on()) return true;
         for (AudioDeviceInfo d : c.getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
             switch (d.getType()) {
@@ -247,7 +248,7 @@ public final class WakeService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("wake", "Listening for “Hey Nyx”", NotificationManager.IMPORTANCE_LOW));
         PendingIntent off = PendingIntent.getService(this, 3, new Intent(this, WakeService.class).setAction(OFF), PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent open = PendingIntent.getActivity(this, 4, new Intent(this, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(this, 4, OptionsActivity.page(this, OptionsActivity.WAKE).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE);
         try {
             startForeground(2, new Notification.Builder(this, "wake").setSmallIcon(R.drawable.note).setColor(0xFFF39AC7).setContentTitle("Listening for “Hey Nyx”")
                     .setContentText(mode(this).equals(CHARGING) ? "Until you unplug the phone." : "While charging, or with a car or headset.").setOngoing(true).setContentIntent(open)

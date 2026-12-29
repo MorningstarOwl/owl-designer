@@ -127,7 +127,7 @@ public final class Brain {
     /** Starts llama-server and waits for it to listen. True when it is ready. */
     private boolean launch() {
         state = "starting";
-        File model = new File(files, MODEL);
+        File model = new File(house.owl.nyx.Site.files(ctx), MODEL);
         if (!model.isFile()) {
             lastError = "no model at " + model;
             Log.e(TAG, lastError);
@@ -254,7 +254,18 @@ public final class Brain {
         device = cpu ? "CPU" : "HTP0";
         state = "starting";     // until the new server listens (the old one still answers for a moment)
         Process p = proc;
-        if (p != null) p.destroy();
+        if (p == null) return;
+        p.destroy();
+        new Thread(() -> {                      // it may be busy, and then it doesn't listen to that
+            SystemClock.sleep(3000);
+            if (p.isAlive()) p.destroyForcibly();
+        }, "nyx-brain-stop").start();
+    }
+
+    /** The app that had the phone before had the NPU and the port as well, until it was gone just now. */
+    public static void alone() {
+        Brain b = instance;
+        if (b != null && b.device.equals("CPU")) b.restart(false);
     }
 
     // ------------------------------------------------------------------ talking
@@ -452,7 +463,7 @@ public final class Brain {
         File custom = new File(files, name);
         try {
             if (custom.isFile()) return new String(Files.readAllBytes(custom.toPath()), StandardCharsets.UTF_8).trim();
-            try (InputStream in = ctx.getAssets().open(name)) {
+            try (InputStream in = ctx.getAssets().open(name.replaceFirst("^brain/", house.owl.nyx.Site.BRAIN + "/"))) {
                 return new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
             }
         } catch (IOException e) {

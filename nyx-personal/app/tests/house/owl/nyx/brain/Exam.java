@@ -24,14 +24,18 @@ public final class Exam {
             case "calendar" -> calendar(m);
             case "text" -> "text " + m.str("who") + ": " + m.str("body");
             case "reply" -> "reply" + (m.str("who") == null ? "" : " " + m.str("who")) + ": " + m.str("body");
-            case "read_messages" -> "messages" + (m.str("sent") != null ? " to" : "") + (m.str("who") != null ? " " + m.str("who") : m.str("unread") != null ? " unread" : "")
+            case "read_messages" -> "messages" + on(" ", m.str("action")) + (m.str("sent") != null ? " to" : "") + (m.str("who") != null ? " " + m.str("who") : m.str("unread") != null ? " unread" : "")
                     + (m.str("count") != null ? " x" + m.str("count") : "");
             case "contact" -> "contact " + m.str("who") + " " + m.str("what");
             case "learn" -> "learn " + m.str("relation") + " = " + m.str("who");
             case "not_yet" -> "not_yet";
             case "mail" -> "mail " + m.str("action") + on(" ", m.str("who")) + on(" about ", m.str("about")) + on(" ", m.str("what")) + on(": ", m.str("body"));
+            case "settings" -> "settings" + on(" ", m.str("page"));
+            case "style" -> "style" + on(" ", m.str("set")) + (m.str("always") != null ? " always" : "") + (m.str("back") != null ? " back" : "");
+            case "callme" -> "callme" + on(" ", m.str("name")) + on(" -", m.str("drop"));
             case "look" -> "look" + on(" ", m.str("which"));
             case "wake" -> "wake" + on(" ", m.str("mode"));
+            case "kiosk" -> "kiosk " + (m.str("on").equals("true") ? "on" : "off");
             case "rundown" -> "rundown " + m.str("action") + on(" ", m.str("time"));
             default -> m.tool;
         });

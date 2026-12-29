@@ -56,10 +56,50 @@ final class Voice {
         return f;
     }
 
+    private static boolean loading;
+
+    /**
+     * The voice engine is native code: on a phone it can't run on, it takes the whole app down. After three times in a row she
+     * stops trying and answers in writing, until you say "try again" on the page of her voice.
+     */
+    static boolean broken(Context c) {
+        return !loading && c.getSharedPreferences("voice", 0).getInt("fell", 0) >= 3;
+    }
+
+    /** In a method of its own: written inside `say`, d8 made code of it that Android refuses to run. */
+    private static boolean usable(Context c) {
+        if (broken(c)) return false;
+        return Health.voice(c);
+    }
+
+    static void again(Context c) {
+        c.getSharedPreferences("voice", 0).edit().remove("fell").apply();
+    }
+
+    /** Still standing after loading: that try doesn't count. */
+    private static void loaded(Context app, Tts t, long since) {
+        if (!t.ready() && SystemClock.elapsedRealtime() - since < 60_000) {
+            main.postDelayed(() -> loaded(app, t, since), 500);
+            return;
+        }
+        loading = false;
+        again(app);
+    }
+
     static void warm(Context c) {
         Tts.carried = true;
         house.owl.nyx.voice.TextNorm.unknown = house.owl.nyx.brain.Names::say;
-        Tts.get(models(c)).load();
+        Tts t = Tts.get(models(c));
+        if (!t.ready() && Health.voice(c)) {
+            if (broken(c)) return;
+            if (!loading) {
+                loading = true;
+                android.content.SharedPreferences p = c.getSharedPreferences("voice", 0);
+                p.edit().putInt("fell", p.getInt("fell", 0) + 1).commit();                // on the disk before anything can go wrong
+                loaded(c.getApplicationContext(), t, SystemClock.elapsedRealtime());
+            }
+        }
+        t.load();
         main.removeCallbacks(rest);
         main.postDelayed(rest, KEEP_MS);
     }
@@ -78,7 +118,7 @@ final class Voice {
         Context app = c.getApplicationContext();
         one.execute(() -> {
             long t0 = SystemClock.elapsedRealtime();
-            boolean there = new File(folder(app), "model.fp32.onnx").canRead();             // else there is nothing to wait for
+            boolean there = usable(app);             // else there is nothing to wait for
             while (there && !t.ready() && turn.get() == mine && SystemClock.elapsedRealtime() - t0 < WAIT_MS) SystemClock.sleep(30);
             if (turn.get() != mine) return;
             long waited = SystemClock.elapsedRealtime() - t0;
@@ -98,6 +138,27 @@ final class Voice {
                 if (turn.get() == mine) then.run();
             });
         });
+    }
+
+    // ------------------------------------------------------------------ when she speaks
+
+    static final String ALOUD = "aloud", RINGER = "ringer", WRITTEN = "written";
+
+    static String when(Context c) {
+        return c.getSharedPreferences("voice", 0).getString("when", ALOUD);
+    }
+
+    static void when(Context c, String s) {
+        c.getSharedPreferences("voice", 0).edit().putString("when", s).apply();
+    }
+
+    /** She answers in writing now, though you talked to her. Not asked in the car. */
+    static boolean hushed(Context c) {
+        return switch (when(c)) {
+            case WRITTEN -> true;
+            case RINGER -> c.getSystemService(android.media.AudioManager.class).getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL && !WakeService.connected(c);
+            default -> false;
+        };
     }
 
     private static volatile boolean talking;

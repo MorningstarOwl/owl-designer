@@ -20,9 +20,20 @@ public final class CastActivity extends Activity {
     private Cast.Search search;
     private Map<String, Cast.Room> rooms = new TreeMap<>();
     private boolean asking, looked;
+    private SeekBar loud;
+    private final Runnable heard = () -> {
+        if (loud != null) loud.setProgress(Cast.level);
+    };
+
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        Comfort.dress(this, base);
+    }
 
     @Override
     protected void onCreate(Bundle b) {
+        if (!Skin.of(this).dark()) setTheme(android.R.style.Theme_DeviceDefault_Light_Dialog);
         super.onCreate(b);
         setTitle("Cast to a room");
         box = new LinearLayout(this);
@@ -36,6 +47,7 @@ public final class CastActivity extends Activity {
     protected void onStart() {
         super.onStart();
         Cast.shown = this::draw;
+        Cast.heard.add(heard);
         search = new Cast.Search(this, all -> {
             rooms = new TreeMap<>(all);
             draw();
@@ -50,6 +62,7 @@ public final class CastActivity extends Activity {
     @Override
     protected void onStop() {
         Cast.shown = null;
+        Cast.heard.remove(heard);
         if (search != null) search.close();
         search = null;
         super.onStop();
@@ -58,6 +71,7 @@ public final class CastActivity extends Activity {
     private void draw() {
         if (isFinishing() || search == null) return;
         box.removeAllViews();
+        loud = null;
         Cast.Room now = Cast.room;
         if (now != null) {
             boolean there = Cast.playing && (!Cast.picture || Cast.showing);
@@ -71,15 +85,15 @@ public final class CastActivity extends Activity {
                 f.setOnCheckedChangeListener((v, on) -> Cast.fill = on);
                 box.addView(f, new LinearLayout.LayoutParams(-1, -2));
             }
-            say("Volume there");
-            SeekBar s = new SeekBar(this);
+            say("Volume there. This phone's volume buttons change it too.");
+            SeekBar s = loud = new SeekBar(this);
             s.setContentDescription("Volume in " + now.name());
             s.setMax(100);
-            s.setProgress((int) Math.round(100 * Math.sqrt(Cast.gain)));
+            s.setProgress(Cast.level);
             s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar b, int v, boolean yours) {
-                    if (yours) Cast.gain = v * v / 10_000f;                      // even steps to the ear
+                    if (yours) Cast.loud(CastActivity.this, v);
                 }
 
                 @Override public void onStartTrackingTouch(SeekBar b) {}
@@ -105,7 +119,7 @@ public final class CastActivity extends Activity {
     private void ask(Cast.Room r, boolean picture) {
         if (asking) return;
         if (Cast.key(this) == null) {
-            Cast.ended = "This phone has no cast key yet. It comes over the cable, from WiseOwl.";
+            Cast.ended = "This phone has no cast key yet. It comes over the cable, from your home computer.";
             draw();
             return;
         }

@@ -1,0 +1,56 @@
+#!/bin/bash
+# The kiosk of a phone that stays in one place (Stay.java), from the computer. The cable is needed for everything but `nyx`.
+#
+#   stay setup             gives the app the phone (it must have no accounts, or no other owner), then start it on the phone
+#   stay from-kiosk        the bedroom kiosk (house.owl.nyx) hands the phone over, with its alarms; nothing is reset
+#   stay to-kiosk          hands it back the same way
+#   stay state             how it stands
+#   stay begin | end       kiosk mode on or off
+#   stay key [announce]    fetches the key for the tools over Wi-Fi (or the one that can only make her speak) into ~/.config/nyx-personal/
+#   stay give FILE.json    {"hermes": {"address", "key"}, "house": {"address", "token"}, "announce": "key the house has already"},
+#                          any of them: kept encrypted on the phone, the copy there deleted
+#   stay nyx CMD ...       nyx-phone/tools/nyx, signed with that key: NYX_HOST says where the phone is
+#
+# ANDROID_SERIAL picks the phone on the cable. Keys are never printed.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+ADB=${ADB:-${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb}
+KEYS=${NYX_KEYDIR:-$HOME/.config/nyx-personal}
+APP=house.owl.nyx.personal ADMIN=house.owl.nyx.personal/house.owl.nyx.NyxAdminReceiver OLD=house.owl.nyx/.NyxAdminReceiver
+
+phone() { : "${ANDROID_SERIAL:?set ANDROID_SERIAL to the phone that stays in one place}"; }
+answer() { tr -d '\r' | sed -n 's/.*data="\(.*\)"$/\1/p'; }
+stay() { "$ADB" shell "am broadcast -n $APP/.ShellReceiver --es stay $1" | answer; }
+dev() { "$ADB" shell "am broadcast -n $1/house.owl.nyx.DevReceiver -a house.owl.nyx.DEV $2" | answer; }
+good() { [ "$1" = ok ] || { echo "${2}: ${1:-no answer}" >&2; exit 1; }; }
+
+case ${1:-help} in
+setup)
+    phone; good "$(stay admin)" "couldn't get ready"
+    "$ADB" shell dpm set-device-owner "$ADMIN"
+    echo "Now open Nyx on the phone: Settings, Kiosk mode, It stays here." ;;
+from-kiosk)
+    phone; good "$(stay admin)" "couldn't get ready"
+    "$ADB" shell dpm set-active-admin "$ADMIN" >/dev/null
+    good "$(dev house.owl.nyx "--es cmd handover --es to $ADMIN")" "not handed over"
+    echo "It has the phone, with the kiosk's alarms. Look at them on the phone." ;;
+to-kiosk)
+    phone; good "$(dev $APP "--es cmd show --es pkg house.owl.nyx")" "the bedroom kiosk isn't there"
+    good "$(dev house.owl.nyx "--es cmd ready")" "couldn't get ready"
+    "$ADB" shell dpm set-active-admin "$OLD" >/dev/null
+    good "$(dev $APP "--es cmd handover --es to $OLD")" "not handed back"
+    echo "The bedroom kiosk has the phone again, with the alarms as they are now." ;;
+state|begin|end) phone; stay "$1" ;;
+key)
+    phone; mkdir -p "$KEYS" && chmod 700 "$KEYS"
+    what=tools; [ "${2:-}" = announce ] && what=announce
+    k=$(stay $what); [[ $k =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "no key" >&2; exit 1; }
+    (umask 077 && printf '%s\n' "$k" > "$KEYS/stay-$what.key")
+    echo "kept in $KEYS/stay-$what.key" ;;
+give)
+    phone; [ -r "${2:?a file}" ] || { echo "can't read $2" >&2; exit 1; }
+    "$ADB" push "$2" /sdcard/Android/data/$APP/files/stay.json >/dev/null
+    good "$(stay take)" "not kept" ; echo "kept" ;;
+nyx) shift; NYX_KEY_FILE=$KEYS/stay-tools.key "$HERE/../nyx-phone/tools/nyx" "$@" ;;
+*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

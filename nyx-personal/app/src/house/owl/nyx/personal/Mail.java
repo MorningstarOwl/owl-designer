@@ -58,7 +58,9 @@ final class Mail {
 
     void run(Move m) {
         if (!Gmail.ready(c)) {
-            ui.say("Connect your Gmail first: open the Nyx app and tap Connect your Gmail.");
+            String line = "Connect your Gmail first, in the Nyx app: Settings, Setup and connections.";
+            if (Car.on()) ui.say(line);
+            else ui.ask(line, List.of(new Hands.Choice("Connect Gmail", () -> ui.open(ConnectActivity.only(c, "gmail"), null), true)));
             return;
         }
         String who = m.str("who"), body = m.str("body");
@@ -208,7 +210,7 @@ final class Mail {
     static String said(List<Gmail.Letter> all, Map<Integer, Line> lines, boolean count) {
         StringBuilder b = new StringBuilder(count ? "You have " + (all.size() == 12 ? "at least 12" : all.size()) + " new emails. " : "");
         if (lines == null) {
-            b.append("I can't reach WiseOwl to sum them up, so here's who wrote. ");
+            b.append("I can't reach your home computer to sum them up, so here's who wrote. ");
             for (Gmail.Letter x : all.subList(0, Math.min(5, all.size()))) b.append(x.from()).append(sentence(x.subject().isEmpty() ? "" : ", about " + x.subject())).append(" ");
             if (all.size() > 5) b.append("And ").append(all.size() - 5).append(" more.");
             return b.toString().trim();
@@ -280,7 +282,7 @@ final class Mail {
             String got = s;
             main.post(() -> {
                 if (!ui.waiting(ticket)) return;
-                if (got == null || got.isBlank()) ui.after(head + "I can't reach WiseOwl to sum it up. It starts: " + cut(x.body(), SHORT) + tail, can(x, true));
+                if (got == null || got.isBlank()) ui.after(head + "I can't reach your home computer to sum it up. It starts: " + cut(x.body(), SHORT) + tail, can(x, true));
                 else ui.after(head + got + tail, can(x, true));
             });
         });
@@ -406,7 +408,7 @@ final class Mail {
         ask(c, d, say, null, ok -> {
             if (!ui.waiting(ticket)) return;
             String who = d.name.equals("yourself") ? "yourself" : d.name;
-            ui.open(DraftActivity.intent(c, d), ok ? "Here's your email to " + who + ". Look it over, and tap Send if you like it." : "WiseOwl can't help me write right now, so these are just your own words. Look them over.");
+            ui.open(DraftActivity.intent(c, d), ok ? "Here's your email to " + who + ". Look it over, and tap Send if you like it." : "Your home computer can't help me write right now, so these are just your own words. Look them over.");
         });
     }
 

@@ -304,19 +304,21 @@ final class AlarmUi {
 
     // ------------------------------------------------------------------ drawing
 
-    void draw(Canvas c, double now, int w, int hgt, int bottomInset, boolean night) {
+    /** `bar`: how much of the bottom the app's own bar takes; it has the button then. */
+    void draw(Canvas c, double now, int w, int hgt, int bottomInset, int bar, boolean night) {
         hits.clear();
         int a = night ? 170 : 255;
         Timers.Item rang = timers.ringingItem();
         List<Timers.Item> alarms = timers.list("alarm");
         alpha = a;
-        drawButton(c, now, w, hgt, bottomInset, a, alarms.isEmpty() ? null : alarms.get(0));
+        if (bar == 0) drawButton(c, now, w, hgt, bottomInset, a, alarms.isEmpty() ? null : alarms.get(0));
+        else button.set(0, hgt - bar, 0, hgt - bar);
         drawTimerCards(c, now, w, a, timers.list("timer"));
         alpha = 255;
         ringingShown = rang != null;
         if (rang != null) {
             drawRinging(c, now, w, hgt, rang);
-        } else if (open) {
+        } else if (open && bar == 0) {
             drawScreen(c, now, w, hgt, bottomInset);
         }
         text.setAlpha(255);

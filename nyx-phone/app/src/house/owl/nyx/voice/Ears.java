@@ -394,7 +394,7 @@ public final class Ears {
 
     private void vad(short[] pcm, long frame) {
         if (vad == null) {
-            File model = new File(ctx.getFilesDir(), VAD_MODEL);
+            File model = new File(house.owl.nyx.Site.files(ctx), VAD_MODEL);
             if (!model.isFile()) {
                 error = "no VAD model at " + model;
                 vadUsers = 0;

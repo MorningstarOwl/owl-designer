@@ -171,7 +171,7 @@ final class Driver implements Hands.Ui {
 
     @Override
     public void tell(String s, String credit) {
-        say(CarWords.brief(s));
+        say(CarWords.brief(house.owl.nyx.brain.CloudWords.spoken(s)));
     }
 
     @Override
@@ -227,7 +227,8 @@ final class Driver implements Hands.Ui {
             if (!waiting(ticket)) return;
             if (a.move() != null) hands.run(a.move(), words);
             else if (hermes) hands.hermes(words);
-            else say(a.text() != null ? CarWords.brief(a.text()) : "I lost my train of thought. Say that again?");
+            else if (a.text() != null) hands.chatted(words, CarWords.brief(a.text()));
+            else say("I lost my train of thought. Say that again?");
         });
     }
 
@@ -251,7 +252,7 @@ final class Driver implements Hands.Ui {
 
     @Override
     public void offer(String shown, String spoken, String credit, List<Hands.Choice> choices, Consumer<String> answer) {
-        ask(spoken, answer, false);
+        ask(house.owl.nyx.brain.CloudWords.spoken(spoken), answer, false);
     }
 
     private void ask(String question, Consumer<String> answer, boolean long_) {

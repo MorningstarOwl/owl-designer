@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail and her own Hermes, nothing else; casting goes to the owl nodes in the house. -->
+<!-- The personal Nyx: this phone's digital assistant. The internet is for Google's place search, your Gmail, her own Hermes and your Home Assistant, nothing else; casting goes to the owl nodes in the house. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="house.owl.nyx.personal"
-    android:versionCode="17" android:versionName="0.11.1">
+    android:versionCode="37" android:versionName="0.22.0">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
@@ -23,6 +25,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- only for a phone that stays in one place and is hers altogether (Stay): every part that uses these is off until then -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
@@ -43,7 +54,10 @@
     <application android:label="Nyx" android:icon="@drawable/icon" android:allowBackup="false" android:networkSecurityConfig="@xml/network" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
 
-        <activity android:name=".SetupActivity" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
+        <!-- The app's way in had this name while it opened on the setup page: icons already on a home screen, and tools/, go by it. -->
+        <activity-alias android:name=".SetupActivity" android:targetActivity=".HomeActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -52,10 +66,23 @@
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity android:name=".SettingsActivity" android:exported="true" android:label="Nyx settings" />
+        <activity android:name=".StartActivity" android:exported="false" android:label="Set up Nyx" />
+        <activity android:name=".OptionsActivity" android:exported="false" android:label="Nyx settings" />
+        <activity android:name=".HistoryActivity" android:exported="false" android:label="History" />
+        <activity android:name=".ConnectActivity" android:exported="false" android:label="Setup and connections" />
+        <activity android:name=".HouseActivity" android:exported="false" android:label="Home Assistant" />
+        <activity android:name=".HelpActivity" android:exported="false" android:label="What she can do" />
         <activity android:name=".ModelsActivity" android:exported="false" android:label="Her model" />
         <activity android:name=".LockActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true"
             android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The bedside clock: over the lock screen it shows the time and the next alarm, nothing of yours. It turns with the phone, also when the phone's own turning is off. -->
+        <activity android:name=".KioskActivity" android:exported="false" android:label="Bedside clock" android:showWhenLocked="true" android:launchMode="singleTask"
+            android:excludeFromRecents="true" android:taskAffinity="house.owl.nyx.personal.kiosk" android:screenOrientation="fullSensor" android:theme="@android:style/Theme.Black.NoTitleBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|navigation" />
+        <activity android:name=".StayActivity" android:exported="false" android:label="Kiosk mode" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density" />
         <activity android:name=".AllowActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".UnlockActivity" android:exported="false" android:showWhenLocked="true" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
@@ -65,9 +92,14 @@
         <activity android:name=".DoorActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".DraftActivity" android:exported="false" android:label="Your email" android:excludeFromRecents="true" android:taskAffinity=""
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" />
         <activity android:name=".CastActivity" android:exported="false" android:label="Cast" android:launchMode="singleTop" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.DeviceDefault.Dialog" />
+        <service android:name=".CastRoute" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.MediaRoute2ProviderService" />
+            </intent-filter>
+        </service>
         <service android:name=".CastService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service android:name=".CastTile" android:exported="true" android:icon="@drawable/cast" android:label="Nyx cast" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
@@ -102,6 +134,108 @@
             </intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/recognition" />
         </service>
+        <receiver android:name=".Fetch" android:exported="true" android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">
+            <intent-filter><action android:name="android.intent.action.DOWNLOAD_COMPLETE" /></intent-filter>
+        </receiver>
+        <receiver android:name=".Stay$Back" android:exported="false" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".ShellReceiver" android:exported="true" android:permission="android.permission.DUMP" />
+
+        <!-- The kiosk: the bedroom app's own classes (nyx-phone), which the build puts in here. All of it is off, and Stay switches it on when
+             the phone stays in one place and is hers; tests/kiosk-off.sh looks that nothing here is left on. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <activity
+            android:enabled="false" android:name="house.owl.nyx.HomeActivity"
+            android:stateNotNeeded="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|density"
+            android:lockTaskMode="if_whitelisted"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:enabled="false" android:name="house.owl.nyx.NyxAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:enabled="false" android:name="house.owl.nyx.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Developer commands from adb only: the shell holds DUMP, ordinary apps can't. -->
+        <receiver
+            android:enabled="false" android:name="house.owl.nyx.DevReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="house.owl.nyx.DEV" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:enabled="false" android:name="house.owl.nyx.InstallReceiver" android:exported="false" />
+        <receiver android:enabled="false" android:name="house.owl.nyx.brain.Timers$Receiver" android:exported="false" />
+
+        <!-- The spare bell: a process of its own, without her voice, models or native code. It rings an alarm she
+             can't, and sets her alarms again after a restart even if she doesn't come up. -->
+        <receiver android:enabled="false" android:name="house.owl.nyx.brain.Bell$Receiver" android:exported="false" android:process=":bell">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:enabled="false" android:name="house.owl.nyx.brain.Bell$Ringer"
+            android:exported="false"
+            android:process=":bell"
+            android:foregroundServiceType="systemExempted|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Rings the alarm clock" />
+        </service>
+        <activity
+            android:enabled="false" android:name="house.owl.nyx.brain.Bell$Screen"
+            android:exported="false"
+            android:process=":bell"
+            android:launchMode="singleInstance"
+            android:taskAffinity=".bell"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|density"
+            android:lockTaskMode="if_whitelisted"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <service
+            android:enabled="false" android:name="house.owl.nyx.NyxService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Always-on home voice assistant" />
+        </service>
     </application>
 </manifest>

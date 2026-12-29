@@ -74,8 +74,9 @@ final class Messages {
         Set<String> want = new HashSet<>();
         if (numbers != null) for (String n : numbers) want.add(key(n));
         Map<String, String> names = new HashMap<>();
+        long seen = seen(c);
         for (Row r : rows(c, in, FAR)) {
-            if (unread && !r.unread) continue;
+            if (unread && (!r.unread || r.at <= seen)) continue;
             String who = r.address;
             int others = 1;
             if (!r.sms) {
@@ -93,6 +94,15 @@ final class Messages {
         }
         Journal.put(c, "messages", "in", in, "person", numbers != null, "unread_only", unread, "found", out.size());
         return out;
+    }
+
+    /** Up to when you told her you had read them. Google Messages keeps its own mark, which only the phone's messages app may change. */
+    static long seen(Context c) {
+        return c.getSharedPreferences("messages", Context.MODE_PRIVATE).getLong("seen", 0);
+    }
+
+    static void seen(Context c, long at) {
+        c.getSharedPreferences("messages", Context.MODE_PRIVATE).edit().putLong("seen", at).apply();
     }
 
     /** The same phone, however the number is written. */

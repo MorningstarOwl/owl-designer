@@ -151,12 +151,13 @@ final class Door {
                     SystemClock.sleep(4000);
                     state = ask(c).optString("door", state);
                 }
+                if (error == null && state.equals(want)) History.did(c, action.equals("lock") ? "Locked the front door" : "Unlocked the front door");
                 Journal.put(c, "door", "action", action, "state", state, "error", error, "ms", SystemClock.elapsedRealtime() - t0);
                 line = error == null ? state.equals(want) || state.equals("jammed") ? says(state) : "I sent it, but the lock hasn't confirmed it. Please check the door."
                         : switch (error) {
-                    case "no key" -> "WiseOwl doesn't know this phone's door key yet, so nothing changed.";
+                    case "no key" -> "Your home computer doesn't know this phone's door key yet, so nothing changed.";
                     case "too late" -> "That took too long, so nothing changed. Ask me again.";
-                    case "not signed" -> "WiseOwl didn't accept this phone's signature, so nothing changed.";
+                    case "not signed" -> "Your home computer didn't accept this phone's signature, so nothing changed.";
                     default -> "I couldn't confirm that with the lock. Please check the door.";
                 };
             } catch (GeneralSecurityException e) {

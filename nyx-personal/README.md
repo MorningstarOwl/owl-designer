@@ -3,6 +3,280 @@
 An assistant for a phone you carry every day, separate from the bedroom app in [nyx-phone](../nyx-phone). It holds
 Android's default assistant role on a Galaxy S25 Edge (One UI 9, Android 17). All five phases are built, and she is the phone's daily assistant.
 
+## The app itself (0.21.0)
+
+Her icon opens **Today** (`HomeActivity`): Nyx, up to five cards for what matters now, and a box and a microphone. The side button, "Hey Nyx" and
+the widgets still bring up the small panel; "Open in app" under an answer goes on in the app.
+
+- **Cards** (`Today.java`): a problem, timers, the next alarm, the next event, the morning rundown, casting, texts of the last day. Hold one to put it
+  away, move it up or never see its kind; Settings > Cards on Today brings it back. Nothing is read or shown while the phone is locked. The Samsung
+  clock tells nobody about its timers, so only those she set are there, and one stopped in the clock stays until its time is up.
+- **Talking** is the same `Panel` as over other apps, filling the screen: she is large while you talk, what was said stays above (in memory only),
+  and nothing goes away by itself. Typed questions are answered in writing.
+- **Settings** (`SettingsActivity`) have a row for each page and a box that finds a setting by its name or by another word for it. The pages are in
+  `OptionsActivity`: look, text and display, voice, "Hey Nyx", rundown, cards, car, and the two lists for you to read. "Open voice settings" works
+  too (`SettingWords`, `tests/settings.tsv`); Wi-Fi, display and sound settings stay the phone's, unless you say "your". *Setup and connections* (`ConnectActivity`) is the old numbered page: each item says Working, Not set up or
+  Needs attention (`Health.java`). *What she can do* has examples that go in the box.
+- **Weather** in the header is what the last rundown said, for three hours; opening the app sends nothing.
+- **How it looks to you** (`Comfort.java`): light or dark (or as the phone), text size on top of the phone's, larger answers, more contrast, less
+  movement, a tick when she starts and stops listening. It goes for every window of hers, the small panel too, by overriding the configuration.
+- **Voice**: out loud, out loud unless the phone is silent (headphones count as out loud), or in writing only. The car always speaks. How fast she
+  speaks can't be set: that number is inside `Tts`, which is the bedroom app's.
+- **Stop** is there while she thinks or talks: under her words in the panel, on the round button in the app.
+- **Screen readers**: every button has a name, choices say whether they are on, and the reader stays on the row you changed. It says "Thinking", but
+  not "Listening": she would hear it.
+- `Skin` has the colours: her two looks, light and dark. The manifest keeps the name `.SetupActivity` for the way in, so icons already on a home
+  screen stay.
+
+Tried on an Android 14 emulator with made-up people, 2026-12-26: both looks, light and dark, large text, typing, listening, locked and unlocked,
+a refused connection, no microphone permission. Her voice doesn't run on the emulator. On the S25 the same day, by its owner: talking in the app,
+the side button, "Hey Nyx", the locked phone, the casting card and a timer all work.
+
+0.13.0, same emulator and day: every settings page, light and dark, the largest text on top of the phone's own large text, more contrast, the
+search, Stop with a slow made-up Hermes, writing only, the email page, and TalkBack with real touches. On the S25 the same day, by its owner:
+the search, light and dark, "unless silent", the vibration, Stop and "open voice settings" all work. **Not tried yet:** a drive that starts in
+private mode.
+
+## Kiosk mode: the bedside clock (0.19.0)
+
+Step 2 of making one app out of this one and the bedroom's. `KioskActivity` is a full screen that anyone can leave: big pink digits on black, the
+date, the next alarm and the owl, upright or on either side. The owner picked this quiet look over Nyx's scenes and over cards.
+
+- **It comes only when asked:** a card on Today while the phone has power, *Settings > Kiosk mode*, or "kiosk mode" (`brain/KioskWords`; also "bedside
+  clock", "night clock", "clock mode"). "Open the clock" is still the phone's clock app. The first time it asks whether you carry the phone or it stays;
+  "it stays here" is the whole kiosk, further down.
+- **Alarms stay with the phone's clock app.** This shows the next one, "Alarm now" for its first minute, and "No alarm set" when there is none.
+- **How dim it is** (`face/NightLight`): the phone's own brightness by day, 10% in the night hours (10 PM to 7 AM until you change them), 2% in a dark room at any
+  hour, and the phone's own again for ten minutes from an alarm's time. The room is judged by the bedroom app's `Ambient`.
+- **Locked or not:** it shows over the lock screen, with nothing of yours but the alarm's time. It keeps the screen on, which also keeps an unlocked
+  phone unlocked: the side button twice locks it, with the clock still there. *Alarms* on a locked phone asks for the PIN first.
+- **Power:** it goes away 20 seconds after the phone is taken off its charger (a cable that slips doesn't count), or after ten minutes if it never had power.
+- The picture moves a little every minute, for the screen's sake; "Less movement" stops the owl's blinking and the fades.
+
+Tests: `tests/kiosk-exam.sh` (the words 25 of 25, the dimming and what comes before the words 45 of 45). `--es kiosk state` to `ShellReceiver` says what it
+shows. On an Android 14 emulator, 2026-12-28: the question, both sides, buttons, large text, PIN lock, a real alarm over it locked and unlocked, power
+taken and back, voice on and off. On the S25 the same day, unlocked, on its side: the clock, the light sensor in a lit room, and one of Samsung's own alarms, which
+rings in a box over the clock with Dismiss and Snooze. **Not tried yet:** the S25 in the dark or locked, and a whole night.
+
+### Music and lights on it (0.20.0)
+
+Step 3. With Home Assistant connected and a light or a speaker chosen for her, a tap on the clock also opens one panel (`RoomPanel`): what plays on one
+speaker, with its cover, previous, play or pause, next and the volume, and under it one room's lights with one brightness for all that are on. The
+owner picked this over separate buttons and over a bar that stays.
+
+- **No second sign-in.** It goes through the Home Assistant connection she has, where Music Assistant's speakers are too. Music Assistant's own
+  sign-in, favorites and browsing are not in it.
+- **What it may touch** is what you chose under *Home Assistant*, through the same `HouseGate`, which now knows next and previous song. It never groups
+  speakers and never turns one on or off. Playing is asked of the speaker you picked; Music Assistant should pass that on to the one leading its group.
+  That is how it is meant to work, and is not tried on a real group yet.
+- **Which speaker and room** (`brain/RoomPick`): the bedroom and its only speaker by itself, if it is clear which; else it asks. Tap the speaker's
+  name to change them.
+- **Live:** Home Assistant tells each change (`House.Watch`, `subscribe_entities`) while the panel is open, and only then. What you tap shows at once
+  and goes back when it didn't happen. Without a connection the last known state stays, dimmed, with one sentence, and it tries again by itself.
+- **Loudness at night:** a slider moves by how far you drag, not to where you touch, and a tap is 8% at most (`Slide`).
+- **Locked,** it shows nothing of what plays, only "Unlock for music and lights".
+- Covers come only from Home Assistant itself (`HouseWire.picture`), never from an address on the internet.
+
+Tests: `tests/house-exam.sh` (357 of 357, and 65 of 65 for the network part); `tests/house-server.py` now plays three made-up songs and tells live
+what changes. On an Android 14 emulator against it, 2026-12-28: every control, both sides, large text, the PIN lock, errors, a slow house, a cut line, no
+house. On the S25 with the real
+Home Assistant it shows the right speaker, song, cover, volume and lights. **Not tried yet:** pressing the
+buttons on real speakers and lights, and a group.
+
+## The whole kiosk, for a phone that stays in one place (0.21.0)
+
+Step 4 of making one app out of this one and the bedroom's. *Settings > Kiosk mode > It stays here* makes the whole phone hers, as the bedroom
+S23+ was with its own app: her scenes, alarms of her own, always listening, nothing else to open. The S23+ changed over on 2026-12-28 (step 5,
+0.21.2): one second, no reset. The bedroom app is still on it, hidden, with its data; `tools/stay to-kiosk` goes back.
+
+- **The same classes.** The kiosk is `nyx-phone`'s own code, compiled in here by `app/build.sh`. What differs between the two apps goes through one
+  class of the same name in both, `house.owl.nyx.Site`: there it holds the bedroom's addresses and keys, here it asks `personal/Stay`. Nothing of
+  the house is built into this app (`tests/kiosk-off.sh` looks).
+- **Off until then.** All eleven kiosk parts are off in the manifest and switched on together by `Stay.begin`, which needs the app to be the phone's
+  device owner. The other way round, 24 parts that are about whoever carries a phone go off: assistant, texts, email, calls, history, front door,
+  casting, widget. Contacts, texts, calls, calendar and location are also refused by policy. If the phone still has keys or conversations of yours,
+  it says so and deletes them first, on your yes.
+- **Home screen** (`KioskFront`, picked 2026-12-28): Nyx's scene with three tiles, the next alarm (or a running timer), the music and the lights. Music
+  and lights open the room panel of 0.20.0. The owl has the rest. On its side she stands at the left, with the time and the tiles at the right. At
+  night the dim clock of the bedroom app comes, upright too.
+- **Ways out:** hold the owl for two seconds, the clock's menu, "leave kiosk mode", or seven taps in the corner. All open one page: stay, a
+  break of an hour (her alarms still ring, then she is back by herself), or stop. With alarms set, stopping asks first: move them to the phone's
+  clock (hers go off only once Android has the next one from there, and its list opens to look them over), or turn them off. *Give the phone back altogether* ends her say over the phone.
+- **What she may ask of the house** (`brain/StayGate`): looking, lights and fans, the weather, and sentences that name no lock, gate, garage or
+  alarm system. In a kiosk "the home Wi-Fi" is whatever it is on, since it never leaves.
+- **Her agent at home:** address and key of a Hermes agent for that room, typed in on the phone or given over the cable, kept encrypted.
+- **Tools over Wi-Fi:** the same as the bedroom app's (`nyx-phone/tools/nyx`), commands and files included, but with a key the phone makes itself and
+  hands out over the cable only. It never goes over the network: each request is signed with it (`brain/Signed`: method, address, time, a word used
+  once, the body), good for two minutes and once. The other key, which can only make her say something, is sent along as before; a phone that takes
+  over from the bedroom app is given the one Home Assistant has already (`give`, "announce"). A switch on the kiosk's page turns the tools off.
+
+From the computer, over the cable: `tools/stay` (`setup`, `from-kiosk`, `to-kiosk`, `state`, `begin`, `end`, `key`, `give`), and `tools/stay nyx CMD` for the
+signed tools. Her models go in the app's folder on shared storage (`adb push ... /sdcard/Android/data/house.owl.nyx.personal/files/models/...`, before the
+phone changes over), her moving scenes in `files/clips` with the latter's `clips push`; without them she stands in stills and can't talk.
+
+Seen on the S23+ (Android 17): the hand-over, her alarm (8 ms late), scenes, the panel with the real house, an update over Wi-Fi, a restart (back in
+36 s). While two apps overlap the old one still has the NPU, so her brain starts on the CPU and moves over once the other is hidden (`Brain.alone`);
+after going back to 0.8.57, which can't do that, run `nyx-phone/tools/nyx voice restart`. That phone's clock is 15 s ahead after a restart until the
+network corrects it, and signed requests are refused (401) for that long. "Caller not permitted to grant sensor permissions" in the log is about
+granting the microphone again; it was granted at the hand-over and stays.
+
+Tests: `tests/signed-exam.sh` (signatures and the gate, 51 checks) and `tests/kiosk-off.sh` need no phone. On a virtual phone: `tests/stay-exam.sh`, the
+bedroom app's `tests/bell.sh` with `APP=house.owl.nyx.personal`, and `nyx-phone/tests/merged.sh`, which hands the phone from the bedroom app to this
+one and back.
+
+## Her personality (0.15.0)
+
+Two styles, picked by the owner from samples: **Flirty** (light, the default) and **Sweet**. `brain/Style.java` has the words of them, `Manner.java`
+keeps the choices on the phone, *Settings > Personality* shows them: the style with an example to read or hear, your name, which pet names (none is
+fine), words she never uses, how much she says, and up to 500 characters of your own.
+
+- **Where it goes:** with every question, to Hermes as `instructions` (it lands after Hermes's own character, so nothing changes there) and to the
+  small model in place of `{style}` in `prompt.txt`. A line of description hardly changed Qwen4's tone; example lines, placed last, do.
+- **When something is wrong** (`Style.grave`: a hospital, a death, fear, bad news) no style goes along at all, nor pet names or your own words, for as
+  long as that talk goes on. It is a rule, because a model told not to flirt then still said "darling". It knows a list of words, so it can miss some;
+  the styles also tell the model to drop the tone by itself.
+- **By voice** (`StyleWords`, `tests/style.tsv`): "be sweet today" lasts until midnight, "always be sweet" is the setting, "be yourself again" goes
+  back; "call me Captain", "don't call me gorgeous". Not while the phone is locked, and not in the car.
+- **Her ready lines** (the time, the rundown's first words, her looks) follow the style too. Emails have their own instructions and never do.
+- **Her size:** *Look* has large, medium, small and hidden; hidden leaves her words and a microphone button.
+
+Tests: `tests/style-exam.sh` (63 of 63), `./test.sh tests/style.tsv` (26 of 26). Qwen4 answered 31 made-up questions in the two styles and with bad news,
+five more through Hermes. She still now and then guesses something about your day ("a whole weekend of work"), though she is told not to. On the
+emulator: the pages, light and dark, large text, the voice commands, what is sent, the four sizes.
+
+0.15.0 on the S25 (2026-12-26): the small model stayed calm with bad news, but it sorts what you say before anybody answers, and "my grandma passed
+away this morning" came out as something she can't do yet: "I can't do that one yet." Since 0.15.1 bad news skips the sorting, and with Hermes there a
+plain statement goes to it. The small model also made up something about the morning; it is now told not to. `--es judge '...' --es style sweet` asks it
+silently in either style.
+
+0.15.1 on the S25, silently: bad news and plain statements go to Hermes. The small model by itself (phone locked, or no Hermes) said "She is gone now."
+to the same sentence, so since 0.15.2 its first answer to bad news is a fixed line (`Style.kind`; the emergency numbers in it are those of the US). It
+also took "I just made myself a cup of tea" for "play music", which now needs a word about sound. In both styles it is simpler than Qwen4, often repeats
+its example line, and can still make something up. 0.15.2 on the S25, silently: all of this is right now. Its owner
+tried it the same evening and found it good.
+
+## History and memory (0.16.0)
+
+**The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).
+30 days unless you choose off, 7, 90 or until you delete it, under *Settings > Privacy and history*. `Noter` sits between her and the screen or
+the car: it notes what was asked and what she said last about it. `brain/Keep` decides what of that may be written down:
+
+- **Texts, emails, contacts, the rundown:** one line, like "Looked at texts from Sam". A name only when it is one of your contacts, because "text Sam the surprise is
+  Friday" can reach her as one long name.
+- **Codes, phone numbers, street and email addresses** are cut out of everything else: "[number]", "[address]". Patterns, so an odd one can slip through.
+- **Louder, stop, the flashlight** and the like leave nothing. The front door leaves "Unlocked the front door" and the time.
+
+*What went to Hermes or the cloud* and *What she got wrong* follow the same days and the same cuts, and the first is now encrypted too.
+
+**Carry on** goes on in the same conversation at Hermes; when Hermes no longer has it, its last words go along instead. It counts as one that read from the web,
+so it never speaks to the house.
+
+**Private chat** (a button on Today, or "private chat" / "end private chat"): nothing is written on the phone, and Hermes is asked to delete its copy when it ends:
+by you, when the app is closed, or ten minutes after the last question. Its number is written down first, so it is deleted even if the app is stopped in the middle.
+In the car "private" still means your texts.
+
+**What I remember** (`Memory`, `brain/MemoryWords`): notes ("remember that the spare key is with Dana", "forget about the spare key", "what do you remember about…"), who is who,
+and which calendar and music app you picked. Notes are encrypted, never picked up by herself, and refused when they hold a code, a number or an address. Only the notes and people
+a question is about go along to Hermes, five at most, and *What went to Hermes or the cloud* shows them.
+
+**Hermes's copies** are deleted by the plugin `phone-history`: those you delete on the phone, and all of the phone's conversations after the same number of days. Hermes's own
+clean-up (`sessions.auto_prune`) can't do it: it skips conversations from the API, because nothing ends them, and it doesn't know `response_store.db`, where every answer lies with all that was
+said before it. The internet address lets the phone delete answers but not conversations, so it asks with a message, `[[history 30 id,id]]`, which the plugin answers before any model.
+Nothing is deleted before the phone has said its number once. What can't be deleted yet waits on the phone, and the page says so. Deleting one question deletes its whole conversation at home, because every answer
+there repeats what came before. Erased space in the database file can hold old words until it is used again; no table or search finds them.
+
+Install it before the app, or the phone's message ends up as a question to the model: `python3 hermes/install.py`, add `phone-history` to `plugins.enabled` in the agent's config.yaml, then `reload.py`.
+
+Tests: `app/tests/keep-exam.sh` (99, with made-up codes, numbers and addresses) and `hermes/phone-history/test_history.py` (24, on a made-up home with empty tables; run it with Hermes's own Python). On the emulator
+with a made-up Hermes: planted details searched for in all of the app's files, search, carrying on, private chat ended, cut off and without the plugin, deleting while Hermes can't be reached, files 29 and
+31 days old, a locked phone. Live since 2026-12-26: the plugin in the real Hermes deleted one test conversation over the internet address and left the others alone, and 0.16.0 on the S25 reached it by itself. The user looked at it on the S25 the same evening and approved it.
+**Not seen on the S25 yet:** a question to Hermes in 0.16.0, carrying on, and a real conversation deleted from the phone.
+
+**Marking texts as read (0.16.1).** "Mark my text messages as read" once turned on the flashlight on the S25: no rule knew it, so the phone's small model guessed. Now `Picked` lets it touch the
+flashlight or the volume only when the words have something to do with them, as it already did for music (`tests/picked-exam.sh`, `tests/marks.tsv`). Android lets only the default messages app
+change a text, so she stops counting those as new herself, with Undo and a button that opens the messages app. Not built: a notification listener could press "Mark as read" on
+texts whose notification still shows, at the price of seeing every app's notifications.
+
+### How far she can get into RCS (looked up 2026-12-26, S25 Edge on Android 17)
+
+- **Reading:** everything. Android 17 marks nearly all of the newer messages in the shared copy `restricted`, and an app with only READ_SMS no longer sees them. Nyx has the app op
+  `READ_RESTRICTED_MESSAGES`, most likely through the assistant role, and of the newest 300 received she counts the same unread ones as adb does. If she stops being the assistant, expect this to go.
+- **Writing (read marks, deleting):** closed. `WRITE_SMS` belongs to the default messages app, and another default app has no RCS, because Android has no public API for it.
+- **Google Messages' own API:** `ExternalMessagingApiService` has sendMessage, markConversationAsRead, deleteMessage, scheduleMessage and searchMessage. Its permission is one a user could grant, but the service
+  also compares the caller's signature with a built-in list that Google can extend from its servers. Not for us.
+- **AppFunctions:** Google Messages offers one, `draftMessage`, for the conversation that is open, switched off by default. Calling needs `EXECUTE_APP_FUNCTIONS`: for
+  privileged preinstalled apps, or the two signers in Android's own `config_executeAppFunctionsKnownSigners`. The assistant role doesn't bring it; on the S25 only the Google app has it.
+- **Sending:** `SmsManager`, one person at a time; Google Messages turned it into RCS when tried.
+- **Not built, possible:** notification access, to press the buttons on a text's notification (reply, also in a group, and mark as read), only while it shows. The buttons themselves aren't checked yet.
+- **Advised against:** Google Messages for Web through the unofficial libgm (it can mark read, react and send to groups, but needs the Google account's sign-in cookies on the home computer and breaks when Google changes something).
+
+## Choice of brain (0.17.0)
+
+Settings > **Model**, or "use Haiku", "use my Claude key", "which model are you using". Hermes stays the usual way; a key of your own is for people
+without Hermes, or for when it is off. It is never used unless you pick it or tap its button.
+
+**What Hermes offers** is no longer a copy in the app. She asks once a day, and when you open the page (at most once a minute): first
+`ADDRESS/api/model/options`, then, where only questions get through (our tunnel answers 404 there), the plugin `hermes/phone-models` with the message
+`[[models]]`. It gives names only, no keys or prices, and leaves out Nous and OpenRouter (not approved for this agent). Install it before the app:
+`python3 hermes/install.py`, add `phone-models` to `plugins.enabled` in the agent's config.yaml, then `reload.py`. Without it `[[models]]` ends up as a question
+to the model, at most once a day by itself. A model is "at home" when its server has a private address and its name doesn't end in `cloud`. `brain/ModelList`
+picks the short list: the home default, then the newest quick and the newest smarter one of each company.
+
+**Claude, ChatGPT and Gemini with your key** (Settings > Setup and connections). `personal/Cloud` speaks to each over plain HTTPS, because the app has no libraries.
+The key is tried with the free list of models first, and only one that works is kept: encrypted, never shown, spoken or logged, gone with one button.
+Gemini also asks whether billing is on, since Google may use and review what comes in on its free tier.
+- They get your words, the last few turns, the date and time, how you like her to talk, and a note you asked her to remember when it fits. Never texts, contacts, email,
+  calendar or place. The house, the front door and email stay with Hermes, whatever is picked.
+- They search the web. The pages stand under the answer with their numbers, to open; they aren't spoken or kept in the history. Google's own search
+  suggestions are shown as they come, without scripts. In the car Gemini doesn't search, because those couldn't be shown.
+- ChatGPT is asked not to store the answers (`store: false`). A refusal is said as it is: no other Claude model is asked by itself, as that would cost more
+  than what you picked.
+- When one fails she says why (key, no credit, busy, offline, too slow) and offers another as a button. She never goes from home to the cloud by herself.
+
+**The limit** is $15 a month, or $5, $30, $50 or none (Settings > Model > Spending limit; "how much have you cost me this month"). It counts cloud questions from this phone, through
+Hermes and with your key. She mentions it once at 80% and once when it is reached; then Qwen4 at home answers, or without Hermes the phone's own model. Home models are
+free and never count. The amounts are estimates from the price lists in `brain/Prices` (look them up again now and then: `AS_OF`). An unknown model counts as an expensive one,
+an answer that broke off is estimated from its length, and "Hermes's own choice" can't be counted. The question that reaches the limit is still answered, so set a hard stop
+with the company too.
+
+**Tests:** `app/tests/brains-exam.sh` (111) and `hermes/phone-models/test_models.py` (15). In the emulator (2026-12-26) with made-up versions of the three
+companies and of Hermes: answers, sources, handing a task to the phone, a wrong key, no credit, too busy, an answer that breaks off, a refusal, one that never comes,
+Stop, the limit at 80% and 100%, a first-time phone without Hermes, removing the key, an update from 0.16.1, and exactly what is sent. On the S25 and with the plugin in the real Hermes the same
+day: the list came through the web address in 1.1 s, and a locked phone still gets nothing about the house. The user tried the app there and
+approved it; Hermes's records show two home models answering. **Not tried:** any real key. A cloud model through Hermes wasn't seen in the records since this version. `ShellReceiver --es cloud URL` points the three at a made-up server, in the emulator only. A force-stop over the cable makes
+Android give the assistant role back to Google.
+
+## Guided setup (0.18.0)
+
+A phone that never had her opens on eight steps instead of Today (`StartActivity`): meet her and pick a look, her voice and small model, the assistant
+role, permissions in groups, her brain (Hermes, a key of your own, or neither), Home Assistant, her style and your name, and three things to try. Every
+step can be skipped. **Finish later** goes to Today, where a card goes on at the same step. What you left out on purpose isn't nagged about afterwards. A
+phone she already worked on (updated, and she has the role, the microphone or Hermes) never sees it; Settings > Setup and connections has **Go through
+setup step by step**. Email, the house and questions without a brain offer a button to connect it when you first ask.
+
+**Her files** (`Fetch`) come from Hugging Face, each at a fixed version, with its size and SHA-256 in the code: Kokoro 1.0 (360 MB, `csukuangfj/kokoro-multi-lang-v1_0`)
+and Qwen3.5 2B Q4_0 (1.2 GB, `unsloth/Qwen3.5-2B-GGUF`), both Apache 2.0. Android's own `DownloadManager` carries them, so it goes on with the app closed
+and resumes after a break: only on Wi-Fi without a data limit, unless you allow more. A file that isn't exactly right is thrown away. Her own voice is
+speaker 5, half `af_heart` and half `zf_xiaoyi`: the phone mixes it and checks the result too. `lexicon-nyx.txt` travels in the app. The site sees an
+ordinary download and the phone's internet address.
+
+**If her voice can't run on a phone** the native engine takes the app down. After three loads in a row that never finished she stops trying and answers in
+writing (`Voice.broken`), with **Try again** on the page of her voice.
+
+Tested 2026-12-27 on a blank Android 14 emulator: all steps, leaving and coming back, refused permissions, dark with large text; a made-up site with a wrong
+file, a cut in the middle, the app killed halfway, no internet and a Wi-Fi with a data limit; her voice for real from Hugging Face; an update from 0.17.0,
+which skips it all. On the S25 the same day: the update skipped it too, her voice loads, every connection says Working, and the user approved it. `ShellReceiver --es files URL` points it at a made-up site (emulator only). **Not tried:** a real new phone. Her voice and the small
+model only ever ran on the S25; the small model's fast half is for that phone's chip, and others should fall back to the processor. The small model was
+downloaded from the made-up site only, as the same file.
+
+`d8` once turned a plain `!a && b` inside a lambda into code Android refuses (`VerifyError`, and the app dies at the start). After a build, in the emulator:
+`cmd package compile -m speed -f house.owl.nyx.personal`, then look for "Verifier rejected" in logcat.
+
+**0.18.1: the front door by asking.** From 0.17.0 on, "lock the front door" took the app down, and so did every button that opens a page without her saying
+something: the history's note of it had no words, and `CloudWords.spoken` didn't expect that. The user met it on the S25 on 2026-12-27. Fixed, with a line in the
+brains exam. Repeated in the emulator with a made-up lock and fingerprint and Wi-Fi off: lock, unlock, cancel, and a home computer out of reach. On the S25 with the real lock the same day: the user
+locked and unlocked it by asking, 7 to 9 seconds each until the lock confirmed.
+
 ## Phase 1: the assistant
 
 `app/` is Nyx herself (`house.owl.nyx.personal`): the side button opens a small Nyx over the current app or the lock
@@ -130,7 +404,7 @@ are written in short sentences, and her mouth waits for the sound. Names her dic
 ## The widget
 
 Two by two on the home screen: `Widget.java`, `res/layout/widget.xml`, picture from `app/tools/widget-art.py`. A tap opens `TalkActivity`, which
-shows nothing and brings her up listening, like the side button. It holds nothing of Grace's. Setup has "Put her on your home screen".
+shows nothing and brings her up listening, like the side button. It holds nothing of Grace's. Settings > Setup and connections adds it.
 
 ### Her bar on the home screen
 
@@ -159,33 +433,66 @@ What the phone can't answer goes to its own Hermes agent, `nyx-phone` on WiseOwl
   the plugin before Hermes would call one. It gives out a number that works once for 90 s; the phone signs action and number with a
   key in its secure chip that signs once per fingerprint; the plugin checks that and calls Home Assistant for that one lock. Looking
   needs the phone unlocked, locking and unlocking the finger. `test_door.py` uses a pretend lock.
-  **A new phone key** (new phone, or a fingerprint was added, which voids the old one): Nyx app, step 6, then over USB
+  **A new phone key** (new phone, or a fingerprint was added, which voids the old one): Nyx app, Settings > Setup and connections > Front door, then over USB
   `adb shell "am broadcast --user 0 -n house.owl.nyx.personal/.ShellReceiver --es door 1"` and put the key alone in
   `~/.config/nyx-phone/door-s25.pub`. There is no way to register one over the network. Deleting that file shuts the door path off.
-- **House or phone** is a rule, `HermesWords.house`, `tests/house.tsv`. Locked, she asks for the PIN and then carries on (30 s).
+- **House or phone** is a rule, `HermesWords.house`, `tests/house.tsv`. Since 0.14.0 what you chose under *Home Assistant* goes there directly, see below. Locked, she asks for the PIN and then carries on (30 s).
 - **The agent** has web search, reading a page, weather, the clock, its own memory and the house. Its character is
   `hermes/SOUL.md` (copy it to `~/.hermes/profiles/nyx-phone/SOUL.md`; Hermes reads it on every message). Settings, notes and
   character from before: `~/.hermes/backups/nyx-phone-phase3-20261224`.
 - **The way there** (`Hermes.java`) is always the tunnel over HTTPS, at home too, so the key never crosses Wi-Fi in the clear.
-  It needs the Cloudflare pass and the agent's own key; the key opens no other agent. Setup step 4 reads both from a file,
-  encrypts them in the app and deletes the file.
+  **No address is part of the app** (since 0.12.2): you type it under Setup and connections > Hermes, as `nyx.example.com`, with the agent's name
+  (it becomes `/p/name`; without it Hermes answers 404) and key and, for a Hermes behind Cloudflare Access, that client's ID and secret. Or she reads them from a file, `{"address", "key", "pass_id", "pass"}`, and
+  deletes it. All of it is kept encrypted. A new address on another computer needs its own key. The key opens no other agent.
+  A phone connected before 0.12.2 has the key but not the address: she asks for it. Done on the S25 on 2026-12-26, and Hermes answers there with Qwen4.
 - **What leaves the phone:** the words said, the date and the time. Not messages, contacts, calendar or location. "What went to
   Hermes" in the app lists every one. Locked, nothing is sent. Numbers next to "code", "pin" or "password" are taken out.
 - **Phone or Hermes** (`HermesWords.java`): rules first, then plain questions straight to Hermes, then the small model on the
   phone decides. For 5 minutes after an answer, talk that no rule knows continues that conversation.
 - **Hermes can hand something to the phone** with one line, `[[do: text Sam saying …]]`. The phone's rules read it, only calls,
   texts, directions, places, timers, alarms, the calendar, music and apps are allowed, and it waits for a tap or a "yes".
-- **Models:** "use Haiku", "which model are you using", or setup step 5. The tunnel doesn't pass Hermes's live list, so
-  `app/tools/models.py` copies it into the app; run it when models change, then build. Left out: Nous and OpenRouter (Grace
-  hasn't approved them for this agent).
+- **Models:** see "Choice of brain" above.
 
 Measured 2026-12-24 from WiseOwl, simple question / one that needs the web: Haiku 5.5 2.9 s / 4.8 s, Sonnet 5.5 2.8 s / 4.9 s,
 Gemini 3.8 Flash 2.7 s / 6.3 s, Inkling 2 Mini 5.7 s / 17.8 s, about 20 s when it has to load first (12 GB, all in graphics memory). One run each.
+**Since 2026-12-26 the model at home is Qwen4** (`qwen4-128k`), first in her list and the one every Nyx uses: WiseOwl now gives 48 GB to graphics, and it
+fits whole. `phone-mail` uses it too, because only one model stays loaded. It needs thinking on: with "low" it returned an empty email in 7 of 8 tries, with
+thinking off it skipped mails; with it on, 7 of 7 three times, seven made-up mails in 7 s. What you see in the app says "your home computer", never its name.
 
 `tests/hermes.py` asks the phone where 100 requests would go: 93 the first time, 99 after fixes; fifty new ones 47, then 50.
 `tests/HermesExam.java` checks what comes back. Conversations, the handed-over text, Hermes being down and a locked phone
 were tried on the emulator. The S25 connected on 2026-12-24
 and switched the Christmas tree by itself (8 s, Inkling). **Not tried yet:** by voice, on mobile data, the S25's own lock screen.
+
+## Home Assistant, straight from the phone (0.14.0)
+
+Lights, switches, fans, heating, blinds and TVs that you choose work without Hermes, so also when the home computer is off, and temperatures
+and doors can be asked about. No model is involved. Everything else about the house (scenes, scripts, locks, "at ten") goes through Hermes as before.
+
+- **Connecting** (`HouseActivity`, Settings > Setup and connections > Home Assistant): she looks for it on the Wi-Fi (`_home-assistant._tcp`) or you type its
+  address. Then its own sign-in page opens in the browser, and `SignIn` catches the answer on the phone itself (`http://127.0.0.1:PORT/`,
+  which Home Assistant accepts as an app's name), so no public web page is needed. A long-lived token works too; Disconnect can't end that
+  one, Home Assistant's profile page can. Best is a user of her own that isn't an administrator. The pass is kept encrypted.
+- **Not encrypted, so only at home.** Most homes have Home Assistant on plain http. The app as a whole still allows no unencrypted traffic; `HouseWire` has its own
+  small client that goes only to private addresses, over the Wi-Fi, and only on a Wi-Fi with a name you connected her on (needs
+  Location). Away it takes a second address, https only. Without one Hermes does it.
+- **What she may touch** is decided in one place, `HouseGate`: only the kinds above. Never locks, alarms, sirens, valves, garage doors, gates, anything with
+  such a name, hidden entities, or a switch, fan or blind on a device that has a lock. It is checked when you choose and again for each command, by what the
+  thing is called and which device it belongs to at that moment. If that can't be found out, nothing is sent.
+- **What you meant** is `HouseWords`, rules only. If more than one room fits, she asks. What isn't clearly something you chose goes to Hermes.
+  A command that may have arrived is never sent twice or handed to Hermes; she says she isn't sure it happened.
+- Only with the phone unlocked and only on a phone with a PIN. Not in the car.
+- **Today** has a card for lights left on: when you are out (with an address for away) or from 22 to 5.
+
+Limits: a plug that works a lock, has a harmless name and isn't tied to the lock's device can't be told from a lamp, so don't choose one. The names it watches for are English.
+What an automation does when a light goes on, she can't know.
+
+Tests: `tests/house-exam.sh` (357 of 357 for the words and the gate, 65 of 65 for the network part). `tests/house-server.py` is a made-up Home Assistant with traps
+that logs BREACH when one is reached. On the Android 14 emulator against it, 2026-12-26: signing in through the browser, tokens, choosing, asking, a locked
+phone, no PIN, no Wi-Fi, no Location, an expired and a cancelled pass, errors, a slow answer, renamed things, the car. One trap was reached
+once: with the list on the phone changed by hand, a plug on a lock's device was switched, because its device was checked only when choosing. Now it is
+checked each time, and the same try is refused. On the S25 with a real Home Assistant the same day, by its owner: signing in and switching a light work, three
+commands of about 0.25 s each. **Not tried yet:** an https address from outside, and anything but lights in a real house.
 
 ## Phase 4: email and the morning rundown (0.6.0)
 
@@ -213,7 +520,7 @@ Tests: `app/test-mail.sh`, `app/tests/mail.tsv` and `mail-second.tsv` (44 of 50 
 ```bash
 export ANDROID_SERIAL=<serial>
 nyx-personal/app/build.sh --install
-nyx-personal/app/build.sh --models    # her voice and the small model, 1.6 GB, once
+nyx-personal/app/build.sh --models    # her voice and the small model, 1.6 GB, once; or let the phone download them (Guided setup)
 ```
 
 Then open **Nyx** on the phone and do its steps. The signing key is in `~/.config/nyx-personal/`; back it up.
@@ -335,7 +642,7 @@ airport") gets a list to tap there, so in the car she looks the place up herself
 real purse. In made-up recordings she hears her name through heavy muffling, or over road noise, but misses it in two of four that have
 both. The purse recording is one of the misses.
 
-## Casting to a room (app 0.11.0)
+## Casting to a room (app 0.11.0, volume 0.22.0)
 
 What other apps play on the phone goes to a room's speakers, through that room's own design: the *Phone cast* block of owl-node (`cast`) is wired
 where the music joins, so its volume, ducking and limiter apply. "Cast this phone to a room" is in the app, and *Nyx cast* is a tile for the
@@ -348,9 +655,15 @@ Notifications show on the TV as on the phone; Netflix and the like stay black.
 Android asks at every start, and its question speaks of the whole screen. With **sound only**, only the sound is taken: `CastService` never makes a virtual display,
 which is also why it goes on when the phone locks (`cast-test/README.md`). Spotify stays silent and Netflix refuses.
 
-- **The phone goes quiet, the room doesn't.** The sound is taken before the media volume, so the volume is set to 0 for the cast and put back after
-  it, unless you turned it up yourself. While she is open she gets it back, because she speaks at that volume too. The room has its own slider on the
-  Cast screen. The volume keys would turn the phone up as well.
+- **The phone goes quiet, the room doesn't.** The sound is taken before the media volume, so that is muted for the cast and put back after it,
+  unless you turned it up yourself. While she is open she gets it back, because she speaks at that volume too.
+- **The volume buttons turn the room** (0.22.0), and Android's own bar shows its level. That is the level of the cast only: what else plays in the
+  room, and the room's own volume, stay as they are, so 100% is as loud as the design lets it be. It is remembered for each room. The slider on the
+  Cast screen, *Quieter* and *Louder* on the notification, and "turn it down", "set the volume to 40" or "mute" change the same level.
+  How: `CastKeys` is a media session with a remote volume. Android 14 gives such a session the buttons only while its app also plays on a media
+  route of its own, so `CastRoute` makes one for as long as the cast lasts; no sound goes that way. A video app in front can still claim the
+  buttons for itself. The press then lands on the phone's muted volume, which is kept a little above zero so that both ways show; `Cast.pressed`
+  passes it on and has Android show the room's bar.
 - **The way back.** A broken line is tried again for 30 seconds. If another phone takes the room over, this one stops and says so.
 - **The key.** Phone and node prove to each other that they have the same key. It comes over the cable and is never typed or shown; the app encrypts
   it and deletes the file the next time it opens:
@@ -361,7 +674,9 @@ which is also why it goes on when the phone locks (`cast-test/README.md`). Spoti
 network can't see the house, `am broadcast ... --es cast "Name,PORT[,SCREEN PORT]"` makes up a room on the computer; `--es cast state` and `--es cast stop` work on
 the phone too. Tried there: a tone with the phone muted and its screen off, a node that restarts, Nyx opened in the middle, another phone taking over. On the S25 with Loud-Owl, 2026-12-26: YouTube played in the
 living room, and a tone too quiet to hear arrived for 42 seconds without one break, the last 24 of them with the phone locked. Sleepy-Owl got its block the same day;
-the tone came through from the computer. **Not tried yet:** an
+the tone came through from the computer. The volume on an Android 14 emulator, 2026-12-28, with a made-up room
+that measured what arrived: the buttons over Nyx's own screens, the home screen and a page playing in Chrome, quick presses, a second cast, the pause key still going to the player,
+asking her, and the phone's own volume afterwards. **Not tried yet:** the volume buttons on the S25 and with its screen off; an
 hour or more with the phone locked, and Jellyfin and Symfonium through the cast itself (both can be captured, see `cast-test/README.md`).
 
 ## Her looks and her thinking (app 0.8.0)

@@ -70,7 +70,7 @@ public final class HeyNyx implements AutoCloseable {
     }
 
     private static byte[] asset(Context c, String name) throws Exception {
-        try (InputStream s = c.getAssets().open("wake/" + name)) {
+        try (InputStream s = c.getAssets().open("voice/wake/" + name)) {
             return s.readAllBytes();
         }
     }
