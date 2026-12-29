@@ -12,6 +12,7 @@ the phone's launcher (nyx-phone LandscapePanel.buildMenu), on one 480x640 screen
   Clock       the alarm clock in place of her (clock_face.py)
   Auto clock  a page to set when that comes on by itself, and when she comes back
   Voice       which voice she speaks with (voices.py); only when Home Assistant can be asked
+  Personality how she talks (tone.py); the same
 
 The alarm clock's own split menu opens the same pages, in its colours (skin.py); "back" then leads to the split.
 
@@ -25,6 +26,7 @@ so the owner would not see her answer).
   OWL_AVATAR_MENU_MUSIC=0      no Music tile, and nothing polls Home Assistant
   OWL_AVATAR_MENU_CHAT=0       no Chat tile
   OWL_AVATAR_MENU_VOICE=0      no Voice tile
+  OWL_AVATAR_MENU_PERSONALITY=0  no Personality tile, and she doesn't change it when asked
   OWL_AVATAR_MEDIA_ENTITY      the player (default media_player.living_room_speaker)
 """
 import io, json, math, threading, time, urllib.error, urllib.request
@@ -38,6 +40,7 @@ from .cron import say_minute
 from .fx import _font
 from .scenes import EMOTES, GOTH_EMOTES
 from .skin import EDGE, PAGE, PICKED, RIM, TILE
+from .tone import ABOUT
 
 WHITE = (255, 255, 255)
 SHADOW = (120, 90, 130, 26)
@@ -50,11 +53,13 @@ MUSIC_POLL_S = 2.0
 # the phone's launcher colours
 COLOURS = {"emotes": (242, 155, 192), "music": (185, 160, 227), "alarms": (255, 171, 130),
            "timers": (127, 201, 187), "stopwatch": (128, 185, 232), "chat": (231, 140, 173),
-           "clock": (201, 143, 214), "auto": (160, 150, 226), "nyx": (242, 155, 192), "look": (104, 78, 126), "voice": (226, 128, 128)}
+           "clock": (201, 143, 214), "auto": (160, 150, 226), "nyx": (242, 155, 192), "look": (104, 78, 126), "voice": (226, 128, 128),
+           "personality": (236, 160, 92)}
 TILES = [("emotes", "Emotes", "faces & poses"), ("music", "Music", "listen together"),
          ("alarms", "Alarms", "wake up gently"), ("timers", "Timers", "count it down"),
          ("stopwatch", "Stopwatch", "lap the moment"), ("chat", "Chat", "our conversation"),
-         ("clock", "Clock", "big pink numbers"), ("auto", "Auto clock", "on by itself"), ("voice", "Voice", "how I sound")]
+         ("clock", "Clock", "big pink numbers"), ("auto", "Auto clock", "on by itself"), ("voice", "Voice", "how I sound"),
+         ("personality", "Personality", "how I talk")]
 LOOK = {False: ("look", "Gothic look", "black velvet & lace"), True: ("look", "Colorful look", "pink, blue & bright")}
 TAB = {"alarms": "alarms", "timers": "timers", "stopwatch": "stopwatch"}
 RUNNING = ("listening", "processing", "responding")
@@ -175,6 +180,15 @@ def clock_icon_small(surf, cx, cy, color):
     _dial_auto(surf, cx, cy, 10, color, 2)
 
 
+def _mask(surf, cx, cy, r, color, w=3):
+    """Her personality: a theatre mask that smiles."""
+    pygame.draw.rect(surf, color, (cx - r, cy - r, 2 * r, 2 * r + 2), w, border_top_left_radius=4, border_top_right_radius=4,
+                     border_bottom_left_radius=r, border_bottom_right_radius=r)
+    for s in (-1, 1):
+        pygame.draw.circle(surf, color, (cx + s * r * 0.42, cy - r * 0.25), max(1.6, r * 0.17))
+    pygame.draw.arc(surf, color, (cx - r * 0.5, cy - r * 0.35, r, r), math.pi * 1.1, math.pi * 1.9, max(2, w - 1))
+
+
 def _moon(surf, cx, cy, r, color, w=3):
     """Her other look: a crescent moon."""
     n = int(r * 8)                                        # (drawn four times as big, for a clean edge)
@@ -193,7 +207,7 @@ def _wave(surf, cx, cy, r, color, w=3):
 
 
 ICONS = {"clock": _dial, "auto": _dial_auto, "nyx": _heart, "emotes": _smiley, "music": _note, "alarms": _clock, "timers": _hourglass,
-         "stopwatch": _watch, "chat": _bubble, "look": _moon, "voice": _wave}
+         "stopwatch": _watch, "chat": _bubble, "look": _moon, "voice": _wave, "personality": _mask}
 
 
 # ---------------------------------------------------------------------------- the room's music
@@ -325,8 +339,9 @@ class Menu:
     """The corner button and the page it opens. app.py: draw it after ClockScreen and before the neon border,
     offer it taps after ClockScreen, and give it key()/busy() to the redraw gate."""
 
-    def __init__(self, clock, director, emotes=None, media=None, chat=True, clock24=False, log=log, face=None, voices=None):
+    def __init__(self, clock, director, emotes=None, media=None, chat=True, clock24=False, log=log, face=None, voices=None, tones=None):
         self.voices = voices                              # voices.Voices, or None: no Voice tile
+        self.tones = tones                                # tone.Tones, or None: no Personality tile
         self.clock, self.director, self.media = clock, director, media
         self.emotes = emotes if emotes is not None else (lambda: emote_choices(director))
         self.chat = bool(chat)
@@ -351,7 +366,7 @@ class Menu:
                 continue
             if key == "chat" and not self.chat:
                 continue
-            if key == "voice" and self.voices is None:
+            if key == "voice" and self.voices is None or key == "personality" and self.tones is None:
                 continue
             if key in ("clock", "auto") and self.face is None:
                 continue
@@ -374,6 +389,8 @@ class Menu:
             self.log(f"menu: {page}")
         if page == "voice" and self.voices is not None:
             self.voices.refresh()
+        if page == "personality" and self.tones is not None:
+            self.tones.refresh()
         self.open, self.page, self.opened_at = True, page, now
 
     def close(self, now=None, why=""):
@@ -402,6 +419,8 @@ class Menu:
             k.append(self.face.auto_text(now) + str(vars(self.face.schedule)))
         elif page == "voice" and self.voices is not None:
             k.append(str(self.voices.snapshot()))
+        elif page == "personality" and self.tones is not None:
+            k.append(str(self.tones.snapshot()))
         elif page == "chat":
             k.append((self.status.get("last_text"), self.status.get("last_reply")))
         elif page == "music" and self.media is not None:
@@ -474,7 +493,8 @@ class Menu:
         self._header(surf, W, "Menu", back="Nyx", now=now)
         tiles = self.tiles()
         full = len(tiles) > 8                              # a fifth row: lower tiles
-        tile_h = 94 if full else TILE_H
+        flat = len(tiles) > 10                             # and a sixth: flat ones, the icon beside the words
+        tile_h = 78 if flat else 94 if full else TILE_H
         for i, (key, label, caption) in enumerate(tiles):
             x = MARGIN + (i % 2) * (TILE_W + GAP)
             y = TOP + (i // 2) * (tile_h + (8 if full else GAP))
@@ -485,11 +505,15 @@ class Menu:
             surf.blit(sh, (x - 4, y - 4))
             pygame.draw.rect(surf, TILE, rect, border_radius=26)
             pygame.draw.rect(surf, EDGE, rect, 2, border_radius=26)
-            cx, cy = rect.centerx, rect.top + (26 if full else 36)
+            cx, cy = (rect.left + 38, rect.centery) if flat else (rect.centerx, rect.top + (26 if full else 36))
             pygame.draw.circle(surf, COLOURS[key], (cx, cy), 20 if full else 27)
             ICONS[key](surf, cx, cy, 11 if full else 14, WHITE, 3)
-            _text(surf, label, 22 if full else 24, INK, center=(cx, rect.top + (60 if full else 80)))
-            _text(surf, caption, 14, SOFT, center=(cx, rect.top + (80 if full else 103)), bold=False)
+            if flat:
+                _text(surf, label, 21, INK, left=(rect.left + 68, rect.top + 29))
+                _text(surf, caption, 14, SOFT, left=(rect.left + 68, rect.top + 53), bold=False)
+            else:
+                _text(surf, label, 22 if full else 24, INK, center=(cx, rect.top + (60 if full else 80)))
+                _text(surf, caption, 14, SOFT, center=(cx, rect.top + (80 if full else 103)), bold=False)
             self.hits.insert(0, (rect, ("tile", key)))
         _text(surf, f"{IDLE_S} s with no tap closes it", 17, SOFT, center=(W // 2, H - 14), bold=False)
 
@@ -562,11 +586,22 @@ class Menu:
 
     def _voice(self, surf, now, W, H):
         self._header(surf, W, "Voice", back=self._up(), now=now)
-        d, y = self.voices.snapshot(), TOP
-        if not d["voices"]:
+        d = self.voices.snapshot()
+        self._pick(surf, W, H, d, d["voices"][:5], "voice", "Tap one and she says hello in it.")
+
+    def _personality(self, surf, now, W, H):
+        self._header(surf, W, "Personality", back=self._up(), now=now)
+        d = self.tones.snapshot()
+        self._pick(surf, W, H, d, [(o, o, ABOUT.get(o, "")) for o in d["all"][:5]], "personality",
+                   "Until midnight, as you asked her." if d["until"] else "Or tell her: “be sweet”, “always be sweet”.")
+
+    def _pick(self, surf, W, H, d, choices, what, hint):
+        """One of a few, from Home Assistant."""
+        y = TOP
+        if not choices:
             _text(surf, "Home Assistant is not answering." if d["ok"] is False else "One moment...", 21, SOFT, center=(W // 2, TOP + 40), bold=False)
             return
-        for key, name, about in d["voices"][:5]:
+        for key, name, about in choices:
             on = key == (d["wanted"] or d["chosen"])
             r = pygame.Rect(MARGIN, y, W - 2 * MARGIN, 82)
             pygame.draw.rect(surf, PICKED if on else TILE, r, border_radius=22)
@@ -579,9 +614,9 @@ class Menu:
                 pygame.draw.circle(surf, PALE if d["wanted"] else PINK, c, 17)
                 if not d["wanted"]:
                     pygame.draw.lines(surf, WHITE, False, [(c[0] - 8, c[1]), (c[0] - 2, c[1] + 6), (c[0] + 8, c[1] - 6)], 4)
-            self.hits.insert(0, (r, ("voice", key)))
+            self.hits.insert(0, (r, (what, key)))
             y += 92
-        _text(surf, d["note"] or "Tap one and she says hello in it.", 17, INK if d["note"] else SOFT, center=(W // 2, min(H - 24, y + 16)), bold=False)
+        _text(surf, d["note"] or hint, 17, INK if d["note"] else SOFT, center=(W // 2, min(H - 24, y + 16)), bold=False)
 
     def _chat(self, surf, now, W, H):
         self._header(surf, W, "Chat", back=self._up(), now=now)
@@ -730,6 +765,9 @@ class Menu:
         elif what == "voice":
             self.opened_at = now
             self.voices.choose(action[1])
+        elif what == "personality":
+            self.opened_at = now
+            self.tones.choose(action[1])
         elif what == "emote":
             name = action[1]
             if self.director.emote(name, now):

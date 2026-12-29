@@ -256,6 +256,12 @@ page and its pages; `app.py` gives it the taps after the ringing alarm and befor
   Assistant. A tap sets it for the voice assistant that speaks through that engine (the same setting as in Home Assistant under
   Voice assistants, and nothing else of it), then for the hub's spoken timer line, and she says a few words in it. It needs an
   administrator's token; with another the page says it can't.
+- **Personality** (`owl_avatar/tone.py`) — how she talks: whatever the dropdown helper `OWL_AVATAR_PERSONALITY` offers in Home
+  Assistant (Settings > Devices & services > Helpers). A tap sets it and she answers in it. She also hears "be sweet" (until
+  midnight, then the usual one comes back), "always be sweet", "stop flirting" and "be yourself again", as on the phones. The choice only
+  means something if your voice assistant's instructions read it; they are a template, so for example
+  `{% if is_state('input_select.nyx_living_room_personality', 'Sweet') %}Sweet and sunny. No flirting.{% endif %}`. As "Executive
+  officer" she smiles when she is done, without winks or hearts.
 
 The page covers her, so it takes every tap while it is open and push-to-talk waits: 45 s without a tap closes it
 (`ClockScreen.IDLE_S`), as do the `‹` pill, a tile that opens the clock screen, an alarm starting to ring (the
@@ -272,11 +278,13 @@ Its settings (in `~/.config/owl-avatar.env`, then `install.sh --restart`):
 | `OWL_AVATAR_MENU_MUSIC=0` | no Music tile, and nothing polls Home Assistant |
 | `OWL_AVATAR_MENU_CHAT=0` | no Chat tile |
 | `OWL_AVATAR_MENU_VOICE=0` | no Voice tile |
+| `OWL_AVATAR_MENU_PERSONALITY=0` | no Personality tile, and she doesn't change it when asked |
+| `OWL_AVATAR_PERSONALITY` | the helper that holds it (default `input_select.nyx_living_room_personality`) |
 | `OWL_AVATAR_TTS` | the text-to-speech engine the Voice page is about (default `tts.nyx`) |
 | `OWL_AVATAR_MEDIA_ENTITY` | the player the Music page follows |
 
 `--shots DIR` writes `menu-button.png` (just the button on her), `menu.png`, `menu-emotes.png`,
-`menu-chat.png`, `menu-music.png` and `menu-voice.png`. From the shell (there is no admin API on the hub),
+`menu-chat.png`, `menu-music.png`, `menu-voice.png` and `menu-personality.png`. From the shell (there is no admin API on the hub),
 `~/.cache/owl-avatar/command` takes one line per command, like the `play` file does for a scene:
 `menu open|close|grid|emotes|music|chat|auto|voice`, `clock on|off|split`, `emote NAME|stop`, `look goth|nyx|other`, `tap X Y` (a press through the same hit path as a
 finger) and `shot PATH`. Every action writes one line to `~/.cache/owl-avatar/avatar.log`.
