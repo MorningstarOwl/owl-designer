@@ -254,14 +254,15 @@ public final class Tts {
             if (first.length < FILLER_MIN_WORDS) return null;
             if (OPENERS.contains(bare(first[0]))) return null;
         }
-        if (heard == null || heard.isBlank()) return "mm";
+        String mm = house.owl.nyx.Site.careful(ctx) ? null : "mm";        // the executive officer doesn't hum
+        if (heard == null || heard.isBlank()) return mm;
         String h = heard.trim();
         String w0 = bare(h.split("\\s+")[0]);
         if (w0.equals("hey") || w0.equals("nyx")) {          // "Hey Nyx, what's..."
             String[] ws = h.split("\\s+");
             for (String w : ws) if (!bare(w).equals("hey") && !bare(w).equals("nyx")) { w0 = bare(w); break; }
         }
-        return h.endsWith("?") || QUESTION_WORDS.contains(w0) ? "mm" : "okay";
+        return h.endsWith("?") || QUESTION_WORDS.contains(w0) ? mm : "okay";
     }
 
     private static String bare(String w) {
