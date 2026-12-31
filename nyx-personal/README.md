@@ -212,6 +212,8 @@ about locks, alarms, smoke or who is at the door, and Mysterious never hints tha
 Tests: `style-exam.sh` (367), `style.tsv` (63), `lines-exam.py` (every styled line: length, pet names, exclamation marks, what may be filled in), `voice-exam.sh`
 (34). On a virtual phone, 2026-12-31: all previews; six pairs by voice in the kiosk and what went to a pretend Hermes with each; timers; no network; a restart;
 driving mode; dark with large text; the owl's menu both ways. Real Qwen4 stayed in tone in the three new styles and was kind when a dog had died.
+On both real phones since the same day: the kiosk changed both by voice and kept them over a restart; the carried phone only silently (its small model in
+the three new styles, each voice reached). Not tried: the pages on a real screen, "Hey Nyx" with the new voices, a ringing alarm, a real drive.
 
 ## History and memory (0.16.0)
 
