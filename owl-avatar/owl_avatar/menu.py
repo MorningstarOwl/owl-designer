@@ -587,35 +587,38 @@ class Menu:
     def _voice(self, surf, now, W, H):
         self._header(surf, W, "Voice", back=self._up(), now=now)
         d = self.voices.snapshot()
-        self._pick(surf, W, H, d, d["voices"][:5], "voice", "Tap one and she says hello in it.")
+        self._pick(surf, W, H, d, d["voices"], "voice", "Tap one and she says hello in it.")
 
     def _personality(self, surf, now, W, H):
         self._header(surf, W, "Personality", back=self._up(), now=now)
         d = self.tones.snapshot()
-        self._pick(surf, W, H, d, [(o, o, ABOUT.get(o, "")) for o in d["all"][:5]], "personality",
+        self._pick(surf, W, H, d, [(o, o, ABOUT.get(o, "")) for o in d["all"]], "personality",
                    "Until midnight, as you asked her." if d["until"] else "Or tell her: “be sweet”, “always be sweet”.")
 
     def _pick(self, surf, W, H, d, choices, what, hint):
-        """One of a few, from Home Assistant."""
-        y = TOP
+        """One of a few, from Home Assistant: up to five as tall as they like, more of them lower, so that eight fit."""
+        choices = choices[:8]
+        y, step = TOP, min(92, (H - 48 - TOP) // max(1, len(choices)))
+        h = step - (10 if step == 92 else 8)
+        mid = h / 82
         if not choices:
             _text(surf, "Home Assistant is not answering." if d["ok"] is False else "One moment...", 21, SOFT, center=(W // 2, TOP + 40), bold=False)
             return
         for key, name, about in choices:
             on = key == (d["wanted"] or d["chosen"])
-            r = pygame.Rect(MARGIN, y, W - 2 * MARGIN, 82)
+            r = pygame.Rect(MARGIN, y, W - 2 * MARGIN, h)
             pygame.draw.rect(surf, PICKED if on else TILE, r, border_radius=22)
             pygame.draw.rect(surf, PINK if on else EDGE, r, 2, border_radius=22)
-            _text(surf, name, 25, INK, left=(r.left + 24, r.top + (30 if about else 41)))
+            _text(surf, name, 25 if h > 60 else 22, INK, left=(r.left + 24, r.top + round((30 if about else 41) * mid)))
             if about:
-                _text(surf, about, 17, SOFT, left=(r.left + 24, r.top + 58), bold=False)
+                _text(surf, about, 17 if h > 60 else 15, SOFT, left=(r.left + 24, r.top + round(58 * mid)), bold=False)
             if on:
                 c = (r.right - 38, r.centery)
                 pygame.draw.circle(surf, PALE if d["wanted"] else PINK, c, 17)
                 if not d["wanted"]:
                     pygame.draw.lines(surf, WHITE, False, [(c[0] - 8, c[1]), (c[0] - 2, c[1] + 6), (c[0] + 8, c[1] - 6)], 4)
             self.hits.insert(0, (r, (what, key)))
-            y += 92
+            y += step
         _text(surf, d["note"] or hint, 17, INK if d["note"] else SOFT, center=(W // 2, min(H - 24, y + 16)), bold=False)
 
     def _chat(self, surf, now, W, H):

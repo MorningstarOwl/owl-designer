@@ -261,7 +261,9 @@ page and its pages; `app.py` gives it the taps after the ringing alarm and befor
   midnight, then the usual one comes back), "always be sweet", "stop flirting" and "be yourself again", as on the phones. The choice only
   means something if your voice assistant's instructions read it; they are a template, so for example
   `{% if is_state('input_select.nyx_living_room_personality', 'Sweet') %}Sweet and sunny. No flirting.{% endif %}`. As "Executive
-  officer" she smiles when she is done, without winks or hearts.
+  officer" she smiles when she is done, without winks or hearts. The page describes, and by voice she knows, the phones' six: Flirty,
+  Sweet, Witty, Cozy, Executive officer and Mysterious; the helper's options need these names. Any goes with any voice: "use your
+  cozy voice" is not a personality and changes nothing here, the Voice page does that. Both pages hold up to eight.
 
 The page covers her, so it takes every tap while it is open and push-to-talk waits: 45 s without a tap closes it
 (`ClockScreen.IDLE_S`), as do the `‹` pill, a tile that opens the clock screen, an alarm starting to ring (the
