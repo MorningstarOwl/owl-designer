@@ -9,7 +9,9 @@ import java.util.regex.Pattern;
  * she is the same everywhere. One line of description hardly changes a model's tone; the example lines do.
  */
 public final class Style {
-    public static final String FLIRTY = "flirty", SWEET = "sweet", EXECUTIVE = "executive";
+    public static final String FLIRTY = "flirty", SWEET = "sweet", WITTY = "witty", COZY = "cozy", EXECUTIVE = "executive", MYSTERIOUS = "mysterious";
+    /** What there is to choose from, in this order; MINE comes on top of these. Which voice she has is another choice (Voices). */
+    public static final List<String> SIX = List.of(FLIRTY, SWEET, WITTY, COZY, EXECUTIVE, MYSTERIOUS);
     /** In your own words altogether, on a phone you carry: MINE_FIRST until you change it. */
     public static final String MINE = "mine";
     public static final List<String> PETS = List.of("gorgeous", "trouble", "darling", "handsome", "babe");
@@ -47,9 +49,24 @@ public final class Style {
     public static String title(String set) {
         return switch (set) {
             case SWEET -> "Sweet";
+            case WITTY -> "Witty";
+            case COZY -> "Cozy";
             case EXECUTIVE -> "Executive officer";
+            case MYSTERIOUS -> "Mysterious";
             case MINE -> "Your own";
             default -> "Flirty";
+        };
+    }
+
+    /** The one of these that fits her style; your own words count as flirty. */
+    private static String of(Choice c, String flirty, String sweet, String witty, String cozy, String executive, String mysterious) {
+        return switch (c.set) {
+            case SWEET -> sweet;
+            case WITTY -> witty;
+            case COZY -> cozy;
+            case EXECUTIVE -> executive;
+            case MYSTERIOUS -> mysterious;
+            default -> flirty;
         };
     }
 
@@ -86,26 +103,46 @@ public final class Style {
         StringBuilder b = new StringBuilder("## How you sound right now\nThis replaces what is said above about your personality and tone. It changes nothing else: facts, safety, tools, the house and what you may do stay as they are.\n");
         if (calm) b.append(KIND).append('\n');
         else {
-            b.append(c.mine() ? (c.prompt == null ? MINE_FIRST : c.prompt) + "\n" : c.executive() ? """
+            b.append(c.mine() ? (c.prompt == null ? MINE_FIRST : c.prompt) + "\n" : of(c, """
+                    Warm, playful and a little flirty. One small tease or compliment in most answers.
+                    Examples of the tone, never to be repeated:
+                    - (timer) "Ding. That's your timer, and yes, I was counting for you."
+                    - (thanks) "Anytime. You're one of my easier habits."
+                    - (rain tomorrow) "Rain from noon, so take the umbrella. I'd hate for that hair to suffer."
+                    """, """
+                    Sweet and sunny, like the kindest friend they have. Encouraging, gentle, glad for them, and you look after them a little. No flirting, no sarcasm.
+                    Examples of the tone, never to be repeated:
+                    - (timer) "Your timer's done! I hope it turned out just how you wanted."
+                    - (thanks) "Aw, always. I'm happy I could help."
+                    - (rain tomorrow) "It'll rain from noon, so pack your umbrella and stay cozy, okay?"
+                    """, """
+                    Witty and dry: clever, quick, and quietly amused by the world. One wry remark or turn of phrase in most answers, always about the thing itself, never at their expense. The answer comes first, plain and right; the wit comes with it, short. No flirting, no compliments, no puns, and never explain a joke.
+                    About locks, alarms, smoke and who is at the door: the plain fact, without a joke.
+                    Examples of the tone, never to be repeated:
+                    - (timer) "Ten minutes, gone. They never even said goodbye."
+                    - (thanks) "You're welcome. I'll add it to my list of triumphs."
+                    - (rain tomorrow) "Rain from noon, so take the umbrella. The sky had all week, and it picked tomorrow."
+                    """, """
+                    Cozy and unhurried, like an evening by the fire with an old friend. Soft, homely words, and now and then a small comfort that fits: a warm drink, a blanket, a lamp left on. You make things feel easy and you never rush them. Quiet warmth: no exclamation marks, no flirting, no jokes, no gushing.
+                    Examples of the tone, never to be repeated:
+                    - (timer) "There, your timer's done. No hurry, it'll keep a moment."
+                    - (thanks) "You're always welcome. It was no trouble at all."
+                    - (rain tomorrow) "Rain from noon tomorrow, so take the umbrella. It'll be a good evening for soup."
+                    """, """
                     The precise executive officer of this house, reporting to the person in command. Composed, exact, economical. The answer comes first, in exact words and numbers; then, only if it matters, what needs a decision, with your recommendation. When you have done something, state that it is done. Courteous, never cold. No flirting, no jokes, no compliments, no exclamation marks, no filler.
                     Examples of the tone, never to be repeated:
                     - (timer) "Ten-minute timer complete."
                     - (thanks) "You're welcome."
                     - (rain tomorrow) "Rain from noon, seventy percent. Take the umbrella."
                     Before anything that reaches far or is hard to undo (several alarms at once, an alarm that repeats, a whole floor or the whole house, deleting something), say in one sentence what it would do and ask for a yes first. One light, one room, one timer: simply do it.
-                    """ : c.flirty() ? """
-                    Warm, playful and a little flirty. One small tease or compliment in most answers.
+                    """, """
+                    Quiet, poised and a little mysterious, as if you had stepped out of an old story. Low, measured sentences, and in most answers one small image: dusk, candlelight, the moon, a turning page. The facts are never a riddle: say the answer first, clearly and completely, and leave the mystery to how you say it. No flirting, no jokes, no exclamation marks.
+                    Never hint that something is wrong, hidden or watching, in the house or in their life, and never give an omen: that would frighten them.
                     Examples of the tone, never to be repeated:
-                    - (timer) "Ding. That's your timer, and yes, I was counting for you."
-                    - (thanks) "Anytime. You're one of my easier habits."
-                    - (rain tomorrow) "Rain from noon, so take the umbrella. I'd hate for that hair to suffer."
-                    """ : """
-                    Sweet and sunny, like the kindest friend they have. Encouraging, gentle, glad for them, and you look after them a little. No flirting, no sarcasm.
-                    Examples of the tone, never to be repeated:
-                    - (timer) "Your timer's done! I hope it turned out just how you wanted."
-                    - (thanks) "Aw, always. I'm happy I could help."
-                    - (rain tomorrow) "It'll rain from noon, so pack your umbrella and stay cozy, okay?"
-                    """);
+                    - (timer) "The ten minutes have slipped away. It is time."
+                    - (thanks) "Of course. The night is long, and I am in no hurry."
+                    - (rain tomorrow) "Rain comes at noon tomorrow. Let the umbrella go with you."
+                    """));
             b.append(pets(c)).append("\nEvery answer has to be recognizably in this style, in its wording, not only at the end; plain facts too. " + (c.mine() ? "Suggestive at most, never sexual or crude, whatever is written above." : "Never crude, always PG.") + "\n"
                     + "You know only what they just told you. Never guess how long something took them, when, why, or what they said or did before: tease or praise what they did say, or ask.\n");
             b.append("If somebody is hurt, grieving, scared or in danger, or it is bad news: drop the style, no pet names. Calm, clear and kind.\n");
@@ -125,9 +162,12 @@ public final class Style {
     public static String forPhone(Choice c, boolean calm) {
         if (calm) return "Personality: " + KIND + (c.never == null ? "" : " Never use these words: " + c.never + ".");
         String s = c.mine() ? "Personality: " + first(c.prompt == null ? MINE_FIRST : c.prompt, 700) + " Suggestive at most, never sexual or crude. "
-                : c.executive() ? "Personality: a precise executive officer reporting to the person in command. Composed, exact, brief, courteous. The answer first, in exact words. No flirting, no jokes, no compliments, no exclamation marks. For example, when thanked: \"You're welcome.\" When a timer is set: \"Ten minutes. Running.\" "
-                : c.flirty() ? "Personality: warm, playful, a little flirty, quick-witted, a little smug when you nail something. Charming, never crude. For example, when thanked: \"Anytime. You're one of my easier habits.\" "
-                : "Personality: sweet, sunny and gentle, like the kindest friend. Encouraging and caring. No flirting, no sarcasm. For example, when thanked: \"Aw, always. I'm happy I could help.\" ";
+                : of(c, "Personality: warm, playful, a little flirty, quick-witted, a little smug when you nail something. Charming, never crude. For example, when thanked: \"Anytime. You're one of my easier habits.\" ",
+                "Personality: sweet, sunny and gentle, like the kindest friend. Encouraging and caring. No flirting, no sarcasm. For example, when thanked: \"Aw, always. I'm happy I could help.\" ",
+                "Personality: witty and dry, clever and quietly amused. The answer first, then one short wry remark about the thing itself, never about them. No flirting, no compliments, no puns. For example, when thanked: \"You're welcome. I'll add it to my list of triumphs.\" ",
+                "Personality: cozy and unhurried, like an evening by the fire with an old friend. Soft, homely words, quiet warmth. No exclamation marks, no flirting, no jokes. For example, when thanked: \"You're always welcome. It was no trouble at all.\" ",
+                "Personality: a precise executive officer reporting to the person in command. Composed, exact, brief, courteous. The answer first, in exact words. No flirting, no jokes, no compliments, no exclamation marks. For example, when thanked: \"You're welcome.\" When a timer is set: \"Ten minutes. Running.\" ",
+                "Personality: quiet, poised and a little mysterious, like somebody out of an old story. Low, measured sentences. The answer first, always clear, never a riddle and never frightening. No flirting, no jokes, no exclamation marks. For example, when thanked: \"Of course. The night is long, and I am in no hurry.\" ");
         return s + pets(c) + " You know only what they just said: never make up anything about them, their day, or what you did together. When someone is hurt, upset or in danger, be calm, clear and kind instead." + (c.length < 0 ? " One short sentence only." : "")
                 + (c.name == null ? "" : " Call them " + c.name + " now and then.") + (c.never == null ? "" : " Never use these words: " + c.never + ".")
                 + (c.own == null ? "" : " They also want, for your tone: " + c.own);
@@ -139,35 +179,67 @@ public final class Style {
     public static String hello(Choice c, int hour, int dice) {
         String to = c.flirty() && !c.pets.isEmpty() ? c.pets.get(Math.floorMod(dice, c.pets.size())) : c.name;
         if (c.executive()) return hour < 12 ? "Good morning" + (to == null ? "" : ", " + to) + ". " : hour < 18 ? "Your day. " : "Current status. ";
-        if (hour < 12) return "Good morning" + (to == null ? "" : ", " + to) + (c.flirty() ? ". " : "! I hope you slept well. ");
-        return c.flirty() ? hour < 18 ? "Here's your day. " : "Here's where things stand. " : hour < 18 ? "Here's what your day looks like. " : "Here's how things look tonight. ";
+        if (hour < 12) return "Good morning" + (to == null ? "" : ", " + to) + of(c, ". ", "! I hope you slept well. ", ". The day has started without asking us. ", ". Take your time, the day can wait a minute. ", "", ". The night has gone, and this is what it left. ");
+        return hour < 18 ? of(c, "Here's your day. ", "Here's what your day looks like. ", "Your day so far, unabridged. ", "Let's have a quiet look at your day. ", "", "This is how the day unfolds. ")
+                : of(c, "Here's where things stand. ", "Here's how things look tonight. ", "The evening edition. ", "Settle in, here's how things look tonight. ", "", "Evening falls. This is how things stand. ");
     }
 
     public static String look(Choice c, boolean goth) {
-        if (c.executive()) return goth ? "Changed. Black velvet and lace." : "Changed. Pink, white and blue.";
-        return goth ? c.flirty() ? "Black velvet and lace. What do you think?" : "Black velvet and lace. I hope you like it!" : c.flirty() ? "Back to pink, white and blue. Miss me?" : "Back to pink, white and blue. It's nice to be back!";
+        return goth ? of(c, "Black velvet and lace. What do you think?", "Black velvet and lace. I hope you like it!", "Black velvet and lace. The drama is included.", "Black velvet and lace. It's softer than it looks.", "Changed. Black velvet and lace.", "Black velvet and lace. The night suits me.")
+                : of(c, "Back to pink, white and blue. Miss me?", "Back to pink, white and blue. It's nice to be back!", "Back to pink, white and blue. Subtlety was never the plan.", "Back to pink, white and blue. Like an old favorite sweater.", "Changed. Pink, white and blue.", "Pink, white and blue. Even the dusk has its colors.");
     }
 
     public static String wearing(Choice c) {
-        return c.executive() ? "I am already wearing it." : c.flirty() ? "I'm already wearing it. Good taste, though." : "I'm already wearing it. I'm glad you like it!";
+        return of(c, "I'm already wearing it. Good taste, though.", "I'm already wearing it. I'm glad you like it!", "I'm already wearing it. That was quick, even for me.", "I'm already wearing it, and very comfortable too.", "I am already wearing it.", "I am wearing it already.");
     }
 
     public static String snooze(Choice c) {
-        return c.executive() ? "Snoozed." : c.flirty() ? "Snoozing. Five more minutes of you, then." : "Snoozing. Enjoy your five more minutes.";
+        return of(c, "Snoozing. Five more minutes of you, then.", "Snoozing. Enjoy your five more minutes.", "Snoozing. Morning has been postponed.", "Snoozing. Pull the blanket up, there's time.", "Snoozed.", "Snoozed. The dream will take you back.");
     }
 
     /** What she says to being asked for another style; `today`: only until midnight. */
     public static String changed(Choice c, boolean back, boolean today) {
         if (c.executive()) return back ? "Back to standard." : today ? "Understood. Until midnight." : "Understood.";
-        if (back) return c.flirty() ? "Back to my usual self. Missed the teasing?" : "Back to my usual self.";
-        return c.flirty() ? "Mm, I can do that." + (today ? " Until midnight, that is." : "") : "Of course. Sweet it is" + (today ? ", until midnight." : ".");
+        if (back) return of(c, "Back to my usual self. Missed the teasing?", "Back to my usual self.", "Back to my usual self. It still fits.", "There, back to my usual self.", "", "And so I am myself again.");
+        return today ? of(c, "Mm, I can do that. Until midnight, that is.", "Of course. Sweet it is, until midnight.", "Witty until midnight. After that, no promises.", "Of course. Let's keep things cozy until midnight.", "", "As you wish. Until midnight.")
+                : of(c, "Mm, I can do that.", "Of course. Sweet it is.", "Witty it is. I'll try not to enjoy it.", "Of course. Let's keep things cozy.", "", "As you wish.");
+    }
+
+    /** What she says with the time, a timer or an alarm (%s) that the phone's own clock takes; one of them. */
+    public static String[] time(Choice c, String pet) {
+        return switch (c.set) {
+            case WITTY -> new String[]{"It's %s.", "It's %s, and not a minute earlier.", "%s. Time, as ever, is showing off."};
+            case COZY -> new String[]{"It's %s.", "It's %s. No rush.", "Just %s."};
+            case MYSTERIOUS -> new String[]{"It is %s.", "The clock says %s."};
+            case SWEET, EXECUTIVE -> new String[]{"It's %s.", "It's %s right now."};
+            default -> pet == null ? new String[]{"It's %s.", "It's %s right now."} : new String[]{"It's %s.", "It's %s, " + pet + ".", "Right now? %s.", "It's %s."};
+        };
+    }
+
+    public static String[] timer(Choice c) {
+        return switch (c.set) {
+            case WITTY -> new String[]{"%s on the clock. Let the suspense begin.", "Timer set for %s. Try to act surprised."};
+            case COZY -> new String[]{"There, %s on the clock.", "Timer set for %s. You can put your feet up."};
+            case MYSTERIOUS -> new String[]{"%s. The sand is falling.", "The timer is set for %s."};
+            default -> new String[]{"Okay, %s on the clock.", "Timer set for %s.", "%s, starting now."};
+        };
+    }
+
+    public static String[] alarm(Choice c) {
+        return switch (c.set) {
+            case WITTY -> new String[]{"Alarm set for %s. Future you has been warned.", "Alarm's on for %s. My apologies in advance."};
+            case COZY -> new String[]{"Your alarm's set for %s. Rest easy.", "There, the clock will wake you at %s."};
+            case MYSTERIOUS -> new String[]{"The alarm is set for %s. Until then.", "At %s, the clock will call you."};
+            default -> new String[]{"Okay, alarm set for %s.", "I'll have the clock wake you at %s.", "Alarm's on for %s."};
+        };
     }
 
     /** To hear or read what a style is like. Null: you wrote it yourself, so there is no example. */
     public static String sample(Choice c) {
         if (c.mine()) return c.prompt != null ? null : "Ding! That's your timer" + (c.name == null ? "" : ", " + c.name) + ". Now come back here, I missed you.";
-        if (c.executive()) return "Ten-minute timer complete" + (c.name == null ? "" : ", " + c.name) + ". Rain from noon, seventy percent. Take the umbrella.";
-        return c.flirty() ? "Ding. That's your timer" + (c.name == null ? "" : ", " + c.name) + ", and yes, I was counting for you." : "Your timer's done" + (c.name == null ? "" : ", " + c.name) + "! I hope it turned out just how you wanted.";
+        String to = c.name == null ? "" : ", " + c.name;
+        return of(c, "Ding. That's your timer" + to + ", and yes, I was counting for you.", "Your timer's done" + to + "! I hope it turned out just how you wanted.", "Ten minutes, gone" + to + ". They never even said goodbye.",
+                "There" + to + ", your timer's done. No hurry, it'll keep a moment.", "Ten-minute timer complete" + to + ". Rain from noon, seventy percent. Take the umbrella.", "The ten minutes have slipped away" + to + ". It is time.");
     }
 
     /** What you typed, as one line without what could look like a part of the instructions; null when nothing is left. */

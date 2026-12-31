@@ -194,6 +194,27 @@ own checked by a speech recognizer, a spoken conversation, a tap that stops her 
 with the server gone, both kinds of phone. Her question before big actions was answered by voice there for the first time ("no" and "yes"). On both
 real phones since the same day (list and short words checked, nothing said aloud). Not tried: "Hey Nyx" with these voices.
 
+### 0.30.0: six personalities, six voices, in any pair
+
+**Witty, Cozy and Mysterious** join Flirty, Sweet and the Executive officer (`Style.SIX`); *Your own* stays an extra on a phone you carry. Each has all
+that the others have: the words for Hermes and for a cloud brain, those for the small model, her ready lines (time, timer, alarm, rundown, looks; `pool.witty`
+and so on in `lines.json`), a line to hear, and a way to ask for it. None of the three uses pet names. Bad news still turns every style off. Witty makes no jokes
+about locks, alarms, smoke or who is at the door, and Mysterious never hints that something is wrong.
+
+- **Voice and personality don't touch each other.** Each page starts with a row that leads to the other. Next to every voice and every style is a round
+  button that lets you hear it without choosing it (`Voices.trial`): a style in the voice she has now, a voice with one short line.
+- **By voice:** "always be witty", "be cozy today"; "use your dark voice", "go back to your own voice". "Your sweet voice" still means the style. While you
+  drive, both wait until you are parked; what you chose is what she uses.
+- **New voices come by themselves:** the Voice page asks for the list when you open it, and so does asking for a voice she doesn't know yet.
+- **Even loudness** (`VoiceWire.Even`): the engine's level wanders by up to 9 dB from sentence to sentence, in every voice. The app now judges the first
+  0.45 s before you hear it and then slides slowly; two fifths of the difference stay. Over four sentences each voice now averages -16.7 to -17.8 LUFS.
+
+Tests: `style-exam.sh` (367), `style.tsv` (63), `lines-exam.py` (every styled line: length, pet names, exclamation marks, what may be filled in), `voice-exam.sh`
+(34). On a virtual phone, 2026-12-31: all previews; six pairs by voice in the kiosk and what went to a pretend Hermes with each; timers; no network; a restart;
+driving mode; dark with large text; the owl's menu both ways. Real Qwen4 stayed in tone in the three new styles and was kind when a dog had died.
+On both real phones since the same day: the kiosk changed both by voice and kept them over a restart; the carried phone only silently (its small model in
+the three new styles, each voice reached). Not tried: the pages on a real screen, "Hey Nyx" with the new voices, a ringing alarm, a real drive.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).

@@ -1,5 +1,5 @@
 {
-  "_": "Nyx's reflex lines (Phase 4). One pool per reply; she never says the same line of a pool twice in a row. {x} is filled in. Edit freely: plain words, one or two short sentences, PG. \"pool.sweet\" and \"pool.executive\" are used instead of \"pool\" in that style (Site.manner). No pet names here: which ones she may use is your setting.",
+  "_": "Nyx's reflex lines (Phase 4). One pool per reply; she never says the same line of a pool twice in a row. {x} is filled in. Edit freely: plain words, one or two short sentences, PG. \"pool.sweet\", \"pool.witty\", \"pool.cozy\", \"pool.executive\" and \"pool.mysterious\" are used instead of \"pool\" in that style (Site.manner). No pet names here: which ones she may use is your setting.",
   "time": [
     "It's {time}.",
     "{time} on the dot. Well, close enough.",
@@ -713,5 +713,454 @@
   ],
   "confirm_no.executive": [
     "Understood. Nothing changed."
+  ],
+  "time.witty": [
+    "It's {time}.",
+    "It's {time}, and not a minute earlier.",
+    "{time}. Time, as ever, is showing off."
+  ],
+  "date.witty": [
+    "It's {date}.",
+    "{date}, all day, no exceptions."
+  ],
+  "timer_set.witty": [
+    "{len} on the clock. Let the suspense begin.",
+    "Timer set for {len}. Try to act surprised."
+  ],
+  "timer_set_label.witty": [
+    "{len} for the {label}. I'll keep it honest.",
+    "Your {label} timer is running, {len}."
+  ],
+  "timer_none.witty": [
+    "No timers running. A rare moment of freedom.",
+    "Nothing on the clock."
+  ],
+  "timer_cancel.witty": [
+    "Timer cancelled. It never saw it coming.",
+    "Cancelled."
+  ],
+  "timer_cancel_label.witty": [
+    "The {label} timer is cancelled. It had a good run."
+  ],
+  "timer_resume.witty": [
+    "And we're off again, {left} to go."
+  ],
+  "timer_done.witty": [
+    "Time's up!"
+  ],
+  "alarm_set.witty": [
+    "Alarm set for {when}. Future you has been warned.",
+    "Alarm's on for {when}. My apologies in advance."
+  ],
+  "alarm_none.witty": [
+    "No alarms set. Bold.",
+    "You don't have any alarms."
+  ],
+  "alarm_cancel.witty": [
+    "The {when} alarm is off. Mornings everywhere are relieved.",
+    "Cancelled your {when} alarm."
+  ],
+  "alarm_snooze.witty": [
+    "Snoozing till {when}. Morning has been postponed.",
+    "I'll try again at {when}. I don't give up easily."
+  ],
+  "alarm_up.witty": [
+    "You're up! Alarm's off. That's the hard part done.",
+    "Alarm's off. Well done, you beat the bed."
+  ],
+  "alarm_ring.witty": [
+    "Good morning! It's {time}. The bed will manage without you.",
+    "It's {time}, time to get up. I don't make the rules, I only announce them."
+  ],
+  "clock_on.witty": [
+    "Clock mode. I'll do my best impression.",
+    "Clock it is."
+  ],
+  "clock_off.witty": [
+    "I'm back. The clock did fine without me."
+  ],
+  "look_goth.witty": [
+    "Black velvet and lace. The drama is included."
+  ],
+  "look_usual.witty": [
+    "Back to pink, white and blue. Subtlety was never the plan."
+  ],
+  "look_already.witty": [
+    "I'm already wearing it. That was quick, even for me."
+  ],
+  "flash_on.witty": [
+    "Light's on. Civilization wins again.",
+    "Flashlight's on."
+  ],
+  "flash_off.witty": [
+    "Flashlight off.",
+    "And it's dark again. Mind the furniture."
+  ],
+  "volume_max.witty": [
+    "All the way up. The neighbors send their regards."
+  ],
+  "brain_down.witty": [
+    "Sorry, my train of thought has left without me. Try me again in a sec."
+  ],
+  "house_on.witty": [
+    "Done, {what} on.",
+    "And {what} on. Magic, or wiring."
+  ],
+  "house_off.witty": [
+    "Done, {what} off.",
+    "Okay, {what} off."
+  ],
+  "house_done.witty": [
+    "Done.",
+    "Done. No applause, please."
+  ],
+  "umbrella_yes.witty": [
+    "Yes, bring an umbrella. The sky has plans.",
+    "I'd grab an umbrella."
+  ],
+  "umbrella_no.witty": [
+    "Nope, the umbrella gets the day off."
+  ],
+  "weather_unreachable.witty": [
+    "I can't get the weather right now. There's always the window."
+  ],
+  "snow_yes.witty": [
+    "No umbrella, but snow's coming. Dress like you believe it."
+  ],
+  "remember_ok.witty": [
+    "Got it, I'll remember that.",
+    "Noted: {fact}."
+  ],
+  "recall_found.witty": [
+    "You told me {fact}.",
+    "On good authority, yours: {fact}."
+  ],
+  "recall_none.witty": [
+    "You haven't told me that one yet. I'd remember, it's rather my thing."
+  ],
+  "big_thinking.witty": [
+    "Good question. Let me look like I'm thinking.",
+    "Give me a second, I'm consulting the bigger brain."
+  ],
+  "big_still.witty": [
+    "Still on it. It's being thorough.",
+    "Still digging."
+  ],
+  "chat_hold.witty": [
+    "Hmm, one sec.",
+    "Let me think."
+  ],
+  "time.cozy": [
+    "It's {time}.",
+    "It's {time}. No rush.",
+    "Just {time}."
+  ],
+  "date.cozy": [
+    "It's {date}.",
+    "Today's {date}."
+  ],
+  "timer_set.cozy": [
+    "There, {len} on the clock.",
+    "Timer set for {len}. You can put your feet up."
+  ],
+  "timer_set_label.cozy": [
+    "{len} for the {label}. I'll mind it for you."
+  ],
+  "timer_none.cozy": [
+    "No timers running. All quiet."
+  ],
+  "timer_cancel.cozy": [
+    "There, the timer's off."
+  ],
+  "timer_cancel_label.cozy": [
+    "There, the {label} timer's off."
+  ],
+  "timer_resume.cozy": [
+    "Running again, {left} to go."
+  ],
+  "timer_done.cozy": [
+    "Time's up. No hurry."
+  ],
+  "timer_done_label.cozy": [
+    "Time's up. Your {label} timer is done."
+  ],
+  "alarm_set.cozy": [
+    "Your alarm's set for {when}. Rest easy.",
+    "There, I'll wake you at {when}."
+  ],
+  "alarm_none.cozy": [
+    "No alarms set. You can sleep in."
+  ],
+  "alarm_cancel.cozy": [
+    "There, the {when} alarm is off."
+  ],
+  "alarm_snooze.cozy": [
+    "Snoozing till {when}. Pull the blanket up.",
+    "A little longer, then. Till {when}."
+  ],
+  "alarm_up.cozy": [
+    "Good morning. Alarm's off. Take it slow.",
+    "Alarm's off. Something warm to drink would be nice now."
+  ],
+  "alarm_ring.cozy": [
+    "Good morning. It's {time}, time to get up.",
+    "It's {time}. Up we get, nice and easy."
+  ],
+  "clock_on.cozy": [
+    "Clock mode. I'll be right here."
+  ],
+  "clock_off.cozy": [
+    "Here I am."
+  ],
+  "look_goth.cozy": [
+    "Black velvet and lace. It's softer than it looks."
+  ],
+  "look_usual.cozy": [
+    "Back to pink, white and blue. Like an old favorite sweater."
+  ],
+  "look_already.cozy": [
+    "I'm already wearing it, and very comfortable too."
+  ],
+  "flash_on.cozy": [
+    "There, a little light.",
+    "Flashlight's on."
+  ],
+  "flash_off.cozy": [
+    "Light's off."
+  ],
+  "volume_max.cozy": [
+    "All the way up."
+  ],
+  "not_yet.cozy": [
+    "I can't do that one yet, I'm afraid."
+  ],
+  "eyes_not_yet.cozy": [
+    "I can't see through my camera yet, I'm afraid."
+  ],
+  "brain_down.cozy": [
+    "Sorry, my head's a little foggy right now. Try me again in a moment."
+  ],
+  "house_on.cozy": [
+    "There, {what} on."
+  ],
+  "house_off.cozy": [
+    "There, {what} off."
+  ],
+  "house_done.cozy": [
+    "There we are.",
+    "All done."
+  ],
+  "umbrella_yes.cozy": [
+    "Yes, take an umbrella. Better dry than sorry."
+  ],
+  "umbrella_no.cozy": [
+    "No umbrella needed."
+  ],
+  "snow_yes.cozy": [
+    "No umbrella, but bundle up well. Snow's coming."
+  ],
+  "weather_unreachable.cozy": [
+    "I can't get the weather right now, sorry."
+  ],
+  "remember_ok.cozy": [
+    "I'll remember that.",
+    "I'll keep that safe: {fact}."
+  ],
+  "recall_found.cozy": [
+    "You told me {fact}."
+  ],
+  "recall_none.cozy": [
+    "You haven't told me that yet. I'll keep it for you if you do."
+  ],
+  "big_thinking.cozy": [
+    "Let me think about that for a moment.",
+    "Good question. Sit back, I'll find out."
+  ],
+  "big_still.cozy": [
+    "Still looking. It won't be long.",
+    "Bear with me a little longer."
+  ],
+  "big_offline.cozy": [
+    "I can't reach my big brain right now, and I don't want to guess. Ask me again in a while."
+  ],
+  "big_failed.cozy": [
+    "My big brain isn't answering right now. Let's try again in a little while."
+  ],
+  "chat_hold.cozy": [
+    "One moment.",
+    "Let me think."
+  ],
+  "time.mysterious": [
+    "It is {time}.",
+    "The clock says {time}."
+  ],
+  "date.mysterious": [
+    "It is {date}."
+  ],
+  "date_time.mysterious": [
+    "It is {time}, on {date}."
+  ],
+  "timer_set.mysterious": [
+    "{len}. The sand is falling.",
+    "The timer is set for {len}."
+  ],
+  "timer_set_label.mysterious": [
+    "{len} for the {label}. The sand is falling."
+  ],
+  "timer_left.mysterious": [
+    "{left} remain."
+  ],
+  "timer_left_label.mysterious": [
+    "{left} remain on the {label}."
+  ],
+  "timer_none.mysterious": [
+    "No timer is running. All is still."
+  ],
+  "timer_cancel.mysterious": [
+    "The timer is gone, as if it never was."
+  ],
+  "timer_cancel_label.mysterious": [
+    "The {label} timer is gone."
+  ],
+  "timer_resume.mysterious": [
+    "The sand falls again. {left} to go."
+  ],
+  "timer_done.mysterious": [
+    "It is time. Your timer is done."
+  ],
+  "timer_done_label.mysterious": [
+    "It is time. The {label} timer is done."
+  ],
+  "alarm_set.mysterious": [
+    "The alarm is set for {when}. Until then.",
+    "At {when}, I will wake you."
+  ],
+  "alarm_none.mysterious": [
+    "No alarm is set. The night is yours."
+  ],
+  "alarm_cancel.mysterious": [
+    "The {when} alarm is gone."
+  ],
+  "alarm_day.mysterious": [
+    "Yes, {list} {day}."
+  ],
+  "alarm_day_none.mysterious": [
+    "No alarm {day}."
+  ],
+  "alarm_snooze.mysterious": [
+    "Until {when}, then. The dream will take you back.",
+    "Sleep on, until {when}."
+  ],
+  "alarm_up.mysterious": [
+    "Good morning. The alarm is silent."
+  ],
+  "alarm_ring.mysterious": [
+    "Good morning. It is {time}, and the night is over.",
+    "It is {time}. Time to rise."
+  ],
+  "clock_on.mysterious": [
+    "Only the clock, then."
+  ],
+  "clock_off.mysterious": [
+    "I have returned."
+  ],
+  "clock_off_already.mysterious": [
+    "I am right here."
+  ],
+  "look_goth.mysterious": [
+    "Black velvet and lace. The night suits me."
+  ],
+  "look_usual.mysterious": [
+    "Pink, white and blue. Even the dusk has its colors."
+  ],
+  "look_already.mysterious": [
+    "I am wearing it already."
+  ],
+  "flash_on.mysterious": [
+    "Let there be light.",
+    "The light is on."
+  ],
+  "flash_off.mysterious": [
+    "The light is off."
+  ],
+  "volume.mysterious": [
+    "The volume is at {level} percent."
+  ],
+  "volume_max.mysterious": [
+    "As loud as it goes."
+  ],
+  "brightness.mysterious": [
+    "The screen is at {level} percent."
+  ],
+  "not_yet.mysterious": [
+    "That is not yet mine to do."
+  ],
+  "eyes_not_yet.mysterious": [
+    "My eyes are still closed. I have no camera yet."
+  ],
+  "brain_down.mysterious": [
+    "My thoughts are clouded. Ask me again in a moment."
+  ],
+  "house_on.mysterious": [
+    "It is done, {what} on."
+  ],
+  "house_off.mysterious": [
+    "It is done, {what} off."
+  ],
+  "house_set.mysterious": [
+    "It is done, {what} at {pct} percent."
+  ],
+  "house_done.mysterious": [
+    "It is done."
+  ],
+  "state_yes.mysterious": [
+    "Yes, {what} on."
+  ],
+  "state_no.mysterious": [
+    "No, it is off."
+  ],
+  "house_unknown.mysterious": [
+    "I found nothing by that name in the house."
+  ],
+  "umbrella_yes.mysterious": [
+    "Yes. Let the umbrella go with you."
+  ],
+  "umbrella_no.mysterious": [
+    "No. The sky will leave you dry."
+  ],
+  "snow_yes.mysterious": [
+    "No umbrella. Snow is on its way, so dress warmly."
+  ],
+  "weather_unreachable.mysterious": [
+    "The sky keeps its plans to itself right now. I can't get the weather."
+  ],
+  "remember_ok.mysterious": [
+    "I will remember that.",
+    "It is written down: {fact}."
+  ],
+  "recall_found.mysterious": [
+    "You told me {fact}.",
+    "I remember. {fact}."
+  ],
+  "recall_none.mysterious": [
+    "You have not told me that yet."
+  ],
+  "big_thinking.mysterious": [
+    "Let me look a little deeper.",
+    "One moment. The answer is on its way."
+  ],
+  "big_still.mysterious": [
+    "Still searching.",
+    "A little longer."
+  ],
+  "big_offline.mysterious": [
+    "I cannot reach my deeper mind right now, and I will not guess. Ask me again later."
+  ],
+  "big_failed.mysterious": [
+    "My deeper mind is silent right now. Ask me again in a little while."
+  ],
+  "chat_hold.mysterious": [
+    "One moment.",
+    "Let me think."
   ]
 }

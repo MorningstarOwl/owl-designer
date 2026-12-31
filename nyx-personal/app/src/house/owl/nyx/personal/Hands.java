@@ -249,7 +249,7 @@ final class Hands {
                 case "wrong" -> ui.say(Mistakes.keep(c) ? "Sorry about that. I wrote it down on this phone, in my settings." : "I don't remember what I last did, so I can't note it down.");
                 case "look" -> look(m.str("which"));
                 case "style" -> ui.say(Manner.done(c, m));
-                case "callme" -> ui.say(Manner.done(c, m));
+                case "callme", "voice" -> ui.say(Manner.done(c, m));
                 case "settings" -> ui.open(SettingsActivity.open(c, m.str("page")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), "Here are " + SettingsActivity.name(m.str("page")).replaceFirst("^(?!my )", "the ") + ".");
                 case "kiosk" -> kiosk(Boolean.TRUE.equals(m.args.get("on")), locked, heard);
                 case "wake" -> wake(m.str("mode"), heard);
@@ -663,13 +663,17 @@ final class Hands {
         return lines[random.nextInt(lines.length)];
     }
 
+    private static String first(String s) {
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
     // ------------------------------------------------------------------ the time, the battery
 
     private String time(boolean date) {
         if (!date) {
             // a pet name only if you like them, and only one you chose
             Style.Choice how = Manner.now(c);
-            return (how.flirty() && !how.pets().isEmpty() ? pick("It's %s.", "It's %s, " + pick(how.pets().toArray(String[]::new)) + ".", "Right now? %s.", "It's %s.") : pick("It's %s.", "It's %s right now.")).formatted(Say.clock(LocalTime.now()));
+            return pick(Style.time(how, how.flirty() && !how.pets().isEmpty() ? pick(how.pets().toArray(String[]::new)) : null)).formatted(Say.clock(LocalTime.now()));
         }
         return "It's " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)) + ".";
     }
@@ -697,7 +701,7 @@ final class Hands {
                 String len = Say.length(secs);
                 if (clock(i)) {
                     Today.timer(c, secs, label);
-                    ui.say(label != null ? "Okay, " + len + " for " + label + "." : pick("Okay, %s on the clock.", "Timer set for %s.", "%s, starting now.").formatted(len));
+                    ui.say(label != null ? "Okay, " + len + " for " + label + "." : first(pick(Style.timer(Manner.now(c))).formatted(len)));
                 }
             }
             case "need_time" -> ui.listenFor("For how long?", a -> run("set a timer for " + a));
@@ -751,7 +755,7 @@ final class Hands {
                 .putExtra(AlarmClock.EXTRA_MINUTES, at.getMinute()).putExtra(AlarmClock.EXTRA_SKIP_UI, true);
         if (repeat) i.putExtra(AlarmClock.EXTRA_DAYS, days(bits));
         if (clock(i)) ui.say(repeat ? "Okay, " + Say.clock(at.toLocalTime()) + ", " + dayNames(bits) + "."
-                : pick("Okay, alarm set for %s.", "I'll have the clock wake you at %s.", "Alarm's on for %s.").formatted(Say.when(at)));
+                : pick(Style.alarm(Manner.now(c))).formatted(Say.when(at)));
     }
 
     private static ArrayList<Integer> days(int bits) {

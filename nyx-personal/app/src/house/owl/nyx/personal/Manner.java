@@ -31,7 +31,7 @@ final class Manner {
 
     /** What there is to choose from on this phone. */
     static List<String> styles(Context c) {
-        return Stay.on(c) ? List.of(Style.FLIRTY, Style.SWEET, Style.EXECUTIVE) : List.of(Style.MINE, Style.FLIRTY, Style.SWEET, Style.EXECUTIVE);
+        return Stay.on(c) ? Style.SIX : java.util.stream.Stream.concat(java.util.stream.Stream.of(Style.MINE), Style.SIX.stream()).toList();
     }
 
     /** Only until midnight, or null. */
@@ -54,7 +54,12 @@ final class Manner {
 
     static Style.Choice now(Context c) {
         String t = test != null ? test : today(c);
-        return new Style.Choice(t == null ? always(c) : t, prefs(c).getString("name", null), pets(c), prefs(c).getString("never", null), prefs(c).getString("own", null), length(c), prefs(c).getString("prompt", null));
+        return as(c, t == null ? always(c) : t);
+    }
+
+    /** How she would be in that style, with your name and the rest: to try one before choosing it. */
+    static Style.Choice as(Context c, String set) {
+        return new Style.Choice(set, prefs(c).getString("name", null), pets(c), prefs(c).getString("never", null), prefs(c).getString("own", null), length(c), prefs(c).getString("prompt", null));
     }
 
     static List<String> pets(Context c) {
@@ -108,6 +113,7 @@ final class Manner {
     /** "Be sweet today" goes until midnight, "always be sweet" is the setting. "Call me Sam". Returns what she says to it. */
     static String done(Context c, Move m) {
         String say;
+        if (m.tool.equals("voice")) return Voices.done(c, m.str("set"));        // what was said before may stay: only the sound is another
         if (m.tool.equals("callme")) {
             String name = m.str("name"), drop = m.str("drop");
             if (name != null) {

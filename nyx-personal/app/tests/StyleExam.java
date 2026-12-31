@@ -26,6 +26,28 @@ public final class StyleExam {
         for (String t : new String[]{Style.hello(e, 8, 1), Style.hello(e, 14, 1), Style.look(e, true), Style.look(e, false), Style.wearing(e), Style.snooze(e), Style.sample(e), Style.changed(e, false, true), Style.changed(e, true, false)}) is(!t.contains("!") && !t.contains("gorgeous"), "no exclamation: " + t);
         is(Style.sample(w) == null && Style.sample(m) != null, "no example of your own words"); is("a b\nc".equals(Style.lines("a  b\n\n c ", 50)), "lines stay lines"); is(Style.lines("x\n".repeat(3000), 2000).length() <= 2000, "not too long");
         is(Style.forPhone(new Style.Choice(Style.MINE, null, List.of(), null, null, 0, "Be kind and warm. ".repeat(100)), false).length() < 1400, "the small model gets a short one");
+        // the six, each of them itself in everything she says, with your name and without pet names
+        is(Style.SIX.size() == 6 && !Style.SIX.contains(Style.MINE), "six and your own");
+        java.util.Map<String, String> seen = new java.util.HashMap<>();
+        for (String set : Style.SIX) {
+            Style.Choice c = new Style.Choice(set, "Sam", List.of("gorgeous"), "honey", "like a pirate", -1, null), plain = new Style.Choice(set, null, List.of(), null, null, 0, null);
+            boolean flirty = set.equals(Style.FLIRTY);
+            for (String t : new String[]{Style.forHermes(c, false), Style.forPhone(c, false)}) {
+                is(t.contains("Sam") && t.contains("honey") && t.contains("pirate") && !t.contains("null"), set + ", yours: " + t);
+                is(flirty == t.contains("gorgeous") && flirty != t.contains("No pet names") && flirty != t.contains("o flirting"), set + ", pet names: " + t);
+            }
+            is(Style.forHermes(c, false).contains("one short sentence") && Style.forPhone(c, false).contains("One short sentence"), set + " short");
+            is(Style.forHermes(c, false).contains("drop the style, no pet names") && Style.forPhone(c, false).contains("be calm, clear and kind instead"), set + " in a serious moment");
+            is(Style.forHermes(c, true).equals(Style.forHermes(new Style.Choice(Style.SWEET, "Sam", List.of(), "honey", null, -1, null), true)) && Style.forPhone(c, true).equals(Style.forPhone(new Style.Choice(Style.SWEET, "Sam", List.of(), "honey", null, -1, null), true)), set + " is gone when something is wrong");
+            is(Style.forHermes(c, false).contains("ask for a yes first") == set.equals(Style.EXECUTIVE), set + " asks first?");
+            is(Style.forPhone(plain, false).length() < 900, set + " is short enough for the small model");
+            java.util.List<String> all = new java.util.ArrayList<>(List.of(Style.title(set), Style.sample(c), Style.forHermes(c, false), Style.forPhone(c, false), Style.hello(plain, 8, 1), Style.hello(plain, 14, 1), Style.hello(plain, 20, 1), Style.look(c, true), Style.look(c, false), Style.wearing(c), Style.snooze(c), Style.changed(c, false, false), Style.changed(c, false, true), Style.changed(c, true, false)));
+            for (int i = 0; i < all.size(); i++) if (i != 4 || !set.equals(Style.EXECUTIVE)) is(!all.get(i).isBlank() && seen.put(i + all.get(i), set) == null, set + " has its own line " + i + ": " + all.get(i));
+            is(Style.hello(c, 8, 1).contains(flirty ? "gorgeous" : "Sam") && Style.sample(c).contains("Sam") && !Style.sample(plain).contains("null"), set + " knows your name");
+            if (set.equals(Style.COZY) || set.equals(Style.MYSTERIOUS)) for (String t : all.subList(4, all.size())) is(!t.contains("!"), set + " is quiet: " + t);
+            for (String[] l : new String[][]{Style.time(c, null), Style.timer(c), Style.alarm(c)}) for (String t : l) is(t.formatted("X").replace("X", "").length() == t.length() - 2, set + ", one blank: " + t);
+            is(Style.tidy(c, "Good morning, darling.").equals(flirty ? "Good morning, darling." : "Good morning."), set + " tidy");
+        }
         // what the executive officer asks about
         for (String t : new String[]{"yes", "Oh yes", "Um, yes, go ahead", "Yes, please.", "Yeah, do it", "go ahead", "Yes, cancel them all.", "sure", "okay, go ahead", "confirmed", "Yes, turn it off"}) is(Boolean.TRUE.equals(Confirm.answer(t)), "yes: " + t);
         for (String t : new String[]{"no", "Oh, leave them.", "Or leave them", "No, thanks.", "never mind", "don't", "stop", "Cancel that.", "leave it", "not now", "no, leave them on"}) is(Boolean.FALSE.equals(Confirm.answer(t)), "no: " + t);

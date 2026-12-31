@@ -33,6 +33,7 @@ public final class Exam {
             case "settings" -> "settings" + on(" ", m.str("page"));
             case "style" -> "style" + on(" ", m.str("set")) + (m.str("always") != null ? " always" : "") + (m.str("back") != null ? " back" : "");
             case "callme" -> "callme" + on(" ", m.str("name")) + on(" -", m.str("drop"));
+            case "voice" -> "voice" + on(" ", m.str("set"));
             case "look" -> "look" + on(" ", m.str("which"));
             case "wake" -> "wake" + on(" ", m.str("mode"));
             case "kiosk" -> "kiosk " + (m.str("on").equals("true") ? "on" : "off");
