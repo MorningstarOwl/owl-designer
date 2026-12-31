@@ -62,6 +62,7 @@ public final class Hands {
             case "wear":
             case "style":
             case "callme":
+            case "voice":
             case "leave_kiosk":
             case "flashlight":
             case "set_volume":
@@ -96,6 +97,7 @@ public final class Hands {
                     return wear(m.str("look"));
                 case "style":
                 case "callme":
+                case "voice":
                     return new Done(Site.restyle(ctx, m));
                 case "flashlight":
                     return flashlight(Boolean.TRUE.equals(m.args.get("on")) || "true".equals(m.str("on")));

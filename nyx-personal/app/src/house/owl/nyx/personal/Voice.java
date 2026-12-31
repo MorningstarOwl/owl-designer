@@ -111,6 +111,18 @@ final class Voice {
 
     /** Says it: `started` when the first sound plays, `then` after the last, both on the main thread, unless something newer was said or she was stopped. */
     static void say(Context c, String text, long asked, Runnable started, Runnable then) {
+        Voices.trial(null);
+        said(c, text, asked, started, then);
+    }
+
+    /** In a voice you haven't chosen (yet), or null: the one she has. */
+    static void rehearse(Context c, String text, Voices.One in, Runnable then) {
+        Voices.trial(in);
+        said(c, text, SystemClock.elapsedRealtime(), () -> {
+        }, then);
+    }
+
+    private static void said(Context c, String text, long asked, Runnable started, Runnable then) {
         warm(c);
         Tts t = Tts.get();
         int mine = turn.incrementAndGet();

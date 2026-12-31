@@ -79,7 +79,7 @@ public final class SettingsActivity extends Page {
             default -> ", light or dark as the phone";
         });
         page(R.drawable.ui_display, OptionsActivity.DISPLAY, (size == 0 ? "Text as the phone" : size == 1 ? "Larger text" : "Largest text") + (Comfort.contrast(this) ? ", more contrast" : ""));
-        page(R.drawable.ui_wave, OptionsActivity.VOICE, switch (Voice.when(this)) {
+        page(R.drawable.ui_wave, OptionsActivity.VOICE, voice(this) + ". " + switch (Voice.when(this)) {
             case Voice.WRITTEN -> "Answers in writing";
             case Voice.RINGER -> "Answers out loud, unless the phone is silent";
             default -> "Answers out loud";
@@ -138,12 +138,12 @@ public final class SettingsActivity extends Page {
     private List<Entry> all() {
         if (all != null) return all;
         all = new ArrayList<>();
-        add(R.drawable.ui_text, OptionsActivity.MANNER, "Personality", "character style tone manner talk", "Flirty, sweet, executive or your own", "style tone teasing serious kind professional prompt waifu", "What she calls you", "name nickname pet names gorgeous", "Words she never uses", "ban avoid swear",
+        add(R.drawable.ui_text, OptionsActivity.MANNER, "Personality", "character style tone manner talk", "Flirty, sweet, witty, cozy, executive, mysterious or your own", "style tone teasing serious kind professional dry funny warm prompt waifu", "What she calls you", "name nickname pet names gorgeous", "Words she never uses", "ban avoid swear",
                 "How much she says", "short long brief length answers", "In your own words", "custom instructions personality pirate");
         add(R.drawable.ui_face, OptionsActivity.LOOK, "Look", "style avatar appearance", "Colorful or Gothic", "style avatar outfit theme goth pink", "How large she is", "size hide hidden small picture avatar", "Light or dark", "theme night day mode dark light", "Less movement", "animation motion sway still");
         add(R.drawable.ui_display, OptionsActivity.DISPLAY, "Text and display", "accessibility screen", "Text size", "font bigger larger big letters", "Size of her answers", "font bigger larger text extra large", "More contrast", "accessibility colors readable",
                 "Vibrate when she listens", "vibration buzz haptic accessibility");
-        add(R.drawable.ui_wave, OptionsActivity.VOICE, "Voice", "speech sound", "Answer out loud or in writing", "speak silent quiet mute vibrate aloud text", "Hear her voice", "test try sample");
+        add(R.drawable.ui_wave, OptionsActivity.VOICE, "Voice", "speech sound", "Answer out loud or in writing", "speak silent quiet mute vibrate aloud text", "Which voice she has", "hear test try sample cute witty cozy executive mysterious dark own");
         add(R.drawable.ui_mic, OptionsActivity.WAKE, "“Hey Nyx”", "wake word listen microphone hands free battery charging headset");
         add(R.drawable.ui_brain, "model", "Model", "brain ai cloud home cost price switch claude chatgpt gemini qwen");
         add(R.drawable.ui_list, OptionsActivity.SPEND, "Spending limit", "money cost dollars budget month cloud price bill");

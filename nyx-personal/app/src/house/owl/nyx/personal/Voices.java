@@ -108,11 +108,70 @@ final class Voices {
         words(c);
     }
 
+    // ------------------------------------------------------------------ one to hear before you choose it
+
+    /** Stands for the phone's own voice. */
+    static final One OWN = new One("", "The phone's own", "", 1);
+    private static volatile One trial;
+    private static volatile long trialEnds;
+
+    /** What she says next is in this voice, whatever is chosen; null: that's over. It ends by itself too. */
+    static void trial(One o) {
+        if (o != null) {
+            trialEnds = SystemClock.elapsedRealtime() + 20_000;
+            failed = -REST_MS;
+        }
+        trial = o;
+    }
+
+    private static One speaking(Context c) {
+        One t = trial;
+        return t == null || SystemClock.elapsedRealtime() > trialEnds ? now(c) : t == OWN ? null : t;
+    }
+
+    private static volatile long letDown = -1;
+
+    /** It has let her down since then, so what you heard was the phone's own. */
+    static boolean failedSince(long then) {
+        return letDown >= then;
+    }
+
+    /** "Use your cozy voice". Returns what she says to it, which is already in that voice. */
+    static String done(Context c, String set) {
+        String yes = Manner.now(c).executive() ? "Understood. " : "Okay. ";
+        if (set.equals("own")) {
+            choose(c, null);
+            return yes + "This is my own voice.";
+        }
+        List<One> all = list(c);
+        for (int once = 0; once < 2; once++) {
+            for (One o : all) if (o.title.equalsIgnoreCase(set)) {
+                choose(c, o);
+                return yes + "This is my " + set + " voice.";
+            }
+            if (once > 0 || place(c) == null) break;
+            Thread t = new Thread(() -> look(c, null));      // perhaps that computer has it by now
+            t.start();
+            try {
+                t.join(3000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            all = list(c);
+        }
+        return all.isEmpty() ? "I only have my own voice on this phone." : "I don't have that voice here. Have a look under Voice, in my settings.";
+    }
+
     static void forget(Context c) {
         prefs(c).edit().remove("who").remove("far").remove("far_pin").remove("far_list").apply();
     }
 
     // ------------------------------------------------------------------ the way there
+
+    /** She could have that voice made now, as far as the phone knows. */
+    static boolean reach(Context c) {
+        return home(c) != null;
+    }
 
     /** The Wi-Fi, if the phone is on one. Quick, unlike House.here: it doesn't ask for the network's name. */
     private static HouseWire.Home home(Context c) {
@@ -164,12 +223,12 @@ final class Voices {
         return new Tts.Far() {
             @Override
             public boolean on() {
-                return SystemClock.elapsedRealtime() - failed >= REST_MS && now(c) != null && home(c) != null;
+                return SystemClock.elapsedRealtime() - failed >= REST_MS && speaking(c) != null && home(c) != null;
             }
 
             @Override
             public boolean say(String text, Consumer<float[]> to, BooleanSupplier stop) throws IOException {
-                One o = now(c);
+                One o = speaking(c);
                 VoiceWire.Place p = place(c);
                 HouseWire.Home h = home(c);
                 talking.incrementAndGet();
@@ -180,11 +239,12 @@ final class Voices {
                     return all;
                 } catch (IOException e) {
                     if (stop.getAsBoolean()) return false;
-                    failed = SystemClock.elapsedRealtime() - (String.valueOf(e.getMessage()).contains("409") ? REST_MS - BUSY_REST_MS : 0);
+                    letDown = SystemClock.elapsedRealtime();
+                    failed = letDown - (String.valueOf(e.getMessage()).contains("409") ? REST_MS - BUSY_REST_MS : 0);
                     Journal.put(c, "failed", "tool", "voice from home", "error", String.valueOf(e.getMessage()));
                     throw e;
                 } catch (RuntimeException e) {                     // no permission for the network, a strange answer: her own voice then
-                    failed = SystemClock.elapsedRealtime();
+                    failed = letDown = SystemClock.elapsedRealtime();
                     throw new IOException(e);
                 } finally {
                     talked = SystemClock.elapsedRealtime();
@@ -194,7 +254,7 @@ final class Voices {
 
             @Override
             public float[] word(String text) {
-                One o = now(c);
+                One o = speaking(c);
                 return o == null ? null : made.computeIfAbsent(o.id + " " + text, k -> stored(c, o, text));
             }
         };

@@ -182,15 +182,20 @@ abstract class Page extends Activity {
 
     /** One of a few: the chosen one has a filled dot. */
     View choice(String title, String detail, boolean on, Runnable tap) {
-        return option(title, detail, on, true, tap);
+        return option(title, detail, on, true, tap, null);
+    }
+
+    /** One of a few that you can hear first, with a button of its own; `hear` may be null. */
+    View choice(String title, String detail, boolean on, Runnable tap, Runnable hear) {
+        return option(title, detail, on, true, tap, hear);
     }
 
     /** On or off. */
     View flip(String title, String detail, boolean on, Runnable tap) {
-        return option(title, detail, on, false, tap);
+        return option(title, detail, on, false, tap, null);
     }
 
-    private View option(String title, String detail, boolean on, boolean one, Runnable tap) {
+    private View option(String title, String detail, boolean on, boolean one, Runnable tap, Runnable hear) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setMinimumHeight(dp(56));
@@ -208,6 +213,11 @@ abstract class Page extends Activity {
         if (b instanceof android.widget.Switch s) {
             s.setThumbTintList(dot);
             s.setTrackTintList(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{k.accent() & 0xFFFFFF | 0x66000000, k.quiet() & 0xFFFFFF | 0x66000000}));
+        }
+        if (hear != null) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(48), dp(48));
+            p.rightMargin = dp(8);
+            r.addView(k.round(this, R.drawable.ui_wave, "Hear " + title, hear), p);
         }
         b.setClickable(false);                              // the whole row is the button
         b.setFocusable(false);
@@ -330,33 +340,60 @@ abstract class Page extends Activity {
         list.addView(two, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** Her styles, with an example of what is chosen. */
+    /**
+     * She says `line` in a voice you haven't chosen (yet), or null: the one she has. The kiosk's voice is hers all the time: Voice would put
+     * it to sleep.
+     */
+    void aloud(String line, Voices.One in) {
+        Voices.One from = in == null ? Voices.now(this) : in == Voices.OWN ? null : in;
+        if (in != null && from != null && !Voices.reach(this)) {
+            note("That voice needs your Wi-Fi at home.");
+            return;
+        }
+        long since = android.os.SystemClock.elapsedRealtime();
+        Runnable after = () -> runOnUiThread(() -> {
+            if (from != null && Voices.failedSince(since) && !isDestroyed()) note("The computer at home didn't answer, so that was the phone's own voice.");
+        });
+        house.owl.nyx.voice.Conductor room = Stay.on(this) ? house.owl.nyx.voice.Conductor.get() : null;
+        if (room == null) Voice.rehearse(this, line, in, after);
+        else {
+            Voices.trial(in);
+            room.announceThen(line, () -> {
+                Voices.trial(null);
+                after.run();
+            });
+        }
+    }
+
+    private void note(String s) {
+        android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    /** What the settings page and the kiosk's own say of her voice. */
+    static String voice(android.content.Context c) {
+        Voices.One v = Voices.now(c);
+        return v == null ? "The phone's own" : v.title();
+    }
+
+    /** Her styles, each with an example to read and to hear. */
     void styles() {
         Style.Choice is = Manner.now(this);
         String today = Manner.today(this), always = Manner.always(this);
         if (today != null) row(R.drawable.ui_face, Style.title(today) + ", just for today", "You asked for that. It ends at midnight.", "End now", true, () -> manner(() -> Manner.today(this, null)));
-        for (String set : Manner.styles(this)) choice(Style.title(set), switch (set) {
-            case Style.MINE -> "Openly flirty and devoted, or whatever you write";
-            case Style.SWEET -> "Sunny and gentle, like a kind friend";
-            case Style.EXECUTIVE -> Stay.on(this) ? "Precise and careful. She asks before anything big" : "Precise, composed and brief";
-            default -> "Warm and playful, with a little teasing";
-        }, always.equals(set), () -> manner(() -> Manner.always(this, set)));
-        String line = Style.sample(is);
+        boolean voice = Health.voice(this) || Voices.now(this) != null;
+        for (String set : Manner.styles(this)) {
+            String line = Style.sample(Manner.as(this, set));
+            choice(Style.title(set), switch (set) {
+                case Style.MINE -> "Openly flirty and devoted, or whatever you write";
+                case Style.SWEET -> "Sunny and gentle, like a kind friend";
+                case Style.WITTY -> "Dry, quick and quietly amused";
+                case Style.COZY -> "Warm and unhurried, by the fire";
+                case Style.EXECUTIVE -> Stay.on(this) ? "Precise and careful. She asks before anything big" : "Precise, composed and brief";
+                case Style.MYSTERIOUS -> "Quiet and poised, like an old story";
+                default -> "Warm and playful, with a little teasing";
+            } + (line == null ? "" : "\n“" + line + "”"), always.equals(set), () -> manner(() -> Manner.always(this, set)), line == null || !voice ? null : () -> aloud(line, null));
+        }
         if (is.mine()) row(R.drawable.ui_text, "Write her personality yourself", is.prompt() == null ? "Now: the one she comes with. Tap to read or change it" : "Now: your own words", null, false, this::prompt);
-        if (line == null) return;
-        TextView t = k.text(this, "“" + line + "”", 17, k.ink(), false);
-        t.setPadding(dp(16), dp(12), dp(16), dp(12));
-        t.setBackground(Skin.box(this, k.card(), k.line(), 16));
-        t.setContentDescription("An example: " + line);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(8);
-        list.addView(t, p);
-        house.owl.nyx.voice.Conductor room = Stay.on(this) ? house.owl.nyx.voice.Conductor.get() : null;       // the kiosk's voice is hers all the time: Voice would put it to sleep
-        if (Health.voice(this)) row(R.drawable.ui_wave, "Hear it", null, null, false, () -> {
-            if (room != null) room.announce(line);
-            else Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
-            });
-        });
     }
 
     /** Her whole personality, in your words. */

@@ -472,7 +472,7 @@ public final class Stay {
 
     public static String manner(Context c) {
         String set = Manner.now(c).set();
-        return set.equals(Style.SWEET) || set.equals(Style.EXECUTIVE) ? set : "";
+        return Style.SIX.contains(set) && !set.equals(Style.FLIRTY) ? set : "";
     }
 
     public static house.owl.nyx.voice.Tts.Far far(Context c) {

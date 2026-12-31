@@ -89,6 +89,7 @@ public final class OptionsActivity extends Page {
         Style.Choice is = Manner.now(this);
         String always = Manner.always(this);
         boolean kiosk = Stay.on(this);
+        row(R.drawable.ui_wave, "Her voice", voice(this) + ". Any voice goes with any style", null, false, () -> turn(VOICE));
         head("Her style");
         styles();
         say("When you're hurt or sad, or the news is bad, she drops all of it and is simply kind." + (kiosk ? "" : " Texts and emails she writes for you are never in her style."));
@@ -108,7 +109,6 @@ public final class OptionsActivity extends Page {
         head("In your own words");
         row(R.drawable.ui_text, "Anything else about how she talks", is.own() == null ? "For example: talk like a pirate on Fridays" : is.own(), null, false, () -> write("How should she talk?", "own", "For example: talk like a pirate on Fridays", Style.OWN, true));
         say("This changes her tone, not what she may do. Your choices are kept on this phone and go along with each question to " + (kiosk ? "Hermes." : "the model you picked, and to Hermes if it goes that way."));
-        next("Her voice", VOICE);
         if (!kiosk) next("Her look", LOOK);
     }
 
@@ -171,15 +171,19 @@ public final class OptionsActivity extends Page {
     /** Where the rest of it is. */
     private void next(String s, String where) {
         head("See also");
-        row(where.equals(LOOK) ? R.drawable.ui_face : R.drawable.ui_display, s, null, null, false, () -> {
-            startActivity(page(this, where));
-            finish();
-        });
+        row(where.equals(LOOK) ? R.drawable.ui_face : R.drawable.ui_display, s, null, null, false, () -> turn(where));
+    }
+
+    /** To another page, in place of this one. */
+    private void turn(String where) {
+        startActivity(page(this, where));
+        finish();
     }
 
     // ------------------------------------------------------------------ her voice, her ears
 
     private void voice() {
+        row(R.drawable.ui_text, "Her personality", Style.title(Manner.now(this).set()) + (Manner.today(this) != null ? ", just for today" : "") + ". Any style goes with any voice", null, false, () -> turn(MANNER));
         voices();
         if (Stay.on(this)) return;
         head("When you talk to her, she answers");
@@ -195,13 +199,11 @@ public final class OptionsActivity extends Page {
         Voices.One now = Voices.now(this);
         java.util.List<Voices.One> all = Voices.list(this);
         head("Her voice");
-        choice("The phone's own", all.isEmpty() ? "High and cute" : "High and cute. Works everywhere, also without Wi-Fi", now == null, () -> who(null));
-        for (Voices.One o : all) choice(o.title(), o.what(), now != null && now.id().equals(o.id()), () -> who(o));
-        boolean voice = Health.voice(this) || now != null;
-        row(R.drawable.ui_wave, "Hear her voice", voice ? null : "Its files aren't on this phone yet", voice ? null : NOT_YET, !voice, () -> {
-            if (!voice) startActivity(StartActivity.page(this, StartActivity.FILES));
-            else hear();
-        });
+        boolean own = Health.voice(this);
+        choice("The phone's own", all.isEmpty() ? "High and cute" : "High and cute. Works everywhere, also without Wi-Fi", now == null, () -> who(null), own ? () -> aloud(HELLO, Voices.OWN) : null);
+        for (Voices.One o : all) choice(o.title(), o.what(), now != null && now.id().equals(o.id()), () -> who(o), () -> aloud(HELLO, o));
+        if (!own) row(R.drawable.ui_wave, "The phone's own voice", "Its files aren't on this phone yet", NOT_YET, true, () -> startActivity(StartActivity.page(this, StartActivity.FILES)));
+        fresh();
         if (all.isEmpty()) {
             row(R.drawable.ui_plug, "Voices from a computer at home", "More voices, if you run Breeze there", null, false, this::from);
             return;
@@ -217,14 +219,21 @@ public final class OptionsActivity extends Page {
     private void who(Voices.One o) {
         Voices.choose(this, o);
         draw();
-        hear();
+        if (o != null || Health.voice(this)) aloud("Hi, it's Nyx. This is how I sound now.", o == null ? Voices.OWN : o);
     }
 
-    private void hear() {
-        String line = "Hi, it's Nyx. This is how I sound now.";
-        house.owl.nyx.voice.Conductor room = Stay.on(this) ? house.owl.nyx.voice.Conductor.get() : null;
-        if (room != null) room.announce(line);
-        else Voice.say(this, line, android.os.SystemClock.elapsedRealtime(), () -> {
+    private static final String HELLO = "Hi, it's Nyx. This is one of my voices.";
+    private boolean checked;
+
+    /** Asks that computer, once for each visit to this page, whether it has got new voices or lost some. */
+    private void fresh() {
+        if (checked || Voices.place(this) == null) return;
+        checked = true;
+        List<Voices.One> had = Voices.list(this);
+        Hermes.background(() -> {
+            if (Voices.look(getApplicationContext(), null) == null && !Voices.list(getApplicationContext()).equals(had)) runOnUiThread(() -> {
+                if (!isDestroyed()) draw();
+            });
         });
     }
 

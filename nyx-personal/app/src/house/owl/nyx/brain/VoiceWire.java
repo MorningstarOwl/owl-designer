@@ -220,6 +220,7 @@ public final class VoiceWire {
 
     private static boolean pour(Body b, float gain, Consumer<float[]> to, BooleanSupplier stop) throws IOException {
         Stretch s = new Stretch(gain);
+        Even even = new Even();
         byte[] buf = new byte[4096];
         int odd = -1;
         boolean flowing = false;
@@ -234,16 +235,16 @@ public final class VoiceWire {
             }
             if (s.size() >= (flowing ? OUT / 20 : AHEAD)) {
                 flowing = true;
-                to.accept(s.take());
+                to.accept(even.out(s.take()));
             }
         }
         if (s.made == 0) throw new IOException("no sound");
         s.end();
-        if (s.size() > 0) to.accept(s.take());
+        if (s.size() > 0) to.accept(even.out(s.take()));
         return !stop.getAsBoolean();
     }
 
-    /** From IN to OUT as it comes (a curve through four samples), louder by `gain`, with peaks bent instead of cut. */
+    /** From IN to OUT as it comes (a curve through four samples), louder by `gain`. */
     static final class Stretch {
         private final float gain;
         private final float[] last = new float[4];
@@ -274,14 +275,8 @@ public final class VoiceWire {
 
         private void put(float x) {
             if (n == out.length) out = java.util.Arrays.copyOf(out, n * 2);
-            out[n++] = soft(x * gain);
+            out[n++] = x * gain;
             made++;
-        }
-
-        /** Straight up to 0.7, then ever flatter towards 1. */
-        static float soft(float x) {
-            float a = Math.abs(x);
-            return a <= 0.7f ? x : Math.copySign(0.7f + 0.3f * (float) Math.tanh((a - 0.7f) / 0.3f), x);
         }
 
         int size() {
@@ -292,6 +287,62 @@ public final class VoiceWire {
             float[] r = java.util.Arrays.copyOf(out, n);
             n = 0;
             return r;
+        }
+    }
+
+    /**
+     * The engine's level wanders by up to 9 dB from sentence to sentence, in every voice. This keeps two fifths of that. It judges by the
+     * speech so far, without pauses and without the lowest tones (a deep voice has much of those and isn't louder for it): the first
+     * piece as a whole, before any of it is heard, then in slides too slow to notice. Peaks are bent instead of cut.
+     */
+    static final class Even {
+        private static final int STEP = OUT / 50;                       // 20 ms
+        private static final double USUAL = -16.5, PART = 0.6, UP = 6, DOWN = 9, SLIDE = 12.0 / OUT, SURE = 20;
+        private static final double[] B = new double[3], A = new double[2];
+
+        static {                                                        // a high-pass at 200 Hz
+            double w = 2 * Math.PI * 200 / OUT, a = Math.sin(w) / Math.sqrt(2), c = Math.cos(w);
+            B[0] = B[2] = (1 + c) / 2 / (1 + a);
+            B[1] = -(1 + c) / (1 + a);
+            A[0] = -2 * c / (1 + a);
+            A[1] = (1 - a) / (1 + a);
+        }
+
+        private double x1, x2, y1, y2, sum, top, now = Double.NaN;      // now: how many dB it adds
+        private int in, n;
+        private double[] steps = new double[512];
+
+        float[] out(float[] x) {
+            for (float v : x) {
+                double y = B[0] * v + B[1] * x1 + B[2] * x2 - A[0] * y1 - A[1] * y2;
+                x2 = x1;
+                x1 = v;
+                y2 = y1;
+                y1 = y;
+                sum += y * y;
+                if (++in < STEP) continue;
+                if (n == steps.length) steps = java.util.Arrays.copyOf(steps, n * 2);
+                top = Math.max(top, steps[n++] = sum / STEP);
+                sum = in = 0;
+            }
+            double all = 0;
+            int spoken = 0;
+            for (int i = 0; i < n; i++) if (steps[i] > top / 100 && steps[i] > 1e-5) {
+                all += steps[i];
+                spoken++;
+            }
+            double want = spoken == 0 ? 0 : PART * (USUAL - 10 * Math.log10(all / spoken)) * Math.min(1, spoken / SURE);
+            want = Math.max(-DOWN, Math.min(UP, want));
+            double from = Double.isNaN(now) ? want : now, most = SLIDE * x.length, to = from + Math.max(-most, Math.min(most, want - from));
+            for (int i = 0; i < x.length; i++) x[i] = soft((float) (x[i] * Math.pow(10, (from + (to - from) * i / x.length) / 20)));
+            now = to;
+            return x;
+        }
+
+        /** Straight up to 0.7, then ever flatter towards 1. */
+        static float soft(float x) {
+            float a = Math.abs(x);
+            return a <= 0.7f ? x : Math.copySign(0.7f + 0.3f * (float) Math.tanh((a - 0.7f) / 0.3f), x);
         }
     }
 }
