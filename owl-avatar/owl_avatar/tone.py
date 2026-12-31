@@ -10,20 +10,27 @@ import json, os, re, threading, time, urllib.error, urllib.request
 
 from .clock_words import clean
 
-FLIRTY, SWEET, EXECUTIVE = "Flirty", "Sweet", "Executive officer"
-ABOUT = {FLIRTY: "playful, a little teasing", SWEET: "sunny and gentle", EXECUTIVE: "composed, exact, no jokes"}
-SAYS = {FLIRTY: "Mm, I can do that.", SWEET: "Of course. Sweet it is.", EXECUTIVE: "Understood."}       # to a tap, in the new one
+FLIRTY, SWEET, WITTY, COZY, EXECUTIVE, MYSTERIOUS = "Flirty", "Sweet", "Witty", "Cozy", "Executive officer", "Mysterious"
+ABOUT = {FLIRTY: "playful, a little teasing", SWEET: "sunny and gentle", WITTY: "dry, quietly amused", COZY: "warm and unhurried",
+         EXECUTIVE: "composed, exact, no jokes", MYSTERIOUS: "quiet, like an old story"}
+SAYS = {FLIRTY: "Mm, I can do that.", SWEET: "Of course. Sweet it is.", WITTY: "Witty it is. I'll try not to enjoy it.",       # to a tap, in the new one
+        COZY: "Of course. Let's keep things cozy.", EXECUTIVE: "Understood.", MYSTERIOUS: "As you wish."}
 STATE = os.path.expanduser(os.environ.get("OWL_AVATAR_PERSONALITY_STATE", "~/.config/owl-avatar-personality.json"))
 BACK = "back"
 POLL_S = 30.0
 
-_F = r"flirt(?:y|ier|atious)|playful|cheeky|sass(?:y|ier)|fun|funnier"
+_F = r"flirt(?:y|ier|atious)|playful|cheeky|sass(?:y|ier)|fun"
 _S = r"sweet(?:er)?|gentle(?:r)?|kind(?:er)?|nice(?:r)?|polite|calm(?:er)?|softer"
 _E = r"professional|serious|formal|precise|proper|business ?like|(?:an? |my |the )?executive(?: officer)?|efficient"
+_W = r"wit(?:ty|tier)|clever(?:er)?|funn(?:y|ier)|sarcastic|wry|dry|humorous"
+_C = r"co[sz](?:y|ier)|snug|soothing|comforting|homey"
+_M = r"mysterious|enigmatic|mystical"
+OTHERS = {"e": EXECUTIVE, "w": WITTY, "c": COZY, "m": MYSTERIOUS}     # not each other's opposite: "less" of one is her usual self
 _BE = re.compile(rf"^(?:be|act|sound|talk)(?: (?:a bit|a little|a little bit|much|way))?(?P<less> less)?(?: more)? "
-                 rf"(?:(?P<f>{_F})|(?P<s>{_S})|(?P<e>{_E}))(?: with (?:me|us)| to (?:me|us))?$")
+                 rf"(?:(?P<f>{_F})|(?P<s>{_S})|(?P<e>{_E})|(?P<w>{_W})|(?P<c>{_C})|(?P<m>{_M}))(?: with (?:me|us)| to (?:me|us))?$")
 _MODE = re.compile(rf"^(?:switch|change|go|turn|set|use|put on)(?: yourself| your personality)?(?: back)?(?: to| into| on)?(?: your| the| a)? "
-                   rf"(?:(?P<f>flirty|playful)|(?P<s>sweet)|(?P<e>{_E}))(?: (?:mode|personality|style|self|voice))?$")
+                   rf"(?:(?P<f>flirty|playful)|(?P<s>sweet)|(?P<e>{_E})|(?P<w>witty|funny|sarcastic)|(?P<c>co[sz]y)|(?P<m>mysterious))"
+                   rf"(?: (?:mode|personality|style|self))?$")
 _STOP = re.compile(r"^(?:stop|quit|no(?: more)?|less|don't|do not) flirt(?:ing)?(?: with me| with us| so much)*$|^tone (?:it|the flirting) down$")
 _MORE = re.compile(r"^(?:flirt(?: more| with me)*|more flirting)$")
 _BACK = re.compile(r"^(?:be yourself(?: again)?|(?:go )?back to (?:normal|your (?:usual|normal|old) self)|(?:be|act) normal(?: again)?)$")
@@ -31,17 +38,20 @@ _ALWAYS = re.compile(r"^(?:always|from now on,?) |,? (?:always|from now on|every
 
 
 def asked(text):
-    """(personality or BACK, always?) that this sentence asks for; None when it's about something else."""
+    """(personality or BACK, always?) that this sentence asks for; None when it's about something else, also her voice
+    ("use your cozy voice"): that is chosen on the Voice page, apart from this."""
     t = re.sub(r"^(?:please|can you|could you|will you|i want you to|i'd like you to),? ", "", clean(text))
     t = re.sub(r",? please$", "", t)
     t, always = _ALWAYS.subn("", t)
     t = re.sub(r",? (?:for )?(?:today|now|tonight|a while|the rest of the day)$", "", t).strip()
     m = _BE.match(t)
-    if m and m["less"]:
-        return (BACK, False) if m["e"] else (SWEET if m["f"] else FLIRTY, bool(always))
+    less = m and m["less"]
     m = m or _MODE.match(t)
     if m:
-        return EXECUTIVE if m["e"] else FLIRTY if m["f"] else SWEET, bool(always)
+        other = next((name for k, name in OTHERS.items() if m[k]), None)
+        if other:
+            return (BACK, False) if less else (other, bool(always))
+        return FLIRTY if bool(m["f"]) != bool(less) else SWEET, bool(always)
     if _STOP.match(t):
         return SWEET, bool(always)
     if _MORE.match(t):

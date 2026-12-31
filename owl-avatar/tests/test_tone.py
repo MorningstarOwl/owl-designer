@@ -6,7 +6,7 @@ import http.server, json, os, random, sys, tempfile, threading, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from owl_avatar.director import FLOURISHES, Director
-from owl_avatar.tone import BACK, EXECUTIVE, FLIRTY, SWEET, Tones, asked, midnight
+from owl_avatar.tone import ABOUT, BACK, COZY, EXECUTIVE, FLIRTY, MYSTERIOUS, SAYS, SWEET, WITTY, Tones, asked, midnight
 
 ID = "input_select.nyx_living_room_personality"
 
@@ -29,7 +29,7 @@ class House:
 
             def do_GET(self):
                 ok = self.headers["Authorization"] == "Bearer good" and not house.down and self.path == "/api/states/" + ID
-                self._json({"state": house.state, "attributes": {"options": [FLIRTY, SWEET, EXECUTIVE]}} if ok else {}, 200 if ok else 503)
+                self._json({"state": house.state, "attributes": {"options": list(ABOUT)}} if ok else {}, 200 if ok else 503)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -50,12 +50,17 @@ class Words(unittest.TestCase):
                            "be sweet from now on": (SWEET, True), "Please be more professional": (EXECUTIVE, False), "be a little less flirty": (SWEET, False),
                            "stop flirting": (SWEET, False), "Stop flirting with me, please": (SWEET, False), "be less professional": (BACK, False),
                            "Be yourself again.": (BACK, False), "go back to normal": (BACK, False), "switch to executive mode": (EXECUTIVE, False),
-                           "be the executive officer": (EXECUTIVE, False), "flirt more": (FLIRTY, False), "be playful with us": (FLIRTY, False)}.items():
+                           "be the executive officer": (EXECUTIVE, False), "flirt more": (FLIRTY, False), "be playful with us": (FLIRTY, False),
+                           "Always be witty": (WITTY, True), "be funnier": (WITTY, False), "Be cozy today.": (COZY, False), "be cosy": (COZY, False),
+                           "switch to mysterious mode": (MYSTERIOUS, False), "be a little more mysterious": (MYSTERIOUS, False), "be less sarcastic": (BACK, False),
+                           "go back to your cozy self": (COZY, False), "be less sweet": (FLIRTY, False)}.items():
             self.assertEqual(asked(text), want, text)
 
     def test_about_something_else(self):
         for text in ("turn off the lights", "play something sweet", "be quiet", "what's a professional kitchen", "is it nice today", "set the lights to sweet dreams",
-                     "how do I be more professional at work", "switch to your gothic look", "be home by nine", "", None):
+                     "how do I be more professional at work", "switch to your gothic look", "be home by nine", "", None,
+                     "use your cozy voice", "switch to your executive voice", "make the living room cozy", "play something mysterious", "tell me a funny story",
+                     "dry the towels", "be careful"):
             self.assertIsNone(asked(text), text)
 
 
@@ -90,6 +95,15 @@ class Choice(unittest.TestCase):
         self.now += 3 * 86400
         t._refresh()
         self.assertEqual(h.state, SWEET)
+
+    def test_each_of_the_six(self):
+        h = House()
+        t = self.her(h)
+        self.assertEqual(set(ABOUT), set(SAYS))
+        for which in ABOUT:
+            t.choose(which)
+            self.done(t)
+            self.assertEqual((h.state, h.said[-1][1], t.formal()), (which, SAYS[which], which == EXECUTIVE))
 
     def test_by_voice_until_midnight_even_after_a_restart(self):
         h = House()

@@ -45,7 +45,7 @@ from .clock_screen import ClockScreen
 from .menu import TAB, Menu, MusicFeed
 from .timers import TimerCards, demo as demo_timers, fmt_left, frame_interval, order, remaining, title
 from .timer_panel import LIVING_ROOM_SATELLITE, TimerControl
-from .tone import EXECUTIVE, FLIRTY, SWEET, Tones
+from .tone import ABOUT, SWEET, Tones
 from .voices import Voices
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -879,10 +879,12 @@ def shots(out, art="auto"):
     menu.voices = Voices("", "", log=lambda *a: None)
     menu.voices.refresh = lambda: None
     menu.voices.data.update(ok=True, chosen="nyx-cute", voices=[("nyx", "Her own", "as on the phones"), ("nyx-cute", "Cute", "soft and lively"),
-                                                                ("nyx-dark", "Dark", "low, velvety and slow"), ("nyx-executive", "Executive", "smooth and deliberate")])
+                                                                ("nyx-dark", "Dark", "low, velvety and slow"), ("nyx-executive", "Executive", "smooth and deliberate"),
+                                                                ("f-witty", "Witty", "quick, dry and amused"), ("f-cozy", "Cozy", "warm fireside storyteller"),
+                                                                ("f-mysterious", "Mysterious", "hushed, soft and smoky")])
     menu.tones = Tones("", "", path=os.path.join(out, "no-personality"), log=lambda *a: None)
     menu.tones.refresh = lambda: None
-    menu.tones.data.update(ok=True, chosen=SWEET, all=[FLIRTY, SWEET, EXECUTIVE])
+    menu.tones.data.update(ok=True, chosen=SWEET, all=list(ABOUT))
     menu.status = {"last_text": "what's the weather like?", "last_reply": "36 and partly cloudy, love."}
     menu.played = ("dance", t + 10)
     for name, page in (("menu-button", None), ("menu", "grid"), ("menu-emotes", "emotes"),
