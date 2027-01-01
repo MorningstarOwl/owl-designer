@@ -58,7 +58,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
     // a Screen block's choices are the names of what is wired in, the same here as on the hub (tests/test_screen.py)
     const model = await import(pathToFileURL(path.join(tmp, "designer/model.js")).href);
     const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/screen-choices.json"), "utf8"));
-    const types = { computer: { label: "Computer", engine: "computer" }, rtsp: { label: "RTSP", engine: "rtsp" }, screen: { engine: "screen", defaults: { show: "Automatic", rest: "in1", phones: true, jellyfin: true, popup: "Nothing" },
+    const types = { cast: { label: "Nyx cast", engine: "cast" }, computer: { label: "Computer", engine: "computer" }, rtsp: { label: "RTSP", engine: "rtsp" }, screen: { engine: "screen", defaults: { show: "Automatic", rest: "in1", phones: true, jellyfin: true, popup: "Nothing" },
       inputs: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `in${n}` })) } };
     for (const [bid, want] of Object.entries(fx.choices)) for (const [param, list] of Object.entries(want))
       assert.deepStrictEqual(model.screenChoices(fx.design, types, fx.design.blocks.find((b) => b.id === bid), param), list, `${bid}.${param}`);
@@ -66,6 +66,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
     const run = { blocks: [{ id: "tv", type: "screen", params: { rest: "in1" } }, { id: "v", type: "gain", params: { gain_db: 0 } }], wires: [{ id: "a", from: "v|out", to: "o|in" }] };
     const on = { ...run, blocks: [{ id: "tv", type: "screen", params: { show: "Automatic", rest: "in2" } }, run.blocks[1]], wires: [...run.wires, { id: "b", from: "mm|picture", to: "tv|in2" }] };
     assert.ok(model.samePictures(on, run));
+    const nyx = { ...run, blocks: [{ id: "tv", type: "screen", params: { rest: "in1", phones: true } }, run.blocks[1]], wires: [...run.wires, { id: "c", from: "cast1|picture", to: "tv|cast" }] };
+    assert.ok(model.samePictures(nyx, run), "phones let onto a TV");
+    const ports = model.portsOf({ defaults: {}, outputs: [{ id: "out" }, { id: "picture", media: "video", only: "cast" }] }, {}).outputs;
+    assert.deepStrictEqual(ports.map((p) => [p.media, p.only]), [["audio", undefined], ["video", "cast"]]);
     assert.ok(!model.samePictures({ ...on, wires: on.wires.slice(1) }, run), "another wire is gone");
     assert.ok(!model.samePictures({ ...on, blocks: [on.blocks[0], { id: "v", type: "gain", params: { gain_db: -3 } }] }, run), "another block changed");
     // a TV that "Which TV is this?" added, with its sound: nothing of anybody's work

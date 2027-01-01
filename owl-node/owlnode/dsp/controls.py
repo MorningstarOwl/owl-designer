@@ -384,6 +384,10 @@ class Controls:
             self.screens.wake(bid)
         return r
 
+    def route_cast(self, bid, card):
+        """The Video grid's Nyx cast columns: the block whose phones may use a TV, or None. Nothing is turned on: nobody casts yet."""
+        return self.dep.route_cast(bid, card)
+
     def get(self, ref):
         c = self.resolve(ref)
         if not c:

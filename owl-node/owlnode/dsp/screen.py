@@ -70,6 +70,13 @@ def wired(design, types, bid, addr=lambda host: "", nested=False):
     return out
 
 
+def cast_card(design, types, bid):
+    """The Nyx cast block whose picture is wired into a Screen (its id), or None: then no phone may cast its screen there."""
+    cards = {b.get("id") for b in design.get("blocks") or [] if isinstance(b, dict) and getattr(types.get(b.get("type")), "engine", None) == "cast"}
+    return next((s for w in design.get("wires") or [] if isinstance(w, dict) and w.get("to") == f"{bid}|cast"
+                 for s, _, port in [str(w.get("from")).rpartition("|")] if s in cards and port == "picture"), None)
+
+
 def choices(design, types, block, param):
     """[(value, name for people)] of a Screen block's `show`, `rest` or `popup` (cameras only). designer/model.js has the same for the canvas."""
     p = types[block["type"]].coerce(block.get("params"))
@@ -83,7 +90,7 @@ def choices(design, types, block, param):
         taken.add(name)
         out.append((s["id"], name))
     if param == "show":
-        out += [(v, v) for v, on in ((JELLYFIN, p["jellyfin"]), (PHONE, p["phones"])) if on]
+        out += [(v, v) for v, on in ((JELLYFIN, p["jellyfin"]), (PHONE, p["phones"] and cast_card(design, types, block["id"]))) if on]
     out.append((NOTHING, NOTHING))
     if p[param] not in [v for v, _ in out]:
         out.append((p[param], MEDIA_MACHINE if p[param] == MEDIA_MACHINE and MEDIA_MACHINE not in taken else f"{p[param]} (nothing there)"))

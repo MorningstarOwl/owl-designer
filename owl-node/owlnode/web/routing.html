@@ -44,6 +44,7 @@ td.x button:hover { background: var(--hover); }
 td.x button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line); vertical-align: middle; }
 .on .dot { background: var(--ok); border-color: var(--ok); }
+.ready .dot { border: 3px solid var(--ok); }
 .on.quiet .dot { background: var(--warn); border-color: var(--warn); }
 .pending .dot { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -61,6 +62,12 @@ td.x.na button { cursor: not-allowed; opacity: .35; }
 #pgrid th.tx span { writing-mode: horizontal-tb; transform: none; white-space: normal; max-height: none; }
 #pgrid th.tx .kind { display: block; color: var(--muted); font-weight: 400; }
 #pgrid th.rx { max-width: 440px; }
+#casts { margin-top: 12px; }
+#casts:empty { display: none; }
+#casts th, #casts td { text-align: left; padding: 8px 12px; font-weight: 400; vertical-align: top; }
+#casts thead th { color: var(--muted); font-weight: 500; font-size: 12px; }
+#casts tbody th { font-weight: 500; }
+#casts .now { color: var(--ok); font-weight: 600; }
 #pv { position: fixed; right: 16px; bottom: 16px; width: min(560px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); display: none; z-index: 5; }
 #pv.open { display: block; }
 #pv header { padding: 8px 12px; border: 0; }
@@ -126,6 +133,7 @@ dialog#lock .acts { display: flex; justify-content: flex-end; gap: 8px; padding:
   <div class="wrap"><table id="grid"></table></div>
   <h2>Video <span class="sub">what each TV shows · a click switches it at once</span></h2>
   <div class="wrap"><table id="pgrid"></table></div>
+  <div class="wrap" id="casts"></div>
   <div class="msg" id="pmsg" role="status"></div>
   <div id="vother" hidden>
   <h2>Other video streams <span class="sub">H.265 / H.264 over SRT · JPEG XS over RTP/UDP (unicast: one receiver per sender) · ▶ = browser preview (MediaMTX, WebRTC)</span></h2>
@@ -141,6 +149,7 @@ dialog#lock .acts { display: flex; justify-content: flex-end; gap: 8px; padding:
     <span>Loss is counted over the last minute.</span>
     <span><b>TVs:</b> click a source to put it on; click it again for nothing. Phones and Jellyfin may still take over while they cast, and the
       TV goes back to your choice afterwards. The wires are kept in the design.</span>
+    <span class="ready"><i class="dot"></i> phones may cast there from the Nyx app, and nobody is casting now</span>
     <span class="want"><i class="dot"></i> chosen, but something else is on that TV now</span>
     <span><b>Streams:</b> click a cell to patch the receiver (row) to the sender (column); click again to disconnect. Only receivers the design does not use.</span>
   </div>
@@ -272,6 +281,7 @@ function render() {
   $("vgrid").innerHTML = grid(byNode(videoTx), byNode(videoRx), "video", nodeById, flows);
   $("vother").hidden = !videoTx.length && !videoRx.length;
   $("pgrid").innerHTML = pictures(machines);
+  $("casts").innerHTML = castCards(machines);
 }
 
 // ---- the TVs: the Screen blocks of the running design and what can be on them (the engine's status, "pictures": dsp/pictures.py)
@@ -297,10 +307,12 @@ function pictures(machines) {
   const P = S && S.pictures;
   if (!P) return `<tr><td class="empty">${S ? "This engine cannot say what the TVs show; a newer one does." : "Waiting for the design engine…"}</td></tr>`;
   if (!P.screens.length) return `<tr><td class="empty">No TV yet: add a Screen block on the machine its HDMI cable is in, in the designer.</td></tr>`;
-  if (!P.sources.length) return `<tr><td class="empty">Nothing to show yet: add a Computer or a camera in the designer.</td></tr>`;
+  const cards = P.casts || [];
+  if (!P.sources.length && !cards.length) return `<tr><td class="empty">Nothing to show yet: add a Computer or a camera in the designer.</td></tr>`;
   const machine = (h) => machines.find((n) => n.label.toLowerCase() === String(h).toLowerCase())?.label || h || "?";
   let h = `<thead><tr><th class="corner">TVs ↓ &nbsp; Sources →</th>` + P.sources.map((x) =>
-    `<th class="tx" title="${esc(`${x.label}: ${x.detail}`)}"><span>${esc(x.label)}<span class="kind">${esc(KIND[x.kind] || x.kind)}</span></span></th>`).join("") + `</tr></thead><tbody>`;
+    `<th class="tx" title="${esc(`${x.label}: ${x.detail}`)}"><span>${esc(x.label)}<span class="kind">${esc(KIND[x.kind] || x.kind)}</span></span></th>`).join("") + cards.map((c) =>
+    `<th class="tx" title="${esc(`${c.label}: phones that cast to ${c.room} in the Nyx app`)}"><span>${esc(c.label)}<span class="kind">cast from Nyx</span></span></th>`).join("") + `</tr></thead><tbody>`;
   for (const s of P.screens) {
     const st = tvState(s, P);
     h += `<tr><th class="rx" scope="row">${esc(machine(s.host))} · HDMI<span class="ownw">${esc(s.label)}</span><span class="wire ${st.cls === "bad" ? "bad" : ""}">${esc(st.text)}</span></th>`;
@@ -311,21 +323,43 @@ function pictures(machines) {
       const label = why && !on ? `${s.label} cannot show ${x.label}: ${why}` : on ? `Take ${x.label} off ${s.label}` : `Put ${x.label} on ${s.label}`;
       h += `<td class="x ${cls}"><button aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${on}" data-tv="${esc(s.block)}" data-src="${esc(x.block)}" data-on="${on ? 1 : 0}" ${why && !on || S_err ? "disabled" : ""}><i class="dot"></i></button></td>`;
     }
+    for (const c of cards) {                                                  // not what the TV rests on: whether phones may take it
+      const why = s.refuses[c.block], on = s.cast === c.block, busy = pending.has(`tv:${s.block}:${c.block}`);
+      const cls = busy ? "pending" : on ? (castsNow(s) ? "on" : s.on ? "ready" : "want") : why ? "na" : "";
+      const label = why && !on ? `${c.label} cannot go to ${s.label}: ${why}` : !on ? `Let phones cast to ${s.label} through ${c.label}` : `${castsNow(s) ? "A phone is casting to" : "Phones may cast to"} ${s.label}. Click to stop that`;
+      h += `<td class="x ${cls}"><button aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${on}" data-tv="${esc(s.block)}" data-src="${esc(c.block)}" data-cast="1" data-on="${on ? 1 : 0}" ${why && !on || S_err ? "disabled" : ""}><i class="dot"></i></button></td>`;
+    }
     h += `</tr>`;
   }
   return h + `</tbody>`;
 }
 
+const castsNow = (s) => !!s.on && s.on.how === "cast" && s.on.name === "Phone";
+
+// the Nyx cast blocks: where the picture and the sound of a phone go, and whether anything arrives now
+function castCards(machines) {
+  const P = S && S.pictures;
+  if (!P || !(P.casts || []).length) return "";
+  const machine = (h) => machines.find((n) => n.label.toLowerCase() === String(h).toLowerCase())?.label || h || "?";
+  return `<table><thead><tr><th>Casts from Nyx</th><th>Picture</th><th>Sound</th></tr></thead><tbody>` + P.casts.map((c) => {
+    const tv = P.screens.find((s) => s.cast === c.block), here = P.screens.find((s) => s.host === c.host), {to, signal} = c.sound;
+    const picture = tv && castsNow(tv) ? `<span class="now">on ${esc(tv.label)} now</span>` : tv ? `goes to ${esc(tv.label)} · ${tv.on ? "nobody is casting" : "its machine does not answer"}`
+      : here ? `not let onto ${esc(here.label)}: click its dot above` : "no TV on this machine";
+    const sound = !to.length ? "not wired: nobody hears it" : signal ? `<span class="now">playing into ${esc(to.join(", "))} now</span>` : `goes into ${esc(to.join(", "))} · ${signal === null ? "not known whether anything plays" : "silent"}`;
+    return `<tr><th scope="row">${esc(c.label)}<span class="wire">${esc(machine(c.host))} · “${esc(c.room)}” in the Nyx app</span></th><td>${picture}</td><td>${sound}</td></tr>`;
+  }).join("") + `</tbody></table>`;
+}
+
 async function onTv(ev) {
   const b = ev.target.closest("button[data-tv]");
   if (!b) return;
-  const {tv, src} = b.dataset, on = b.dataset.on === "1", key = `tv:${tv}:${src}`;
+  const {tv, src, cast} = b.dataset, on = b.dataset.on === "1", key = `tv:${tv}:${src}`;
   if ([...pending].some((k) => k.startsWith(`tv:${tv}:`))) return;           // one switch of a TV at a time
-  const P = S.pictures, name = P.screens.find((s) => s.block === tv).label, what = P.sources.find((x) => x.block === src).label;
+  const P = S.pictures, name = P.screens.find((s) => s.block === tv).label, what = (cast ? P.casts : P.sources).find((x) => x.block === src).label;
   pending.add(key); render();
   let err = null, casting = false;
   try {
-    const r = await fetch("api/dsp/picture", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({screen: tv, source: on ? null : src})});
+    const r = await fetch("api/dsp/picture", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({screen: tv, [cast ? "cast" : "source"]: on ? null : src})});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) err = j.error || `HTTP ${r.status}`;
   } catch (e) { err = String(e); }
@@ -333,7 +367,7 @@ async function onTv(ev) {
   await refresh();
   casting = S?.pictures?.screens.find((s) => s.block === tv)?.on?.how === "cast";
   $("pmsg").className = "msg" + (err ? " err" : "");
-  $("pmsg").textContent = err ? `${name} was not changed: ${err}` : on ? `${name}: ${what} taken off.` : `${name}: ${what} chosen${casting ? "; it comes on when the cast ends" : ""}.`;
+  $("pmsg").textContent = err ? `${name} was not changed: ${err}` : cast ? `${name}: phones ${on ? "can no longer put their screen there" : `may put their screen there, through ${what}`}.` : on ? `${name}: ${what} taken off.` : `${name}: ${what} chosen${casting ? "; it comes on when the cast ends" : ""}.`;
   $("pgrid").querySelector(`button[data-tv="${CSS.escape(tv)}"][data-src="${CSS.escape(src)}"]`)?.focus({preventScroll: true});
 }
 

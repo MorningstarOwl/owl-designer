@@ -4,6 +4,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **One card for what the Nyx app casts.** *Phone cast* is now **Nyx cast** and has a picture beside its sound. Its picture goes into the new *Nyx cast*
+  input of the Screen on the same machine, and that wire lets phones onto that TV (the switch *Phones may cast their screen here* still turns it off).
+  Saved designs get the wire by themselves (design version 2), so casting goes on as before; nodes and the app need no update. An engine from before this
+  refuses a design with such a wire. The Network page shows each card as a column of the Video grid, where a click allows or stops it, and in a list with
+  where its picture and sound go and whether anything arrives.
 - **A machine joins by itself.** **Devices → ＋ Add a machine…** shows one line to paste on the new machine: a one-time pass, good for half an
   hour. The line installs owl-node with the hub's own installer and code (on top of the published image, so nothing is compiled there), offers to
   install Docker when it is missing, and joins the machine; the designer shows how far it is. No address and no pairing code to type, and no

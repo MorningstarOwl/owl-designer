@@ -22,7 +22,7 @@ Without `--jellyfin` there is no Jellyfin player, and no sign-in. `--name` is wh
 Give the Screen block the same name under *Sound sink*, and wire its sound output into the room. `owl-screen-signin` shows a code to type into a Jellyfin app
 that is already signed in (user picture > Quick Connect). The player then belongs to that account.
 
-A phone's screen needs the same `/etc/owl-node/cast.key` as the Phone cast block, readable by the desktop's user, and tcp/10740 open to the Wi-Fi.
+A phone's screen needs the same `/etc/owl-node/cast.key` as the Nyx cast block, readable by the desktop's user, and tcp/10740 open to the Wi-Fi.
 The hub and other screens hear on tcp/10741 what is on this one. The pop-up needs Xwayland, which the Raspberry Pi desktop has.
 
 A computer's screen needs Moonlight here (`moonlight-qt`), paired once with that computer's Sunshine: open Moonlight on this machine and add it there.
@@ -43,7 +43,7 @@ AV1 and Dolby Vision profile 5 are converted by the Jellyfin server.
 
 ## A phone's screen
 Phone Nyx's Cast button sends it as HEVC, up to 1080 lines and 60 pictures a second. It is shown only once the phone has proved it holds the
-key; it is not encrypted on the way. The sound does not come here: it goes to the room's Phone cast block as always, and `phone.py` holds the
+key; it is not encrypted on the way. The sound does not come here: it goes to the room's Nyx cast block as always, and `phone.py` holds the
 picture back so that the two meet. Measured on Loud-Owl 2026-12-26: the sound needs 183 ms to the speaker output, the picture 145 ms to the
 desktop, and the TV adds its own. If lips and voices don't match, set `PHONE_PICTURE_DELAY_MS` (140; more = later picture) in
 `~/.config/owl-screen/env` and run `systemctl --user restart owl-screen-phone`.

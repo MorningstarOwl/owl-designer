@@ -693,6 +693,10 @@ export function App() {
       if (c.type === "remove" && !c.id.startsWith("ext:")) update((d) => removeIds({ ...d, wires: d.wires.filter((w) => w.id !== c.id) }, []));
     }
   }, [update]);
+  // a port that takes only one kind of thing: a Nyx cast's picture and the Screen's input for it
+  const portOnly = (bid, pid) => {
+    const b = blocks.find((x) => x.id === bid); if (!b || b.kind !== "proc") return null;
+    const ps = portsOf(types[b.type], b.params), p = ps.inputs.concat(ps.outputs).find((x) => x.id === pid); return (p && p.only) || null; };
   const portMedia = (bid, pid) => {
     const b = blocks.find((x) => x.id === bid); if (!b) return null;
     if (b.kind === "proc") { const ps = portsOf(types[b.type], b.params); const p = ps.inputs.concat(ps.outputs).find((x) => x.id === pid); return p ? p.media : "audio"; }
@@ -700,7 +704,7 @@ export function App() {
   const isValidConnection = useCallback((c) => {
     if (run || !c.sourceHandle || !c.targetHandle || c.source === c.target) return false;
     const sm = portMedia(c.source, c.sourceHandle), tm = portMedia(c.target, c.targetHandle);
-    return !!sm && !!tm && (sm === tm || sm === "other" || tm === "other");
+    return !!sm && !!tm && (sm === tm || sm === "other" || tm === "other") && portOnly(c.source, c.sourceHandle) === portOnly(c.target, c.targetHandle);
   }, [blocks, run]);
   const onConnect = useCallback((c) => {
     if (!isValidConnection(c)) return;
@@ -843,7 +847,7 @@ export function App() {
   const setSignal = (wid, name) => setCanvas((cv) => { const sg = { ...(cv.signals || {}) }; if (name == null) delete sg[wid]; else sg[wid] = name; return { ...cv, signals: sg }; });
   const connectSignal = (n, to) => {
     const [sb, sp] = n.from.split("|"), [tb, tp] = to.split("|");
-    if (!isValidConnection({ source: sb, sourceHandle: sp, target: tb, targetHandle: tp })) return say("That signal does not fit this input (audio and video do not mix)", true);
+    if (!isValidConnection({ source: sb, sourceHandle: sp, target: tb, targetHandle: tp })) return say("That signal does not fit this input (audio and video do not mix; a phone's picture goes into a Screen's Nyx cast input)", true);
     update((d) => {
       if (d.wires.some((w) => w.from === n.from && w.to === to)) return d;
       const id = newId("w", new Set(d.wires.map((w) => w.id)));

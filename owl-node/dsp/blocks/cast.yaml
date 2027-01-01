@@ -1,22 +1,24 @@
-# Phone cast: what a phone plays, sent to this node over the network (engine cast; runs on the hub or on any node).
+# Nyx cast: what the Nyx app on a phone casts to this node, its sound and its screen (engine cast; runs on the hub or on any node).
 #
 # Place it on the machine whose speakers should play: the phone connects straight to that machine, and the sound joins the
 # design there like any other source. Wire `out` where the room's music goes, before the ducker, so announcements and Nyx
-# lower it too. The node announces itself on the network (_owl-cast._tcp) under the block's `room`, which is the name Phone
-# Nyx shows behind her Cast button.
+# lower it too. `picture` goes into the `Nyx cast` input of the Screen block on the same machine: that wire is what
+# lets phones onto that TV (the picture itself goes from the phone to the TV's machine, screen/phone.py). The node announces itself
+# on the network (_owl-cast._tcp) under the block's `room`, which is the name the Nyx app shows behind its Cast button.
 #
 # owlnode/dsp/cast_audio.py has the protocol. A phone must hold the same key as /etc/owl-node/cast.key on this machine
 # (one line of 64 hex characters, readable by the engine's user only):
 #   umask 077; openssl rand -hex 32 > /etc/owl-node/cast.key
 # Without that file the block runs and plays silence, and refuses every phone.
 type: cast
-label: Phone cast
+label: Nyx cast
 group: Sources
-description: Plays what a phone sends from Phone Nyx's Cast button. Put it on the machine with the speakers and wire it in beside the room's music.
+description: Receives what the Nyx app on a phone casts, sound and picture. Put it on the machine with the speakers and the TV.
 engine: cast
 inputs: []
 outputs:
-  - {id: out, label: out, channels: 2}
+  - {id: out, label: sound, channels: 2}
+  - {id: picture, label: picture, media: video, only: cast}
 params:
   room: {label: Name on the phone, type: text, default: "", pattern: "[^\\x00-\\x1f\\x7f]{1,40}", pattern_help: "at most 40 characters",
          help: "What the phone's Cast list calls this place, e.g. Living room. Empty = the block's label."}

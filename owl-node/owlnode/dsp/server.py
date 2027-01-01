@@ -15,6 +15,7 @@
   GET  /api/dsp/status      wires ok/pending/missing, processes, patches, meters, events, mqtt, websocket clients, pictures (which TV shows what)
   POST /api/dsp/picture     {screen, source}: what a Screen block shows when nothing is cast to it (block ids; source null = nothing);
                             adds the wire when it is missing (pictures.py)
+                            {screen, cast}: the Nyx cast block whose phones may put their screen there (null = none)
 D2, named controls:
   GET  /api/dsp/controls            every control (key, name, type, range, value), meters with values, presets, panels
   GET  /api/dsp/controls/<ref>      one control by key, name or alias (meters include their level)
@@ -319,7 +320,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                     return self._send(200, {"deployed": True, "design": self.dep.design})
                 return self._send(200, {"deployed": False, "design": self.dep.baseline_design()})
             if p == "/api/dsp/draft":
-                return self._send(200, {"draft": read_json(DRAFT, None)})
+                return self._send(200, {"draft": self.dep.draft()})
             if p == "/api/dsp/status":
                 st = self.dep.status()
                 st["mqtt"] = self.mqtt.status() if self.mqtt else {"enabled": False}
@@ -331,7 +332,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 st["ws_clients"] = Handler.ws_clients
                 st["controls_version"] = self.ctl.version
                 st["clients"] = self.clients.status() if self.clients else []
-                st["pictures"] = PIC.table(self.dep.design or {}, self.types, self.dep.cfg.name, self.ctl.screens.last if self.ctl.screens else lambda bid: None)
+                st["pictures"] = PIC.table(self.dep.design or {}, self.types, self.dep.cfg.name, self.ctl.screens.last if self.ctl.screens else lambda bid: None, self.ctl.meter_values())
                 return self._send(200, st)
             if p == "/api/dsp/clients":
                 return self._send(200, {"clients": self.clients.status() if self.clients else []})
@@ -925,11 +926,12 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                                                         source=b.get("source") or "api"))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
-            if p == "/api/dsp/picture":                 # {screen, source}: block ids; source null = nothing
-                if not isinstance(b, dict) or not isinstance(b.get("screen"), str) or not isinstance(b.get("source", 0), (str, type(None))):
-                    return self._send(400, {"ok": False, "error": "a screen and a source (null = nothing) are needed"})
+            if p == "/api/dsp/picture":                 # {screen, source} or {screen, cast}: block ids; null = nothing, no phone
+                what = [k for k in ("source", "cast") if k in b] if isinstance(b, dict) else []
+                if len(what) != 1 or not isinstance(b.get("screen"), str) or not isinstance(b[what[0]], (str, type(None))):
+                    return self._send(400, {"ok": False, "error": "a screen and a source or a cast (null = nothing) are needed"})
                 try:
-                    return self._send(200, self.ctl.route_picture(b["screen"], b["source"]))
+                    return self._send(200, (self.ctl.route_picture if what == ["source"] else self.ctl.route_cast)(b["screen"], b[what[0]]))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
             if p == "/api/dsp/presets":

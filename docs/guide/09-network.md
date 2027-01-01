@@ -50,6 +50,11 @@ without a deploy; click it again for nothing. If the TV has a Home Assistant ent
   answer, its viewer keeps stopping). An orange dot means that something is wrong, or that the machine runs an older
   owl-node that does not say. Green does not promise a picture: nobody looks at the TV itself.
 - A greyed-out cell says why when you point at it: no address yet, or two TVs that would follow each other.
+- **Nyx cast** blocks are columns too. Their dot is not what the TV rests on, but whether phones may take it from the Nyx app: a green ring = they
+  may, a full green dot = one is casting now. Click to allow it or stop it. A phone sends its picture straight to the TV's machine, so a card only goes
+  to the TV of its own machine.
+
+**Casts from Nyx**, under the grid, lists those cards: which TV the picture goes to, which speakers the sound goes to, and whether anything arrives.
 
 The sound of a source comes out of the Screen block and follows its wires.
 

@@ -90,7 +90,114 @@ class Routing(unittest.TestCase):
                          ("mm", "Media Machine", {"source": "mm", "name": "Media Machine", "how": "rest"}, True, True))
         self.assertEqual((two["source"], two["resting"], two["on"], two["reports"]), (None, "Nothing", {"source": None, "name": "Phone", "how": "cast"}, False))
         self.assertIsNone(P.table(house(), TYPES)["screens"][0]["on"])
-        self.assertEqual(P.table({}, TYPES), {"sources": [], "screens": []})
+        self.assertEqual(P.table({}, TYPES), {"sources": [], "casts": [], "screens": []})
+
+
+def nyx(**p):
+    """The house with a Nyx cast block on each TV's machine, as it was before their pictures had wires."""
+    d = house()
+    d["blocks"] += [{"id": "cast1", "type": "cast", "label": "Nyx cast", "host": "loud", "params": {"room": "Living room"}}, {"id": "cast2", "type": "cast", "host": "bed"}]
+    d["wires"].append({"id": "wc", "from": "cast1|out", "to": "vol|in"})
+    next(b for b in d["blocks"] if b["id"] == "vol")["host"] = "loud"
+    params(d, "tv1").update(p)
+    return d
+
+
+def inventory():
+    inv = FakeInv()
+    inv.cfg = SimpleNamespace(name="hub", ip="192.0.2.1")
+    inv.sats = {h: SimpleNamespace(url=f"http://{h}:8362", ok=True) for h in ("loud", "bed", "attic")}
+    return inv
+
+
+class NyxCast(unittest.TestCase):
+    def phones(self, d, bid="tv1", host="loud"):
+        """Whether the TV's machine is told to take phones."""
+        sh = compile_design(d, inventory(), TYPES, strict=False).shares[host]
+        self.assertEqual("--no-phones" not in sh["procs"][bid], sh["blocks"][bid]["params"]["phones"])       # the node renders it from these itself
+        return sh["blocks"][bid]["params"]["phones"]
+
+    def test_a_design_from_before_goes_on_as_it_was(self):
+        old = nyx()
+        params(old, "tv2")["phones"] = False
+        new = P.current(old, TYPES, "hub")
+        self.assertEqual([w for w in new["wires"] if w not in old["wires"]], [{"id": "wnyx1", "from": "cast1|picture", "to": "tv1|cast"}])
+        self.assertEqual((self.phones(new), self.phones(new, "tv2", "bed")), (True, False))
+        self.assertEqual(old, dict(nyx(), blocks=old["blocks"]))                # not touched itself
+        self.assertIs(P.current(new, TYPES, "hub"), new)
+        cut = dict(new, wires=old["wires"])
+        self.assertIs(P.current(cut, TYPES, "hub"), cut)                        # a wire that somebody took away stays away
+        self.assertFalse(self.phones(cut))
+
+    def test_what_is_no_design_is_left_alone(self):
+        for d in (None, {}, [], {"blocks": None, "wires": []}, {"blocks": [1, {"id": None}, {"id": "x", "type": "gone"}], "wires": [None]}):
+            got = P.current(d, TYPES, "hub")
+            self.assertEqual({**got, "version": None} if isinstance(got, dict) else got, {**d, "version": None} if isinstance(d, dict) else d)
+
+    def test_a_machine_without_a_name_is_the_hub(self):
+        d = {"blocks": [{"id": "s", "type": "screen"}, {"id": "c", "type": "cast", "host": "hub"}], "wires": []}
+        self.assertEqual(len(P.current(d, TYPES, "hub")["wires"]), 1)
+        self.assertIsNone(P.refusal(d, TYPES, "s", "c", "hub"))
+        self.assertNotIn("--no-phones", compile_design(P.current(d, TYPES, "hub"), FakeInv(), TYPES).procs["s"])
+
+    def test_on_and_off(self):
+        d = P.current(nyx(), TYPES, "hub")
+        off = P.casting(d, TYPES, "tv1", None, hub="hub")
+        self.assertEqual((off["wires"], params(off, "tv1")), (d["wires"], {"rest": "in1", "phones": False}))
+        self.assertFalse(self.phones(off))
+        on = P.casting(off, TYPES, "tv1", "cast1", hub="hub")
+        self.assertEqual(on["wires"], d["wires"])
+        self.assertTrue(self.phones(on))
+        bare = dict(off, wires=nyx()["wires"])
+        self.assertEqual(P.casting(bare, TYPES, "tv1", "cast1", {"wnyx1"}, "hub")["wires"][-1], {"id": "wnyx2", "from": "cast1|picture", "to": "tv1|cast"})
+
+    def test_a_source_held_by_name_becomes_what_it_rests_on(self):
+        d = P.current(nyx(show="in1", rest="Nothing"), TYPES, "hub")
+        got = params(P.casting(d, TYPES, "tv1", "cast1", hub="hub"), "tv1")
+        self.assertEqual((got["show"], got["rest"]), (V.AUTO, "in1"))
+        d = P.current(nyx(show=V.PHONE), TYPES, "hub")
+        self.assertEqual(params(P.casting(d, TYPES, "tv1", "cast1", hub="hub"), "tv1")["show"], V.PHONE)
+        self.assertEqual(params(P.casting(d, TYPES, "tv1", None, hub="hub"), "tv1")["show"], V.AUTO)
+
+    def test_the_grid_and_the_compiler_refuse_the_same(self):
+        d = P.current(nyx(), TYPES, "hub")
+        for tv, card in (("tv1", "cast2"), ("tv2", "cast1")):
+            self.assertIn("straight to the TV's machine", P.refusal(d, TYPES, tv, card, "hub"))
+            with self.assertRaises(P.RouteError):
+                P.casting(d, TYPES, tv, card, hub="hub")
+            bad = dict(d, wires=[w for w in d["wires"] if w["to"] != f"{tv}|cast"] + [{"id": "x", "from": f"{card}|picture", "to": f"{tv}|cast"}])
+            with self.assertRaises(CompileError) as e:
+                compile_design(bad, inventory(), TYPES, strict=False)
+            self.assertIn("straight to the TV's machine", str(e.exception))
+
+    def test_only_casts_go_into_the_cast_input(self):
+        for a, b, why in (("mm|picture", "tv2|cast", "takes the picture of a Nyx cast block only"), ("cast2|picture", "tv2|in1", "goes into the Nyx cast input"),
+                          ("cast2|picture", "tv2|cast", "already takes the casts"), ("cast1|picture", "vol|in", "video into audio")):
+            d = P.current(nyx(), TYPES, "hub")
+            d["wires"] = [w for w in d["wires"] if w["to"] != "tv2|cast" or "already" in why] + [{"id": "x", "from": a, "to": b}]
+            with self.assertRaises(CompileError, msg=why) as e:
+                compile_design(d, inventory(), TYPES, strict=False)
+            self.assertIn(why, str(e.exception))
+
+    def test_the_table(self):
+        d = P.current(nyx(), TYPES, "hub")
+        d["devices"] = {"pw:loud:spk": {"seen": {"label": "Speakers"}}}
+        d["wires"].append({"id": "wd", "from": "cast1|out", "to": "pw:loud:spk|in"})
+        t = P.table(d, TYPES, "hub", levels={"cast1.out.level": {"signal": True, "stale": False}, "cast2.out.level": {"signal": True, "stale": True}})
+        self.assertEqual(t["casts"], [
+            {"block": "cast1", "label": "Nyx cast", "host": "loud", "room": "Living room", "sound": {"to": [TYPES["gain"].label, "Speakers"], "signal": True}},
+            {"block": "cast2", "label": "Nyx cast", "host": "bed", "room": "Nyx cast", "sound": {"to": [], "signal": None}}])
+        self.assertEqual([s["cast"] for s in t["screens"]], ["cast1", "cast2"])
+        self.assertEqual([set(s["refuses"]) & {"cast1", "cast2"} for s in t["screens"]], [{"cast2"}, {"cast1"}])
+        self.assertNotIn("cast1", [s["block"] for s in t["sources"]])           # not something a TV rests on
+        self.assertIsNone(P.table(P.casting(d, TYPES, "tv1", None), TYPES, "hub")["screens"][0]["cast"])
+
+    def test_a_new_tv_takes_the_casts_of_its_machine(self):
+        d = nyx()
+        d["blocks"].append({"id": "c3", "type": "cast", "host": "attic"})
+        for phones, n in ((True, 1), (False, 0)):
+            new = P.with_screen(d, TYPES, "attic", "screen1", "Attic", {"phones": phones})
+            self.assertEqual(sum(w["to"] == "screen1|cast" for w in new["wires"]), n)
 
 
 class Running:
@@ -142,6 +249,18 @@ class Switch(Running, unittest.TestCase):
         self.save(work, 100.0)
         self.dep.route_picture("tv2", "mm")
         self.assertEqual((params(self.saved(), "tv2")["rest"], self.saved()["based_on"]["deployed_at"]), ("in2", 200.0))
+
+    def test_casts_reach_the_draft_too(self):
+        self.dep.design = P.current(nyx(), TYPES, "hub")
+        work = nyx()                                                # saved by the version before: no wires for the pictures
+        params(work, "vol")["gain_db"] = -9
+        self.save(work, 100.0)
+        self.assertTrue(self.dep.route_cast("tv1", None)["changed"])
+        got = self.saved()
+        self.assertEqual((params(got, "tv1")["phones"], params(got, "vol")["gain_db"], got["based_on"]["deployed_at"]), (False, -9, 200.0))
+        self.assertEqual(got["wires"], self.dep.design["wires"])
+        with self.assertRaises(D.DeployError):
+            self.dep.route_cast("tv1", "cast2")
 
     def test_an_old_draft_is_left_alone(self):
         self.save(house(), 50.0)

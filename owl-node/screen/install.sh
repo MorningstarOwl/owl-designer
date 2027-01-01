@@ -91,7 +91,7 @@ systemctl --user enable --now --quiet owl-screen-sound.service
 echo "Installed as \"$name\", sound into the sink \"$sink\"."
 moon=false keys=false films=false
 command -v moonlight-qt >/dev/null && moon=true || echo "No Moonlight here: Computer blocks can't be shown until it is installed (https://moonlight-stream.org) and paired with them."
-[ -r /etc/owl-node/cast.key ] && keys=true || echo "No /etc/owl-node/cast.key that you can read: phones can't cast their screen here until there is one (see the Phone cast block)."
+[ -r /etc/owl-node/cast.key ] && keys=true || echo "No /etc/owl-node/cast.key that you can read: phones can't cast their screen here until there is one (see the Nyx cast block)."
 if [ -n "$url" ]; then
     films=true
     grep -qs AccessToken "$conf/jellyfin/users.json" || echo "Next: owl-screen-signin   (shows a code to type into the Jellyfin app)"
