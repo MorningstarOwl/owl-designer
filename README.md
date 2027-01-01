@@ -141,13 +141,8 @@ every file it would write first.
 
 **2. Every other machine.**
 
-```bash
-git clone https://github.com/MorningstarOwl/owl-designer.git && cd owl-designer
-owl-node/install.sh
-```
-
-It ends with the machine's **pairing code**. In the designer, **Devices → ＋ Add a device…**, type the machine's address
-and that code, and press **Add**: its inputs and outputs appear, and it gets a card on the canvas.
+In the designer, **Devices → ＋ Add a machine…** shows one line to paste into a terminal there. It installs owl-node with
+the hub's own version, and the machine joins by itself: its inputs and outputs appear, and it gets a card on the canvas.
 
 **3. Home Assistant (optional).** Add the repository `https://github.com/MorningstarOwl/owl-designer` under **Settings →
 Add-ons → Add-on store → ⋮ → Repositories**, install **Owl Designer**, set `engine_url` to your hub's address, start

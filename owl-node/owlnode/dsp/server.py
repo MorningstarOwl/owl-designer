@@ -24,6 +24,8 @@ D2, named controls:
   GET/PUT /api/dsp/panels           the deployed design's panels (pages of controls); PUT changes no audio
   GET  /api/dsp/presets             POST /api/dsp/presets {name, keys|values, fade_s, id?}   DELETE /api/dsp/presets/<id>
   POST /api/dsp/presets/recall      {preset, fade_s?}
+  POST /api/dsp/join                 a one-time pass and the line to paste on a new machine; GET: how each one is doing;
+                                    /api/dsp/join/<pass>/... is for that machine (join.py)
   GET  /api/dsp/mqtt                the HA bridge's state (broker, entities, errors; never the password)
   GET  /api/dsp/previews            which MediaMTX preview paths are live (for the HA add-on's designer)
   GET  /api/dsp/sap                 AES67 streams announced over SAP (Dante, ...), with their SDPs (OWL_SAP=off: none)
@@ -50,7 +52,7 @@ see satellite.py; the hub's dsp finds it on :8362 through the registry):
   (X-Owl-Pairing-Code), for `install.sh --hub --restore-from <node>`.
 Every request on both sides passes websec.Guard first (Host allow-list, same-origin writes and WebSockets).
 """
-import json, os, signal, sys, threading, time, urllib.error
+import json, os, re, signal, sys, threading, time, urllib.error
 from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -80,6 +82,7 @@ from . import sap as SAP
 from . import backup as BK
 from . import health as HL
 from . import inject as INJ
+from . import join as JOIN
 from . import pictures as PIC
 from . import sounds as SND
 from .satellite import NOT_PAIRED, http_error
@@ -92,6 +95,9 @@ def log(*a):
 
 UNAUTHORIZED = ("this node takes that only from the hub it is paired with (house key): add it in the hub's designer "
                 "with its pairing code")
+
+
+WEB_PORT = int(os.environ.get("OWL_CONTROLLER_PORT", "8361"))      # where the designer is served (controller.py)
 
 
 class SatHandler(websec.Guard, BaseHTTPRequestHandler):
@@ -264,6 +270,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     mqtt = None
     sap = None
     clients = None                # clients.Clients: the programs that belong to a block but run elsewhere (the face)
+    joins = JOIN.Joins()          # the passes of machines that are joining (hub)
     areas = None                  # ha.Areas: Home Assistant's rooms, for the designer's Room picker
     injector = INJ.Injector(log=lambda *a: log(*a))
     sounds = None                 # sounds.Library (hub)
@@ -348,6 +355,10 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, self.mqtt.status() if self.mqtt else {"enabled": False})
             if p == "/api/dsp/nodes":
                 return self._send(200, self._nodes())
+            if p == "/api/dsp/join":
+                return self._send(200, {"joins": self.joins.listing()})
+            if p.startswith("/api/dsp/join/"):
+                return self._join_get(*p[len("/api/dsp/join/"):].partition("/")[::2])
             if p == "/api/dsp/history":
                 return self._send(200, {"history": self.dep.history()})
             if p.startswith("/api/dsp/history/"):
@@ -442,7 +453,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     def _hub_url(self):
         h = self._public_host()
         if not h or h.startswith(("127.", "localhost")):
-            h = f"{self.dep.cfg.ip}:8361"
+            h = f"{self.dep.cfg.ip}:{WEB_PORT}"
         return f"http://{h}"
 
     def _nodes(self):
@@ -456,8 +467,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if b.get("host"):
                 design_hosts[b["host"]] = design_hosts.get(b["host"], 0) + 1
         out = []
-        mine = auth.key_id(auth.house_key())
         for host in sorted(set(added) | set(inv._probes)):
+            mine = auth.key_id(auth.node_key((added.get(host) or {}).get("salt")))
             c = inv._probes.get(host)
             st = (c.status if c else None) or {}
             pw_n = sum(1 for b in inv.blocks if b.get("host") == host and b.get("source") == "pipewire")
@@ -471,6 +482,69 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                         "devices": pw_n, "design_blocks": design_hosts.get(host, 0),
                         "transport": {k: len(v) for k, v in (inv.node_transport.get(host) or {}).items()}})
         return {"hub": self.dep.cfg.name, "registry": self._registry_url(), "nodes": out, "removed": sorted(self.book.removed)}
+
+    # ---- a machine that joins by itself (join.py)
+    def _raw(self, code, data, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _join_get(self, pw, what):
+        try:
+            self.joins.check(pw)
+            if what == "script":
+                return self._raw(200, JOIN.script(f"http://{self.dep.cfg.ip}:{WEB_PORT}", pw).encode(), "text/x-shellscript; charset=utf-8")
+            if what == "kit":
+                return self._raw(200, JOIN.kit(), "application/gzip")
+        except JOIN.JoinError as e:
+            return self._raw(200, JOIN.refusal(str(e)).encode(), "text/x-shellscript; charset=utf-8") if what == "script" \
+                else self._send(410, {"ok": False, "error": str(e)})
+        return self._send(404, {"error": "not found"})
+
+    def _join_post(self, pw, what, b):
+        text = lambda k, n: re.sub(r"[\x00-\x1f\x7f]", " ", str(b.get(k) or ""))[:n].strip()      # noqa: E731
+        try:
+            if what == "hello":
+                there = {}
+                for e in self.book.entries():
+                    c = self.inv._probes.get(e["host"])
+                    there[e["host"]] = (urlsplit(e["url"]).hostname, bool(c and c.ok))
+                name = JOIN.free_name(text("name", 60), text("address", 60), self.dep.cfg.name, there)
+                e = self.joins.note(pw, state="installing", name=name, step="starting", error=None)
+                log(f"join: {text('name', 60)} at {text('address', 60)} runs the line of {e['id']}" + (f", as {name}" if name != text("name", 60) else ""))
+                return self._send(200, {"ok": True, "name": name})
+            if what == "step":
+                self.joins.note(pw, state="installing", step=text("step", 120), error=None)
+                return self._send(200, {"ok": True})
+            if what == "failed":
+                e = self.joins.note(pw, state="failed", error=text("error", 300))
+                log(f"join: {e['name'] or e['id']} gave up: {e['error']}")
+                return self._send(200, {"ok": True})
+            if what == "done":
+                me = {self.dep.cfg.ip, "127.0.0.1", "localhost", self.dep.cfg.name}
+                r = self.joins.join(pw, lambda: self.book.add(text("address", 60), self.dep.cfg.name, self._lan_registry(),
+                                                              f"http://{self.dep.cfg.ip}:{WEB_PORT}", me, code=text("code", 20) or "-", alive=self._answers))
+                self.inv.time = 0
+                log(f"join: {r['host']} joined ({r['url']}, owl-node {r.get('version')})")
+                return self._send(200, {"ok": True, "host": r["host"], "label": r["label"]})
+        except JOIN.JoinError as e:
+            return self._send(410, {"ok": False, "error": str(e)})
+        except NodeError as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+        return self._send(404, {"error": "not found"})
+
+    def _answers(self, host):
+        """Does the machine the book knows by this name answer where the book says it is?"""
+        c = self.inv._probes.get(host)
+        return bool(c and c.ok)
+
+    def _lan_registry(self):
+        """The registry for a machine that came in through the join line: a loopback address becomes this hub's own."""
+        u = urlsplit((Handler.registry or "").rstrip("/"))
+        return f"{u.scheme or 'http'}://{self.dep.cfg.ip}:{u.port or 8010}" if u.hostname in ("127.0.0.1", "localhost", "::1", None) else u.geturl()
 
     # ---- the sound library (sounds.py)
     def _sounds_changed(self, what):
@@ -738,6 +812,12 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._announce(b or {})
             if p == "/api/dsp/client":
                 return self._client(b or {})
+            if p == "/api/dsp/join":
+                pw, e = self.joins.make()
+                log(f"join: a pass for one machine ({e['id']}), good for {JOIN.TTL_S // 60} minutes")
+                return self._send(200, dict(e, ok=True, line=f"curl -fsSL http://{self.dep.cfg.ip}:{WEB_PORT}/join/{pw} | bash"))
+            if p.startswith("/api/dsp/join/"):
+                return self._join_post(*p[len("/api/dsp/join/"):].partition("/")[::2], b or {})
             if p == "/api/dsp/nodes":
                 try:
                     me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", self.dep.cfg.name}
@@ -843,7 +923,7 @@ def main():
         sys.exit("dsp needs registry: in node.yaml (the hub's own) or OWL_REGISTRY")
     port = int(os.environ.get("OWL_DSP_PORT") or (cfg.raw.get("dsp") or {}).get("port", 8362))
     auth.tighten()
-    log(f"house key {auth.key_id(auth.house_key())} (nodes added in the designer get it)")
+    log(f"house key {auth.key_id(auth.house_key())} (each node gets a key made from it)")
     types = B.load()
     ctl = Controller(reg)
     inv = Inventory(cfg, ctl)
@@ -865,7 +945,7 @@ def main():
     player = SND.Player(dep, library, log=log, on_change=sound_changed)
     controls.sounds, controls.player = library, player
     Handler.sounds, Handler.player = library, player
-    mqtt = Bridge(controls, cfg, controller_port=int(os.environ.get("OWL_CONTROLLER_PORT", "8361")))
+    mqtt = Bridge(controls, cfg, controller_port=WEB_PORT)
     voice = None
     if os.environ.get("OWL_VOICE", "on") not in ("off", "0", "no"):
         voice = VoiceSet(cfg, dep, controls.bus)       # the original satellite + one per other room's Voice assistant
@@ -932,12 +1012,13 @@ def push_backups(cfg, inv, stopping, every=30):
         try:
             if inv.book is not None:
                 inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
-            # the key only to nodes of 0.14 or later (they report `auth`, keep the bundle 0600 and hand it out only to the
-            # key or their pairing code); an older node stores it world-readable and serves it to anyone
+            # the house key only to nodes that hold it anyway: added before nodes had a key of their own (no salt), and of
+            # 0.14 or later (they report `auth`, keep the bundle 0600 and hand it out only to the key or their pairing
+            # code; an older node stores it world-readable and serves it to anyone)
             bundles = {True: BK.make(cfg.name, with_key=True), False: BK.make(cfg.name)}
             digests = {k: BK.digest(b) for k, b in bundles.items()}
             for host, c in list(inv.sats.items()):
-                keeps_it_safe = "auth" in (c.status or {})
+                keeps_it_safe = "auth" in (c.status or {}) and not c.salt
                 dig = digests[keeps_it_safe]
                 if not c.ok or not c.trusted or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
                     continue

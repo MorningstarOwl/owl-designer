@@ -4,6 +4,15 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A machine joins by itself.** **Devices → ＋ Add a machine…** shows one line to paste on the new machine: a one-time pass, good for half an
+  hour. The line installs owl-node with the hub's own installer and code (on top of the published image, so nothing is compiled there), offers to
+  install Docker when it is missing, and joins the machine; the designer shows how far it is. No address and no pairing code to type, and no
+  two machines with one name. Adding by address and code is still there (**By its address…**).
+- **Each node has a key of its own.** It is made from the house key and a random value kept with the node, so a node no longer holds the key to the
+  others, and the hub backup it keeps does not carry the house key. Nodes added earlier go on with the house key until they are added again.
+  Restoring a hub from a node with its own key means adding the nodes again.
+- **`install.sh` works again on a machine that never had owl-node.** Since 0.14.1 it ended there without a word (reading the last install's
+  settings), and also on a network without a default route. When it does stop it now says at which line.
 - **The Network page routes the TVs.** Its Video grid now has a row for every Screen block and a column for every computer, camera and TV that can be
   followed. A click puts a source on a TV at once (`POST /api/dsp/picture`), as what that TV rests on, so casts still take over; a missing wire is
   added to the running design. Only that Screen's process restarts, and an unfinished draft gets the same change instead of being set aside as

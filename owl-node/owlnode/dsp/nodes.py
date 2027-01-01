@@ -3,13 +3,15 @@ designer; the hub checks that an owl-node dsp role answers there, pairs it (the 
 hub's registry, which is what makes cross-host wires possible: AES67 senders/receivers are found there) and keeps
 polling it, so its PipeWire inputs and outputs appear on the canvas. Kept in /var/lib/owl-node/dsp-nodes.json:
 
-  {"nodes": [{"host", "url", "label", "added_at"}], "removed": ["<host>", ...]}
+  {"nodes": [{"host", "url", "label", "added_at", "salt"}], "removed": ["<host>", ...]}
+
+`salt` makes the node's own key (auth.node_key); a node added before nodes had their own has none and holds the house key.
 
 `removed` hides a node from registry discovery too (it may stay registered through its own node.yaml), until it is
-added again. Nodes found through the registry (D3) are shown, but only nodes added here are trusted with the house key,
+added again. Nodes found through the registry (D3) are shown, but only nodes added here are trusted with a key,
 shares and backups (auth.py).
 
-Pairing (0.14): the hub sends its house key with the node's pairing code; the node keeps the key and from then on
+Pairing (0.14): the hub sends the node's key with the node's pairing code; the node keeps the key and from then on
 accepts the hub's calls only with it. A node paired before 0.14 holds no key: ensure_keys() hands it over from this
 hub's address, which such a node still trusts."""
 import os, re, threading, time, urllib.error
@@ -58,6 +60,10 @@ class NodeBook:
         with self.lock:
             return [dict(n) for n in self.nodes.values()]
 
+    def salt(self, host):
+        with self.lock:
+            return (self.nodes.get(host) or {}).get("salt")
+
     def is_removed(self, host):
         return host in self.removed
 
@@ -92,14 +98,15 @@ class NodeBook:
                 f"the hub talks to its dsp role on port {DSP_PORT}.")
         raise NodeError(f"No owl-node at {host}: {'; '.join(why)}. {hint}")
 
-    def pair(self, url, hub_name, registry, hub_url, code=None):
-        """PUT the pairing (registry, hub, house key; the pairing code when given) on the node. -> (paired, error).
+    def pair(self, url, hub_name, registry, hub_url, code=None, salt=None):
+        """PUT the pairing (registry, hub, the node's key; the pairing code when given) on the node. -> (paired, error).
         The key also goes in Authorization, so a node that holds it already accepts a re-pair without the code."""
-        body = {"registry": registry, "hub": hub_url, "hub_name": hub_name, "key": auth.house_key()}
+        key = auth.node_key(salt)
+        body = {"registry": registry, "hub": hub_url, "hub_name": hub_name, "key": key}
         if code:
             body["code"] = code
         try:
-            status, r = http("PUT", f"{url}/api/dsp/pair", body, timeout=5, token=body["key"])
+            status, r = http("PUT", f"{url}/api/dsp/pair", body, timeout=5, token=key)
             if status == 200 and bool((r or {}).get("ok")):
                 return True, None
             return False, (r or {}).get("error") if isinstance(r, dict) else f"HTTP {status}"
@@ -108,17 +115,27 @@ class NodeBook:
         except Exception as e:
             return False, f"{type(e).__name__}: {str(e)[:80]}"
 
-    def add(self, addr, hub_name, registry, hub_url, hub_addrs=(), code=None):
+    def add(self, addr, hub_name, registry, hub_url, hub_addrs=(), code=None, alive=None):
+        """`alive(host)`: does the machine the book has under that name answer? Then another one cannot take the name."""
         url, st = self.probe(addr, hub_name, hub_addrs)
         host = st["host"]
-        paired, pair_error = self.pair(url, hub_name, registry, hub_url, code)
+        with self.lock:
+            was = self.nodes.get(host)
+        if was and alive and was["url"].rstrip("/") != url and alive(host):
+            raise NodeError(f"another machine is called {host} already ({was['url']}): give this one a name of its own "
+                            "(install.sh --name)")
+        # a key of its own: a new one for a machine that is new here or shows its code, else the one it holds (an entry
+        # without a salt: the house key, from before nodes had their own)
+        salt = was.get("salt") if was and not code else auth.new_salt()
+        paired, pair_error = self.pair(url, hub_name, registry, hub_url, code, salt)
         if not paired and st.get("auth") is not None:
             # a node of 0.14 or later refused: unpaired, it would only ever show up, never run anything
             raise NodeError(f"{st.get('label') or host}: {pair_error}")
         if pair_error and ("404" in str(pair_error) or "not found" in str(pair_error)):
             pair_error = f"owl-node {st.get('version')} there cannot be paired yet (update it); it keeps the registry of its own node.yaml"
         with self.lock:
-            self.nodes[host] = {"host": host, "url": url, "label": st.get("label") or host, "added_at": time.time()}
+            self.nodes[host] = {"host": host, "url": url, "label": st.get("label") or host, "added_at": time.time(),
+                                **({"salt": salt} if salt else {})}
             self.removed.discard(host)
             self._save()
         return {"ok": True, "host": host, "url": url, "label": st.get("label") or host, "version": st.get("version"),
@@ -142,7 +159,7 @@ class NodeBook:
             self._save()
         if n:
             try:
-                http("DELETE", f"{n['url']}/api/dsp/pair", timeout=3, token=auth.house_key())
+                http("DELETE", f"{n['url']}/api/dsp/pair", timeout=3, token=auth.node_key(n.get("salt")))
             except Exception:
                 pass
         return {"ok": True, "host": host, "was_added": bool(n)}

@@ -11,9 +11,9 @@ the new machine lacks stay pending, greyed on the canvas, until they are re-wire
 Not in it: the MQTT password (the bundle travels to other machines; set it again with --mqtt), the deployer's runtime
 ownership records (rebuilt by the first deploy) and anything a node keeps itself (its patches, its share of the design).
 
-The house key (auth.py) is in the bundles pushed to the nodes, which hold it anyway, so a hub restored from a node's
-copy keeps every pairing; it is never in GET /api/dsp/backup. A hub restored from a downloaded bundle keeps its own key,
-and its nodes are paired again with their pairing codes. Nodes keep the bundle owner-only and hand it out only to the
+The house key (auth.py) is only in the bundles pushed to nodes that hold it anyway (added before nodes had keys of their
+own): a hub restored from such a node's copy keeps every pairing. It is never in GET /api/dsp/backup, nor on a node with its
+own key. A hub restored without it makes a new one, and its nodes are added again (the join line, or their pairing codes). Nodes keep the bundle owner-only and hand it out only to the
 key or to their own pairing code.
 """
 import hashlib, json, os, re, time
@@ -48,7 +48,7 @@ def _room_voices():
 
 
 def make(hub_name, with_key=False):
-    """The current bundle (None entries: files the hub does not have). with_key: for the nodes, which hold the key."""
+    """The current bundle (None entries: files the hub does not have). with_key: for nodes that hold the house key."""
     data = {k: read_json(p, None) for k, p in _files().items()}
     rooms = {k: read_json(p, None) for k, p in _room_voices().items()}
     if rooms:

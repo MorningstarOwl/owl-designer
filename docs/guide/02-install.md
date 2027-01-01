@@ -62,20 +62,37 @@ Assistant, add `--mqtt mqtt://user:password@<broker>:1883` now or later (see [Ho
 
 ## 2. Every other machine
 
+In the designer, press **Devices → ＋ Add a machine…**. It shows one line, for example:
+
 ```bash
-git clone https://github.com/MorningstarOwl/owl-designer.git
-cd owl-designer
-owl-node/install.sh
+curl -fsSL http://192.0.2.10:8361/join/K7QF-2M9X-R4TB | bash
 ```
 
-The same detection, with a stereo sender, a receiver, and the **dsp role** (it can run processing blocks). The PTP
-service is installed as **backup**: it follows the hub and takes over as the clock when the hub is off. The last
-lines print the node's **pairing code**; `owl-node/install.sh --pairing-code` shows it again later.
+Copy it, paste it into a terminal on the new machine as the user whose desktop or music runs there, and answer what it
+asks: that machine's `sudo` password, whether to install Docker from the system's own packages when it is missing, and
+whether Owl starts at boot. The designer shows how far it is, and the machine appears in the Devices tree by itself.
+There is no address or code to type.
 
-Then add it in the designer: **Devices → ＋ Add a device…**, type the node's address (`192.0.2.21`, or
+- The line works for **one machine** and for **30 minutes**. If something stops it, it says what; paste it again.
+- The machine gets the **hub's own version** of Owl, from the hub. Only the system software under it (the published
+  owl-node image) and Docker come from the internet.
+- Two machines with the same name (fresh Raspberry Pis are all `raspberrypi`) get different ones: the second becomes
+  `raspberrypi-2`. Options of [`install.sh`](#installsh-options) go at the end: `… | bash -s -- --name kitchen --label "Kitchen"`.
+- On a machine where owl-node runs already it changes nothing and only joins it to this hub.
+- Anyone who can open the designer can make such a line, as they can change anything else there.
+
+What gets installed: the same detection as on the hub, with a stereo sender, a receiver, and the **dsp role** (it can run
+processing blocks). The PTP service is installed as **backup**: it follows the hub and takes over as the clock when the
+hub is off.
+
+### By its address
+
+The way without the line, for a machine you install from a checkout (`git clone`, then `owl-node/install.sh`): its last
+lines print the node's **pairing code**; `owl-node/install.sh --pairing-code` shows it again later. In the designer,
+**Devices → ＋ Add a machine… → By its address…**, type the node's address (`192.0.2.21`, or
 `192.0.2.21:8362`) and its pairing code, press **Add**.
 
-<p><img src="../images/add-device.png" alt="The Add a device dialog: an address and a pairing code" width="420"></p>
+<p><img src="../images/add-device.png" alt="Adding a machine by its address and pairing code" width="420"></p>
 
 The hub pairs it, and within a few seconds the node appears in the Devices tree with its status, inputs and outputs,
 and as a new card on the canvas. If it does not, the dialog says why (see

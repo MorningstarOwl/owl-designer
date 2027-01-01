@@ -6,7 +6,7 @@ import { checkDesign, CheckList, machineIssues } from "./check.js";
 import { InjectPanel, ListenRow, ProbePanel, ProbePlayer } from "./probe.js";
 import { blockGeometry, edgeTypes, Guides, nodeTypes } from "./canvas.js";
 import { AnnotInfo, DeviceInfo, Inspector, SignalPick, SignalRow, WireInfo } from "./inspector.js";
-import { AddDeviceDialog, DevicesPanel } from "./devices.js";
+import { AddMachineDialog, DevicesPanel } from "./devices.js";
 import { BlockPopover, DesignMenu, EngineDown, EventsList, PlanModal, Pop, ViewMenu } from "./menus.js";
 import { Panels } from "./panels.js";
 
@@ -1204,7 +1204,7 @@ export function App() {
     pop && pop.name === "view" && h(Pop, { anchor: pop.anchor, onClose: closePop }, h(ViewMenu, { view, setView, nHidden: drawer.filter((b) => b.offReason === "hidden").length, hosts: cardList.map((c) => c.host) })),
     pop && pop.name === "design" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-design" }, h(DesignMenu, { design, update, run, exportDesign, importDesign, openFromHistory, deployedAt: deployedAtRef.current, sounds, loadSounds, say })),
     pop && pop.name === "events" && h(Pop, { anchor: pop.anchor, onClose: closePop, align: "right", className: "pop-events" }, h(EventsList, { events })),
-    pop && pop.name === "add" && h(AddDeviceDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
+    pop && pop.name === "add" && h(AddMachineDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
     h("div", { className: "main", style: noticeBar || stripH ? { top: `calc(var(--toph, 49px) + ${stripH + (noticeBar ? 56 : 0)}px)` } : null },
       cm && h("div", { className: `side${sheet === "palette" ? "" : " hidden"}` },
         h(DevicesPanel, { machines, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt: adoptDevice,

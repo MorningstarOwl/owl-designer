@@ -76,9 +76,14 @@ or turn a node into the hub, from the copy it holds:
 owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json
 ```
 
-The designs come back and every node is paired with the new hub: the copy a node keeps carries the house key, so the
-nodes accept the new hub. (A backup downloaded from the API does not carry the key: add each node again with its
-pairing code.) Then redo what the backup leaves out:
+The designs come back. Whether the nodes accept the new hub by themselves depends on whose copy it is:
+
+- a node added by **0.14.1 or earlier** holds the house key, and its copy carries it: every node is paired with the new hub;
+- a node with **a key of its own** (added later) does not get the house key, and neither does a backup downloaded from the
+  API: add each node again, with **＋ Add a machine…** (on a machine that runs owl-node the line only joins it) or its
+  pairing code.
+
+Then redo what the backup leaves out:
 
 - the MQTT password (`--mqtt …`);
 - wires to the old hub's own sound devices, if the new machine's are different (they show as missing until re-wired);
@@ -111,7 +116,7 @@ Do it in this order, so the house never has two hubs or two clocks:
    the two never fight over the same entities.
 3. Copy `/var/lib/owl-node/mqtt.json` (and `dsp-mqtt.json`, the list of entities it published) to the new machine,
    then install the new hub as above. It becomes the grandmaster.
-4. Add the old hub on the new one as a node (**Devices → ＋ Add a device…**, its pairing code).
+4. Add the old hub on the new one as a node (**Devices → ＋ Add a machine… → By its address…**, its pairing code).
 5. In Home Assistant, point the Wyoming satellites at the new address if it has not followed them itself.
 
 ## Network ports

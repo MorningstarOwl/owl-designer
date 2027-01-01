@@ -309,7 +309,7 @@ class Inventory:
         """One SatClient per registered owl-node that is not the hub: it probes :8362 (dsp role) and keeps polling.
         `self.sats` holds only the ones that have answered as a satellite dsp at least once. E1: plus every node added
         by address (the book); a node removed in the designer is ignored here even while it stays registered.
-        Only book nodes are `trusted` (house key, shares, backups): anything can register in the NMOS registry."""
+        Only book nodes are `trusted` (a key, shares, backups): anything can register in the NMOS registry."""
         book = self.book
         book_urls = {}
         if book is not None:
@@ -320,9 +320,9 @@ class Inventory:
                     self.drop_satellite(e["host"])
                     c = None
                 if c is None:
-                    c = self._probes[e["host"]] = SatClient(e["host"], e["url"], trusted=True)
+                    c = self._probes[e["host"]] = SatClient(e["host"], e["url"], trusted=True, salt=e.get("salt"))
                     c.start()
-                c.trusted = True              # added in the designer (a node found in the registry first, too)
+                c.trusted, c.salt = True, e.get("salt")   # added in the designer (a node found in the registry first, too)
         for n in self.nmos.get("nodes", []):
             st = (self.nmos.get("status") or {}).get(n["id"])
             if not st or n["id"] == self.cfg.node_id:
@@ -367,9 +367,9 @@ class Inventory:
             return
         if code != 200 or not isinstance(st, dict) or st.get("mode") != "satellite" or st.get("host") != name:
             return
-        if st.get("challenge") != nonce or not auth.move_proof_ok(nonce, host, st.get("proof")):
+        if st.get("challenge") != nonce or not auth.move_proof_ok(nonce, host, st.get("proof"), self.book.salt(name) if self.book is not None else None):
             _log(f"dsp: node {name} is registered at {host} now, but the machine there cannot prove it is the node paired "
-                 f"here (an owl-node too old to answer, or another machine): + Add a device... {host} to take it")
+                 f"here (an owl-node too old to answer, or another machine): + Add a machine... by its address ({host}) takes it")
             return
         if self.book is not None and self.book.move(name, url):
             _log(f"dsp: node {name} moved: {old} -> {url} (it proved it holds this hub's key)")

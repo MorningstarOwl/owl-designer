@@ -72,6 +72,12 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .modal h2 { margin: 0 0 8px; font-size: 16px; }
 .modal h4 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; color: var(--muted); letter-spacing: .04em; }
 .modal ul { margin: 0; padding-left: 18px; font-size: 13px; } .modal li.add { color: var(--ok); } .modal li.rm { color: var(--bad); } .modal li.keep { color: var(--muted); }
+.joinline { display: flex; gap: 8px; align-items: stretch; margin: 10px 0; }
+.joinline code { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.joinstate { margin: 8px 0; font-size: 13px; } .joinstate.joined { color: var(--ok); } .joinstate.failed, .joinstate.expired { color: var(--bad); }
+.joinstate .spin { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: joinspin 1s linear infinite; }
+@keyframes joinspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .joinstate .spin { animation: none; } }
 .modal .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; z-index: 30; max-width: 90vw; font-size: 13px; }
 .toast.err { background: var(--bad); color: #fff; }

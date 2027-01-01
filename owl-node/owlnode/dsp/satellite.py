@@ -116,21 +116,22 @@ def http_error(e):
         return f"HTTP {e.code}"
 
 
-NOT_PAIRED = "not paired with this hub: add it with + Add a device... and its pairing code"
+NOT_PAIRED = "not paired with this hub: add it with + Add a machine..."
 
 
 class SatClient(threading.Thread):
     """The hub's view of one satellite dsp role. Polls its status (meters, wire states, share digest) and graph; the
     deployer pushes shares and live controls through it. `ok` = answered within the last few seconds."""
 
-    def __init__(self, host, url, trusted=False):
+    def __init__(self, host, url, trusted=False, salt=None):
         super().__init__(daemon=True, name=f"sat-{host}")
         self.host, self.url = host, url.rstrip("/")
         self.status, self.graph, self.graph_time = None, None, 0
         self.ok, self.error, self.last_ok, self.seen = False, None, 0, False
         self.started_at = time.time()   # inventory: how long an address has gone unanswered
         self.version = None
-        self.trusted = trusted          # added in the designer (NodeBook): gets the house key, shares and backups
+        self.trusted = trusted          # added in the designer (NodeBook): gets a key, shares and backups
+        self.salt = salt                # of its own key (NodeBook); None: it holds the house key
         self._halt = threading.Event()
         self.lock = threading.Lock()
 
@@ -163,8 +164,8 @@ class SatClient(threading.Thread):
         self._halt.set()
 
     def key(self):
-        """The house key for this node's protected endpoints; None for a node not added in the designer."""
-        return auth.house_key() if self.trusted else None
+        """The key for this node's protected endpoints; None for a node not added in the designer."""
+        return auth.node_key(self.salt) if self.trusted else None
 
     def put_share(self, share, timeout=30):
         if not self.trusted:

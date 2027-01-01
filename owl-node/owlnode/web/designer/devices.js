@@ -1,6 +1,68 @@
-// Owl Designer: the Devices list (the left panel), and adding a machine by its address.
-import { h, useState } from "./lib.js";
+// Owl Designer: the Devices list (the left panel), and adding a machine: one line to paste there, or by its address.
+import { h, useState, useEffect, useRef } from "./lib.js";
 import { api } from "./api.js";
+
+// ------------------------------------------------------------------ a machine that joins by itself (dsp/join.py)
+// The hub makes a one-time pass and the line that holds it; the machine that runs the line says how far it is.
+function copyText(text, el) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const r = document.createRange(), s = window.getSelection();             // http: no clipboard API, the old way works
+  r.selectNodeContents(el); s.removeAllRanges(); s.addRange(r);
+  return document.execCommand("copy") ? Promise.resolve() : Promise.reject(new Error("copy"));
+}
+export function AddMachineDialog({ preset, onClose, onAdded }) {
+  const [byAddress, setByAddress] = useState(!!(preset && preset.address));
+  const [pass, setPass] = useState(null), [state, setState] = useState(null), [err, setErr] = useState(null);
+  const [copied, setCopied] = useState(null), [round, setRound] = useState(0);
+  const line = useRef(null);
+  useEffect(() => {
+    if (byAddress) return undefined;
+    let live = true, t = null, done = false;
+    setPass(null); setState(null); setErr(null); setCopied(null);
+    api("POST", "api/dsp/join", {}).then((p) => {
+      if (!live) return;
+      setPass(p); setState(p);
+      const look = async () => {
+        try {
+          const s = ((await api("GET", "api/dsp/join")).joins || []).find((j) => j.id === p.id);
+          if (!live) return;
+          setState(s || { state: "expired" });
+          if (s && s.state === "joined" && !done) { done = true; onAdded && onAdded(s); }
+          if (!s || done) return;
+        } catch (e) { /* the hub is busy or restarting: look again */ }
+        if (live) t = setTimeout(look, 2000);
+      };
+      t = setTimeout(look, 2000);
+    }, (e) => live && setErr(e.message));
+    return () => { live = false; clearTimeout(t); };
+  }, [byAddress, round]);
+  if (byAddress) return h(AddDeviceDialog, { preset, onClose, onAdded });
+  const st = (state && state.state) || "waiting";
+  const copy = () => copyText(pass.line, line.current).then(() => setCopied("Copied"), () => setCopied("Select the line and copy it"));
+  const again = h("button", { className: "btn", onClick: () => setRound(round + 1) }, st === "joined" ? "Add another" : "Make a new line");
+  const says = {
+    waiting: () => [h("span", { className: "spin", key: "s" }), "Waiting for the machine…"],
+    installing: () => [h("span", { className: "spin", key: "s" }), h("b", { key: "b" }, state.name), `: ${state.step || "starting"}…`],
+    joining: () => [h("span", { className: "spin", key: "s" }), h("b", { key: "b" }, state.name || "The machine"), ": joining…"],
+    joined: () => [h("b", { key: "b" }, state.label), " has joined. Its inputs and outputs appear in a few seconds."],
+    failed: () => [h("b", { key: "b" }, state.name || "The machine"), `: ${state.error || "it stopped"}. The same line can be pasted again.`],
+    expired: () => ["This line has run out."],
+  };
+  return h("div", { className: "modal-bg", onClick: onClose }, h("div", { className: "modal", style: { width: "min(620px, 100%)" }, onClick: (e) => e.stopPropagation() },
+    h("h2", null, "Add a machine"),
+    err ? h("p", { className: "chip bad", style: { whiteSpace: "normal", display: "block", padding: 8 } }, err) : null,
+    st === "joined" || st === "expired" ? null : [
+      h("p", { key: "p", className: "help" }, "Paste this line into a terminal on the new machine (Linux), as the user who plays sound there. It installs Owl, asks for that machine's password, and the machine appears here."),
+      h("div", { key: "l", className: "joinline" }, h("code", { ref: line, "data-testid": "join-line" }, pass ? pass.line : "…"),
+        h("button", { className: "btn primary", disabled: !pass, onClick: copy }, copied === "Copied" ? "Copied" : "Copy"))],
+    copied && copied !== "Copied" ? h("p", { className: "help" }, copied) : null,
+    pass ? h("p", { className: `joinstate ${st}`, role: "status", "aria-live": "polite" }, says[st]()) : null,
+    pass && st === "waiting" ? h("p", { className: "help" }, "For one machine, and for 30 minutes.") : null,
+    h("div", { className: "acts" },
+      st === "waiting" || st === "expired" ? h("button", { className: "btn", style: { marginRight: "auto" }, onClick: () => setByAddress(true) }, "By its address…") : null,
+      st === "joined" || st === "expired" ? again : null,
+      h("button", { className: `btn${st === "joined" ? " primary" : ""}`, onClick: onClose }, st === "joined" ? "Done" : "Close"))));
+}
 
 // ------------------------------------------------------------------ E1: a machine added by address, with its pairing code
 export function AddDeviceDialog({ preset, onClose, onAdded }) {
@@ -20,8 +82,8 @@ export function AddDeviceDialog({ preset, onClose, onAdded }) {
   };
   const key = (e) => { if (e.key === "Enter") add(); };
   return h("div", { className: "modal-bg", onClick: onClose }, h("div", { className: "modal", style: { width: "min(460px, 100%)" }, onClick: (e) => e.stopPropagation() },
-    h("h2", null, "Add a device"),
-    h("p", { className: "help" }, "A machine running owl-node with the dsp role: a satellite speaker, a room's microphone, a video receiver. Its inputs and outputs join the Devices list."),
+    h("h2", null, "Add a machine by its address"),
+    h("p", { className: "help" }, "For a machine where owl-node is installed already. Its inputs and outputs join the Devices list."),
     h("label", null, "Address"),
     h("input", { type: "text", autoFocus: true, value: addr, placeholder: "IP or IP:port, e.g. 192.0.2.20 (port 8362 by default)", onChange: (e) => setAddr(e.target.value), onKeyDown: key, disabled: busy }),
     h("label", null, "Pairing code"),
@@ -92,7 +154,7 @@ function MachineItem({ m, run, onCanvas, sel, view, setView, transportOn, setDev
 export function DevicesPanel(props) {
   const { machines, run, onAdd } = props;
   return h("div", { className: "devices" },
-    h("div", { className: "dh" }, h("h3", null, "Devices"), h("button", { className: "btn", disabled: run, onClick: () => onAdd(null), title: "Add a machine running owl-node, with its pairing code" }, "＋ Add a device…")),
+    h("div", { className: "dh" }, h("h3", null, "Devices"), h("button", { className: "btn", disabled: run, onClick: () => onAdd(null), title: "Another computer or Raspberry Pi of the house: one line to paste there" }, "＋ Add a machine…")),
     machines.map((m) => h(MachineItem, { key: m.host, m, ...props })),
     h("p", { className: "help" }, "Click a device to find it on the canvas; drag one in, or ＋, to put it there. Wires between machines travel as AES67 streams by themselves."));
 }
