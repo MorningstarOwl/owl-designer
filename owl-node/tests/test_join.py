@@ -148,12 +148,12 @@ class Joining(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         H, S = server.Handler, server.SatHandler
-        for o, k in ((H, "book"), (H, "inv"), (H, "dep"), (H, "joins"), (H, "registry"), (S, "sd")):
+        for o, k in ((H, "book"), (H, "inv"), (H, "dep"), (H, "joins"), (H, "registry"), (H, "types"), (S, "sd"), (S, "tv")):
             self.addCleanup(setattr, o, k, getattr(o, k))
         H.book, H.joins, H.registry = NB.NodeBook(), join.Joins(), "http://127.0.0.1:8010"
         H.inv = SimpleNamespace(_probes={}, time=1, book=H.book)
         H.dep = SimpleNamespace(cfg=SimpleNamespace(name="hub", ip="192.0.2.10"))
-        S.sd = Node("kitchen")
+        S.sd, S.tv = Node("kitchen"), None
         self.hub, self.node = self.serve(H), self.serve(S)
 
     def serve(self, handler):
@@ -192,13 +192,14 @@ class Joining(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn("wrong pairing code", r["error"])
         self.assertEqual(self.server.Handler.book.entries(), [])
-        code, r = self.call("POST", at + "/done", {"address": self.node, "code": auth.pairing_code()})
+        code, r = self.call("POST", at + "/done", {"address": self.node, "code": auth.pairing_code(), "tv": "ready"})
         self.assertEqual((code, r), (200, {"ok": True, "host": "kitchen", "label": "Kitchen"}))
         rec, e = auth.pairing(), self.server.Handler.book.entries()[0]
         self.assertEqual((rec["registry"], rec["hub"]), ("http://192.0.2.10:8010", "http://192.0.2.10:8361"))
         self.assertNotEqual(rec["key"], auth.house_key())                   # a key of its own, which the hub can make again
         self.assertEqual(rec["key"], auth.node_key(e["salt"]))
-        self.assertEqual(self.call("GET", "/api/dsp/join")[1]["joins"][0]["state"], "joined")
+        s = self.call("GET", "/api/dsp/join")[1]["joins"][0]
+        self.assertEqual((s["state"], s["tv"]), ("joined", "ready"))
         self.assertEqual(self.call("POST", at + "/done", {"address": self.node, "code": auth.pairing_code()})[0], 410)
         self.assertEqual(self.call("GET", at + "/kit")[0], 410)
         dead = self.call("GET", at + "/script", raw=True)[1]                # pasted again: it says so
@@ -215,6 +216,50 @@ class Joining(unittest.TestCase):
         self.assertIn("another machine is called kitchen", r["error"])
         self.assertEqual(book.entries()[0]["url"], "http://192.0.2.20:8362")
         self.assertIsNone(auth.pairing())
+
+    def test_which_tv_is_this(self):
+        from owlnode.dsp import blocks as B, deploy as D
+        from owlnode.dsp.ha import HaError, Home
+        H = self.server.Handler
+        H.types = B.load([os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dsp", "blocks")])
+        H.book.nodes["kitchen"] = {"host": "kitchen", "url": "http://192.0.2.20:8362", "label": "Kitchen", "added_at": 0, "salt": "s"}
+        st = {"mode": "satellite", "host": "kitchen", "label": "Kitchen", "area": ""}
+        probe = SimpleNamespace(ok=True, seen=True, status=st, url="http://192.0.2.20:8362", error=None, version=VERSION)
+        out = {"id": "pw:kitchen:alsa_output.hdmi-stereo", "label": "HDMI", "host": "kitchen", "class": "sink", "live": True, "node": "alsa_output.hdmi-stereo", "inputs": [1]}
+        H.inv = SimpleNamespace(_probes={"kitchen": probe}, time=1, book=H.book, nmos={}, blocks=[out], node_transport={})
+        added = []
+
+        def add(*a):
+            added.append(a)
+            if len(added) > 1:
+                raise D.DeployError("kitchen has a TV in the design already")
+            return {"ok": True, "block": "screen1"}
+        H.dep = SimpleNamespace(cfg=H.dep.cfg, add_screen=add, design={"blocks": [{"id": "s", "type": "screen", "label": "Living room TV", "host": "x", "params": {"tv": "media_player.lg"}}]})
+        states = [{"entity_id": "media_player.lg", "state": "on", "attributes": {"device_class": "tv", "friendly_name": "LG", "source_list": ["HDMI 1", "PC"]}},
+                  {"entity_id": "media_player.roku", "state": "off", "attributes": {"device_class": "tv", "friendly_name": "Roku", "source_list": ["HDMI\xa01", "HDMI\xa02"]}},
+                  {"entity_id": "media_player.speaker", "state": "on", "attributes": {"device_class": "speaker"}}, {"entity_id": "light.x", "state": "on", "attributes": {}}]
+        with mock.patch.object(Home, "_ask", lambda s, p, b=None: states):
+            self.assertEqual(self.call("GET", "/api/dsp/tv/nowhere")[0], 404)
+            self.assertIn("update it first", self.call("GET", "/api/dsp/tv/kitchen")[1]["why"])
+            st["tv"] = {"connected": {"output": "HDMI-A-1", "name": "ROKU", "input": 2}, "programs": None}
+            self.assertIn("are not set up on Kitchen", self.call("GET", "/api/dsp/tv/kitchen")[1]["why"])
+            self.assertEqual(self.call("POST", "/api/dsp/tv", {"host": "kitchen", "label": "TV"})[0], 409)
+            st["tv"]["programs"] = {"sink": "screen", "moonlight": True, "phones": False, "jellyfin": False}
+            d = self.call("GET", "/api/dsp/tv/kitchen")[1]
+        self.assertIsNone(d["why"])
+        self.assertEqual([(t["entity"], t["used_by"], t["input"]) for t in d["tvs"]], [("media_player.lg", "Living room TV", None), ("media_player.roku", None, "HDMI\xa02")])
+        self.assertEqual((d["suggested"], d["sounds"]), ("media_player.roku", [{"id": out["id"], "label": "HDMI", "hdmi": True}]))
+        with mock.patch.object(Home, "_ask", side_effect=HaError("no address")):
+            d = self.call("GET", "/api/dsp/tv/kitchen")[1]
+            self.assertEqual((d["tvs"], d["ha_error"], d["why"]), ([], "no address", None))
+        ask = {"host": "kitchen", "label": "Kitchen TV", "tv": "media_player.roku", "tv_input": "HDMI\xa02", "sound": out["id"]}
+        self.assertEqual(self.call("POST", "/api/dsp/tv", dict(ask, sound="pw:hub:secret"))[0], 409)
+        self.assertEqual(self.call("POST", "/api/dsp/tv", dict(ask, host="x"))[0], 409)
+        self.assertEqual(added, [])
+        self.assertEqual(self.call("POST", "/api/dsp/tv", ask), (200, {"ok": True, "block": "screen1"}))
+        self.assertEqual(added[0], ("kitchen", "Kitchen TV", {"tv": "media_player.roku", "tv_input": "HDMI\xa02", "sink": "screen", "phones": False, "jellyfin": False}, out["id"]))
+        self.assertEqual(self.call("POST", "/api/dsp/tv", ask)[0], 409)
+        self.assertEqual(self.call("POST", "/api/dsp/tv", ask, headers={"Origin": "http://evil.example"})[0], 403)
 
     def test_nothing_without_a_pass_or_from_another_site(self):
         for m, p in (("GET", "/kit"), ("POST", "/hello"), ("POST", "/done"), ("POST", "/step"), ("POST", "/failed")):

@@ -2,6 +2,7 @@
 # Owl: this machine joins the hub at @HUB@. The hub's designer made this script for one machine, and for half an hour.
 # It installs owl-node with the hub's own copy of the installer and tells the hub when it runs; there is nothing to type
 # there. Options for the installer go at the end of the line:  ... | bash -s -- --name kitchen --label "Kitchen"
+# When a TV is on this machine's HDMI, it also sets up the programs that show pictures there (asked first; --no-tv: never).
 # Everything is in functions and runs from the last line, so a download that breaks off runs nothing.
 set -euo pipefail
 HUB="@HUB@" PASS="@PASS@" VERSION="@VERSION@"
@@ -54,6 +55,27 @@ address() { ip -4 route get "$1" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1
 route_if() { ip -4 route get "$1" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1; }
 node_runs() { curl -fsS -m 3 http://127.0.0.1:8362/healthz 2>/dev/null | field mode | grep -qx satellite; }
 
+get_kit() {
+  step "downloading Owl from the hub"
+  rm -rf "${KIT:?}"; mkdir -p "$KIT"
+  curl -fsS -m 120 "$API/kit" | tar -xz -C "$KIT" || stop "the download from the hub failed"
+}
+
+TV_SAYS=""
+tv() { # the programs for the TV on this machine's HDMI. Nothing here keeps the machine from joining
+  local name d
+  [ "$WANT_TV" = 1 ] && grep -qsx connected /sys/class/drm/card*-HDMI-*/status || return 0
+  [ ! -e /var/lib/owl-node/screen.json ] || { TV_SAYS=ready; return 0; }
+  for d in "/run/user/$(id -u)"/wayland-*; do [ -S "$d" ] && break; d=""; done
+  if [ -z "$d" ]; then TV_SAYS="no desktop is running on its screen, which showing pictures needs: log in there and paste a new line"; say "TV: $TV_SAYS"; return 0; fi
+  [ -e "$KIT/screen/install.sh" ] || get_kit
+  name=$(python3 -I "$KIT/owlnode/dsp/hdmi.py" 2>/dev/null || echo "a TV")
+  yes_no "A screen is on this machine's HDMI ($name). Show pictures from Owl on it: computers, cameras, phones?" || return 0
+  step "setting up the TV"
+  if bash "$KIT/screen/install.sh" --get --name "$(hostname -s) TV" && [ -e /var/lib/owl-node/screen.json ]; then TV_SAYS=ready
+  else TV_SAYS="its programs could not be set up (the terminal there says why)"; say "the TV could not be set up; the machine joins without it"; fi
+}
+
 tell_hub() { # the hub pairs this machine with the code its installer made
   local code out
   step "waiting for Owl to start"
@@ -61,12 +83,16 @@ tell_hub() { # the hub pairs this machine with the code its installer made
   node_runs || stop "Owl did not start here. Look at: docker logs owl-node-dsp-1"
   code=$(cat /var/lib/owl-node/pairing-code 2>/dev/null || sudo cat /var/lib/owl-node/pairing-code)
   trap - EXIT
-  out=$(post done "$(json address "$ME" code "$code")") || { say "the hub did not take this machine (see above)" >&2; exit 1; }
+  out=$(post done "$(json address "$ME" code "$code" tv "$TV_SAYS")") || { say "the hub did not take this machine (see above)" >&2; exit 1; }
   say "done. \"$(printf '%s' "$out" | field label)\" is in the designer now: $HUB/"
+  [ "$TV_SAYS" != ready ] || say "one thing is left for the TV: the designer asks there which one it is"
 }
 
 main() {
-  local host_ip wifi=() name=() roles out c
+  local host_ip wifi=() name=() roles out c a rest=()
+  WANT_TV=1
+  for a in "$@"; do case "$a" in --no-tv) WANT_TV=0;; *) rest+=("$a");; esac; done
+  set -- ${rest[@]+"${rest[@]}"}
   [ "$(uname -s)" = Linux ] || { say "Owl runs on Linux only" >&2; exit 1; }
   for c in python3 curl tar ip systemctl sudo; do command -v "$c" >/dev/null || stop "'$c' is missing here: install it and paste the line again"; done
   [ "$(id -u)" != 0 ] || stop "paste the line as the user whose desktop or music runs here, not as root (it asks for sudo itself)"
@@ -78,7 +104,7 @@ main() {
   case ",$roles," in *,hub,*) stop "this machine is an Owl hub itself: paste the line on another one";; esac
   if [ -n "$roles" ] && node_runs; then
     say "Owl is installed and running here already: only joining it to the hub"
-    tell_hub; return
+    tv; tell_hub; return
   fi
   [ -S "/run/user/$(id -u)/pipewire-0" ] || stop "no PipeWire (the sound server) for $(id -un) here: log in to this machine's desktop, or install pipewire, and paste the line again"
   if [ -d "/sys/class/net/$(route_if "$host_ip")/wireless" ] && [[ " $* " != *" --wifi "* ]]; then
@@ -89,9 +115,7 @@ main() {
   # a machine that has a name here keeps it (install.sh); a new one gets its own, or the next free one
   if [ -z "$roles" ] && [[ " $* " != *" --name "* ]]; then name=(--name "$(printf '%s' "$out" | field name)"); fi
   need_docker
-  step "downloading Owl from the hub"
-  rm -rf "${KIT:?}"; mkdir -p "$KIT"
-  curl -fsS -m 120 "$API/kit" | tar -xz -C "$KIT" || stop "the download from the hub failed"
+  get_kit
   step "preparing Owl (a few minutes, once)"
   local d=docker base; docker info >/dev/null 2>&1 || d="sudo docker"
   base="${OWL_NODE_BASE:-ghcr.io/morningstarowl/owl-node:main}"
@@ -99,6 +123,7 @@ main() {
   step "installing"
   if { : </dev/tty; } 2>/dev/null; then OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --node --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/tty
   else OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --node --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/null; fi
+  tv
   tell_hub
 }
 main "$@"

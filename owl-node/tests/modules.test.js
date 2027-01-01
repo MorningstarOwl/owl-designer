@@ -68,6 +68,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
     assert.ok(model.samePictures(on, run));
     assert.ok(!model.samePictures({ ...on, wires: on.wires.slice(1) }, run), "another wire is gone");
     assert.ok(!model.samePictures({ ...on, blocks: [on.blocks[0], { id: "v", type: "gain", params: { gain_db: -3 } }] }, run), "another block changed");
+    // a TV that "Which TV is this?" added, with its sound: nothing of anybody's work
+    const more = { ...on, blocks: [...on.blocks, { id: "screen2", type: "screen", host: "k", params: {} }], wires: [...on.wires, { id: "wtv1", from: "screen2|out", to: "pw:k:x|in" }] };
+    assert.ok(model.samePictures(more, run));
+    assert.ok(!model.samePictures(run, more), "a TV is gone");
+    assert.ok(!model.samePictures({ ...more, blocks: [...more.blocks, { id: "g", type: "gain", params: {} }] }, run), "another block is new");
     console.log(`ok: ${files.length} modules`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -6,7 +6,7 @@ import { checkDesign, CheckList, machineIssues } from "./check.js";
 import { InjectPanel, ListenRow, ProbePanel, ProbePlayer } from "./probe.js";
 import { blockGeometry, edgeTypes, Guides, nodeTypes } from "./canvas.js";
 import { AnnotInfo, DeviceInfo, Inspector, SignalPick, SignalRow, WireInfo } from "./inspector.js";
-import { AddMachineDialog, DevicesPanel } from "./devices.js";
+import { AddMachineDialog, DevicesPanel, TvDialog } from "./devices.js";
 import { BlockPopover, DesignMenu, EngineDown, EventsList, PlanModal, Pop, ViewMenu } from "./menus.js";
 import { Panels } from "./panels.js";
 
@@ -156,25 +156,28 @@ export function App() {
   });
   // the running design changed (a deploy or rollback, here or in another browser): follow it when the canvas has no
   // edits of its own, else say so
-  const deployedAtRef = useRef(null);
+  const deployedAtRef = useRef(undefined);             // undefined: the engine's status is not known yet; null: nothing is deployed
   useEffect(() => {
-    const prev = deployedAtRef.current; deployedAtRef.current = deployedAt;
-    if (prev == null || deployedAt == null || prev === deployedAt) return;
+    if (!status) return;
+    if (deployedAtRef.current === undefined) deployedAtRef.current = status.deployed_at || null;       // what ran when this page was opened
+    const prev = deployedAtRef.current; deployedAtRef.current = deployedAt ?? prev;
+    if (deployedAt == null || prev === deployedAt) return;
     (async () => {
       try {
         const d = await api("GET", "api/dsp/design");
-        const before = deployedRef.current;
+        const before = deployedRef.current || { name: d.design && d.design.name, blocks: [], wires: [] };      // the hub's first design
+        const c = designRef.current, empty = !c || !(c.blocks || []).length && !(c.wires || []).length;
         setDeployed(d.deployed ? d.design : null);
         if (!d.deployed || !designDiff(designRef.current, d.design).length) return;      // what the canvas shows (our own deploy)
         if (samePictures(d.design, before)) {           // only a TV was switched: the engine has put that into the draft too (deploy.py route_picture)
           const dr = (await api("GET", "api/dsp/draft")).draft;
           if (dr && dr.wires && dr.based_on && dr.based_on.deployed_at === deployedAt && samePictures(dr, designRef.current)) { setDesign(opened(dr)); return; }
         }
-        if (!designDiff(designRef.current, before).length) { setDesign(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } })); setPositions({}); setFlowKey((k) => k + 1); }
+        if (empty || !designDiff(c, before).length) { setDesign(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } })); setPositions({}); setFlowKey((k) => k + 1); }
         else setNotice({ kind: "moved", name: d.design && d.design.name, at: deployedAt });
       } catch (e) {}
     })();
-  }, [deployedAt]);
+  }, [deployedAt, !status]);
 
 
   // ---- nodes & edges from inventory + design
@@ -1204,11 +1207,12 @@ export function App() {
     pop && pop.name === "view" && h(Pop, { anchor: pop.anchor, onClose: closePop }, h(ViewMenu, { view, setView, nHidden: drawer.filter((b) => b.offReason === "hidden").length, hosts: cardList.map((c) => c.host) })),
     pop && pop.name === "design" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-design" }, h(DesignMenu, { design, update, run, exportDesign, importDesign, openFromHistory, deployedAt: deployedAtRef.current, sounds, loadSounds, say })),
     pop && pop.name === "events" && h(Pop, { anchor: pop.anchor, onClose: closePop, align: "right", className: "pop-events" }, h(EventsList, { events })),
-    pop && pop.name === "add" && h(AddMachineDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
+    pop && pop.name === "add" && h(AddMachineDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); }, onTv: (host) => setPop({ name: "tv", host }) }),
+    pop && pop.name === "tv" && h(TvDialog, { key: pop.host, host: pop.host, onClose: closePop, onAdded: loadBook, onNetwork: () => { closePop(); setMode("routing"); } }),
     h("div", { className: "main", style: noticeBar || stripH ? { top: `calc(var(--toph, 49px) + ${stripH + (noticeBar ? 56 : 0)}px)` } : null },
       cm && h("div", { className: `side${sheet === "palette" ? "" : " hidden"}` },
         h(DevicesPanel, { machines, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt: adoptDevice,
-          onAdd: (preset) => setPop({ name: "add", preset }), onRemove: removeMachine })),
+          onAdd: (preset) => setPop({ name: "add", preset }), onRemove: removeMachine, onTv: (host) => setPop({ name: "tv", host }) })),
       (mode === "design" || mode === "run") && h("div", { className: `canvas${dragProbe ? " drop-probe" : ""}`, onDragOver: (e) => { if (!run) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }, onDrop },
         selNodes.length > 1 && !run && h("div", { className: "multibar" },
           h("span", null, `${selNodes.length} selected`),

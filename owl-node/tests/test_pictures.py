@@ -93,8 +93,8 @@ class Routing(unittest.TestCase):
         self.assertEqual(P.table({}, TYPES), {"sources": [], "screens": []})
 
 
-class Switch(unittest.TestCase):
-    """Deployer.route_picture with the deploy itself left out."""
+class Running:
+    """A Deployer with the deploy itself left out."""
 
     def setUp(self):
         d = tempfile.TemporaryDirectory()
@@ -121,6 +121,8 @@ class Switch(unittest.TestCase):
         with open(self.draft) as f:
             return json.load(f)
 
+
+class Switch(Running, unittest.TestCase):
     def test_the_draft_gets_the_route_and_stays_current(self):
         work = house()
         params(work, "vol")["gain_db"] = -9                         # what somebody is working on
@@ -163,6 +165,62 @@ class Switch(unittest.TestCase):
             with self.assertRaises(D.DeployError):
                 self.dep.route_picture(tv, src)
         self.assertEqual((self.applied, self.dep.design), ([], house()))
+
+
+class NewTv(Running, unittest.TestCase):
+    """Deployer.add_screen: the answer to "Which TV is this?", while somebody may be at work on the canvas."""
+    P = {"tv": "media_player.kitchen", "tv_input": "HDMI\xa02", "sink": "screen", "phones": False, "jellyfin": False}
+    OUT = "pw:kitchen:alsa_output.platform-hdmi.hdmi-stereo"
+
+    def setUp(self):
+        super().setUp()
+        self.dep.sats["kitchen"] = SimpleNamespace(ok=True)
+
+    def test_it_joins_the_running_design_and_the_draft(self):
+        work = house()
+        params(work, "vol")["gain_db"] = -9
+        work["blocks"].append({"id": "screen1", "type": "screen", "label": "Office", "host": "office", "params": {}})       # not deployed yet
+        work["wires"].append({"id": "wtv1", "from": "screen1|out", "to": "vol|in"})
+        self.save(work, 100.0)
+        r = self.dep.add_screen("kitchen", "Kitchen TV", self.P, self.OUT)
+        self.assertEqual((r["changed"], r["block"]), (True, "screen2"))
+        new = self.dep.design
+        self.assertEqual(new["blocks"][-1], {"id": "screen2", "type": "screen", "host": "kitchen", "label": "Kitchen TV", "params": dict(self.P, show="Automatic", rest="Nothing")})
+        self.assertEqual(new["wires"][-1], {"id": "wtv2", "from": "screen2|out", "to": self.OUT + "|in"})
+        self.assertEqual((new["blocks"][:-1], new["wires"][:-1]), (house()["blocks"], house()["wires"]))
+        got = self.saved()
+        self.assertEqual((got["blocks"][-1], got["wires"][-1]), (new["blocks"][-1], new["wires"][-1]))
+        self.assertEqual((got["based_on"]["deployed_at"], params(got, "vol")["gain_db"], len(got["blocks"])), (200.0, -9, len(work["blocks"]) + 1))
+
+    def test_a_hub_that_runs_nothing_yet(self):
+        self.dep.design, self.dep.state, self.dep.desired = None, {}, None
+        self.dep.add_screen("kitchen", "Kitchen TV", self.P)
+        self.assertEqual([b["id"] for b in self.dep.design["blocks"]], ["screen1"])
+        self.dep.design, self.dep.state = None, {}
+        with open(self.draft, "w") as f:                            # somebody began to draw, and never deployed
+            json.dump({"name": "Mine", "blocks": [{"id": "vol", "type": "gain", "params": {}}], "wires": [], "based_on": None}, f)
+        self.dep.add_screen("kitchen", "Kitchen TV", self.P)
+        self.assertEqual((self.dep.design["name"], [b["id"] for b in self.dep.design["blocks"]]), ("Mine", ["screen1"]))
+        self.assertEqual(([b["id"] for b in self.saved()["blocks"]], self.saved()["based_on"]["deployed_at"]), (["vol", "screen1"], 200.0))
+        self.dep.design = None
+        self.assertRaises(D.DeployError, self.dep.route_picture, "tv2", "mm")
+
+    def test_one_tv_for_a_machine(self):
+        with self.assertRaises(D.DeployError) as e:
+            self.dep.add_screen("bed", "Another", self.P)
+        self.assertIn("bed has a TV in the design already: Bedroom TV", str(e.exception))
+        self.assertEqual(self.applied, [])
+        work = house()
+        work["blocks"].append({"id": "mine", "type": "screen", "label": "Kitchen", "host": "kitchen", "params": {}})
+        self.save(work, 100.0)
+        self.dep.add_screen("kitchen", "Kitchen TV", self.P)
+        self.assertEqual(self.saved()["blocks"], work["blocks"])            # the canvas has its own: left as it is
+
+    def test_where_the_sound_can_go(self):
+        b = lambda i, node, **k: dict({"id": i, "label": i, "host": "kitchen", "class": "sink", "live": True, "node": node, "inputs": [1]}, **k)       # noqa: E731
+        blocks = [b("usb", "alsa_output.usb-x"), b("tv", "alsa_output.platform-107c701400.hdmi.hdmi-stereo"), b("net", "aes67-tx1"), b("gone", "alsa_output.y", live=False),
+                  b("other", "alsa_output.z", host="bed"), b("mic", "alsa_input.q", **{"class": "source"})]
+        self.assertEqual([(s["id"], s["hdmi"]) for s in P.sounds(blocks, "kitchen")], [("tv", True), ("usb", False)])
 
 
 class Power(unittest.TestCase):

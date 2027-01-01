@@ -8,7 +8,7 @@ paste there:
   POST /api/dsp/join/<pass>/hello     {name, address} -> {name}: a name no other machine of the house has
   POST /api/dsp/join/<pass>/step      {step}: what it is doing, for the designer
   POST /api/dsp/join/<pass>/failed    {error}
-  POST /api/dsp/join/<pass>/done      {address, code}: its dsp role runs; the hub pairs it with the pairing code its
+  POST /api/dsp/join/<pass>/done      {address, code, tv}: its dsp role runs (tv: "ready", or why its TV is not set up); the hub pairs it with the pairing code its
                                       installer made (nodes.py) and gives it a key of its own. This uses the pass up
   POST /api/dsp/join                  (the designer) a new pass; GET /api/dsp/join: how each one is doing, without the pass
 
@@ -22,7 +22,7 @@ from . import auth
 TTL_S = 30 * 60
 MAX_PASSES = 5
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))        # /opt/owl-node, or owl-node/ of a checkout
-FILES = ("install.sh", "docker-compose.yml", "registry-container-config", "entrypoint.sh", "host", "ptp", "mediamtx")
+FILES = ("install.sh", "docker-compose.yml", "registry-container-config", "entrypoint.sh", "host", "ptp", "mediamtx", "screen")
 EXPIRED = "this line has been used or is too old: make a new one in the designer (Devices, Add a machine)"
 
 
@@ -45,7 +45,7 @@ class Joins:
             while len(self.passes) >= MAX_PASSES:                       # the oldest makes room
                 self.passes.pop(min(self.passes, key=lambda p: self.passes[p]["expires_at"]))
             self.passes[pw] = {"id": secrets.token_hex(6), "expires_at": self.now() + TTL_S, "state": "waiting", "step": None,
-                               "name": None, "host": None, "label": None, "error": None}
+                               "name": None, "host": None, "label": None, "error": None, "tv": None}
             return pw, dict(self.passes[pw])
 
     def listing(self):
@@ -85,6 +85,12 @@ class Joins:
         with self.lock:
             e.update(state="joined", step=None, error=None, host=r["host"], label=r.get("label") or r["host"])
         return r
+
+    def tv(self, pw, says):
+        """What the machine that just joined said about its TV, for the designer: "ready", or why not."""
+        with self.lock:
+            if pw in self.passes:
+                self.passes[pw]["tv"] = says or None
 
 
 def free_name(want, address, hub, nodes):

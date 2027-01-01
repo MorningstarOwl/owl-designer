@@ -23,7 +23,9 @@ export const designDiff = (a, b) => {
 };
 // The same design but for which TV shows what (the Network page's Video grid switches that while somebody may be drawing here)
 export const samePictures = (a, b) => {
-  const plain = (d) => {
+  const old = new Set(((b && b.blocks) || []).map((x) => x.id)), added = new Set(((a && a.blocks) || []).filter((x) => x.type === "screen" && !old.has(x.id)).map((x) => x.id));
+  const plain = (d0) => {
+    const d = { ...d0, blocks: (d0.blocks || []).filter((x) => !added.has(x.id)), wires: (d0.wires || []).filter((w) => ![w.from, w.to].some((e) => added.has(String(e).split("|")[0]))) };
     const tv = new Set((d.blocks || []).filter((x) => x.type === "screen").map((x) => x.id));
     return { ...d, blocks: (d.blocks || []).map((x) => { if (!tv.has(x.id)) return x; const { show, rest, ...params } = x.params || {}; return { ...x, params }; }),
       wires: (d.wires || []).filter((w) => { const [to, port] = String(w.to).split("|"); return !(tv.has(to) && /^in\d$/.test(port)); }) };

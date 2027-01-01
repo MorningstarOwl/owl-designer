@@ -85,6 +85,26 @@ What gets installed: the same detection as on the hub, with a stereo sender, a r
 processing blocks). The PTP service is installed as **backup**: it follows the hub and takes over as the clock when the
 hub is off.
 
+### A TV on its HDMI
+
+When a TV is plugged into the new machine and its desktop is on that screen (Raspberry Pi OS with desktop), the line also asks
+whether Owl may show pictures there. Say yes, and it installs what that takes: mpv, and on a Raspberry Pi
+[Moonlight](https://moonlight-stream.org) from its makers' signed package source, to show computers. `… | bash -s -- --no-tv` skips it.
+
+The designer then asks one thing, **Which TV is this?**, with the TVs that [Home Assistant](10-home-assistant.md) knows:
+
+- **Its input is found by itself.** The TV tells the machine over the cable which HDMI socket it is in, and the hub looks up what Home
+  Assistant calls that one. Only when the input has been given a name of its own ("PC") does the dialog ask for it.
+- **Sound** goes to the TV when the machine has HDMI sound; pick another output, or nothing yet.
+- **Add this TV** puts a [Screen](12-blocks.md#screen) block with that sound wire into the running design, and the TV is a row in the Network page's
+  [Video grid](09-network.md). Unfinished work on the canvas stays as it was.
+
+You can also answer later: the machine has a **Set up …** button in the Devices tree until its TV is in the design. Not set up by the line:
+
+- pairing Moonlight with each computer (once, in Moonlight's own window on that machine);
+- casting a phone's screen (the [cast key](12-blocks.md#phone-cast) has to be copied there first) and Jellyfin
+  (`~/.local/share/owl-node/kit/screen/install.sh --name "Kitchen TV" --jellyfin http://nas:30013`, then `owl-screen-signin`).
+
 ### By its address
 
 The way without the line, for a machine you install from a checkout (`git clone`, then `owl-node/install.sh`): its last

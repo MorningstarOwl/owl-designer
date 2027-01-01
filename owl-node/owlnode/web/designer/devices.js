@@ -10,7 +10,7 @@ function copyText(text, el) {
   r.selectNodeContents(el); s.removeAllRanges(); s.addRange(r);
   return document.execCommand("copy") ? Promise.resolve() : Promise.reject(new Error("copy"));
 }
-export function AddMachineDialog({ preset, onClose, onAdded }) {
+export function AddMachineDialog({ preset, onClose, onAdded, onTv }) {
   const [byAddress, setByAddress] = useState(!!(preset && preset.address));
   const [pass, setPass] = useState(null), [state, setState] = useState(null), [err, setErr] = useState(null);
   const [copied, setCopied] = useState(null), [round, setRound] = useState(0);
@@ -51,6 +51,7 @@ export function AddMachineDialog({ preset, onClose, onAdded }) {
   return h("div", { className: "modal-bg", onClick: onClose }, h("div", { className: "modal", style: { width: "min(620px, 100%)" }, onClick: (e) => e.stopPropagation() },
     h("h2", null, "Add a machine"),
     err ? h("p", { className: "chip bad", style: { whiteSpace: "normal", display: "block", padding: 8 } }, err) : null,
+    st === "joined" && state.tv ? h("p", { className: "help" }, state.tv === "ready" ? "A TV is on its HDMI. One question is left: which one is it?" : `The TV on its HDMI is not set up: ${state.tv}.`) : null,
     st === "joined" || st === "expired" ? null : [
       h("p", { key: "p", className: "help" }, "Paste this line into a terminal on the new machine (Linux), as the user who plays sound there. It installs Owl, asks for that machine's password, and the machine appears here."),
       h("div", { key: "l", className: "joinline" }, h("code", { ref: line, "data-testid": "join-line" }, pass ? pass.line : "…"),
@@ -61,7 +62,69 @@ export function AddMachineDialog({ preset, onClose, onAdded }) {
     h("div", { className: "acts" },
       st === "waiting" || st === "expired" ? h("button", { className: "btn", style: { marginRight: "auto" }, onClick: () => setByAddress(true) }, "By its address…") : null,
       st === "joined" || st === "expired" ? again : null,
-      h("button", { className: `btn${st === "joined" ? " primary" : ""}`, onClick: onClose }, st === "joined" ? "Done" : "Close"))));
+      st === "joined" && state.tv === "ready" && onTv ? h("button", { className: "btn primary", onClick: () => onTv(state.host) }, "Set up its TV…")
+        : h("button", { className: `btn${st === "joined" ? " primary" : ""}`, onClick: onClose }, st === "joined" ? "Done" : "Close"))));
+}
+
+// ------------------------------------------------------------------ the TV on a machine's HDMI: which one is it?
+// The cable says which input it is in, Home Assistant which TVs and inputs there are; a person says which TV, and only when its inputs have
+// names of their own, which input. Adding it puts a Screen block into the running design (POST api/dsp/tv).
+const NO_TV = "-";
+export function TvDialog({ host, onClose, onAdded, onNetwork }) {
+  const [d, setD] = useState(null), [f, setF] = useState(null), [err, setErr] = useState(null), [busy, setBusy] = useState(false), [done, setDone] = useState(null);
+  useEffect(() => {
+    if (done) return undefined;
+    let live = true, t = null;
+    const look = async () => {
+      try {
+        const r = await api("GET", "api/dsp/tv/" + encodeURIComponent(host));
+        if (!live) return;
+        setD(r); setErr(null);
+        if (!r.why) setF((o) => o || { label: `${r.area || r.label} TV`.slice(0, 40), tv: null, input: null, sound: null });
+      } catch (e) { if (live) setErr(e.message); }
+      if (live) t = setTimeout(look, 3000);
+    };
+    look();
+    return () => { live = false; clearTimeout(t); };
+  }, [host, done]);
+  const tv = f && d ? f.tv ?? (d.tvs.length ? d.suggested || "" : NO_TV) : "";
+  const it = d && d.tvs.find((x) => x.entity === tv), input = it ? f.input ?? (it.input || "") : "";
+  const sound = f && d ? f.sound ?? ((d.sounds.find((s) => s.hdmi) || {}).id || "") : "";
+  const set = (k, v) => setF((o) => ({ ...o, [k]: v }));
+  const add = async () => {
+    setBusy(true); setErr(null);
+    try { const r = await api("POST", "api/dsp/tv", { host, label: f.label.trim(), tv: it ? tv : "", tv_input: input, sound: sound || null }); setDone(f.label.trim()); onAdded && onAdded(r); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const box = (...kids) => h("div", { className: "modal-bg", onClick: onClose }, h("div", { className: "modal", style: { width: "min(460px, 100%)" }, onClick: (e) => e.stopPropagation() }, ...kids));
+  const bad = err ? h("p", { className: "chip bad", style: { whiteSpace: "normal", display: "block", padding: 8 } }, err) : null;
+  if (done) return box(h("h2", null, done), h("p", { className: "help" }, "Ready. Choose what it shows on the Network page, under Video."),
+    h("div", { className: "acts" }, h("button", { className: "btn", onClick: onNetwork }, "Open the Network page"), h("button", { className: "btn primary", onClick: onClose }, "Done")));
+  if (!f || d.why) return box(h("h2", null, "Which TV is this?"), bad, h("p", { className: "joinstate", role: "status" }, d && d.why ? `${d.why[0].toUpperCase()}${d.why.slice(1)}.` : [h("span", { className: "spin", key: "s" }), "Asking the machine…"]),
+    h("div", { className: "acts" }, h("button", { className: "btn", onClick: onClose }, "Close")));
+  const c = d.connected, other = d.tvs.length && tv === "";
+  return box(h("h2", null, "Which TV is this?"), bad,
+    h("p", { className: "help" }, c ? `${d.label} is connected to ${c.name ? `"${c.name}"` : "a TV"}${c.input ? `, in its HDMI ${c.input}` : ""}.` : `Nothing is plugged into ${d.label}'s HDMI right now.`),
+    h("label", { htmlFor: "tv-ha" }, "TV in Home Assistant"),
+    d.ha_error ? h("p", { className: "help" }, `Home Assistant can't be asked (${d.ha_error}). The TV works without it, but does not turn on by itself.`)
+      : h("select", { id: "tv-ha", value: tv, disabled: busy, onChange: (e) => setF((o) => ({ ...o, tv: e.target.value, input: null })) },
+        other ? h("option", { value: "", disabled: true }, "Choose…") : null,
+        d.tvs.map((x) => h("option", { key: x.entity, value: x.entity, disabled: !!x.used_by }, x.name + (x.used_by ? ` (is ${x.used_by})` : ""))),
+        h("option", { value: NO_TV }, "Not in Home Assistant")),
+    it && !it.input ? [h("label", { key: "l", htmlFor: "tv-input" }, "Its input"),
+      it.inputs.length ? h("select", { key: "s", id: "tv-input", value: input, disabled: busy, onChange: (e) => set("input", e.target.value) },
+        h("option", { value: "" }, c && c.input ? `Choose the name of HDMI ${c.input}…` : "Choose…"), it.inputs.map((x) => h("option", { key: x, value: x }, x)))
+        : h("p", { key: "p", className: "help" }, "The TV lists its inputs only while it is on. Turn it on, or go on without: it is then turned on, but not switched to this input.")] : null,
+    it && it.input ? h("p", { className: "help" }, `It is turned on and switched to ${it.input} when a picture is chosen for it or cast to it.`) : null,
+    h("label", { htmlFor: "tv-sound" }, "Sound comes out of"),
+    h("select", { id: "tv-sound", value: sound, disabled: busy, onChange: (e) => set("sound", e.target.value) },
+      d.sounds.map((s) => h("option", { key: s.id, value: s.id }, s.hdmi ? `The TV (${s.label})` : s.label)), h("option", { value: "" }, "Nothing yet")),
+    h("label", { htmlFor: "tv-name" }, "Name"),
+    h("input", { id: "tv-name", type: "text", value: f.label, maxLength: 40, disabled: busy, onChange: (e) => set("label", e.target.value) }),
+    d.programs.moonlight ? null : h("p", { className: "help" }, "Moonlight is not installed there, so this TV can't show computers yet."),
+    h("div", { className: "acts" }, h("button", { className: "btn", onClick: onClose }, "Cancel"),
+      h("button", { className: "btn primary", disabled: busy || !f.label.trim() || other, onClick: add }, busy ? "Adding…" : "Add this TV")));
 }
 
 // ------------------------------------------------------------------ E1: a machine added by address, with its pairing code
@@ -117,7 +180,7 @@ function DevRow({ e, run, onCanvas, selected, setDevice, focusIds, showDevice, d
     !here && !run ? h("button", { className: "ib add", title: "Add to the canvas", onClick: stop(() => showDevice(b.id)) }, "＋") : null);
 }
 
-function MachineItem({ m, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt, onAdd, onRemove }) {
+function MachineItem({ m, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt, onAdd, onRemove, onTv }) {
   const [menu, setMenu] = useState(false);
   const open = !(view.collapsed || {})[m.host];
   const toggle = () => setView("collapsed", { ...(view.collapsed || {}), [m.host]: open });
@@ -143,6 +206,8 @@ function MachineItem({ m, run, onCanvas, sel, view, setView, transportOn, setDev
       h("button", { className: "danger", onClick: () => { setMenu(false); onRemove(m); } }, notAdded ? "Ignore it" : "Remove from this hub")),
     open && h("div", { className: "mb" },
       notAdded ? h("div", { className: "help" }, "Found in the registry. ", h("a", { href: "#", onClick: (e) => { e.preventDefault(); onAdd({ address: (m.book.url || "").replace(/^https?:\/\//, "") }); } }, "Add it with its pairing code"), " to use it.") : null,
+      !run && m.book && m.book.added && m.book.ok && m.book.tv && m.book.tv.connected && m.book.tv.programs && !m.book.screen
+        ? h("button", { className: "btn settv", onClick: () => onTv(m.host), title: "A TV is on this machine's HDMI, and not in the design yet" }, `▣ Set up ${m.book.tv.connected.name || "its TV"}…`) : null,
       h("div", { className: "sec" }, "Inputs"), ins.length ? ins.map(row) : h("div", { className: "none" }, "none"),
       h("div", { className: "sec" }, "Outputs"), outs.length ? outs.map(row) : h("div", { className: "none" }, "none"),
       m.procs.length ? h("div", { className: "procs", onClick: () => focusIds(m.procs.map((b) => b.id)), title: m.procs.map((b) => b.label || b.id).join(", ") },

@@ -10,3 +10,4 @@ COPY install.sh docker-compose.yml registry-container-config entrypoint.sh kit/j
 COPY host /opt/owl-node/kit/host
 COPY ptp /opt/owl-node/kit/ptp
 COPY mediamtx /opt/owl-node/kit/mediamtx
+COPY screen /opt/owl-node/kit/screen

@@ -12,12 +12,13 @@ desktop is on that screen. This folder installs them. The block only starts and 
 | a phone that another Screen shows | `owl-screen-relay@….service` | this folder (`phone.py --watch`) and mpv |
 
 ## Install
-On the machine with the TV (Raspberry Pi OS with its desktop, labwc), not as root:
+The designer's **Add a machine** line does this by itself on a machine with a TV on its HDMI. By hand, on that machine (Raspberry Pi OS with its
+desktop, labwc), not as root; `--get` installs missing packages, after asking:
 
-    ./install.sh --name "Living room TV" --jellyfin http://nas:30013 --sink media-machine
+    ./install.sh --get --name "Living room TV" --jellyfin http://nas:30013 --sink media-machine
     owl-screen-signin
 
-`--name` is what the Jellyfin app shows under its Cast button. `--sink` is the null sink the sound goes into; the default is `screen`, made here.
+Without `--jellyfin` there is no Jellyfin player, and no sign-in. `--name` is what the Jellyfin app shows under its Cast button. `--sink` is the null sink the sound goes into; the default is `screen`, made here.
 Give the Screen block the same name under *Sound sink*, and wire its sound output into the room. `owl-screen-signin` shows a code to type into a Jellyfin app
 that is already signed in (user picture > Quick Connect). The player then belongs to that account.
 

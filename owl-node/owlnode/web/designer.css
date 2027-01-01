@@ -75,6 +75,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .joinline { display: flex; gap: 8px; align-items: stretch; margin: 10px 0; }
 .joinline code { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
 .joinstate { margin: 8px 0; font-size: 13px; } .joinstate.joined { color: var(--ok); } .joinstate.failed, .joinstate.expired { color: var(--bad); }
+.settv { display: block; margin: 4px 0 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .joinstate .spin { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: joinspin 1s linear infinite; }
 @keyframes joinspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .joinstate .spin { animation: none; } }

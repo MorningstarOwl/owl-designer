@@ -1354,32 +1354,54 @@ class Deployer:
         return r
 
     def route_picture(self, bid, source):
-        """What a Screen shows when nothing is cast to it: `source` (a block id) or None. Only that Screen's process restarts. An unfinished
-        draft that was started from the running design gets the same route and stays current; otherwise every switch of a TV would put
-        somebody's work on the canvas aside as out of date."""
+        """What a Screen shows when nothing is cast to it: `source` (a block id) or None. Only that Screen's process restarts."""
         with self.lock:
-            if not self.design:
-                raise DeployError("nothing deployed")
-            before, stamp = self.design, self.state.get("deployed_at")
-            draft = read_json(DRAFT, None)
-            current = isinstance(draft, dict) and isinstance(draft.get("wires"), list) and (draft.get("based_on") or {}).get("deployed_at") == stamp
-            taken = {w.get("id") for w in draft["wires"]} if current else ()
-            try:
-                new = PIC.routed(before, self.types, bid, source, taken)
-            except PIC.RouteError as e:
-                raise DeployError(str(e))
-            if new == before:
-                return {"ok": True, "changed": False}
             host = (self.desired.block_host.get(bid) if self.desired else None) or self.cfg.name
-            c = self.sats.get(host)
-            if host != self.cfg.name and not (c and c.ok):
-                raise DeployError(f"{host} does not answer")
-            r = self.apply(new, reason="picture", strict=False)         # a microphone that is unplugged is no reason to refuse a TV
-            draft = read_json(DRAFT, None) if current else None         # again: it may have been saved meanwhile
-            if isinstance(draft, dict) and (draft.get("based_on") or {}).get("deployed_at") == stamp:
-                draft = PIC.follow(draft, self.types, before, bid, source, {w.get("id") for w in before.get("wires") or []})
-                atomic_write(DRAFT, dict(draft, based_on=dict(draft["based_on"], deployed_at=self.state["deployed_at"])))
-            return dict(r, changed=True)
+            return self._amend(host, lambda d, taken: PIC.routed(d, self.types, bid, source, taken),
+                               lambda draft, before, taken: PIC.follow(draft, self.types, before, bid, source, taken))
+
+    def add_screen(self, host, label, params, sound=None):
+        """A Screen block for the TV of a machine that has none (the designer's "Which TV is this?")."""
+        with self.lock:
+            ids = {b.get("id") for d in (self.design, read_json(DRAFT, None)) if isinstance(d, dict) for b in d.get("blocks") or [] if isinstance(b, dict)}
+            bid = next(f"screen{n}" for n in range(1, 1000) if f"screen{n}" not in ids)
+
+            def add(d, taken):
+                return PIC.with_screen(d, self.types, host, bid, label, params, sound, taken)
+
+            def follow(draft, before, taken):
+                try:
+                    return add(draft, taken)
+                except PIC.RouteError:          # the canvas has one on that machine already, not deployed yet
+                    return draft
+            return dict(self._amend(host, add, follow, fresh=True), block=bid)
+
+    def _amend(self, host, change, follow, fresh=False):
+        """Change the running design in one place, while somebody may be at work on the canvas: an unfinished draft that was started from the
+        running design gets the same change and stays current; otherwise it would be put aside as out of date. change(design, wire ids not to
+        use) -> the new design; follow(draft, the design before, wire ids not to use) -> the new draft. fresh: a hub that
+        runs nothing yet starts with this. Call with the lock."""
+        if not self.design and not fresh:
+            raise DeployError("nothing deployed")
+        draft = read_json(DRAFT, None)
+        before = self.design or {"name": (draft.get("name") if isinstance(draft, dict) else None) or "House", "blocks": [], "wires": []}
+        stamp = self.state.get("deployed_at") if self.design else None
+        current = isinstance(draft, dict) and isinstance(draft.get("wires"), list) and (draft.get("based_on") or {}).get("deployed_at") == stamp
+        try:
+            new = change(before, {w.get("id") for w in draft["wires"]} if current else ())
+        except PIC.RouteError as e:
+            raise DeployError(str(e))
+        if new == before:
+            return {"ok": True, "changed": False}
+        c = self.sats.get(host)
+        if host != self.cfg.name and not (c and c.ok):
+            raise DeployError(f"{host} does not answer")
+        r = self.apply(new, reason="picture", strict=False)         # a microphone that is unplugged is no reason to refuse a TV
+        draft = read_json(DRAFT, None) if current else None         # again: it may have been saved meanwhile
+        if isinstance(draft, dict) and (draft.get("based_on") or {}).get("deployed_at") == stamp:
+            draft = follow(draft, before, {w.get("id") for w in before.get("wires") or []})
+            atomic_write(DRAFT, dict(draft, based_on=dict(draft.get("based_on") or {"name": before.get("name")}, deployed_at=self.state["deployed_at"])))
+        return dict(r, changed=True)
 
     def update_design(self, panels=None, presets=None):
         """Panels and presets live in the design but change no audio: edit the deployed design (and the draft, so

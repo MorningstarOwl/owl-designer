@@ -5,6 +5,7 @@ A Screen names its TV as Home Assistant does (`tv`, `tv_input`). Only a change t
 finds a cast going on, and not the resting picture coming back."""
 import threading, time
 
+from . import hdmi
 from . import screen as V
 from .ha import HaError
 
@@ -12,9 +13,10 @@ WAKE_S, RETRY_S = 45, 2          # how long a TV may take to answer; how often i
 
 
 class Screens(threading.Thread):
-    def __init__(self, dep, types, ha, log=print, on_change=lambda bid: None, follow=V.Follow):
+    def __init__(self, dep, types, ha, log=print, on_change=lambda bid: None, follow=V.Follow, port=lambda host: None):
         super().__init__(daemon=True, name="screens")
         self.dep, self.types, self.ha, self.log, self.on_change, self.follow = dep, types, ha, log, on_change, follow
+        self.port = port                                             # host -> the TV input its HDMI cable is in (hdmi.py), None = not known
         self.now, self.on, self.halt = {}, {}, threading.Event()     # now: block: (address, Follow); on: block: the last thing heard
         self.waking, self.lock = {}, threading.Lock()                # TV: the input it is being brought to
 
@@ -74,16 +76,23 @@ class Screens(threading.Thread):
         if not p.get("tv") or not p.get("tv_on"):
             return
         with self.lock:
-            busy, self.waking[p["tv"]] = p["tv"] in self.waking, p["tv_input"]
+            busy, self.waking[p["tv"]] = p["tv"] in self.waking, (p["tv_input"], self.port(b.get("host")))
         if not busy:
             threading.Thread(target=self.bring, args=(p["tv"],), daemon=True).start()
 
+    @staticmethod
+    def input(state, name, port):
+        """The TV's input to choose: the one the design names, unless the TV has no input of that name (any more) and the cable says which it is."""
+        inputs = (state.get("attributes") or {}).get("source_list") or []
+        return name if name in inputs or not inputs else hdmi.match_input(inputs, port) or name
+
     def bring(self, tv):
+        source = ""
         try:
             end, told_on, tries = time.monotonic() + WAKE_S, False, 0
             while time.monotonic() < end:
                 s = self.ha.state(tv)
-                source = self.waking[tv]
+                source = self.input(s, *self.waking[tv])
                 if s["state"] in ("off", "standby", "unavailable", "unknown"):
                     if not told_on:
                         self.log(f"{tv}: turning it on")
@@ -97,7 +106,7 @@ class Screens(threading.Thread):
                     tries += 1
                 if self.halt.wait(RETRY_S):
                     return
-            self.log(f"{tv}: not on {self.waking[tv] or 'yet'} after {WAKE_S} s; is it the name Home Assistant uses?")
+            self.log(f"{tv}: not on {source or 'yet'} after {WAKE_S} s; is it the name Home Assistant uses?")
         except HaError as e:
             self.log(f"{tv}: {e}")
         finally:

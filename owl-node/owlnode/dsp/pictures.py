@@ -89,6 +89,31 @@ def routed(design, types, bid, source, taken=()):
     return new
 
 
+def sounds(blocks, host):
+    """Where the sound of a TV's pictures can come out on its machine, from the inventory: [{id, label, hdmi}], the HDMI cable itself first."""
+    out = [{"id": b["id"], "label": b["label"], "hdmi": "hdmi" in str(b.get("node")).lower()} for b in blocks
+           if b.get("host") == host and b.get("class") == "sink" and b.get("live") and b.get("inputs") and str(b.get("node")).startswith(("alsa_output.", "bluez_output."))]
+    return sorted(out, key=lambda s: (not s["hdmi"], s["label"]))
+
+
+def with_screen(design, types, host, bid, label, params, sound=None, taken=()):
+    """The design with a Screen block `bid` on `host`, showing nothing yet; its sound wired into the device `sound`. taken: wire ids not to use."""
+    blocks = [b for b in design.get("blocks") or [] if isinstance(b, dict)]
+    there = next((b for b in blocks if b.get("host") == host and _engine(types, b) == "screen"), None)
+    if there:
+        raise RouteError(f"{host} has a TV in the design already: {_label(types, there)}")
+    if any(b.get("id") == bid for b in blocks):
+        raise RouteError(f"the design has a block {bid} already")
+    new = copy.deepcopy(design)
+    new.setdefault("blocks", []).append({"id": bid, "type": "screen", "host": host, "label": label, "params": dict(params, show=V.AUTO, rest=V.NOTHING)})
+    if sound:
+        ids, n = {w.get("id") for w in new.get("wires") or []} | set(taken), 1
+        while f"wtv{n}" in ids:
+            n += 1
+        new.setdefault("wires", []).append({"id": f"wtv{n}", "from": f"{bid}|out", "to": f"{sound}|in"})
+    return new
+
+
 def follow(draft, types, before, bid, source, taken=()):
     """The unfinished draft of somebody's canvas after a route: the same route, unless the draft changes that very choice (or cannot have it)."""
     a, b = _block(draft, bid), _block(before, bid)

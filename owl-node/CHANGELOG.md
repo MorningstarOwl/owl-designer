@@ -8,6 +8,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   hour. The line installs owl-node with the hub's own installer and code (on top of the published image, so nothing is compiled there), offers to
   install Docker when it is missing, and joins the machine; the designer shows how far it is. No address and no pairing code to type, and no
   two machines with one name. Adding by address and code is still there (**By its address…**).
+- **The same line sets up a TV.** With a TV on the new machine's HDMI, it also installs what shows pictures there (`screen/install.sh --get`; Moonlight on a
+  Raspberry Pi from its makers' signed source), and the designer asks **Which TV is this?**. The input comes from the cable: a node reads the TV's name
+  and HDMI number from its EDID (`dsp/hdmi.py`) and the hub finds what Home Assistant calls it. Adding it makes the Screen block and its sound wire in the
+  running design. An input that is renamed later in Home Assistant is still found by its number. `screen/install.sh` no longer needs a Jellyfin address.
 - **Each node has a key of its own.** It is made from the house key and a random value kept with the node, so a node no longer holds the key to the
   others, and the hub backup it keeps does not carry the house key. Nodes added earlier go on with the house key until they are added again.
   Restoring a hub from a node with its own key means adding the nodes again.

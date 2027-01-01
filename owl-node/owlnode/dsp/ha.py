@@ -54,6 +54,16 @@ class Home:
     def state(self, entity):
         return self._ask("/api/states/" + entity)
 
+    def tvs(self):
+        """[{entity, name, state, inputs}]: the TVs, those that say which inputs they have first."""
+        out = []
+        for s in self._ask("/api/states") or []:
+            a, e = s.get("attributes") or {}, str(s.get("entity_id"))
+            if e.startswith("media_player.") and a.get("device_class") == "tv":
+                out.append({"entity": e, "name": str(a.get("friendly_name") or e), "state": s.get("state"),
+                            "inputs": [x for x in a.get("source_list") or [] if isinstance(x, str) and 0 < len(x) <= 60]})
+        return sorted(out, key=lambda t: (not t["inputs"], t["name"].lower()))
+
     def call(self, domain, service, data):
         self._ask(f"/api/services/{domain}/{service}", data)
 

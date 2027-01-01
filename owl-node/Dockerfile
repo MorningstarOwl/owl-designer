@@ -115,6 +115,7 @@ COPY install.sh docker-compose.yml registry-container-config entrypoint.sh kit/j
 COPY host /opt/owl-node/kit/host
 COPY ptp /opt/owl-node/kit/ptp
 COPY mediamtx /opt/owl-node/kit/mediamtx
+COPY screen /opt/owl-node/kit/screen
 ENV PYTHONPATH=/opt/owl-node:/opt/owl-node/py PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GST_PLUGIN_PATH=/opt/owl-node/gst \
     LADSPA_PATH=/usr/lib/ladspa:/opt/owl-node/ladspa
 LABEL org.opencontainers.image.title="owl-node" \
