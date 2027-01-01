@@ -12,7 +12,9 @@
   POST /api/dsp/rollback    re-apply the previous design
   POST /api/dsp/clear       tear down everything the deployer owns
   POST /api/dsp/control     {block, param, value}: live control (filter-chain) or a restart of that block (D1 form)
-  GET  /api/dsp/status      wires ok/pending/missing, processes, patches, meters, events, mqtt, websocket clients
+  GET  /api/dsp/status      wires ok/pending/missing, processes, patches, meters, events, mqtt, websocket clients, pictures (which TV shows what)
+  POST /api/dsp/picture     {screen, source}: what a Screen block shows when nothing is cast to it (block ids; source null = nothing);
+                            adds the wire when it is missing (pictures.py)
 D2, named controls:
   GET  /api/dsp/controls            every control (key, name, type, range, value), meters with values, presets, panels
   GET  /api/dsp/controls/<ref>      one control by key, name or alias (meters include their level)
@@ -78,6 +80,7 @@ from . import sap as SAP
 from . import backup as BK
 from . import health as HL
 from . import inject as INJ
+from . import pictures as PIC
 from . import sounds as SND
 from .satellite import NOT_PAIRED, http_error
 from .satellite import http as sat_http
@@ -317,6 +320,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 st["ws_clients"] = Handler.ws_clients
                 st["controls_version"] = self.ctl.version
                 st["clients"] = self.clients.status() if self.clients else []
+                st["pictures"] = PIC.table(self.dep.design or {}, self.types, self.dep.cfg.name, self.ctl.screens.last if self.ctl.screens else lambda bid: None)
                 return self._send(200, st)
             if p == "/api/dsp/clients":
                 return self._send(200, {"clients": self.clients.status() if self.clients else []})
@@ -780,6 +784,13 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 try:
                     return self._send(200, self.ctl.set(b.get("key") or b.get("name"), b.get("value"), fade_s=float(b.get("fade_s") or 0),
                                                         source=b.get("source") or "api"))
+                except DeployError as e:
+                    return self._send(409, {"ok": False, "error": str(e)})
+            if p == "/api/dsp/picture":                 # {screen, source}: block ids; source null = nothing
+                if not isinstance(b, dict) or not isinstance(b.get("screen"), str) or not isinstance(b.get("source", 0), (str, type(None))):
+                    return self._send(400, {"ok": False, "error": "a screen and a source (null = nothing) are needed"})
+                try:
+                    return self._send(200, self.ctl.route_picture(b["screen"], b["source"]))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
             if p == "/api/dsp/presets":

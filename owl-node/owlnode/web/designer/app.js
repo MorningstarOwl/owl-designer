@@ -1,7 +1,7 @@
 // Owl Designer: the designer page itself: its state, the toolbar, the canvas and the panels beside it.
 import { Background, Controls, Flow, h, MarkerType, OwlCards, OwlDevices, OwlWires, React, RF, useCallback, useEffect, useMemo, useReactFlow, useRef, useState } from "./lib.js";
 import { api, lsGet, lsSet, useLive } from "./api.js";
-import { ago, designDiff, fmtDb, isAnnot, newId, portsOf, sameSeen, seenOf, tapName, TINTS, uniqueWires, WIRE_COLORS } from "./model.js";
+import { ago, designDiff, fmtDb, isAnnot, newId, portsOf, samePictures, sameSeen, seenOf, tapName, TINTS, uniqueWires, WIRE_COLORS } from "./model.js";
 import { checkDesign, CheckList, machineIssues } from "./check.js";
 import { InjectPanel, ListenRow, ProbePanel, ProbePlayer } from "./probe.js";
 import { blockGeometry, edgeTypes, Guides, nodeTypes } from "./canvas.js";
@@ -166,6 +166,10 @@ export function App() {
         const before = deployedRef.current;
         setDeployed(d.deployed ? d.design : null);
         if (!d.deployed || !designDiff(designRef.current, d.design).length) return;      // what the canvas shows (our own deploy)
+        if (samePictures(d.design, before)) {           // only a TV was switched: the engine has put that into the draft too (deploy.py route_picture)
+          const dr = (await api("GET", "api/dsp/draft")).draft;
+          if (dr && dr.wires && dr.based_on && dr.based_on.deployed_at === deployedAt && samePictures(dr, designRef.current)) { setDesign(opened(dr)); return; }
+        }
         if (!designDiff(designRef.current, before).length) { setDesign(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } })); setPositions({}); setFlowKey((k) => k + 1); }
         else setNotice({ kind: "moved", name: d.design && d.design.name, at: deployedAt });
       } catch (e) {}

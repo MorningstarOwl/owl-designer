@@ -16,7 +16,7 @@ from .. import config
 from ..audio import Proc
 from ..config import atomic_write, read_json
 from . import pw
-from . import blocks as B, screen as V
+from . import blocks as B, pictures as PIC, screen as V
 from .blocks import CMD_PREFIX
 from .compiler import CompileError, compile_design, receiver_wires, unique_wire_ids
 from .satellite import share_digest
@@ -1352,6 +1352,34 @@ class Deployer:
             r = self.apply(design, rollback=True, reason=f"param {bid}.{name}")
         self._notify("param", block=bid, param=name, source=source)
         return r
+
+    def route_picture(self, bid, source):
+        """What a Screen shows when nothing is cast to it: `source` (a block id) or None. Only that Screen's process restarts. An unfinished
+        draft that was started from the running design gets the same route and stays current; otherwise every switch of a TV would put
+        somebody's work on the canvas aside as out of date."""
+        with self.lock:
+            if not self.design:
+                raise DeployError("nothing deployed")
+            before, stamp = self.design, self.state.get("deployed_at")
+            draft = read_json(DRAFT, None)
+            current = isinstance(draft, dict) and isinstance(draft.get("wires"), list) and (draft.get("based_on") or {}).get("deployed_at") == stamp
+            taken = {w.get("id") for w in draft["wires"]} if current else ()
+            try:
+                new = PIC.routed(before, self.types, bid, source, taken)
+            except PIC.RouteError as e:
+                raise DeployError(str(e))
+            if new == before:
+                return {"ok": True, "changed": False}
+            host = (self.desired.block_host.get(bid) if self.desired else None) or self.cfg.name
+            c = self.sats.get(host)
+            if host != self.cfg.name and not (c and c.ok):
+                raise DeployError(f"{host} does not answer")
+            r = self.apply(new, reason="picture", strict=False)         # a microphone that is unplugged is no reason to refuse a TV
+            draft = read_json(DRAFT, None) if current else None         # again: it may have been saved meanwhile
+            if isinstance(draft, dict) and (draft.get("based_on") or {}).get("deployed_at") == stamp:
+                draft = PIC.follow(draft, self.types, before, bid, source, {w.get("id") for w in before.get("wires") or []})
+                atomic_write(DRAFT, dict(draft, based_on=dict(draft["based_on"], deployed_at=self.state["deployed_at"])))
+            return dict(r, changed=True)
 
     def update_design(self, panels=None, presets=None):
         """Panels and presets live in the design but change no audio: edit the deployed design (and the draft, so

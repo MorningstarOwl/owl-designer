@@ -62,6 +62,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
       inputs: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `in${n}` })) } };
     for (const [bid, want] of Object.entries(fx.choices)) for (const [param, list] of Object.entries(want))
       assert.deepStrictEqual(model.screenChoices(fx.design, types, fx.design.blocks.find((b) => b.id === bid), param), list, `${bid}.${param}`);
+    // a TV switched on the Network page is not somebody else's deploy: the canvas takes it over without a question
+    const run = { blocks: [{ id: "tv", type: "screen", params: { rest: "in1" } }, { id: "v", type: "gain", params: { gain_db: 0 } }], wires: [{ id: "a", from: "v|out", to: "o|in" }] };
+    const on = { ...run, blocks: [{ id: "tv", type: "screen", params: { show: "Automatic", rest: "in2" } }, run.blocks[1]], wires: [...run.wires, { id: "b", from: "mm|picture", to: "tv|in2" }] };
+    assert.ok(model.samePictures(on, run));
+    assert.ok(!model.samePictures({ ...on, wires: on.wires.slice(1) }, run), "another wire is gone");
+    assert.ok(!model.samePictures({ ...on, blocks: [on.blocks[0], { id: "v", type: "gain", params: { gain_db: -3 } }] }, run), "another block changed");
     console.log(`ok: ${files.length} modules`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

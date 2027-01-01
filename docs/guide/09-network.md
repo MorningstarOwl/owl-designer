@@ -2,8 +2,8 @@
 
 [← Panels and presets](08-panels.md) · [Guide](README.md) · **The Network tab** · [Home Assistant →](10-home-assistant.md)
 
-The **Network** tab shows the house from the network's side: every machine and its clock, and every AES67 sender
-and receiver with what it plays. It is where you look when a wire between machines is silent. (It is also served on
+The **Network** tab shows the house from the network's side: every machine and its clock, every AES67 sender
+and receiver with what it plays, and what each TV shows. It is where you look when a wire between machines is silent. (It is also served on
 its own at `http://<hub>:8361/routing`.)
 
 ![The Network tab: four machines with their PTP state, the audio grid with two receivers managed by the design](../images/network.png)
@@ -38,8 +38,24 @@ for anything you want to keep, wire it in the designer so it is part of the desi
 
 ## Video
 
-The same grid for video senders and receivers (H.265 or H.264 over SRT, JPEG XS over RTP), with **▶** to preview a
-sender in the browser. Video is experimental; cameras are easier through an [RTSP source block](11-recipes.md#cameras).
+What each TV shows. Every **Screen** block is a row, named after the machine whose HDMI it is; every source of a picture is a
+column: computers, cameras, and another TV whose picture it can follow. **Click a source to put it on that TV**, at once and
+without a deploy; click it again for nothing. If the TV has a Home Assistant entity in its block, it is also turned on.
+
+- The choice is what the TV *rests* on. A phone or a Jellyfin film still takes over while it casts, and your choice comes
+  back afterwards; the dot is dashed meanwhile.
+- A missing wire is added to the running design, and kept when you switch away. An unfinished design on the canvas gets the
+  same change and stays current.
+- The line under a TV says whether HDMI is plugged in, what is on, and why a picture does not arrive (the computer does not
+  answer, its viewer keeps stopping). An orange dot means that something is wrong, or that the machine runs an older
+  owl-node that does not say. Green does not promise a picture: nobody looks at the TV itself.
+- A greyed-out cell says why when you point at it: no address yet, or two TVs that would follow each other.
+
+The sound of a source comes out of the Screen block and follows its wires.
+
+**Other video streams** appears below when a node has video senders or receivers (H.265 or H.264 over SRT, JPEG XS over RTP):
+the same grid as for audio, with **▶** to preview a sender in the browser. It is experimental, and such a receiver needs its
+display to itself: no desktop, and no Screen block.
 
 ## When the engine does not answer
 

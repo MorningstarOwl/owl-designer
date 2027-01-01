@@ -51,11 +51,16 @@ class Screens(threading.Thread):
                 self.wake(bid)
         self.on_change(bid)
 
+    def last(self, bid):
+        """What this Screen's machine says now: {on, how, and from newer nodes hdmi, trouble}; None while it is silent."""
+        _, f = self.now.get(bid) or (None, None)
+        return f.now if f else None
+
     def listing(self):
         """{block: {label, on: the name people know it by, or None while it is not known, how}}"""
         out = {}
         for bid in list(getattr(self.dep.desired, "screens", None) or {}) if self.dep.desired else []:
-            b, d = self.block(bid), self.now[bid][1].now if bid in self.now else None
+            b, d = self.block(bid), self.last(bid)
             if b:
                 names = {**dict(V.choices(self.dep.design, self.types, b, "show")), **dict(V.choices(self.dep.design, self.types, b, "rest"))}
                 out[bid] = {"label": b.get("label") or "Screen", "on": names.get(d["on"], d["on"]) if d else None, "how": d["how"] if d else None}

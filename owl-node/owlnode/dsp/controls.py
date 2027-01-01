@@ -377,6 +377,13 @@ class Controls:
             self.screens.wake(c["block"])
         return dict(r, key=c["key"], name=c["name"], value=self.resolve(c["key"])["value"])
 
+    def route_picture(self, bid, source):
+        """The Network page's Video grid: a source (block id, None = nothing) for a TV. Turns the TV on, unless a cast has it anyway."""
+        r = self.dep.route_picture(bid, source)
+        if self.screens and source is not None and (self.screens.last(bid) or {}).get("how") != "cast":
+            self.screens.wake(bid)
+        return r
+
     def get(self, ref):
         c = self.resolve(ref)
         if not c:

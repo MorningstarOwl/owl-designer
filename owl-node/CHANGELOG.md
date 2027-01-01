@@ -4,6 +4,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The Network page routes the TVs.** Its Video grid now has a row for every Screen block and a column for every computer, camera and TV that can be
+  followed. A click puts a source on a TV at once (`POST /api/dsp/picture`), as what that TV rests on, so casts still take over; a missing wire is
+  added to the running design. Only that Screen's process restarts, and an unfinished draft gets the same change instead of being set aside as
+  out of date. A Screen's machine also says whether HDMI is plugged in and why a picture does not arrive (update the TV's machine for that). The
+  old grid for SRT and JPEG XS streams shows only when a node has any.
 - **Screens show cameras and each other, and look after their TV.** An RTSP block's picture can be wired into a Screen: the TV's machine plays the
   hub's relay of it (SRT), so the camera's link stays on the hub. One wired camera can be the Screen's pop-up, in a corner over what is on, when
   *Show the pop-up* is pressed (a button in Home Assistant). A Screen has a picture output for another Screen, which then shows the same: it opens the

@@ -21,6 +21,15 @@ export const designDiff = (a, b) => {
   if (deviceNames(a.devices) !== deviceNames(b.devices)) out.push("device names / hidden devices");
   return out;
 };
+// The same design but for which TV shows what (the Network page's Video grid switches that while somebody may be drawing here)
+export const samePictures = (a, b) => {
+  const plain = (d) => {
+    const tv = new Set((d.blocks || []).filter((x) => x.type === "screen").map((x) => x.id));
+    return { ...d, blocks: (d.blocks || []).map((x) => { if (!tv.has(x.id)) return x; const { show, rest, ...params } = x.params || {}; return { ...x, params }; }),
+      wires: (d.wires || []).filter((w) => { const [to, port] = String(w.to).split("|"); return !(tv.has(to) && /^in\d$/.test(port)); }) };
+  };
+  return !!a && !!b && designDiff(plain(a), plain(b)).length === 0;
+};
 // design.devices: {<device id>: {label, hidden, seen}}. label and hidden are the user's; seen is what the device looked
 // like the last time it was present (seenOf), which is no change of the design
 function deviceNames(devs) {
