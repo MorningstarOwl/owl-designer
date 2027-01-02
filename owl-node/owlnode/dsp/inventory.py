@@ -16,6 +16,7 @@ import re, secrets, threading, time
 
 from . import auth, pw
 from .satellite import SatClient, http
+from .. import ptp
 from ..config import slug
 
 DSP_PORT = 8362
@@ -473,7 +474,7 @@ def summarize_status(st):
         tx[sid] = {"active": s_.get("master_enable"), "fps": pr.get("fps"), "running": pr.get("running"),
                    "callers": len(((pr.get("srt") or {}).get("callers") or [])), "codec": s_.get("codec")}
     return {"version": st.get("version"), "registered": st.get("registered"), "roles": st.get("roles"),
-            "ptp": {"state": p.get("port_state"), "offset_ns": p.get("offset_ns"), "stale": p.get("stale")},
+            "ptp": ptp.summary(p),
             "clock": (st.get("clock") or {}).get("ref_type"), "receivers": rx, "senders": tx}
 
 

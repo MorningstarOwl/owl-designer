@@ -3,7 +3,7 @@ satellites): one list of issues for the designer, Home Assistant (a "problem" bi
 them) and the API; and the same facts as Prometheus metrics (GET /metrics on the hub's dsp role).
 
 Issues:
-  ptp       a node with a PTP hardware clock is not locked (no data, stale, faulty, or more than PTP_TOLERANCE_NS off)
+  ptp       a node with a PTP hardware clock is not locked (no data, stale, faulty, or more than ptp.TOLERANCE_NS off)
   loss      an active AES67 receiver lost packets in the last LOSS_WINDOW_S
   silent    an active AES67 receiver gets no packets at all: from the node's wire monitor (multicast), or from its
             PipeWire (graphstat.NoPackets: a unicast receiver, which the wire monitor cannot watch)
@@ -18,9 +18,8 @@ Issues:
 """
 import re, time
 
-from .. import sdp
+from .. import ptp, sdp
 
-PTP_TOLERANCE_NS = 10_000
 LOSS_WINDOW_S = 60
 RESTART_WINDOW_S = 600
 DEVICE_GRACE_S = 60
@@ -41,9 +40,11 @@ def _ptp_issue(name, st):
         return None
     if state != "SLAVE":
         return f"PTP on {name}: {state or 'unknown'} (not following a grandmaster)"
-    off = p.get("offset_ns")
-    if off is None or abs(off) > PTP_TOLERANCE_NS:
-        return f"PTP on {name}: {off} ns off the grandmaster"
+    off = ptp.off_ns(p)
+    if off is None:
+        return f"{name}'s sound clock: no reading"
+    if off > ptp.TOLERANCE_NS:
+        return f"{name}'s sound clock is {off / 1e6:.1f} ms off: rooms can play out of step"
     return None
 
 

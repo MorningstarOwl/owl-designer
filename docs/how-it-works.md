@@ -583,7 +583,7 @@ house key is only in copies on nodes that already hold it. The [operations chapt
 
 | Kind | Means |
 |---|---|
-| `ptp` | a clock is not locked, or more than 10 µs off |
+| `ptp` | a clock is not locked, or more than 0.1 ms off for 10 seconds |
 | `loss` | a receiver lost packets in the last minute |
 | `silent` | a patched receiver gets nothing, or a Meter with *Expect signal* is quiet |
 | `stalled` | a stream is stuck (section 4) |

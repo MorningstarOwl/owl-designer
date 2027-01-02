@@ -507,7 +507,18 @@ CODE=""
 if [ $HUB = 0 ] && [[ ",$ROLES," == *",dsp,"* ]]; then CODE=$(pairing_code); fi    # a node: the hub pairs it with this
 
 # ---------------------------------------------------------------- PTP
+PTP_NEW=0
 if [ "$PHC_IF" != none ]; then
+  if [ "$PTP" = keep ]; then    # the unit stays as it is, but settings that are ours get this version's improvements
+    ROLE=$(systemctl cat owl-ptp4l.service 2>/dev/null | sed -n 's/^ExecStart=.*owl-aes67-\(grandmaster\|backup\|follower\)\.cfg.*/\1/p' | tail -1)
+    CFG=/etc/linuxptp/owl-aes67-$ROLE.cfg
+    if [ -n "$ROLE" ] && [ -f "$CFG" ] && ! cmp -s "$HERE/ptp/ptp4l-$ROLE.cfg" "$CFG"; then
+      say "new settings for the sound clock ($ROLE); the old ones stay in $CFG.old"
+      run sudo cp "$CFG" "$CFG.old"
+      put 0644 "$CFG" < "$HERE/ptp/ptp4l-$ROLE.cfg"
+      PTP_NEW=1
+    fi
+  fi
   if [ "$PTP" = grandmaster ] || [ "$PTP" = backup ] || [ "$PTP" = follower ]; then
     command -v /usr/sbin/ptp4l >/dev/null || run sudo apt-get install -y linuxptp
     CFG=/etc/linuxptp/owl-aes67-$PTP.cfg
@@ -658,7 +669,7 @@ fi
 # ---------------------------------------------------------------- start
 if [ "$START" = 1 ]; then
   if [ "$PHC_IF" != none ]; then
-    [ "$PTP" = keep ] || run sudo systemctl restart owl-ptp4l.service
+    { [ "$PTP" = keep ] && [ "$PTP_NEW" = 0 ]; } || run sudo systemctl restart owl-ptp4l.service
     [ "$PTP_UDP" = 1 ] && run sudo systemctl restart owl-ptp4l-udpv4.service
     run sudo systemctl restart owl-node-ptpstat.service
   fi

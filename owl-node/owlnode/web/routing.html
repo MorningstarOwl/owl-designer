@@ -183,8 +183,10 @@ function ptpState(st, node) {
   if (p.stale) return {cls: "bad", text: "PTP status stale", ptp: true};
   if (p.port_state === "MASTER") return {cls: "ok", text: "PTP grandmaster"};
   if (p.port_state === "SLAVE") {
-    const off = Math.abs(p.offset_ns ?? 1e9);
-    return {cls: off < 1000 ? "ok" : "warn", text: `PTP locked · ${off} ns`};
+    // like owlnode/ptp.py: the median of 10 s, and anything up to 0.1 ms is fine
+    const v = p.typical_ns ?? p.offset_ns, off = Math.abs(v ?? 1e9);
+    const text = v == null ? "" : off < 1000 ? ` · ${off} ns` : off < 1e6 ? ` · ${Math.round(off / 1000)} µs` : ` · ${(off / 1e6).toFixed(1)} ms`;
+    return off <= 100000 ? {cls: "ok", text: `PTP locked${text}`} : {cls: "warn", text: `sound clock off${text}`};
   }
   return {cls: "bad", text: `PTP ${p.port_state}`, ptp: true};
 }

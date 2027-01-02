@@ -9,6 +9,8 @@
 2. **Then each node**: `git pull`, `owl-node/install.sh`. A node of 0.14 or later cannot be paired by an older hub.
 3. **The Home Assistant add-on**: Home Assistant offers the update by itself when a version is released.
 
+A re-run also brings improved settings for the sound clock and keeps the old ones beside them (`.cfg.old`).
+
 A re-run keeps the machine's name, roles, senders, receivers, MQTT settings and start-at-boot choice. Versions are
 plain `X.Y.Z` everywhere (the add-on, the image, the release tag `vX.Y.Z`); the add-on's changelog says which hub
 version it needs. The status strip names any node whose version differs from the hub's.

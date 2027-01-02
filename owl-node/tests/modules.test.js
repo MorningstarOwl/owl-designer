@@ -23,6 +23,10 @@ const follow = (f) => {
   }
 };
 follow("designer.js");
+for (const f of files) {       // the canvas helpers are taken from lib.js; a missing import only shows when that part is drawn
+  const src = fs.readFileSync(path.join(web, f), "utf8"), named = (src.match(/^import \{([^}]*)\} from ".*lib\.js";/m) || [])[1] || "";
+  for (const k of ["OwlDevices", "OwlWires", "OwlCards"]) if (!f.endsWith("lib.js") && src.includes(k + ".")) assert.ok(named.includes(k), `${f} uses ${k} without importing it`);
+}
 assert.deepStrictEqual([...reached].sort(), [...files].sort(), "every module is imported from designer.js");
 
 // what designer.html's plain scripts leave on window: the canvas helpers as they are; React, React DOM and React Flow
@@ -74,6 +78,27 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
       inputs: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `in${n}` })) } };
     for (const [bid, want] of Object.entries(fx.choices)) for (const [param, list] of Object.entries(want))
       assert.deepStrictEqual(model.screenChoices(fx.design, types, fx.design.blocks.find((b) => b.id === bid), param), list, `${bid}.${param}`);
+    // the strip under the toolbar: a healthy clock is no news, a real fault is, and past trouble is a note
+    const check = await import(pathToFileURL(path.join(tmp, "designer/check.js")).href);
+    const strip = (ptp) => check.machineIssues({ hub: "h", blocks: [{ source: "nmos", host: "n", label: "N", status: { version: "1", ptp, clock: "ptp", registered: true } }] }, null)
+      .flatMap((m) => m.items.map((i) => `${i.level} ${i.text}`));
+    const quiet = { day: 0, last: null, longest_s: 0 }, once = { day: 1, last: 1798875693, longest_s: 23 };
+    for (const [ptp, want] of [
+      [{ state: "SLAVE", offset_ns: 2161, typical_ns: 1777, ok: true, trouble: quiet }, []],
+      [{ state: "SLAVE", offset_ns: 90000000, typical_ns: 8000, ok: true, trouble: null }, []],
+      [{ state: "SLAVE", offset_ns: 60000 }, []],                                    // an older hub
+      [{ state: "SLAVE", offset_ns: 50000000 }, ["warn sound clock off"]],
+      [{ state: "MASTER", offset_ns: 0, ok: true, trouble: quiet }, []],
+      [{ state: "SLAVE", offset_ns: 2161, ok: true, trouble: once }, ["note clock held up 1× in a day"]],
+      [{ state: "SLAVE", offset_ns: 5000000, ok: false, trouble: once }, ["warn sound clock off"]],
+      [{ state: "SLAVE", offset_ns: 5, ok: false, stale: true, trouble: once }, ["bad PTP status stale"]],
+      [{ state: "LISTENING", ok: false, trouble: quiet }, ["bad PTP LISTENING"]],
+      [{}, ["bad PTP: no data"]],
+    ]) assert.deepStrictEqual(strip(ptp), want, JSON.stringify(ptp));
+    assert.deepStrictEqual([84, 12345, 4812345, null].map((v) => OwlDevices.clockText({ typical_ns: v })), ["84 ns", "12 µs", "4.8 ms", ""]);
+    const routing = fs.readFileSync(path.join(web, "routing.html"), "utf8"), at = routing.indexOf("function ptpState(");
+    const ptpState = new Function(routing.slice(at, routing.indexOf("\nconst ptpBadge", at)) + "; return ptpState;")();
+    for (const [v, want] of [[2276, "ok"], [500000, "warn"]]) assert.strictEqual(ptpState({ ptp: { port_state: "SLAVE", offset_ns: 9e7, typical_ns: v } }, {}).cls, want);
     // a TV switched on the Network page is not somebody else's deploy: the canvas takes it over without a question
     const run = { blocks: [{ id: "tv", type: "screen", params: { rest: "in1" } }, { id: "v", type: "gain", params: { gain_db: 0 } }], wires: [{ id: "a", from: "v|out", to: "o|in" }] };
     const on = { ...run, blocks: [{ id: "tv", type: "screen", params: { show: "Automatic", rest: "in2" } }, run.blocks[1]], wires: [...run.wires, { id: "b", from: "mm|picture", to: "tv|in2" }] };
