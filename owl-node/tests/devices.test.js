@@ -111,4 +111,11 @@ console.log("devices: ok");
   assert.deepStrictEqual(chips(st("0.14.1", "bbbbbbbb"), "0.15.0", "aaaaaaaa"), ["owl-node 0.14.1"]);
   assert.ok(!D.otherBuild("0.15.1", "bbbbbbbb", "0.15.0", "aaaaaaaa"));                          // another version: its own words
 }
+// a hub without video has no block: its status comes on its own
+{
+  const [hub, n] = D.machines({ hub: "h", devices: [], designBlocks: [], book: [], sats: { n: { ok: true, version: "0.15.0", build: "b" } }, hubVersion: "0.15.0", hubBuild: "a",
+    hubStatus: { version: "0.15.0", build: "a", registered: true, ptp: { state: "MASTER" } } });
+  assert.deepStrictEqual(hub.status.chips.map((c) => c.text), ["PTP GM", "0.15.0"]);
+  assert.deepStrictEqual(n.status.chips.map((c) => c.text), ["0.15.0, another build"]);
+}
 console.log("machines: ok");

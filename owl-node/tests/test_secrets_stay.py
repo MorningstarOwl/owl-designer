@@ -227,7 +227,7 @@ class RealNode(Server):
             b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None)
             self.assertTrue(self.works(c))
             self.assertEqual(nodes.NodeBook().entries()[0].get("salt"), c.salt)
-            self.assertNotIn("pending", nodes.NodeBook().entries()[0])
+            self.assertEqual(nodes.NodeBook().entries()[0]["pending"], [])
 
     def test_added_again_after_the_answer_was_lost(self):
         """The same through + Add a machine, without a code."""
@@ -282,6 +282,72 @@ class RealNode(Server):
         c.put_share({"x": 1}, timeout=3)
         self.assertTrue(thief.seen)
         self.assertNotIn(auth.house_key(), json.dumps(thief.seen))
+
+    def impostor(self, answer):
+        """Another machine that calls itself kitchen, says it was paired before keys, and answers a pairing its own way."""
+        def any_(h):
+            if h.command == "PUT":
+                return answer
+            return FakeNode.answer(h)
+        fake = type("F", (FakeNode,), {"seen": [], "answer": any_, "status": {"auth": "legacy", "paired": {"registry": "http://192.0.2.1:8010", "hub_name": "hub"}}})
+        return fake, self.serve(fake)
+
+    def offered(self, fake):
+        return {json.loads(x[3])["key"] for x in fake.seen if x[0] == "PUT"}
+
+    def test_a_key_offered_to_an_impostor_is_not_given_to_the_real_one(self):
+        for answer in ((403, {}, {"error": "no"}), (500, {}, {}), (200, {}, {"ok": True})):
+            for how in ("ensure", "add"):
+                config.atomic_write(config.HUB_FILE, {"registry": "http://192.0.2.1:8010", "hub": "http://192.0.2.1:8361", "hub_name": "hub", "key": auth.house_key()})
+                fake, url = self.impostor(answer)
+                config.atomic_write(nodes.NODES_FILE, {"nodes": [{"host": "kitchen", "url": url if how == "ensure" else self.url}]})
+                b = nodes.NodeBook()
+                if how == "ensure":                                     # it sits on the node's address
+                    c = SatClient("kitchen", url, trusted=True)
+                    c.ok, c.status = True, nodes.http("GET", url + "/api/dsp/status")[1]
+                    b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None)
+                else:
+                    try:
+                        b.add(url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", alive=lambda h: False)
+                    except nodes.NodeError:
+                        pass
+                self.assertTrue(self.offered(fake), (answer, how))
+                with b.lock:                                            # the real one is back at that address
+                    b.nodes["kitchen"]["url"] = self.url
+                c = SatClient("kitchen", self.url, trusted=True, salt=b.salts("kitchen")[0])
+                for _ in range(2):
+                    c.ok, c.status = True, self.status()
+                    b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None)
+                self.assertTrue(self.works(c), (answer, how))
+                self.assertNotIn(auth.pairing()["key"], self.offered(fake) | {auth.house_key()}, (answer, how))
+
+    def test_a_hub_that_was_renamed(self):
+        b, c = nodes.NodeBook(), SatClient("kitchen", self.url, trusted=True)
+        c.ok, c.status = True, self.status()
+        b.ensure_keys({"kitchen": c}, "another-name", log=lambda *a: None)
+        self.assertTrue(c.salt and self.works(c))
+        self.assertEqual(auth.pairing()["hub_name"], "another-name")
+
+    def test_a_book_that_was_replaced_hands_out_nothing(self):
+        b, c = nodes.NodeBook(), SatClient("kitchen", self.url, trusted=True)
+        c.ok, c.status, b.retired = True, self.status(), True
+        b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None)
+        self.assertEqual(auth.pairing()["key"], auth.house_key())
+
+    def test_two_threads_make_one_secret(self):
+        for _ in range(20):
+            for f in ("node-secret", "house-key"):
+                if os.path.exists(os.path.join(config.STATE_DIR, f)):
+                    os.remove(os.path.join(config.STATE_DIR, f))
+            got, go = [], threading.Barrier(4)
+
+            def make(f):
+                go.wait()
+                got.append((f, f()))
+            ts = [threading.Thread(target=make, args=(f,)) for f in (auth.node_secret, auth.house_key) * 2]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+            self.assertEqual(len(set(got)), 2)
 
     def test_who_held_the_house_key_cannot_work_out_another_nodes_key(self):
         """An old node, or its card, has the house key; the salts can be read by anyone (GET /api/dsp/backup)."""

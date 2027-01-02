@@ -55,9 +55,9 @@ def page():
 
 def house():
     inv = get("http://127.0.0.1:8361/api/dsp/inventory")      # through the page's own server, as the browser asks
-    me = [b for b in inv["blocks"] if b.get("source") == "nmos" and b.get("is_hub")]
-    assert me, "the hub is not in its own designer"
-    st = me[0]["status"]
+    assert (inv["hub_version"], inv["hub_build"]) == (V, BUILD)
+    st = inv["hub_status"]
+    assert st, "the hub's agent is not in its own designer"
     assert st["registered"], "the hub is not registered"
     assert st["build"] == BUILD, f"the agent runs build {st['build']}, not {BUILD}"
     assert get("http://127.0.0.1:8362/api/dsp/health") is not None

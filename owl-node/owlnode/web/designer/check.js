@@ -134,7 +134,8 @@ export function machineIssues(inv, nodes) {
   if (!inv) return [];
   const st = {}, label = {};
   for (const b of inv.blocks || []) if (b.source === "nmos") { st[b.host] = b.status || {}; label[b.host] = b.label; }
-  const hubV = (st[inv.hub] || {}).version || null, hubB = (st[inv.hub] || {}).build || null, sats = inv.satellites || {};
+  if (inv.hub_status && !st[inv.hub]) st[inv.hub] = inv.hub_status;      // without video it is not among the blocks
+  const hubV = inv.hub_version || (st[inv.hub] || {}).version || null, hubB = inv.hub_build || (st[inv.hub] || {}).build || null, sats = inv.satellites || {};
   const ns = Object.fromEntries(((nodes && nodes.nodes) || []).filter((n) => n.added).map((n) => [n.host, n]));
   const out = [];
   for (const host of [...new Set([inv.hub, ...Object.keys(st), ...Object.keys(ns), ...Object.keys(sats)])].filter(Boolean)) {

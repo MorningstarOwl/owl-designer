@@ -6,8 +6,9 @@ polling it, so its PipeWire inputs and outputs appear on the canvas. Kept in /va
   {"nodes": [{"host", "url", "label", "added_at", "salt", "pending"}], "removed": ["<host>", ...]}
 
 `salt` makes the node's own key (auth.node_key). A node added before nodes had their own has none and holds the house key,
-until ensure_keys() gives it one. `pending` is the salt of a key on its way to the node, written down before it is sent: when
-the answer is lost, or this hub stops in between, the node may hold it already, and ensure_keys() finds that out.
+until ensure_keys() gives it one. `pending` is a list of the salts of other keys it may hold: one on its way there is written down before it is sent,
+so when the answer is lost, or this hub stops in between, ensure_keys() finds out. They only serve to recognise a node. Every
+key that is sent is a new one: whoever was offered one under a node's name must not know the key the node gets later.
 
 `removed` hides a node from registry discovery too (it may stay registered through its own node.yaml), until it is
 added again. Nodes found through the registry (D3) are shown, but only nodes added here are trusted with a key,
@@ -26,6 +27,7 @@ from ..config import STATE_DIR, atomic_write, read_json
 from . import auth
 from .satellite import http, http_error
 
+KEYS = threading.RLock()        # one handover of keys at a time: ensure_keys, add, and a restore, which swaps the book
 NODES_FILE = os.path.join(STATE_DIR, "dsp-nodes.json")
 DSP_PORT = 8362
 
@@ -51,10 +53,11 @@ def parse_address(addr):
     return u.hostname, port
 
 
-def proves_key(url, salt=None):
-    """-> the address (http://ip:port) at which a machine just proved that it holds the key made with `salt` (without one: the
-    house key), or None. It shows that without showing the key (auth.move_proof); the proof names the address it was asked
-    at, so nobody can pass on another's. Send what the proof was for to that address: a name may lead elsewhere next time."""
+def proves(url, salts):
+    """-> (the address (http://ip:port) at which a machine just proved that it holds the key made with one of `salts`, that
+    salt), or None. Salt None is the house key. It shows that without showing the key (auth.move_proof); the proof names the
+    address it was asked at, so nobody can pass on another's. Send what the proof was for to that address: a name may lead
+    elsewhere next time."""
     try:
         u = urlsplit(url)
         ip = socket.getaddrinfo(u.hostname, None, socket.AF_INET)[0][4][0]
@@ -63,8 +66,20 @@ def proves_key(url, salt=None):
         code, st = http("GET", f"{at}/api/dsp/status?challenge={nonce}", timeout=3)
     except Exception:
         return None
-    ok = code == 200 and isinstance(st, dict) and st.get("challenge") == nonce and auth.move_proof_ok(nonce, ip, st.get("proof"), salt)
-    return at if ok else None
+    if code != 200 or not isinstance(st, dict) or st.get("challenge") != nonce:
+        return None
+    return next(((at, salt) for salt in salts if auth.move_proof_ok(nonce, ip, st.get("proof"), salt)), None)
+
+
+def proves_key(url, salt=None):
+    """The address at which a machine just proved that it holds the key made with `salt` (none: the house key), or None."""
+    got = proves(url, [salt])
+    return got[0] if got else None
+
+
+def known_salts(n):
+    """The salts of the keys the node of this book entry may hold (None: the house key), the one it should hold first."""
+    return list(dict.fromkeys([n.get("salt"), *(n.get("pending") or [])]))
 
 
 class NodeBook:
@@ -73,6 +88,7 @@ class NodeBook:
         d = read_json(NODES_FILE, None) or {}
         self.nodes = {n["host"]: n for n in d.get("nodes") or [] if n.get("host") and n.get("url")}
         self.removed = set(d.get("removed") or [])
+        self.retired = False                            # a restore put another book in its place (server._restore)
 
     def _save(self):
         atomic_write(NODES_FILE, {"nodes": sorted(self.nodes.values(), key=lambda n: n["host"]), "removed": sorted(self.removed)})
@@ -82,10 +98,8 @@ class NodeBook:
             return [dict(n) for n in self.nodes.values()]
 
     def salts(self, host):
-        """The salts of the keys this node may hold (None: the house key), the likeliest first."""
         with self.lock:
-            n = self.nodes.get(host) or {}
-        return list(dict.fromkeys([n.get("salt"), n.get("pending") or n.get("salt")]))
+            return known_salts(self.nodes.get(host) or {})
 
     def _pend(self, host, salt):
         """`salt`, about to be sent to a node of the book, on disk first. -> False: the node is not in the book any more."""
@@ -93,19 +107,26 @@ class NodeBook:
             n = self.nodes.get(host)
             if n is None:
                 return False
-            if salt != n.get("salt") and n.get("pending") != salt:
-                n["pending"] = salt
-                self._save()
+            n["pending"] = [salt, *(n.get("pending") or [])][:20]
+            self._save()
         return True
 
+    def _refused(self, host, salt):
+        """The machine there clearly did not take it: no node holds that key."""
+        with self.lock:
+            n = self.nodes.get(host)
+            if n and salt in (n.get("pending") or []):
+                n["pending"].remove(salt)
+                self._save()
+
     def _has(self, host, salt):
-        """The node holds the key of `salt` now."""
+        """The node holds the key of `salt` now. What it held before stays known, should it have been another machine."""
         with self.lock:
             n = self.nodes.get(host)
             if n is None:
                 return False
+            n["pending"] = [x for x in known_salts(n) if x and x != salt]
             n["salt"] = salt
-            n.pop("pending", None)
             self._save()
         return True
 
@@ -144,7 +165,8 @@ class NodeBook:
         raise NodeError(f"No owl-node at {host}: {'; '.join(why)}. {hint}")
 
     def pair(self, url, hub_name, registry, hub_url, code=None, salt=None, holds=None):
-        """PUT the pairing (registry, hub, the node's own key; the pairing code when given) on the node. -> (paired, error).
+        """PUT the pairing (registry, hub, the node's own key; the pairing code when given) on the node. -> (paired, error, refused).
+        refused: it said no to this key, so it does not hold it. Without an answer that is not known.
         `holds` goes in Authorization: the key the node holds now (none: the one it gets), so it accepts a re-pair without
         the code."""
         if not salt:
@@ -156,16 +178,20 @@ class NodeBook:
         try:
             status, r = http("PUT", f"{url}/api/dsp/pair", body, timeout=5, token=holds or key)
             if status == 200 and bool((r or {}).get("ok")):
-                return True, None
-            return False, (r or {}).get("error") if isinstance(r, dict) else f"HTTP {status}"
+                return True, None, False
+            return False, (r or {}).get("error") if isinstance(r, dict) else f"HTTP {status}", False
         except urllib.error.HTTPError as e:
-            return False, http_error(e)
+            return False, http_error(e), e.code in (400, 401, 403)
         except Exception as e:
-            return False, f"{type(e).__name__}: {str(e)[:80]}"
+            return False, f"{type(e).__name__}: {str(e)[:80]}", False
 
     def add(self, addr, hub_name, registry, hub_url, hub_addrs=(), code=None, alive=None):
         """`alive(host)`: does the machine the book has under that name answer? Then another one cannot take the name."""
         url, st = self.probe(addr, hub_name, hub_addrs)
+        with KEYS:
+            return self._add(url, st, hub_name, registry, hub_url, code, alive)
+
+    def _add(self, url, st, hub_name, registry, hub_url, code, alive):
         host = st["host"]
         with self.lock:
             was = self.nodes.get(host)
@@ -174,22 +200,23 @@ class NodeBook:
                             "(install.sh --name)")
         # a key of its own: the one it holds, if it proves that it does, else a new one (which the node takes with its
         # code, or from the hub it was paired with before nodes had keys). The name alone proves nothing.
-        salt, holds, at = (was or {}).get("pending") or auth.new_salt(), None, None
-        for s in self.salts(host) if was and not code else ():
-            at = proves_key(url, s)
-            if at:
-                salt, holds = s or salt, auth.node_key(s)
-                break
-        if was:
+        got = proves(url, known_salts(was)) if was and not code else None
+        at, salt = got or (url, None)
+        holds, new = auth.node_key(salt) if got else None, not salt
+        salt = salt or auth.new_salt()
+        if was and new:
             self._pend(host, salt)
-        paired, pair_error = self.pair(at or url, hub_name, registry, hub_url, code, salt, holds)
+        paired, pair_error, refused = self.pair(at, hub_name, registry, hub_url, code, salt, holds)
+        if was and new and refused:
+            self._refused(host, salt)
         if not paired and st.get("auth") is not None:
             # a node of 0.14 or later refused: unpaired, it would only ever show up, never run anything
             raise NodeError(f"{st.get('label') or host}: {pair_error}")
         if pair_error and ("404" in str(pair_error) or "not found" in str(pair_error)):
             pair_error = f"owl-node {st.get('version')} there cannot be paired yet (update it); it keeps the registry of its own node.yaml"
         with self.lock:
-            self.nodes[host] = {"host": host, "url": url, "label": st.get("label") or host, "added_at": time.time(), "salt": salt}
+            self.nodes[host] = {"host": host, "url": url, "label": st.get("label") or host, "added_at": time.time(), "salt": salt,
+                                "pending": [x for x in known_salts(self.nodes.get(host) or {}) if x and x != salt]}
             self.removed.discard(host)
             self._save()
         return {"ok": True, "host": host, "url": url, "label": st.get("label") or host, "version": st.get("version"),
@@ -211,20 +238,12 @@ class NodeBook:
             n = self.nodes.pop(host, None)
             self.removed.add(host)
             self._save()
-        for s in dict.fromkeys([n.get("salt"), n.get("pending") or n.get("salt")]) if n else ():
-            at = proves_key(n["url"], s)
-            if at:
-                try:
-                    http("DELETE", f"{at}/api/dsp/pair", timeout=3, token=auth.node_key(s))
-                except Exception:
-                    pass
-                break
-        else:
-            if n:                                       # a node from before keys goes by this hub's address
-                try:
-                    http("DELETE", f"{n['url']}/api/dsp/pair", timeout=3)
-                except Exception:
-                    pass
+        if n:
+            at, salt = proves(n["url"], known_salts(n)) or (n["url"], "")      # (a node from before keys goes by this hub's address)
+            try:
+                http("DELETE", f"{at}/api/dsp/pair", timeout=3, token=None if salt == "" else auth.node_key(salt))
+            except Exception:
+                pass
         return {"ok": True, "host": host, "was_added": bool(n)}
 
     def ensure_keys(self, sats, hub_name, log=print):
@@ -234,28 +253,47 @@ class NodeBook:
         the designer says so (_nodes, key_ok)."""
         for e in self.entries():
             c = sats.get(e["host"])
-            st = (c.status or {}) if c is not None and c.ok else {}
-            rec, old, pend = st.get("paired") or {}, e.get("salt"), e.get("pending")
-            if st.get("auth") == "key" and pend and pend != old and st.get("key_id") == auth.key_id(auth.node_key(pend)):
-                if proves_key(e["url"], pend) and self._has(e["host"], pend):        # sent earlier, and it arrived after all
-                    c.salt = pend
-                    log(f"dsp: node {e['host']}: has a key of its own now ({auth.key_id(auth.node_key(pend))})")
+            if c is None or not c.ok:
                 continue
-            if rec.get("hub_name") not in (None, hub_name) or not rec.get("registry"):
-                continue
-            holds, at = None, None
-            if st.get("auth") == "key" and not old and st.get("key_id") == auth.key_id(auth.house_key()):
-                at = proves_key(e["url"])
-                if not at:
-                    continue
-                holds = auth.house_key()
-            elif st.get("auth") != "legacy":
-                continue
-            salt = old or pend or auth.new_salt()
-            if not self._pend(e["host"], salt):
-                continue
-            ok, err = self.pair(at or e["url"], rec.get("hub_name") or hub_name, rec["registry"], rec.get("hub"), salt=salt, holds=holds)
-            ok = ok or bool(proves_key(at or e["url"], salt))           # (the answer got lost, but the node has it)
-            if ok and not old and self._has(e["host"], salt):
+            kid = (c.status or {}).get("key_id") if (c.status or {}).get("auth") == "key" else None
+            if (c.status or {}).get("auth") != "legacy" and (kid is None or e.get("salt") and kid == auth.key_id(auth.node_key(e["salt"]))):
+                continue                                                    # nothing to do, as nearly always
+            with KEYS:
+                if self.retired:
+                    return
+                self._ensure_key(e["host"], c, c.status, kid, hub_name, log)
+
+    def _ensure_key(self, host, c, st, kid, hub_name, log):
+        with self.lock:
+            e = dict(self.nodes.get(host) or {})
+        if not e:
+            return
+
+        def done(salt):
+            if self._has(host, salt):
                 c.salt = salt
-            log(f"dsp: node {e['host']}: " + (f"has a key of its own now ({auth.key_id(auth.node_key(salt))})" if ok else f"did not take its key: {err}"))
+                log(f"dsp: node {host}: has a key of its own now ({auth.key_id(auth.node_key(salt))})")
+        known = next((x for x in known_salts(e) if x and kid == auth.key_id(auth.node_key(x))), None) if kid else None
+        if known:                                       # sent earlier, and it arrived after all
+            if proves_key(e["url"], known):
+                done(known)
+            return
+        rec, at, holds = st.get("paired") or {}, e["url"], None
+        if not rec.get("registry"):
+            return
+        if kid:                                         # the house key is this hub's, whatever the hub was called then
+            at = proves_key(e["url"]) if kid == auth.key_id(auth.house_key()) else None
+            if not at:
+                return
+            holds = auth.house_key()
+        elif rec.get("hub_name") not in (None, hub_name):
+            return
+        salt = auth.new_salt()
+        if not self._pend(host, salt):
+            return
+        ok, err, refused = self.pair(at, hub_name, rec["registry"], rec.get("hub"), salt=salt, holds=holds)
+        if ok or proves_key(at, salt):                  # (the answer got lost, but the node has it)
+            return done(salt)
+        if refused:
+            self._refused(host, salt)
+        log(f"dsp: node {host}: did not take its key: {err}")

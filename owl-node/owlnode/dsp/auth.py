@@ -15,7 +15,7 @@ with its key (Authorization: Bearer <key>).
                          (another hub, or a hub restored without the key)
 
 Every path is resolved at call time: tests point config.STATE_DIR elsewhere."""
-import base64, hashlib, hmac, ipaddress, os, re, secrets, socket
+import base64, hashlib, hmac, ipaddress, os, re, secrets, socket, threading
 from urllib.parse import urlsplit
 
 from .. import config
@@ -52,16 +52,24 @@ def _read(path):
 
 
 # ---------------------------------------------------------------------------------------------- hub: the house key
+_making = threading.Lock()          # two threads must not each make one
+
+
+def _secret(name, create=True):
+    k = _read(_path(name))
+    if k and KEY_RE.match(k) or not create:
+        return k if k and KEY_RE.match(k) else None
+    with _making:
+        k = _read(_path(name))
+        if not k or not KEY_RE.match(k):
+            k = secrets.token_urlsafe(32)
+            atomic_write(_path(name), k)
+    return k
+
+
 def house_key(create=True):
     """The hub's house key (made on first use), or None."""
-    k = _read(_path("house-key"))
-    if k and KEY_RE.match(k):
-        return k
-    if not create:
-        return None
-    k = secrets.token_urlsafe(32)
-    atomic_write(_path("house-key"), k)
-    return k
+    return _secret("house-key", create)
 
 
 def set_house_key(key):
@@ -74,11 +82,7 @@ def set_house_key(key):
 def node_secret():
     """Hub: what the nodes' own keys are made from. Never on any other machine, unlike the house key, which every node
     added before 0.15 was given: such a node, or its old memory card, cannot work out another's key."""
-    k = _read(_path("node-secret"))
-    if not k:
-        k = secrets.token_urlsafe(32)
-        atomic_write(_path("node-secret"), k)
-    return k
+    return _secret("node-secret")
 
 
 def new_salt():

@@ -114,24 +114,70 @@ class InstallKeeps(unittest.TestCase):
             self.assertEqual(self.run_part(line, yget + "yget label"), name)
         self.assertEqual(self.run_part("label: Den   # by hand\n", yget + "yget label"), "Den")
         self.assertEqual(self.run_part("label: Den\n", yget + "yget area"), "")
+        self.assertEqual(self.run_part("label: 'Mum''s # room'   # by hand\n", yget + "yget label"), "Mum's # room")
+        yflow = self.part("yflow() {", "# a re-run keeps the installed name")
+        for line in ("{media: eth1}", '{media: "eth1"}', "{ phc: eth0, media: 'eth1' }"):
+            self.assertEqual(self.run_part(f"interfaces: {line}\n", yflow + "yflow interfaces media").strip(), "eth1")
 
-    def choose(self, media, phc, ptp="", now="agent,audio,dsp", was_hub=0, clocks="eth0 eth1", wired="eth0 eth1", given=""):
+    def choose(self, media, phc, ptp="", now="agent,audio,dsp", was_hub=0, clocks="eth0 eth1", up="eth0 eth1", given="", given_phc=""):
+        """-> media/phc/ptp as settled before detection, and the clock line for the new node.yaml."""
         part = self.part("yflow() {", "# a re-run keeps the installed name") + self.part("# the cable and the sound clock", 'if [ -z "$MEDIA_IF" ]; then\n')
+        line = next(l for l in self.SRC.splitlines() if l.startswith('  echo "clock: '))
         return self.run_part(
             f"interfaces: {{media: {media}}}\nclock: {{phc_if: {phc}}}\n",
-            f'wired_ok() {{ [[ " {wired} " == *" $1 "* ]]; }}\nphc_of() {{ [[ " {clocks} " != *" $1 "* ]] || echo /dev/ptp0; }}\n'
-            f'ROLES={now} WAS_HUB={was_hub} MEDIA_IF="{given}" PHC_IF="" PTP="{ptp}"\n{part}\necho "$MEDIA_IF/$PHC_IF/$PTP"').strip()
+            f'ip() {{ [[ " {up} " != *" $6 "* ]] || echo inet; }}\nphc_of() {{ [[ " {clocks} " != *" $1 "* ]] || echo /dev/ptp0; }}\n'
+            f'ROLES={now} WAS_HUB={was_hub} MEDIA_IF="{given}" PHC_IF="{given_phc}" PTP="{ptp}"\n{part}\n'
+            f'echo "$MEDIA_IF/$PHC_IF/$PTP"\n{line}').strip().split("\n")
 
     def test_the_cable_and_the_clock_stay(self):
-        self.assertEqual(self.choose("eth1", "eth1"), "eth1/eth1/")
-        self.assertEqual(self.choose("br0", "eth1", wired="br0"), "br0/eth1/")
-        self.assertEqual(self.choose("eth1", "none"), "eth1//none")                       # --ptp none, last time
-        self.assertEqual(self.choose("eth1", "none", ptp="backup"), "eth1//backup")       # and now it is asked for
-        self.assertEqual(self.choose("eth1", "none", clocks=""), "eth1//")                # there is none to have
-        self.assertEqual(self.choose("eth1", "none", now="agent,audio,hub"), "eth1//")    # a new hub needs one
-        self.assertEqual(self.choose("eth9", "eth9"), "//")                               # the card is gone: look again
-        self.assertEqual(self.choose("wlan0", "none"), "//")                              # Wi-Fi: a cable may be there now
-        self.assertEqual(self.choose("eth1", "eth1", given="eth0"), "eth0//")
+        for want, a, k in [
+            ("eth1/eth1/", ("eth1", "eth1"), {}),
+            ("br0/eth1/", ("br0", "eth1"), {"up": "br0"}),
+            ("br-lan//", ("br-lan", "none"), {"up": "br-lan", "clocks": ""}),      # chosen by name once, though never detected
+            ("eth0//", ("eth1", "eth1"), {"given": "eth0"}),
+            ("//", ("eth9", "eth9"), {}),                                          # the card is gone: look again
+            ("eth1//", ("eth1", "eth1"), {"clocks": "eth0"}),
+        ]:
+            self.assertEqual(self.choose(*a, **k)[0], want, (a, k))
+
+    def test_no_sound_clock_stays_when_it_was_chosen(self):
+        chosen = "none, ptp: none"
+        for want, a, k in [
+            ("eth1/none/none", ("eth1", chosen), {}),
+            ("br0/none/none", ("br0", chosen), {"up": "br0"}),                     # the clock is on a member of the bridge
+            ("br0/none/none", ("br0", chosen), {"up": "br0", "now": "agent,audio,hub", "was_hub": 1}),
+            ("eth1/eth1/none", ("eth1", "eth1"), {"ptp": "none"}),                 # now (phc_if turns none further on)
+            ("eth1/none/", ("eth1", "eth1"), {"given_phc": "none"}),
+        ]:
+            got = self.choose(*a, **k)
+            self.assertEqual(got[0], want, (a, k))
+            self.assertIn("ptp: none}", got[1], (a, k))
+        for want, a, k in [
+            ("eth1//", ("eth1", "none"), {}),                                      # none was found: there may be one now
+            ("eth1//backup", ("eth1", chosen), {"ptp": "backup"}),                 # asked for
+            ("eth1//", ("eth1", chosen), {"now": "agent,audio,hub"}),              # a new hub needs one
+        ]:
+            got = self.choose(*a, **k)
+            self.assertEqual(got[0], want, (a, k))
+            self.assertNotIn("ptp:", got[1], (a, k))
+
+    def test_remove_twice(self):
+        part = self.part("  # what it keeps: designs", "  exit 0\nfi\n")
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("state", "opt", "etc"):
+                os.mkdir(os.path.join(d, x))
+                open(os.path.join(d, x, x + ".txt"), "w").close()
+            script = ('set -euo pipefail\nrun() { "$@"; }\nsudo() { [ "$1" = systemctl ] || "$@"; }\n'
+                      f'STATE={d}/state OPT={d}/opt ETC={d}/etc IMAGE=x\n{part}')
+            out = [subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=20) for _ in range(2)]
+            self.assertEqual([o.returncode for o in out], [0, 0], out[-1].stderr)
+            kept, = os.listdir(d)
+            at = os.path.join(d, kept)
+            self.assertEqual(sorted(os.listdir(at)), ["etc", "opt", "state.txt"])
+            self.assertEqual(os.stat(at).st_mode & 0o777, 0o700)
+            self.assertIn("removed owl-node", out[0].stdout)
+            self.assertNotIn("removed owl-node", out[1].stdout)
+            self.assertIn(at, out[1].stdout)
 
 
 if __name__ == "__main__":

@@ -106,11 +106,11 @@
   const LEVEL = { ok: 0, off: 1, warn: 2, bad: 3 };
 
   // what the machine's header says: answering, paired, PTP, version; level = the worst of them
-  function machineStatus(m, hubVersion, hubBuild) {
+  function machineStatus(m, hubVersion, hubBuild, hubStatus) {
     const chips = [];
     let level = "ok";
     const add = (text, lv, title) => { chips.push({ text, level: lv, title }); if (LEVEL[lv] > LEVEL[level]) level = lv; };
-    const st = m.node && m.node.status, b = m.book, s = m.sat;
+    const st = (m.node && m.node.status) || (m.isHub && hubStatus), b = m.book, s = m.sat;
     if (m.kind === "node") {
       const ok = !!((b && b.ok) || (s && s.ok));
       if (!ok) add(b && b.seen ? "not answering" : b && b.from_registry ? "no dsp role" : "not answering", "bad", (b && b.error) || (s && s.error) || undefined);
@@ -138,8 +138,8 @@
   }
 
   // hub: the hub's name. devices: the device blocks as the canvas has them (ids as drawn; on canvas or not; missing ones
-  // too). designBlocks: the design's processing blocks. book: the Nodes list (api/dsp/nodes). sats: inventory.satellites.
-  function machines({ hub, devices, designBlocks, book, sats, hubVersion, hubBuild }) {
+  // too; the hub is among them only when it has video: hubStatus). designBlocks: the design's processing blocks. book: the Nodes list (api/dsp/nodes). sats: inventory.satellites.
+  function machines({ hub, devices, designBlocks, book, sats, hubVersion, hubBuild, hubStatus }) {
     const M = new Map();
     const get = (host) => {
       if (!M.has(host)) M.set(host, { host, label: host, area: null, isHub: host === hub, kind: host === "aes67" ? "streams" : host === hub ? "hub" : "node",
@@ -170,7 +170,7 @@
     for (const b of designBlocks || []) get(b.host || hub).procs.push(b);
     if (M.has("aes67")) M.get("aes67").label = "Network streams";
     const out = [...M.values()];
-    for (const m of out) m.status = m.kind === "streams" ? { level: "ok", chips: [{ text: "announced (SAP)", level: "muted" }] } : machineStatus(m, hubVersion, hubBuild);
+    for (const m of out) m.status = m.kind === "streams" ? { level: "ok", chips: [{ text: "announced (SAP)", level: "muted" }] } : machineStatus(m, hubVersion, hubBuild, hubStatus);
     const byLabel = (a, b) => (a.label || "").localeCompare(b.label || "");
     for (const m of out) { m.inputs.sort(byLabel); m.outputs.sort(byLabel); }
     const rank = (m) => (m.isHub ? 0 : m.kind === "streams" ? 2 : 1);

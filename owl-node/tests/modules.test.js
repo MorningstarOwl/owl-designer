@@ -96,6 +96,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
       [{}, ["bad PTP: no data"]],
     ]) assert.deepStrictEqual(strip(ptp), want, JSON.stringify(ptp));
     assert.deepStrictEqual([84, 12345, 4812345, null].map((v) => OwlDevices.clockText({ typical_ns: v })), ["84 ns", "12 µs", "4.8 ms", ""]);
+    // a hub without video is not among the blocks: its status comes on its own
+    const hubless = (status, hubB, satB) => check.machineIssues({ hub: "h", hub_version: "1", hub_build: hubB, hub_status: status, blocks: [], satellites: { n: { ok: true, version: "1", build: satB } } }, null)
+      .flatMap((m) => m.items.map((i) => `${m.host} ${i.level} ${i.text}`));
+    const fine = { version: "1", build: "a", ptp: { state: "MASTER", ok: true }, clock: "ptp", registered: true };
+    assert.deepStrictEqual(hubless(fine, "a", "a"), []);
+    assert.deepStrictEqual(hubless(fine, "a", "b"), ["n warn another build"]);
+    assert.deepStrictEqual(hubless(null, "a", "a"), []);
+    assert.deepStrictEqual(hubless({ ...fine, ptp: { state: "FAULTY" } }, "a", "a"), ["h bad PTP FAULTY"]);
     const routing = fs.readFileSync(path.join(web, "routing.html"), "utf8"), at = routing.indexOf("function ptpState(");
     const ptpState = new Function(routing.slice(at, routing.indexOf("\nconst ptpBadge", at)) + "; return ptpState;")();
     for (const [v, want] of [[2276, "ok"], [500000, "warn"]]) assert.strictEqual(ptpState({ ptp: { port_state: "SLAVE", offset_ns: 9e7, typical_ns: v } }, {}).cls, want);

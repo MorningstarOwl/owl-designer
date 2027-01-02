@@ -17,6 +17,7 @@ import re, secrets, threading, time
 from . import auth, pw
 from .satellite import SatClient, http
 from .. import ptp
+from .. import VERSION, build_id
 from ..config import slug
 
 DSP_PORT = 8362
@@ -449,6 +450,9 @@ class Inventory:
     def public(self):
         """What the canvas gets."""
         return {"time": self.time, "error": self.error, "hub": self.cfg.name,
+                # the hub itself, which is not among the blocks when it has no video: what it runs, and how its clock is
+                "hub_version": VERSION, "hub_build": build_id(),
+                "hub_status": summarize_status(((self.nmos or {}).get("status") or {}).get(self.cfg.node_id)),
                 "satellites": {h: c.public() for h, c in self.sats.items()},
                 "blocks": [{k: v for k, v in b.items() if k != "status"} | {"status": summarize_status(b.get("status"))}
                            for b in self.blocks]}

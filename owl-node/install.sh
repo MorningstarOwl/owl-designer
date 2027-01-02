@@ -201,27 +201,35 @@ if [ "$REMOVE" = 1 ]; then
   for f in "$BOOT_UNIT" "$PTPSTAT_UNIT" "$TMPF" "$UDEV" "$PTP_UDP_UNIT" "$PTP_UDP_CFG" /usr/local/lib/owl-node/owl-node-ptpstat.py \
            "$NETWATCH_UNIT" "$NETWATCH_PY" "$JOURNALD_CONF" /etc/NetworkManager/conf.d/owl-wifi-powersave.conf ${PTP_FILES[@]+"${PTP_FILES[@]}"}; do [ -e "$f" ] && run sudo rm -f "$f"; done
   [ -d "$RUNDIR" ] && run sudo rm -rf "$RUNDIR"
-  KEPT="$STATE.removed-$(date +%Y%m%d%H%M%S)"      # designs, pairing and patches; etc/ and opt/ are /etc/owl-node and /opt/owl-node
-  if [ -d "$STATE" ]; then run sudo mv "$STATE" "$KEPT"; else run sudo install -d "$KEPT"; fi
-  run sudo chmod 0700 "$KEPT"                      # passwords are in there
-  [ -d "$OPT" ] && run sudo mv "$OPT" "$KEPT/opt"
-  [ -d "$ETC" ] && run sudo mv "$ETC" "$KEPT/etc"
-  run sudo systemctl daemon-reload
-  echo "removed owl-node. Its settings, passwords among them, are kept in $KEPT: sudo rm -r $KEPT forgets them."
-  echo "Its image stays too: docker image rm $IMAGE"
+  # what it keeps: designs, pairing and patches, and in etc/ and opt/ what was in /etc/owl-node and /opt/owl-node
+  if [ -d "$STATE" ] || [ -d "$OPT" ] || [ -d "$ETC" ]; then
+    KEPT="$STATE.removed-$(date +%Y%m%d%H%M%S)"
+    if [ -d "$STATE" ]; then run sudo mv "$STATE" "$KEPT"; else run sudo install -d "$KEPT"; fi
+    run sudo chmod 0700 "$KEPT"                      # passwords are in there
+    [ -d "$OPT" ] && run sudo mv "$OPT" "$KEPT/opt"
+    [ -d "$ETC" ] && run sudo mv "$ETC" "$KEPT/etc"
+    run sudo systemctl daemon-reload
+    echo "removed owl-node. Its settings, passwords among them, are kept in $KEPT: sudo rm -r $KEPT forgets them."
+    echo "Its image stays too: docker image rm $IMAGE"
+  else
+    run sudo systemctl daemon-reload
+    echo "owl-node is not installed here: nothing to remove."
+    for k in "$STATE".removed-*; do [ ! -d "$k" ] || echo "The settings of an earlier one are kept in $k: sudo rm -r $k forgets them."; done
+  fi
   exit 0
 fi
 
 # ---------------------------------------------------------------- validate
 yget() { # a top-level value of the installed node.yaml, as yq() below wrote it ("..." with \" and \\) or typed by hand
-  local v quoted='^"(([^"\]|\\.)*)"'
+  local v quoted='^"(([^"\]|\\.)*)"' single="^'(([^']|'')*)'" q="'"
   [ -r "$ETC/node.yaml" ] || return 0
   v=$(sed -n "s/^$1: *//p" "$ETC/node.yaml" | head -1)
   if [[ "$v" =~ $quoted ]]; then v="${BASH_REMATCH[1]}"; v="${v//\\\"/\"}"; v="${v//\\\\/\\}"
+  elif [[ "$v" =~ $single ]]; then v="${BASH_REMATCH[1]}"; v="${v//$q$q/$q}"
   else v=$(printf '%s' "$v" | sed 's/\(^\| \)#.*//; s/ *$//'); fi
   printf '%s' "$v"
 }
-yflow() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *{\(.*[ ,]\)\{0,1\}$2: *\([^ ,}]*\).*/\2/p" "$ETC/node.yaml" | head -1; }     # yflow interfaces media
+yflow() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *{\(.*[ ,]\)\{0,1\}$2: *\([^ ,}]*\).*/\2/p" "$ETC/node.yaml" | head -1 | tr -d "\"'"; }     # yflow interfaces media
 # a re-run keeps the installed name/label/area: designs refer to devices by name (pw:<name>:...), so a hostname that
 # differs from the installed name must never rename the node behind the household's back
 if [ -z "$NAME" ] && [ -n "$(yget name)" ]; then NAME=$(yget name); say "keeping the installed name $NAME (--name to change it)"; fi
@@ -247,17 +255,21 @@ phc_of() { # /dev/ptpN of an interface, or nothing
   [ -n "$n" ] && [ -e "/dev/$n" ] && echo "/dev/$n"
 }
 # the cable and the sound clock the last install settled on stay too, as long as they are there; a machine that turns into the
-# hub, or no longer is one, looks again
+# hub, or no longer is one, looks again. No sound clock stays only when someone chose that (ptp: none in node.yaml): without
+# that mark none was found, and there may be one now
 NOW_HUB=0; [[ ",$ROLES," == *",hub,"* ]] && NOW_HUB=1
+NO_CLOCK=0; if [ "$PTP" = none ] || [ "$PHC_IF" = none ]; then NO_CLOCK=1; fi
 was_media=$(yflow interfaces media) was_phc=$(yflow clock phc_if)
-if [ -z "$MEDIA_IF" ] && [ -n "$was_media" ] && wired_ok "$was_media"; then
+# not wired_ok: a bridge or the like that someone named with --media-if stays as well
+if [ -z "$MEDIA_IF" ] && [ -n "$was_media" ] && [ ! -d "/sys/class/net/$was_media/wireless" ] &&
+   ip -4 -o addr show dev "$was_media" 2>/dev/null | grep -q inet; then
   MEDIA_IF="$was_media"; say "keeping the media interface $MEDIA_IF (--media-if to choose another)"
 fi
-if [ -n "$was_phc" ] && [ "$MEDIA_IF" = "$was_media" ] && [ -z "$PHC_IF" ] && [ "$NOW_HUB" = "$WAS_HUB" ]; then
-  if [ "$was_phc" != none ]; then if [ -n "$(phc_of "$was_phc")" ]; then PHC_IF="$was_phc"; fi
-  elif [ -z "$PTP" ] && [ -n "$(phc_of "$MEDIA_IF")" ]; then
-    PTP=none; say "no sound clock on this machine, as the last install (--ptp backup to have one)"
-  fi
+if [ -z "$PHC_IF" ] && [ "$NOW_HUB" = "$WAS_HUB" ]; then
+  if [ -z "$PTP" ] && [ "$(yflow clock ptp)" = none ]; then
+    PHC_IF=none PTP=none NO_CLOCK=1
+    say "no sound clock on this machine, as chosen earlier (--ptp $([ $NOW_HUB = 1 ] && echo grandmaster || echo backup) to have one)"
+  elif [ -n "$was_phc" ] && [ "$was_phc" != none ] && [ "$MEDIA_IF" = "$was_media" ] && [ -n "$(phc_of "$was_phc")" ]; then PHC_IF="$was_phc"; fi
 fi
 if [ -z "$MEDIA_IF" ]; then
   # the interface towards the hub (a machine that joins one: kit/join.sh), else the default route's; neither: any wired one
@@ -447,7 +459,7 @@ vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (
   [ -z "$HA_LABEL" ] || echo "ha_label: \"$(yq "$HA_LABEL")\""
   echo "roles: [$(echo "$ROLES" | sed 's/,/, /g')]"
   echo "interfaces: {media: $MEDIA_IF}"
-  echo "clock: {phc_if: $PHC_IF}"
+  echo "clock: {phc_if: $PHC_IF$([ "$NO_CLOCK" = 0 ] || echo ", ptp: none")}"
   echo "http_port: 8360"
   if [ -n "$REGISTRY" ]; then echo "registry: $REGISTRY"
   else echo "registry: []   # none: the hub pairs this node (designer -> + Add a machine... $IP), see /var/lib/owl-node/hub.json"; fi

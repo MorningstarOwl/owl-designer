@@ -81,7 +81,7 @@ from .clients import Clients
 from .phone import Phone, PhoneError
 from .rooms import rooms_of
 from .ha import Areas, HaError, Home
-from .nodes import NodeBook, NodeError
+from .nodes import KEYS, NodeBook, NodeError
 from . import probe as P
 from . import sap as SAP
 from . import backup as BK
@@ -819,17 +819,20 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         """A hub backup -> this hub: files, nodes re-paired with this hub's registry, design re-applied. keep_names: the
         old hub stays on as a node, so the design keeps its name (its blocks wait for it until it is paired)."""
         hub = self.dep.cfg.name
-        summary = BK.restore(bundle, hub, keep_names=keep_names)
-        book = NodeBook()
-        Handler.book = self.inv.book = book
         me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", hub}
         paired = {}
-        for e in book.entries():
-            try:
-                r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me)
-                paired[e["host"]] = "paired" if r.get("paired") else f"added, not paired: {r.get('pair_error')}"
-            except NodeError as err:
-                paired[e["host"]] = f"not reachable now: {err}"
+        with KEYS:                                      # no key is on its way while the book changes
+            if self.inv.book is not None:
+                self.inv.book.retired = True
+            summary = BK.restore(bundle, hub, keep_names=keep_names)
+            book = NodeBook()
+            Handler.book = self.inv.book = book
+            for e in book.entries():
+                try:
+                    r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me)
+                    paired[e["host"]] = "paired" if r.get("paired") else f"added, not paired: {r.get('pair_error')}"
+                except NodeError as err:
+                    paired[e["host"]] = f"not reachable now: {err}"
         summary["nodes"] = paired
         design = read_json(DESIGN, None)
         if design:
@@ -1005,7 +1008,7 @@ def main():
         sys.exit("dsp needs registry: in node.yaml (the hub's own) or OWL_REGISTRY")
     port = int(os.environ.get("OWL_DSP_PORT") or (cfg.raw.get("dsp") or {}).get("port", 8362))
     auth.tighten()
-    log(f"house key {auth.key_id(auth.house_key())} (each node gets a key made from it)")
+    log(f"keys: {auth.key_id(auth.node_secret())} (each node gets a key made from it), house key {auth.key_id(auth.house_key())} (nodes from before 0.15)")
     types = B.load()
     ctl = Controller(reg)
     inv = Inventory(cfg, ctl)
