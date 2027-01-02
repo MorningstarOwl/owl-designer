@@ -8,12 +8,16 @@ from owlnode.dsp import voice as V  # noqa: E402
 
 
 class FakeVoice:
+    _hush_lost = V.Voice._hush_lost
     ptt = V.Voice.ptt
     _tap_ok = V.Voice._tap_ok
     _tap = V.Voice._tap
     _start_command = V.Voice._start_command
     _silence_alarm = V.Voice._silence_alarm
     _alarm = None                      # no timer ringing
+
+    def _say_lost(self, code):
+        pass
 
     def __init__(self, phase="wake", state="wake", connected=True):
         self.lock = threading.RLock()

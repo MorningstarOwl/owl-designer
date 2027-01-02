@@ -1124,7 +1124,8 @@ def main():
         if v.get("state") in ("processing", "responding"):
             return
         director.tapped(now)
-        if not (connected and v.get("ha") == "connected" and feed.send_ptt()):
+        # sent also while Home Assistant is away: the engine then says aloud that she can't answer
+        if not (connected and feed.send_ptt() and v.get("ha") == "connected"):
             director.oops(now)
         log(f"tap: asked to silence the timer ({feed.ptt_key})" if TimerCards.ringing(v.get("timers"))
             else f"tap: asked for a run ({feed.ptt_key})")
