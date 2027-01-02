@@ -507,6 +507,7 @@ public final class TextNorm {
         if (s == null) return "";
         s = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC);           // an n and a loose ~ are one letter
         s = MD_LINK.matcher(s).replaceAll("$1");
+        s = s.replaceAll("\\bTrueNAS\\b", "True NAS").replaceAll("\\bNAS\\b", "nass");       // every voice spelled it out, or made it NASA
         s = URL.matcher(s).replaceAll(" a link ");
         s = s.replaceAll("```[\\s\\S]*?```", " ");
         s = replace(s, EMAIL, m -> site(m.group()));
@@ -685,12 +686,12 @@ public final class TextNorm {
      * `missed`. Returns the text to synthesize.
      */
     public static String guard(String s, Set<String> words, Consumer<String> missed) {
-        Matcher m = TOKEN.matcher(s);
+        Matcher m = TOKEN.matcher(Sounds.pick(s, words));
         StringBuilder b = new StringBuilder();
         while (m.find()) {
             String w = m.group();
             String fix = fixWord(w, words);
-            if (!fix.equals(w)) missed.accept(w.toLowerCase(Locale.US));
+            if (!fix.equals(w) && !Sounds.words().contains(fix)) missed.accept(w.toLowerCase(Locale.US));
             m.appendReplacement(b, Matcher.quoteReplacement(fix));
         }
         m.appendTail(b);
@@ -700,43 +701,24 @@ public final class TextNorm {
     /** Another way to say a word nothing else fits, before it is spelled out; null: none (the bedroom phone). */
     public static volatile java.util.function.BiFunction<String, Set<String>, String> unknown;
 
-    /** Words the dictionary lacks with or without their accents, in syllables it has; "résumé" and "rosé" need their accents, or they are other words. */
-    private static final java.util.Map<String, String> ACCENTED = new java.util.HashMap<>();
-    static {
-        for (String x : ("jalapeño=hah la pain yo,résumé=rez uh may,piñata=pin yah ta,fiancé=fee on say,fiancée=fee on say,beyoncé=bee on say,entrée=on tray,touché=too shay,sauté=saw tay,"
-                + "cliché=clee shay,protégé=pro ta jay,soirée=swa ray,niño=knee no,niña=knee nah,mañana=mon yah na,señorita=sen yo re ta,español=es pan yo,rosé=row say,über=ooh ber,são=sah oh,paulo=pow low").split(",")) {
-            String[] w = x.split("=");
-            ACCENTED.put(w[0], w[1]);
-            ACCENTED.putIfAbsent(bare(w[0]), w[1]);
-        }
-    }
-
     /** "café" → cafe: the letters without their marks, ß as ss and so on. */
     static String bare(String w) {
         return java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replace("ß", "ss").replace("æ", "ae").replace("Æ", "Ae")
                 .replace("œ", "oe").replace("Œ", "Oe").replace("ø", "o").replace("Ø", "O").replace("ł", "l").replace("Ł", "L").replace("đ", "d").replace("ð", "th").replace("þ", "th");
     }
 
-    /** A word the dictionary lacks: its own syllables, or it without its accents; null when neither helps. */
-    private static String accented(String t, Set<String> words) {
-        String plain = bare(t), l = t.toLowerCase(Locale.US).replaceFirst("'s$", ""), said = ACCENTED.get(l);
-        if (said == null && l.endsWith("s")) said = ACCENTED.get(l.substring(0, l.length() - 1));
-        if (said != null && words.containsAll(List.of(said.split(" ")))) return said;
-        return plain.equals(t) ? null : fixWord(plain, words);
-    }
-
     static String fixWord(String w, Set<String> words) {
         String t = w.replaceAll("^['\\-]+|['\\-]+$", "");
         if (t.isEmpty()) return "";
-        String lower = t.toLowerCase(Locale.US);
+        String lower = t.toLowerCase(Locale.US), own = Sounds.of(t, words);
+        if (own != null) return own;
         if (words.contains(lower)) return t;
         if (t.indexOf('-') > 0) {                              // sherpa splits hyphenated misses itself
             List<String> parts = new ArrayList<>();
             for (String p : t.split("-+")) if (!p.isEmpty()) parts.add(fixWord(p, words));
             return String.join(" ", parts);
         }
-        String marked = accented(t, words);
-        if (marked != null) return marked;
+        if (!bare(t).equals(t)) return fixWord(bare(t), words);          // café: cafe is in the dictionary
         // a known stem: possessive, plural, -ed, -ing, -ly, -er, -est (misaki's rules make most of these, so a
         // miss here is a rare word: say the stem rather than nothing)
         String[][] suffixes = {{"'s", ""}, {"s'", ""}, {"'d", ""}, {"'ll", ""}, {"'re", ""}, {"'ve", ""}, {"ies", "y"},

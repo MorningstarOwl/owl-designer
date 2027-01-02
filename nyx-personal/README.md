@@ -249,6 +249,14 @@ Her own voice spelled "café" out without its é, because the dictionary has onl
 (jalapeño, résumé, fiancé, piñata, Beyoncé, über...) have syllables of their own. The other voices get the word as it is written. An accent typed as a loose mark is joined to its letter first.
 On both phones and in the living room since 2027-01-01; heard through Whisper only.
 
+### 0.34.0: the right "read", "lead" and "live" in her own voice
+
+In a listening check by ear (2027-01-01) the Witty voice had 19 of 20 sentences right and her own voice 5. Her own voice knows one sound for each spelling. `Sounds.java` now gives it a small third
+dictionary with exact sounds (names, accented words, DMV, ID, US, IT) and picks the right "read", "lead", "live", "lives", "wind", "tear", "record" and "close" from the words around it. The
+dictionary is written from the app itself when the voice loads. "NAS" is written "nass" for every voice. Not solved: questions and feeling. That voice lets its pitch fall at the end of a question
+whatever the punctuation or the mix of voices. Tests: `nyx-phone/tests/sounds.tsv`.
+On both phones and in the living room since 2027-01-01; a second check by ear the same day found all of them right.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).

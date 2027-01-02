@@ -15,4 +15,4 @@ phone"). The rest needs reading. Lines that act on the house or set alarms reall
 # How she reads things
 
 `tests/spoken.sh` (no phone needed): `spoken.tsv` is what is written and how it has to sound, `cuts.tsv` is where a reply is cut while it is being
-written. Add a line for every misreading you hear. Accented words, with a small dictionary of their own, are in `SpokenMain.java`.
+written. Add a line for every misreading you hear. What only her own voice is given (`Sounds.java`) is in `sounds.tsv`.
