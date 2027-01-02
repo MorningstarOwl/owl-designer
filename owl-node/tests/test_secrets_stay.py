@@ -1,6 +1,6 @@
 """What a stranger on the network, or a machine that only says it is one of ours, must not get out of a hub: its keys and
 tokens, a camera's password, what only its own loopback can reach. And what must not get into a node: pipeline text."""
-import json, os, socket, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import json, os, socket, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest import mock
