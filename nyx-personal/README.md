@@ -215,6 +215,22 @@ driving mode; dark with large text; the owl's menu both ways. Real Qwen4 stayed 
 On both real phones since the same day: the kiosk changed both by voice and kept them over a restart; the carried phone only silently (its small model in
 the three new styles, each voice reached). Not tried: the pages on a real screen, "Hey Nyx" with the new voices, a ringing alarm, a real drive.
 
+### 0.31.0: numbers the way people say them
+
+Her own text rules misread much that isn't a plain amount: 435-555-0106 was "four hundred thirty five to five hundred...", $1.5 million "one million dollars fifty
+cents", 988 "nine hundred eighty eight". And every "Dr." or "St." ended a sentence, so with a limit of two she stopped in the middle of an answer.
+
+- **`TextNorm`:** phone numbers, short numbers after "call" or "text", codes, ZIPs and order numbers digit by digit; dates with slashes or dashes as dates;
+  amounts with "million", per month, and ranges; 24/7, ratings, versions, IP, email and web addresses. 10-15 minutes, 2-3 pm and 500-1000 people stay ranges;
+  555-1234 is a phone number only after words like "call" or "number is". 3/4 is a date after "on", "due" or a weekday, else an amount.
+- **`SpeechStream`:** no cut after Dr., St., 2 p.m., U.S. or No. 5 (`TextNorm.ends`), and none inside a number, an amount or a date. When a dot could be either, she
+  waits for the next word.
+- **Shared** with the bedroom app and with the living room's voice (owlhouse `nas/nyx-voice`, which needs its `deploy.sh` run again).
+
+Tests: `../nyx-phone/tests/spoken.sh` (`spoken.tsv`: what is written and how it must sound; `cuts.tsv`: where she takes a breath). A new rule adds its lines there, with
+lookalikes that must not change. Old and new were also compared over 17,000 lines of these documents and the app's own sentences.
+On both real phones and in the living room since 2027-01-01, checked without a sound on the phones. Not tried: a listen on each, and `stay-exam.sh`.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).
