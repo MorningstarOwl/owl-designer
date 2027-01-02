@@ -122,7 +122,7 @@
       const p = st.ptp || {};
       if (st.registered === false) add("not registered", "warn", "Its NMOS node is not in the registry");
       if (p.state === "MASTER") add("PTP GM", "ok", "This machine is the PTP grandmaster");
-      else if (p.state === "SLAVE") add(`PTP ${p.offset_ns} ns`, p.ok === false ? "warn" : "ok", p.ok === false ? "The sound clock is off: rooms can play out of step" : "PTP locked; offset from the grandmaster");
+      else if (p.state === "SLAVE") add(`PTP ${clockText(p)}`.trim(), clockOk(p) ? "ok" : "warn", clockOk(p) ? "Its sound clock follows the hub's; this is how far off it is" : "Its sound clock is off: rooms can play out of step");
       else if (p.state) add(`PTP ${p.state}`, "warn", "No PTP lock: streams to and from this machine drift");
       else if (st.clock === "internal") add("no PTP", "warn", "Runs on its own clock: streams to and from this machine drift");
     }
@@ -174,6 +174,12 @@
     return out.sort((a, b) => rank(a) - rank(b) || byLabel(a, b));
   }
 
-  const api = { refs, refersTo, canvasIds, lookalike, baseName, parseRef, anatomy, isTransport, sideOf, machines, machineStatus };
+  // a machine's sound clock, judged as the hub does (owlnode/ptp.py): by the median of 10 s (typical_ns), not by one
+  // reading, which a late message can spoil. `ok` is the hub's own verdict; a hub older than the page does not send it.
+  const clockOff = (p) => { const v = p.typical_ns != null ? p.typical_ns : p.offset_ns; return v == null ? null : Math.abs(v); };
+  const clockOk = (p) => (p.ok != null ? p.ok : clockOff(p) != null && clockOff(p) <= 100000);
+  const clockText = (p) => { const v = clockOff(p); return v == null ? "" : v < 1000 ? `${v} ns` : v < 1e6 ? `${Math.round(v / 1000)} µs` : `${(v / 1e6).toFixed(1)} ms`; };
+
+  const api = { clockOff, clockOk, clockText, refs, refersTo, canvasIds, lookalike, baseName, parseRef, anatomy, isTransport, sideOf, machines, machineStatus };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.OwlDevices = api;
 })(typeof window !== "undefined" ? window : globalThis);

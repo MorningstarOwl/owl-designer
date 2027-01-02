@@ -41,8 +41,10 @@ def _ptp_issue(name, st):
     if state != "SLAVE":
         return f"PTP on {name}: {state or 'unknown'} (not following a grandmaster)"
     off = ptp.off_ns(p)
-    if off is None or off > ptp.TOLERANCE_NS:
-        return f"PTP on {name}: {off} ns off the grandmaster"
+    if off is None:
+        return f"{name}'s sound clock: no reading"
+    if off > ptp.TOLERANCE_NS:
+        return f"{name}'s sound clock is {off / 1e6:.1f} ms off: rooms can play out of step"
     return None
 
 

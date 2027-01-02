@@ -81,7 +81,7 @@ You do not need to know these to use the designer, but they explain its messages
   gear speaks it in "AES67 mode". Each machine has **senders** (streams it puts on the network) and **receivers**
   (streams it plays). The hub's default sender has 8 channels, so it can carry four different stereo sources at once;
   a node's is stereo.
-- **PTP** (Precision Time Protocol) gives every machine the same clock, to well under a microsecond, so a receiver
+- **PTP** (Precision Time Protocol) gives every machine the same clock, to a small fraction of a millisecond, so a receiver
   plays exactly as fast as the sender sends. It needs a wired network and, for real precision, a network card with a
   **PTP hardware clock**. The hub is the clock (the *grandmaster*); a node with a hardware clock stands by to take
   over when the hub is off.
