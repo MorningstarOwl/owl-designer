@@ -307,20 +307,20 @@ The Deploy dialog warns when a Nyx has no room, when two are in the same room, a
 
 ### Nyx phone
 
-A phone as a room's microphone and speaker, for one conversation at a time. While none is connected, *mic* is silent and what is wired into *speaker* is
-dropped. Wire *mic* into the room's AEC, and the reply of the room's Nyx into *speaker*. (`nyx-phone` · runs on the hub)
+A phone that runs the [Nyx app](../../nyx-personal/README.md) in kiosk mode, as part of the design. The app listens and speaks on the phone itself,
+so it needs no wires here. With the phone's address set, the inspector shows whether the phone answers, and with its announce token **Say it** makes it
+speak a sentence. (`nyx-phone` · runs on the hub)
 
-**Experimental:** no app in this repository opens this sound link yet. The kiosk app in `nyx-phone/` has the code for it
-([how it works](../../nyx-phone/docs/audio-link.md)) but does not start it. Announcements do work with that app: with the phone's address and its announce
-token set, **Say it** in the inspector makes the phone speak a sentence, and the inspector shows whether the phone answers.
+The two ports are for carrying a conversation's sound through the hub instead: *mic* into the room's AEC, and the reply of the room's Nyx into *speaker*.
+The app does not use them today, so *mic* stays silent. [How that link works](../../nyx-phone/docs/audio-link.md).
 
 - Inputs: **speaker (what she says on the phone)** (stereo)
 - Outputs: **mic (the phone's microphone)** (stereo)
 
 | Parameter | Range | Default | |
 |---|---|---|---|
-| Port | 1024 to 65535 | `10710` | The TCP port the phone connects to. Give each phone its own. |
-| Key file | path | `/etc/owl-node/phone.key` | On the hub: one line of 32 hex characters (`openssl rand -hex 16`), readable only by the user the engine runs as. The phone needs the same key. It crosses the network unencrypted. |
+| Port | 1024 to 65535 | `10710` | For the sound link: the TCP port the phone connects to. Give each phone its own. |
+| Key file | path | `/etc/owl-node/phone.key` | For the sound link, on the hub: one line of 32 hex characters (`openssl rand -hex 16`), readable only by the user the engine runs as. The phone needs the same key. It crosses the network unencrypted. |
 | Latency (ms) | 20 to 500 | `80` | Reserved; it changes nothing yet. |
 | Phone address | host:port | empty | The phone's own API, port 8370 by default. Empty = no announcements. |
 | Announce token file | path | `/etc/owl-node/phone-announce.token` | On the hub: the phone's announce token, readable only by the same user. It can make the phone speak and nothing else. |
