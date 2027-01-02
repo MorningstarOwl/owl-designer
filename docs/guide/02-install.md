@@ -10,11 +10,12 @@ add-on**. Each machine takes a few minutes.
 On **every machine**:
 
 - **Linux with PipeWire.** A desktop install has it; owl-node is in use on Ubuntu 26.04, Raspberry Pi OS 64-bit,
-  Debian 12 and Debian 13. `pactl info | grep "Server Name"` should mention PipeWire.
+  Debian 12 and Debian 13. `ls /run/user/$(id -u)/pipewire-0` finds its socket when it runs.
 - **Docker Engine with the compose plugin.** `docker compose version` should print a version. Install it from
   [docs.docker.com/engine/install](https://docs.docker.com/engine/install/) and add yourself to the `docker` group
-  (then log in again).
-- **git**, to get the code.
+  (then log in again): `sudo usermod -aG docker $USER`. The designer's line offers to do this on the other machines
+  (not on Debian 12, whose own Docker packages are too old: install it there first).
+- **git** on the hub and **curl** on the others: `sudo apt-get install -y git curl`.
 - **Your desktop user.** Run the installer as the user whose PipeWire plays the sound, not as root; it asks for
   `sudo` when it needs it. owl-node waits for that user's PipeWire, so that user's session has to start at boot (a
   desktop that logs in by itself, or user lingering on a machine without a desktop).
@@ -39,7 +40,7 @@ an **Assist pipeline**, the **Wyoming** integration and a wake word engine (open
 ## 1. The hub
 
 ```bash
-git clone https://github.com/MorningstarOwl/owl-designer.git
+git clone -q -b v0.15.0 https://github.com/MorningstarOwl/owl-designer.git
 cd owl-designer
 owl-node/install.sh --hub --dry-run      # optional: see every file it would write, change nothing
 owl-node/install.sh --hub
@@ -50,9 +51,9 @@ What it does, in order:
 1. Finds the wired interface of the default route, the network card with a PTP hardware clock, and whether a PTP
    service already runs. It makes the hub the network's clock (grandmaster).
 2. Creates one 8-channel AES67 sender named after the machine and one receiver (`<name> RX 1`).
-3. Gets the engine image for its version: it pulls it from `ghcr.io/morningstarowl/owl-node` (amd64 and arm64), or
-   builds it from the checkout when there is none, for example for an unreleased version (a few minutes on a PC,
-   20-40 on a Pi).
+3. Downloads the engine image for its version (about 400 MB) from `ghcr.io/morningstarowl/owl-node` (amd64 and arm64), or
+   builds it from the checkout when none is published (a few minutes on a PC, 20-40 on a Pi). A release such as `v0.15.0`
+   always has one; `main`, where the next version is made, may not.
 4. Asks whether to **start at boot** (`--enable` / `--no-enable` answer it in advance). Without it nothing comes back
    after a reboot.
 5. Starts everything and prints the designer's address: `http://<hub>:8361/`.
@@ -78,7 +79,8 @@ There is no address or code to type.
   owl-node image) and Docker come from the internet.
 - Two machines with the same name (fresh Raspberry Pis are all `raspberrypi`) get different ones: the second becomes
   `raspberrypi-2`. Options of [`install.sh`](#installsh-options) go at the end: `… | bash -s -- --name kitchen --label "Kitchen"`.
-- On a machine where owl-node runs already it changes nothing and only joins it to this hub.
+- On a machine where owl-node runs already it joins it to this hub, and **updates** it when it has another version than the
+  hub. Its name, senders and receivers stay.
 - Anyone who can open the designer can make such a line, as they can change anything else there.
 
 What gets installed: the same detection as on the hub, with a stereo sender, a receiver, and the **dsp role** (it can run
@@ -108,7 +110,8 @@ You can also answer later: the machine has a **Set up …** button in the Device
 ### By its address
 
 The way without the line, for a machine you install from a checkout (`git clone`, then `owl-node/install.sh`): its last
-lines print the node's **pairing code**; `owl-node/install.sh --pairing-code` shows it again later. In the designer,
+lines print the node's **pairing code**; `owl-node/install.sh --pairing-code` shows it again later
+(`~/.local/share/owl-node/kit/install.sh` on a machine that joined with the line). In the designer,
 **Devices → ＋ Add a machine… → By its address…**, type the node's address (`192.0.2.21`, or
 `192.0.2.21:8362`) and its pairing code, press **Add**.
 
@@ -186,12 +189,12 @@ and start-at-boot choice.
 | `--yes`, `-y` | Answer every question with its default. |
 | `--enable` / `--no-enable` | Start at boot, or not. Without it nothing comes back after a reboot. |
 | `--no-start` | Write the files only. |
-| `--remove` | Undo everything the installer did. |
-| `--pairing-code` | Show this node's pairing code and exit. |
+| `--remove` | Undo everything the installer did, the sound clock's service included. Your designs and settings move to `/var/lib/owl-node.removed-…`, passwords among them; delete that folder to forget them. |
+| `--pairing-code` | Show this machine's pairing code and exit. |
 | `--name NAME`, `--label LABEL`, `--area AREA` | The machine's id, its name in the designer, its Home Assistant area. |
 | `--roles LIST` | `agent`, `audio`, `hub`, `dsp`, `video-enc`, `video-dec`, comma-separated. |
 | `--media-if IF`, `--phc-if IF` | The network interface for media (a bridge such as `br0` is fine) and the one with the PTP hardware clock. |
-| `--ptp keep\|grandmaster\|backup\|follower\|none` | `keep` uses an existing PTP service; the hub defaults to `grandmaster`, a node to `backup` (takes over when the hub is gone); `follower` never leads. |
+| `--ptp keep\|grandmaster\|backup\|follower\|none` | `keep` uses an existing PTP service; the hub defaults to `grandmaster`, a node to `backup` (takes over when the hub is gone); `follower` never leads; `none`: no sound clock here, and later updates leave it so (chosen before 0.15, say it once more with the update). |
 | `--ptp-udp` / `--no-ptp-udp` | Hub: also serve PTP over UDP, for Dante and other AES67 gear (see [Recipes](11-recipes.md#dante-and-other-aes67-gear)). Needs the hardware clock on the media interface itself. |
 | `--wifi` | Accept a Wi-Fi media interface (no PTP: the system clock). Needed again on every re-run while on Wi-Fi. |
 | `--tx 'LABEL[@GROUP][\|channels=N]'` | A sender (repeatable). Channels 1-8; 8 by default on a hub, 2 on a node. |
@@ -204,15 +207,16 @@ and start-at-boot choice.
 | `--old-hub-stays` | With `--restore-from`: the old hub stays on as a node, so its devices and the blocks on it keep their names. See [Moving the hub to another machine](13-operations.md#moving-the-hub-to-another-machine). |
 | `--ha-name NAME`, `--ha-label LABEL` | Hub: the name and label Home Assistant knows it by (MQTT entities, the voice satellites), when it is not the machine's own. See [Moving the hub to another machine](13-operations.md#moving-the-hub-to-another-machine). |
 | `--registry none` | A node: drop the registry of an install from before pairing existed. |
-| `--image TAG`, `--build`, `--no-build` | Use a given image, always build it here, or never build it. |
+| `--image TAG`, `--build`, `--no-build` | Use a given image, always build it here, or use only what is loaded already (no build and no download). |
 
 ## Updating and removing
 
-**Update** the hub first, then the nodes: `git pull`, then the same `install.sh` command again (a node of 0.14 or
-later cannot be paired by an older hub). `--dry-run` shows the difference first. The Home Assistant add-on is offered
+**Update** the hub first: `git fetch --tags && git checkout v0.15.0`, then the same `install.sh` command again; `--dry-run`
+shows the difference first. Then the other machines: paste a new line there ([Updating](13-operations.md#updating)). The Home Assistant add-on is offered
 as an update by Home Assistant itself.
 
-**Remove** owl-node from a machine with `owl-node/install.sh --remove`. Remove a node from the hub with its **⋯** menu
+**Remove** owl-node from a machine with `owl-node/install.sh --remove` (one that joined with the line has the installer in
+`~/.local/share/owl-node/kit/install.sh`). Remove a node from the hub with its **⋯** menu
 in the Devices tree, **Remove from this hub**.
 
 Next: [A tour of the designer →](03-designer-tour.md)

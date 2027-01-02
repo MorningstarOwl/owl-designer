@@ -50,6 +50,25 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), "controller:", *a, flush=True)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None
+
+
+def node_status(href):
+    """A registered node's status page -> (code, body). Anything can register in the NMOS registry, and the hub reaches
+    addresses others cannot (MediaMTX's API on its loopback): only that one page is read, and no redirect is followed."""
+    u = urlsplit(str(href))
+    if u.scheme != "http" or u.path != "/x-owl/v1/status" or u.query or u.fragment or u.username is not None:
+        return 400, {"error": "not an owl-node status address"}
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(f"http://{u.netloc}/x-owl/v1/status", timeout=1.5) as r:
+            body = json.loads(r.read(4 * 2**20))
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    return 200, body if isinstance(body, dict) else {}
+
+
 def http(method, url, body=None, timeout=3, raw=False):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
@@ -88,7 +107,7 @@ class Controller:
             for s in node.get("services", []):
                 if s.get("type") == "urn:x-owl:service:status/v1":
                     try:
-                        code, body = http("GET", s["href"], timeout=1.5)
+                        code, body = node_status(s["href"])
                         return node["id"], body if code == 200 else {"error": f"HTTP {code}"}
                     except Exception as e:
                         return node["id"], {"error": str(e)}
@@ -128,6 +147,8 @@ class Controller:
             or next((c["href"] for c in dev.get("controls", []) if c.get("type", "").startswith("urn:x-nmos:control:sr-ctrl/")), None)
         if not ctl:
             raise LookupError(f"device {dev['id']} has no IS-05 control endpoint")
+        if not ctl.startswith(("http://", "https://")) or "?" in ctl or "#" in ctl:
+            raise LookupError(f"device {dev['id']} has no usable IS-05 control endpoint")
         return ctl.rstrip("/")
 
     def _ucast(self, tx):
@@ -194,6 +215,8 @@ class Controller:
             code, sdp = http("GET", tx["manifest_href"], raw=True)       # (a unicast one now names this receiver)
             if code != 200:
                 raise LookupError(f"sender {sender_id} transport file: HTTP {code}")
+            if not sdp.lstrip().startswith("v=0"):      # goes to the receiver as it is: an SDP or nothing
+                raise LookupError(f"sender {sender_id}: its transport file is not an SDP")
             # one transport_params entry per leg: ST 2022-7 receivers (nmos-cpp's) have two; our SDPs carry one
             code, cons = http("GET", f"{ctl.rstrip('/')}/single/receivers/{receiver_id}/constraints")
             legs = len(cons) if code == 200 and isinstance(cons, list) and cons else 1
@@ -255,7 +278,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
 
     def _static(self, rel, cache=False):
         path = os.path.normpath(os.path.join(HERE, "web", rel))
-        if not path.startswith(os.path.join(HERE, "web")) or not os.path.isfile(path):
+        if not path.startswith(os.path.join(HERE, "web") + os.sep) or not os.path.isfile(path):
             return self._send(404, {"error": "not found"})
         with open(path, "rb") as f:
             data = f.read()

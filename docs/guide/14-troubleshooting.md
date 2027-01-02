@@ -16,7 +16,7 @@ levels in **Run** mode and the **Network** tab. Most problems show up in one of 
 | *nothing listens on :8362* | owl-node is not running there, or was installed without the dsp role: re-run `owl-node/install.sh` on it. |
 | *no answer* | A wrong address, the machine is off, or a firewall blocks port 8362. |
 | *another hub* | You typed a hub's address. |
-| *pairing code required* / *wrong pairing code* | Type the code `install.sh` printed on that machine; `owl-node/install.sh --pairing-code` there shows it again. |
+| *pairing code required* / *wrong pairing code* | Type the code `install.sh` printed on that machine; `owl-node/install.sh --pairing-code` there shows it again (`~/.local/share/owl-node/kit/install.sh` on a machine that joined with the line). |
 
 ### The page says "host … is not allowed here" or "cross-site request refused"
 
@@ -32,8 +32,8 @@ which address it tried. The hub must be installed with `install.sh --hub` and ru
 
 ### The strip says a node runs another version
 
-Update the hub first, then the node (`git pull`, the same `install.sh` command). A node of 0.14 or later cannot be
-paired by an older hub.
+Update the hub first (`git fetch --tags && git checkout v0.15.0`, the same `install.sh` command), then the node: paste a new
+line from **＋ Add a machine…** there. A node of 0.14 or later cannot be paired by an older hub.
 
 ## No sound
 

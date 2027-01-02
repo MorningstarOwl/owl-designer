@@ -4,6 +4,51 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+
+## 0.15.0
+The first release since 0.12.1, and it holds everything below it down to 0.13.0 as well. **If you run 0.12.1 or older, update: those versions let
+any machine on your network, and any web page open in a browser there, change the house's audio** (fixed in 0.14.0). Update the hub first, then
+the other machines.
+
+What is new, in short:
+- **Installing is one download.** The image is ready-made for a PC and a Raspberry Pi; nothing is compiled on your machine.
+- **A new machine joins with one pasted line**, and sets up the TV on its HDMI too.
+- **Pictures as well as sound:** computers, cameras and phones on any TV, wired on the canvas like audio.
+- **Nyx**, a voice assistant with a room of her own, who says so when she can't answer.
+- **Steadier sound** when the network is busy, and a designer that shows the house machine by machine.
+- **Every machine shows its build**, and the designer says when one runs other code than the hub.
+
+**When you update:**
+- **The hub gives every older node a key of its own** within a minute. Nothing to do. (Going back below 0.15 afterwards means putting the
+  old version on every machine and adding the nodes again.)
+- **A hub's copy on its nodes no longer holds the house key and the cameras' links.** To replace a dead hub you add the nodes again (one pasted
+  line each) and paste the camera links again, unless you keep a copy of its `/var/lib/owl-node`.
+- **Restoring a backup through the API needs the hub's pairing code** (`install.sh` sends it by itself).
+- **The Nyx phone block's key and token files** must be in `/etc/owl-node` and end in `.key` and `.token`, as they are by default.
+
+In detail:
+- **Closed: ways for a machine on your network to get secrets out of the hub.** A design could name any file as the Nyx phone's token and have it
+  sent to an address of its choice (Home Assistant's token among them; only in versions between 0.12.1 and this one). A machine that only said it
+  was a node could be given the house key and the camera links. A made-up entry in the NMOS registry could make the hub read pages only it can reach.
+  The house key is now never handed out, and used only towards a machine that has just proved it holds it. The nodes' new keys are made from another
+  secret, so a former node cannot work them out (`tests/test_secrets_stay.py`). Once a node has proved its key, nothing goes to another machine at its
+  address: no key, no share, no backup; it has to be added again with its pairing code. Still open until there is a login: someone on your network can have
+  the phone's announce token sent to them, which lets them make that phone speak, as the hub already does for anyone there.
+- **A node takes changes only from its own hub's page, not from any web page** (port 8360; other NMOS controllers in a browser: `OWL_ALLOWED_ORIGINS`).
+  The names of SRT streams are checked before they get near a video pipeline.
+- **The pasted line also updates a machine** that runs another version than the hub, and keeps its name and streams.
+- **`install.sh` says more and guesses less:** the download shows its progress; when it fails for want of internet, it stops instead of compiling for half
+  an hour; the sound server is checked first; `--dry-run` hides the MQTT password; the last version's settings stay in `.env.old`; a "no" to starting at
+  boot is kept, as are the network interface, a "no sound clock here" (`--ptp none`, which now also turns off the one that ran; give it once more with this update) and names with a `#` or quotes in them; and `--remove` takes the sound clock's
+  service with it and keeps your settings in one folder.
+- **The programs for a TV keep to two processors** away from the sound, showing a computer included, where the machine has four.
+- **Updates and restarts are 10 seconds quicker per machine:** the engine ends when asked instead of waiting to be killed.
+- **Licences of others** are listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md): the wake word models are not for commercial use.
+- **Each machine says which build it runs.** Two builds can carry one version number, such as a fix tried in one room. Every machine now reports a
+  short code made from the program itself (`build` in its status, in the Network page and in the inspector); the designer's card and the strip
+  under the toolbar say "another build" when a machine differs from the hub.
+- **A release is installed before it is published.** CI runs a newcomer's `install.sh --hub`, an update and a removal on clean amd64 and arm64
+  machines (`tests/fresh-install.sh`), and downloads the published image without a login.
 - **She says when she can't answer.** When something went wrong after a question, a room's Nyx only showed it on her face. She now says "I can't reach my
   brain right now. Give me a minute and ask me again." after an error, when Home Assistant goes away in the middle of a question, and at her wake word or a
   tap while it is away; "Sorry, I didn't get an answer in time." after 45 s; and "I have an answer, but my voice isn't working right now." when only the
@@ -12,8 +57,7 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 - **The hub keeps camera links to itself.** An RTSP link holds the camera's password, and the API gave it to anyone on the network with the design, the
   draft, the history and the downloaded backup. All of these now have a stand-in (`rtsp://<camera>/#hidden:<code>`), which the hub turns back into the
   link when the design is saved, deployed or restored there. The designer shows the camera's address and takes a new link, but cannot show the saved one.
-  An exported design or a downloaded backup opened on another hub asks for each link again. The copies that paired nodes keep still hold the links, so a
-  new hub gets its cameras back from a node. MediaMTX's and GStreamer's error messages are cleaned of the link too.
+  An exported design or a downloaded backup opened on another hub asks for each link again. So do the copies that paired nodes keep. MediaMTX's and GStreamer's error messages are cleaned of the link too.
 - **The sound clock no longer jumps when the network is busy.** A large copy or download anywhere on the network could hold up the clock messages, and a
   machine that follows the hub then jumped by up to seconds and ran at the wrong speed until it was quiet. It now rides through (at most 100 ppm of
   correction; a jump only above 5 s). Re-running `install.sh` brings the new settings to a machine that has the clock already and keeps the old file as
@@ -36,8 +80,8 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   Raspberry Pi from its makers' signed source), and the designer asks **Which TV is this?**. The input comes from the cable: a node reads the TV's name
   and HDMI number from its EDID (`dsp/hdmi.py`) and the hub finds what Home Assistant calls it. Adding it makes the Screen block and its sound wire in the
   running design. An input that is renamed later in Home Assistant is still found by its number. `screen/install.sh` no longer needs a Jellyfin address.
-- **Each node has a key of its own.** It is made from the house key and a random value kept with the node, so a node no longer holds the key to the
-  others, and the hub backup it keeps does not carry the house key. Nodes added earlier go on with the house key until they are added again.
+- **Each node has a key of its own.** It is made from a secret of the hub and a random value, so a node no longer holds the key to the others, and the
+  hub backup it keeps does not carry it. Nodes added earlier are given theirs by the hub.
   Restoring a hub from a node with its own key means adding the nodes again.
 - **`install.sh` works again on a machine that never had owl-node.** Since 0.14.1 it ended there without a word (reading the last install's
   settings), and also on a network without a default route. When it does stop it now says at which line.

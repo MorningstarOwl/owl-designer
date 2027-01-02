@@ -11,10 +11,11 @@ the new machine lacks stay pending, greyed on the canvas, until they are re-wire
 Not in it: the MQTT password (the bundle travels to other machines; set it again with --mqtt), the deployer's runtime
 ownership records (rebuilt by the first deploy) and anything a node keeps itself (its patches, its share of the design).
 
-The house key (auth.py) is only in the bundles pushed to nodes that hold it anyway (added before nodes had keys of their
-own): a hub restored from such a node's copy keeps every pairing. It is never in GET /api/dsp/backup, nor on a node with its
-own key. A hub restored without it makes a new one, and its nodes are added again (the join line, or their pairing codes). Nodes keep the bundle owner-only and hand it out only to the
-key or to their own pairing code.
+Nor the house key (auth.py) and the cameras' links (hidden.py: stand-ins take their place): they never leave the hub. A
+restored hub makes a new house key and its nodes are added again (the join line, or their pairing codes); a copy from
+0.14.1 or earlier may still carry the key, and is taken over. Nodes keep the bundle owner-only and hand it out only to their
+key or to their own pairing code. Restoring one needs the hub's own pairing code (server.py): it replaces the household's
+keys and designs, which the designer itself never needs.
 """
 import hashlib, json, os, re, time
 
@@ -47,16 +48,14 @@ def _room_voices():
     return {m.group(1): os.path.join(d, n) for n in sorted(names) for m in [ROOM_VOICE.fullmatch(n)] if m}
 
 
-def make(hub_name, with_key=False):
-    """The current bundle (None entries: files the hub does not have). with_key: for nodes that hold the house key."""
+def make(hub_name):
+    """The current bundle (None entries: files the hub does not have), with the cameras' links still in it."""
     data = {k: read_json(p, None) for k, p in _files().items()}
     rooms = {k: read_json(p, None) for k, p in _room_voices().items()}
     if rooms:
         data["voices"] = {k: v for k, v in rooms.items() if v is not None}
     if isinstance(data.get("mqtt"), dict):
         data["mqtt"] = {k: v for k, v in data["mqtt"].items() if k != "password"}
-    if with_key:
-        data["house_key"] = auth.house_key()
     return {"format": FORMAT, "hub": hub_name, "owl_node": VERSION, "made_at": time.time(), "data": data}
 
 
@@ -110,9 +109,18 @@ def restore(bundle, hub_name, keep_names=False):
             v = rename_hub(v, old, hub_name)
         if k == "mqtt":
             cur = read_json(path, None) or {}
-            v = dict(v, **({"password": cur["password"]} if cur.get("password") else {}))   # keep a password set here
+            same = all((cur.get(x) or None) == (v.get(x) or None) for x in ("host", "port", "tls", "username"))
+            v = {x: y for x, y in v.items() if x != "password"}
+            if same and cur.get("password"):
+                v["password"] = cur["password"]         # a password set here stays, for the broker it was set for
         if k == "nodes" and isinstance(v, dict):
-            v = dict(v, nodes=[n for n in v.get("nodes") or [] if n.get("host") != hub_name])  # this machine was a node
+            # what this hub knows about a node's key now is newer than the copy (salt, trust, pending, before: nodes.py)
+            now = {n.get("host"): n for n in (read_json(path, None) or {}).get("nodes") or []}
+
+            def keys(n):
+                cur = now.get(n.get("host"))
+                return n if cur is None else dict(n, **{x: cur.get(x) for x in ("salt", "trust", "pending", "before")})
+            v = dict(v, nodes=[keys(n) for n in v.get("nodes") or [] if n.get("host") != hub_name])  # (this machine was a node)
         atomic_write(path, v)
         written.append(k)
     rooms = data.get("voices")
@@ -122,7 +130,7 @@ def restore(bundle, hub_name, keep_names=False):
                 atomic_write(os.path.join(config.STATE_DIR, f"dsp-voice-{k}.json"), v)
                 written.append(f"voice {k}")
     if data.get("house_key"):
-        auth.set_house_key(data["house_key"])          # the nodes hold this key: they keep accepting this hub
+        auth.set_house_key(data["house_key"])          # a copy from 0.14.1 or earlier: the nodes keep accepting this hub
         written.append("house_key")
     return {"from_hub": old, "made_at": bundle.get("made_at"), "owl_node": bundle.get("owl_node"), "restored": written,
             "renamed": bool(old and old != hub_name and not keep_names)}

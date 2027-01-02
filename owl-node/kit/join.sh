@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Owl: this machine joins the hub at @HUB@. The hub's designer made this script for one machine, and for half an hour.
 # It installs owl-node with the hub's own copy of the installer and tells the hub when it runs; there is nothing to type
-# there. Options for the installer go at the end of the line:  ... | bash -s -- --name kitchen --label "Kitchen"
+# there. On a machine that runs owl-node already it brings that up to the hub's version. Options for the installer go at the end of the line:  ... | bash -s -- --name kitchen --label "Kitchen"
 # When a TV is on this machine's HDMI, it also sets up the programs that show pictures there (asked first; --no-tv: never).
 # Everything is in functions and runs from the last line, so a download that breaks off runs nothing.
 set -euo pipefail
-HUB="@HUB@" PASS="@PASS@" VERSION="@VERSION@"
+HUB="@HUB@" PASS="@PASS@" VERSION="@VERSION@" BUILD="@BUILD@"
 API="$HUB/api/dsp/join/$PASS"
 KIT="$HOME/.local/share/owl-node/kit"
 STEP="starting"
@@ -55,10 +55,30 @@ address() { ip -4 route get "$1" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1
 route_if() { ip -4 route get "$1" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1; }
 node_runs() { curl -fsS -m 3 http://127.0.0.1:8362/healthz 2>/dev/null | field mode | grep -qx satellite; }
 
+same_build() { curl -fsS -m 3 http://127.0.0.1:8362/healthz 2>/dev/null | python3 -c 'import json, sys
+h = json.load(sys.stdin); sys.exit((h.get("version"), h.get("build")) != tuple(sys.argv[1:]))' "$VERSION" "$BUILD"; }
+
 get_kit() {
   step "downloading Owl from the hub"
   rm -rf "${KIT:?}"; mkdir -p "$KIT"
   curl -fsS -m 120 "$API/kit" | tar -xz -C "$KIT" || stop "the download from the hub failed"
+}
+
+get_image() { # the program: the published one of the hub's version, with the hub's own code on it
+  local d=docker repo=ghcr.io/morningstarowl/owl-node base="${OWL_NODE_BASE:-}" err
+  docker info >/dev/null 2>&1 || d="sudo docker"
+  step "downloading the program (about 400 MB, once)"
+  if [ -z "$base" ]; then
+    base="$repo:$VERSION"; err=$(mktemp)
+    if ! $d pull "$base" 2>"$err"; then
+      grep -qiE 'manifest unknown|not found|denied|unauthorized' "$err" || { cat "$err" >&2; rm -f "$err"; stop "the download failed: is the internet reachable here, and is there room on the disk?"; }
+      base="$repo:main"                                    # a hub that runs an unreleased version
+      $d pull "$base" || stop "the download failed: is the internet reachable here, and is there room on the disk?"
+    fi
+    rm -f "$err"
+  fi
+  step "preparing Owl"
+  $d build -q --build-arg "BASE=$base" -t "owl-node:$VERSION" "$KIT" >/dev/null || stop "preparing the program failed"
 }
 
 TV_SAYS=""
@@ -103,7 +123,14 @@ main() {
   roles=$(sed -n 's/^roles: *\[\(.*\)\].*/\1/p' /etc/owl-node/node.yaml 2>/dev/null | tr -d ' ' || true)
   case ",$roles," in *,hub,*) stop "this machine is an Owl hub itself: paste the line on another one";; esac
   if [ -n "$roles" ] && node_runs; then
-    say "Owl is installed and running here already: only joining it to the hub"
+    if same_build; then say "Owl is installed and running here already: only joining it to the hub"
+    else
+      say "Owl runs here already, in another version than the hub's ($VERSION): updating it (its sound stops for a moment)"
+      need_docker; get_kit; get_image
+      step "updating"
+      local net=(); [ ! -d "/sys/class/net/$(route_if "$host_ip")/wireless" ] || net=(--wifi)
+      OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --no-build ${net[@]+"${net[@]}"} "$@" </dev/null
+    fi
     tv; tell_hub; return
   fi
   [ -S "/run/user/$(id -u)/pipewire-0" ] || stop "no PipeWire (the sound server) for $(id -un) here: log in to this machine's desktop, or install pipewire, and paste the line again"
@@ -114,15 +141,15 @@ main() {
   fi
   # a machine that has a name here keeps it (install.sh); a new one gets its own, or the next free one
   if [ -z "$roles" ] && [[ " $* " != *" --name "* ]]; then name=(--name "$(printf '%s' "$out" | field name)"); fi
+  # one that was installed before keeps what it does, and gets what the hub needs of it
+  local role=(--node)
+  if [ -n "$roles" ]; then case ",$roles," in *,dsp,*) role=(--roles "$roles");; *) role=(--roles "$roles,dsp");; esac; fi
   need_docker
   get_kit
-  step "preparing Owl (a few minutes, once)"
-  local d=docker base; docker info >/dev/null 2>&1 || d="sudo docker"
-  base="${OWL_NODE_BASE:-ghcr.io/morningstarowl/owl-node:main}"
-  $d build -q --build-arg "BASE=$base" -t "owl-node:$VERSION" "$KIT" >/dev/null || stop "preparing the program failed (is the internet reachable here?)"
+  get_image
   step "installing"
-  if { : </dev/tty; } 2>/dev/null; then OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --node --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/tty
-  else OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --node --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/null; fi
+  if { : </dev/tty; } 2>/dev/null; then OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" "${role[@]}" --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/tty
+  else OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" "${role[@]}" --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/null; fi
   tv
   tell_hub
 }

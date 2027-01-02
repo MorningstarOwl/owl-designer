@@ -14,6 +14,9 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from unittest import mock  # noqa: E402
+
+from owlnode.dsp import auth  # noqa: E402
 from owlnode.dsp.phone import MAX_TEXT, Phone, PhoneError  # noqa: E402
 
 TOKEN = "announce-token-for-tests"
@@ -59,13 +62,17 @@ class Announcing(unittest.TestCase):
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
         cls.port = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
-        cls.token = tempfile.NamedTemporaryFile("w", delete=False)
+        cls.keys = tempfile.mkdtemp(prefix="owl-keys-")
+        cls.patch = mock.patch.object(auth, "KEY_DIR", cls.keys)
+        cls.patch.start()
+        cls.token = open(os.path.join(cls.keys, "phone-announce.token"), "w")
         cls.token.write(TOKEN + "\n")
         cls.token.close()
         os.chmod(cls.token.name, 0o600)
 
     @classmethod
     def tearDownClass(cls):
+        cls.patch.stop()
         cls.srv.shutdown()
         os.unlink(cls.token.name)
 
@@ -112,7 +119,7 @@ class Announcing(unittest.TestCase):
         self.assertIn("the voice loop is wedged", str(e.exception))
 
     def test_no_token_file_is_a_clear_refusal_not_a_crash(self):
-        p = Phone(f"127.0.0.1:{self.port}", "/nonexistent/token", log=lambda *a: None)
+        p = Phone(f"127.0.0.1:{self.port}", "missing.token", log=lambda *a: None)
         with self.assertRaises(PhoneError) as e:
             p.announce("hello")
         self.assertIn("not there", str(e.exception))
@@ -135,7 +142,7 @@ class Announcing(unittest.TestCase):
 
     def test_a_world_readable_token_file_is_noticed(self):
         said = []
-        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+        with tempfile.NamedTemporaryFile("w", dir=self.keys, suffix=".token", delete=False) as f:
             f.write(TOKEN + "\n")
             loose = f.name
         os.chmod(loose, 0o644)

@@ -4,6 +4,7 @@
 #   push to main   + both images, published as ghcr.io/morningstarowl/owl-node:main and :sha-<commit>
 #   tag vX.Y.Z     + published as :X.Y.Z and :latest (the tag must equal owlnode VERSION); install.sh pulls :X.Y.Z;
 #                    then the GitHub release "owl-designer X.Y.Z", its notes the version's section of owl-node/CHANGELOG.md
+# Before anything is published, each image is installed, updated and removed on a clean machine (tests/fresh-install.sh).
 name: owl-node
 on:
   push:
@@ -51,6 +52,7 @@ jobs:
         working-directory: owl-node
         run: tests/nmos-conformance.sh
 
+  # each image is also installed on the clean machine that built it, the way a newcomer does, before anything gets a tag
   image:
     needs: [test, nmos]
     strategy:
@@ -64,7 +66,8 @@ jobs:
       contents: read
       packages: write
     env:
-      BUILD: ${{ github.event_name != 'pull_request' || matrix.arch == 'amd64' }}
+      # a pull request builds and installs the amd64 image only; a release's (branch .../release-X.Y.Z) both
+      BUILD: ${{ github.event_name != 'pull_request' || matrix.arch == 'amd64' || contains(github.head_ref, '/release-') }}
       PUSH: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +89,30 @@ jobs:
           platforms: ${{ matrix.platform }}
           cache-from: type=gha,scope=owl-node-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=owl-node-${{ matrix.arch }}
-          outputs: ${{ env.PUSH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=cacheonly' }}
+          outputs: ${{ env.PUSH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || format('type=docker,name={0}:ci', env.IMAGE) }}
+      - name: a newcomer's machine (the sound server of a desktop, for the user who installs)
+        if: env.BUILD == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends pipewire pipewire-bin wireplumber dbus-user-session
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          for _ in $(seq 30); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          systemctl --user daemon-reload
+          systemctl --user start pipewire.socket pipewire.service wireplumber.service
+          for _ in $(seq 30); do [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && break; sleep 1; done
+          ls -l "$XDG_RUNTIME_DIR/pipewire-0"
+      - name: fresh install, update and remove (this image)
+        if: env.BUILD == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          OWL_FRESH_INSTALL: "yes"
+        run: |
+          v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' owl-node/owlnode/__init__.py)
+          if [ "$PUSH" = true ]; then docker pull -q "$IMAGE@$DIGEST"; docker tag "$IMAGE@$DIGEST" "owl-node:$v"
+          else docker tag "$IMAGE:ci" "owl-node:$v"; fi
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          owl-node/tests/fresh-install.sh
       - name: keep the digest for the manifest
         if: env.BUILD == 'true' && env.PUSH == 'true'
         env:
@@ -135,13 +161,19 @@ jobs:
         run: |
           docker buildx imagetools create ${{ steps.tags.outputs.args }} $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$(echo '${{ steps.tags.outputs.args }}' | awk '{print $2}')"
+      - name: anyone can download it (tags only; no login, both kinds of machine)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          docker logout ghcr.io
+          for p in linux/amd64 linux/arm64; do docker pull -q --platform "$p" "$IMAGE:${GITHUB_REF#refs/tags/v}"; done
       - name: GitHub release (tags only, once the images are published)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v="${GITHUB_REF#refs/tags/v}"
-          awk -v v="$v" '$0 == "## " v {f=1; next} /^## / && f {exit} f' owl-node/CHANGELOG.md > /tmp/notes.md
+          awk -v v="$v" '$0 == "## " v {f=1; next} /^## / && f {exit} f' owl-node/CHANGELOG.md \
+            | sed "s#](\.\./#](https://github.com/$GITHUB_REPOSITORY/blob/v$v/#g" > /tmp/notes.md
           [ -s /tmp/notes.md ] || { echo "::error::owl-node/CHANGELOG.md has no '## $v' section"; exit 1; }
           if gh release view "v$v" >/dev/null 2>&1; then echo "release v$v exists"
           else gh release create "v$v" --verify-tag --title "owl-designer $v" --notes-file /tmp/notes.md; fi

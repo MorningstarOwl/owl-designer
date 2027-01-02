@@ -61,7 +61,7 @@
 #                          the blocks placed on it keep their names (pair it with this hub afterwards)
 #   --registry none        a node: drop the registry of an earlier install; the hub pairs it from the designer instead
 #                          (a hub that becomes a node drops its own registry by itself)
-#   --image TAG            owl-node image already loaded on this host (default owl-node:0.14.1)
+#   --image TAG            owl-node image already loaded on this host (default owl-node:0.15.0)
 #                          When it is not on this host, the released image is pulled from ghcr.io/morningstarowl/owl-node
 #                          (amd64 and arm64; OWL_NODE_REGISTRY to use another), else it is built here from this checkout
 #   --build / --no-build   always build the image here (local changes) / never build (fail if it is not loaded)
@@ -91,7 +91,7 @@
 set -euo pipefail
 trap 'echo "owl-node: install.sh stopped at line $LINENO: $BASH_COMMAND" >&2' ERR       # never without a word
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="" LABEL="" AREA="" HA_NAME="" HA_LABEL="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
+NAME="" LABEL="" AREA="" HA_NAME="" HA_LABEL="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.15.0 MQTT_URL=""
 TX=() RX=() VTX=() VRX=() VDEV=() DRY=0 REMOVE=0 ENABLE="" START=1 REPLACE_N1=0 YES=0 MODE="" BUILD=auto PTP_UDP="" RESTORE_FROM="" OLD_HUB_STAYS=0
 WIFI=0 SHOW_CODE=0 RESTORE_CODE="" ALLOWED_HOSTS=() VOICE_ALLOW=()
 while [ $# -gt 0 ]; do
@@ -141,8 +141,8 @@ if [ -z "$ROLES" ]; then
 elif [ "$MODE" = hub ] && [[ ",$ROLES," != *",hub,"* ]]; then ROLES="$ROLES,hub"; fi
 put() { # put MODE DEST [UID:GID] (content on stdin; sudo outside $HOME; owner root unless given)
   local mode="$1" dest="$2" owner="${3:-}" tmp; tmp=$(mktemp); cat > "$tmp"
-  if [ "$DRY" = 1 ]; then     # the Home Assistant token is never shown
-    if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then echo "= $dest (unchanged)"; else echo "+ write $dest"; { [ -f "$dest" ] && diff -u "$dest" "$tmp" | sed 's/^/    /' || sed 's/^/    /' "$tmp"; } | sed 's/\(OWL_HA_TOKEN=\)..*/\1(hidden)/'; fi
+  if [ "$DRY" = 1 ]; then     # the Home Assistant token and the MQTT password are never shown
+    if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then echo "= $dest (unchanged)"; else echo "+ write $dest"; { [ -f "$dest" ] && diff -u "$dest" "$tmp" | sed 's/^/    /' || sed 's/^/    /' "$tmp"; } | sed -e 's/\(OWL_HA_TOKEN=\)..*/\1(hidden)/' -e 's#\(OWL_MQTT_URL=[^:]*://[^:/@]*:\).*@#\1(hidden)@#'; fi
   else case "$dest" in "$HOME"/*) mkdir -p "$(dirname "$dest")"; install -m "$mode" "$tmp" "$dest";;
          *) sudo install -d "$(dirname "$dest")"
             if [ -n "$owner" ]; then sudo install -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$tmp" "$dest"
@@ -193,20 +193,43 @@ if [ "$REMOVE" = 1 ]; then
   run sudo systemctl disable --now owl-node-ptpstat.service 2>/dev/null || true
   run sudo systemctl disable --now owl-ptp4l-udpv4.service 2>/dev/null || true
   run sudo systemctl disable --now owl-node-netwatch.service 2>/dev/null || true
+  PTP_FILES=()      # the sound clock, when this installer set it up: left running, it would go on leading the network's time
+  if grep -qs '^Description=owl-node PTP' "$PTP_UNIT"; then
+    run sudo systemctl disable --now owl-ptp4l.service 2>/dev/null || true
+    PTP_FILES=("$PTP_UNIT" /etc/linuxptp/owl-aes67-{grandmaster,backup,follower}.cfg{,.old})
+  elif [ -e "$PTP_UNIT" ]; then say "$PTP_UNIT is not from this installer: left as it is"; fi
   for f in "$BOOT_UNIT" "$PTPSTAT_UNIT" "$TMPF" "$UDEV" "$PTP_UDP_UNIT" "$PTP_UDP_CFG" /usr/local/lib/owl-node/owl-node-ptpstat.py \
-           "$NETWATCH_UNIT" "$NETWATCH_PY" "$JOURNALD_CONF"; do [ -e "$f" ] && run sudo rm -f "$f"; done
-  [ -d "$OPT" ] && run sudo rm -rf "$OPT"
-  [ -d "$ETC" ] && run sudo rm -rf "$ETC"
+           "$NETWATCH_UNIT" "$NETWATCH_PY" "$JOURNALD_CONF" /etc/NetworkManager/conf.d/owl-wifi-powersave.conf ${PTP_FILES[@]+"${PTP_FILES[@]}"}; do [ -e "$f" ] && run sudo rm -f "$f"; done
   [ -d "$RUNDIR" ] && run sudo rm -rf "$RUNDIR"
-  if [ -d "$STATE" ]; then run sudo mv "$STATE" "$STATE.removed-$(date +%Y%m%d%H%M%S)"; fi   # keep the patch state
-  run sudo systemctl daemon-reload
-  echo "removed owl-node N2 (owl-ptp4l.service left as it was: N1's aes67/install.sh --remove owns it;"
-  echo "the image stays loaded: docker image rm $IMAGE)"
+  # what it keeps: designs, pairing and patches, and in etc/ and opt/ what was in /etc/owl-node and /opt/owl-node
+  if [ -d "$STATE" ] || [ -d "$OPT" ] || [ -d "$ETC" ]; then
+    KEPT="$STATE.removed-$(date +%Y%m%d%H%M%S)"
+    if [ -d "$STATE" ]; then run sudo mv "$STATE" "$KEPT"; else run sudo install -d "$KEPT"; fi
+    run sudo chmod 0700 "$KEPT"                      # passwords are in there
+    [ -d "$OPT" ] && run sudo mv "$OPT" "$KEPT/opt"
+    [ -d "$ETC" ] && run sudo mv "$ETC" "$KEPT/etc"
+    run sudo systemctl daemon-reload
+    echo "removed owl-node. Its settings, passwords among them, are kept in $KEPT: sudo rm -r $KEPT forgets them."
+    echo "Its image stays too: docker image rm $IMAGE"
+  else
+    run sudo systemctl daemon-reload
+    echo "owl-node is not installed here: nothing to remove."
+    for k in "$STATE".removed-*; do [ ! -d "$k" ] || echo "The settings of an earlier one are kept in $k: sudo rm -r $k forgets them."; done
+  fi
   exit 0
 fi
 
 # ---------------------------------------------------------------- validate
-yget() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *\"\{0,1\}\([^\"#]*\)\"\{0,1\}.*/\1/p" "$ETC/node.yaml" | head -1 | sed 's/ *$//'; }
+yget() { # a top-level value of the installed node.yaml, as yq() below wrote it ("..." with \" and \\) or typed by hand
+  local v quoted='^"(([^"\]|\\.)*)"' single="^'(([^']|'')*)'" q="'"
+  [ -r "$ETC/node.yaml" ] || return 0
+  v=$(sed -n "s/^$1: *//p" "$ETC/node.yaml" | head -1)
+  if [[ "$v" =~ $quoted ]]; then v="${BASH_REMATCH[1]}"; v="${v//\\\"/\"}"; v="${v//\\\\/\\}"
+  elif [[ "$v" =~ $single ]]; then v="${BASH_REMATCH[1]}"; v="${v//$q$q/$q}"
+  else v=$(printf '%s' "$v" | sed 's/\(^\| \)#.*//; s/ *$//'); fi
+  printf '%s' "$v"
+}
+yflow() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *{\(.*[ ,]\)\{0,1\}$2: *\([^ ,}]*\).*/\2/p" "$ETC/node.yaml" | head -1 | tr -d "\"'"; }     # yflow interfaces media
 # a re-run keeps the installed name/label/area: designs refer to devices by name (pw:<name>:...), so a hostname that
 # differs from the installed name must never rename the node behind the household's back
 if [ -z "$NAME" ] && [ -n "$(yget name)" ]; then NAME=$(yget name); say "keeping the installed name $NAME (--name to change it)"; fi
@@ -231,6 +254,25 @@ phc_of() { # /dev/ptpN of an interface, or nothing
     awk -F': *' '/^(PTP Hardware Clock|Hardware timestamp provider index):/ && $2 ~ /^[0-9]+$/ {print "ptp" $2; exit}')
   [ -n "$n" ] && [ -e "/dev/$n" ] && echo "/dev/$n"
 }
+# the cable and the sound clock the last install settled on stay too, as long as they are there; a machine that turns into the
+# hub, or no longer is one, looks again. No sound clock stays only when someone chose that (ptp: none in node.yaml): without
+# that mark none was found, and there may be one now
+NOW_HUB=0; [[ ",$ROLES," == *",hub,"* ]] && NOW_HUB=1
+NO_CLOCK=0; if [ "$PTP" = none ] || [ "$PHC_IF" = none ]; then NO_CLOCK=1; fi
+was_media=$(yflow interfaces media) was_phc=$(yflow clock phc_if)
+# not wired_ok: a bridge or the like that someone named with --media-if stays as well
+if [ -z "$MEDIA_IF" ] && [ -n "$was_media" ] && [ ! -d "/sys/class/net/$was_media/wireless" ] &&
+   ip -4 -o addr show dev "$was_media" 2>/dev/null | grep -q inet; then
+  MEDIA_IF="$was_media"; say "keeping the media interface $MEDIA_IF (--media-if to choose another)"
+fi
+if [ -z "$PHC_IF" ] && [ "$NOW_HUB" = "$WAS_HUB" ]; then
+  if [ -z "$PTP" ] && [ "$(yflow clock ptp)" = none ]; then
+    PHC_IF=none PTP=none NO_CLOCK=1
+    say "no sound clock on this machine, as chosen earlier (--ptp $([ $NOW_HUB = 1 ] && echo grandmaster || echo backup) to have one)"
+  elif [ "$was_phc" = none ] && [ -z "$PTP" ]; then
+    say "the last install had no sound clock here; if there is a hardware clock, this one sets it up (--ptp none to have none, which then stays)"
+  elif [ -n "$was_phc" ] && [ "$was_phc" != none ] && [ "$MEDIA_IF" = "$was_media" ] && [ -n "$(phc_of "$was_phc")" ]; then PHC_IF="$was_phc"; fi
+fi
 if [ -z "$MEDIA_IF" ]; then
   # the interface towards the hub (a machine that joins one: kit/join.sh), else the default route's; neither: any wired one
   MEDIA_IF=$(ip route get "${OWL_HUB_IP:-1.1.1.1}" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1 || true)
@@ -283,6 +325,8 @@ if [ -z "$REGISTRY" ] && [ "$REG_NONE" = 0 ] && [ $HUB = 0 ] && [ -r "$ETC/node.
 fi
 if [ -z "$ENABLE" ] && [ -r "$OPT/.env" ] && grep -q '^OWL_RESTART=unless-stopped' "$OPT/.env"; then
   ENABLE=1; say "keeping start-at-boot (enabled by the last install; --no-enable to turn it off)"
+elif [ -z "$ENABLE" ] && [ -r "$OPT/.env" ] && grep -q '^OWL_RESTART="\{0,1\}no' "$OPT/.env"; then
+  ENABLE=0; say "not starting at boot, as the last install (--enable to turn it on)"
 fi
 [ -n "$REGISTRY" ] || { [ $HUB = 1 ] && REGISTRY="http://$IP:8010"; } || true
 ptp_default() { # no --ptp: sets PTP (and PTP_WHY when a hub role change changes this machine's clock role)
@@ -306,7 +350,7 @@ if [ -z "$PTP" ]; then
 fi
 case "$PTP" in keep|grandmaster|backup|follower|none) ;; *) echo "--ptp must be keep, grandmaster, backup, follower or none" >&2; exit 2;; esac
 if [ "$PTP" = none ] && [ "$PHC_IF" != none ]; then PHC_IF=none; PHC_DEV=/dev/null; fi
-if [ -z "$PTP_UDP" ]; then [ -e "$PTP_UDP_UNIT" ] && PTP_UDP=1 || PTP_UDP=0; fi        # keep what is installed
+if [ -z "$PTP_UDP" ]; then [ -e "$PTP_UDP_UNIT" ] && [ "$PHC_IF" != none ] && PTP_UDP=1 || PTP_UDP=0; fi        # keep what is installed
 if [ -n "$RESTORE_FROM" ]; then
   [ $HUB = 1 ] || { echo "--restore-from is for a hub (it restores the previous hub's designs and nodes)" >&2; exit 2; }
   [ "$START" = 1 ] || { echo "--restore-from needs the hub started (drop --no-start)" >&2; exit 2; }
@@ -319,9 +363,9 @@ if [ -n "$RESTORE_FROM" ]; then
   else
     # 0.14: a node hands out the hub backup it keeps only to its hub or to its own pairing code
     if [ -z "$RESTORE_CODE" ] && [ -t 0 ] && [ "$YES" = 0 ]; then
-      read -r -p "Pairing code of $RESTORE_FROM (owl-node/install.sh --pairing-code shows it on that machine): " RESTORE_CODE || true
+      read -r -p "Pairing code of $RESTORE_FROM (install.sh --pairing-code shows it on that machine): " RESTORE_CODE || true
     fi
-    [ -n "$RESTORE_CODE" ] || [ "$DRY" = 1 ] || { echo "--restore-from $RESTORE_FROM needs that node's pairing code: --restore-code CODE (owl-node/install.sh --pairing-code on that machine shows it)" >&2; exit 2; }
+    [ -n "$RESTORE_CODE" ] || [ "$DRY" = 1 ] || { echo "--restore-from $RESTORE_FROM needs that node's pairing code: --restore-code CODE (install.sh --pairing-code on that machine shows it)" >&2; exit 2; }
   fi
 fi
 if [ "$PTP_UDP" = 1 ]; then
@@ -331,6 +375,7 @@ if [ "$PTP_UDP" = 1 ]; then
 fi
 if [ "$PTP" = keep ] && [ "$PHC_IF" != none ] && ! systemctl cat owl-ptp4l.service >/dev/null 2>&1; then
   echo "no owl-ptp4l.service on this host: pass --ptp grandmaster|backup|follower" >&2; exit 1; fi
+[ -S "/run/user/$UIDN/pipewire-0" ] || { echo "no PipeWire (the sound server) for $U here: /run/user/$UIDN/pipewire-0 is missing. Run this as the user whose desktop or music runs on this machine, logged in there. Without a desktop: sudo apt-get install -y pipewire wireplumber && sudo loginctl enable-linger $U, then restart the machine" >&2; exit 1; }
 command -v docker >/dev/null || { echo "Docker is not installed. Install Docker Engine with the compose plugin (https://docs.docker.com/engine/install/), add yourself to the docker group, log in again, re-run." >&2; exit 1; }
 docker compose version >/dev/null 2>&1 || $DOCKER compose version >/dev/null 2>&1 || { echo "the Docker compose plugin is missing (apt install docker-compose-plugin)" >&2; exit 1; }
 NEED_BUILD=0
@@ -340,18 +385,27 @@ if [ "$BUILD" = always ]; then NEED_BUILD=1
 elif ! $DOCKER image inspect "$IMAGE" >/dev/null 2>&1 && [ "$BUILD" != no ] && [ "${IMAGE%%:*}" = owl-node ]; then
   if [ "$DRY" = 1 ]; then say "would pull the prebuilt image $PREBUILT (else build it here)"
   else
-    say "pulling the prebuilt image $PREBUILT"
-    if $DOCKER pull -q "$PREBUILT" >/dev/null 2>&1 && $DOCKER tag "$PREBUILT" "$IMAGE"; then say "using $PREBUILT as $IMAGE"
-    else say "no prebuilt $PREBUILT (an unreleased checkout, or no network): building it here instead"; fi
+    say "downloading owl-node ${IMAGE##*:} (about 400 MB): $PREBUILT"
+    PULL_ERR=$(mktemp)
+    if $DOCKER pull "$PREBUILT" 2>"$PULL_ERR" && $DOCKER tag "$PREBUILT" "$IMAGE"; then say "using $PREBUILT as $IMAGE"
+    elif grep -qiE 'manifest unknown|not found|denied|unauthorized' "$PULL_ERR"; then say "$PREBUILT is not published (this is not a release): it has to be built here"
+    else
+      cat "$PULL_ERR" >&2; rm -f "$PULL_ERR"
+      echo "the download failed: check this machine's internet connection and free disk space, and run the same command again (--build makes the image here instead)" >&2; exit 1
+    fi
+    rm -f "$PULL_ERR"
   fi
+elif [ "$BUILD" != no ] && $DOCKER image inspect "$IMAGE" >/dev/null 2>&1; then
+  say "using $IMAGE, which is on this machine already (made $($DOCKER image inspect -f '{{.Created}}' "$IMAGE" | cut -c1-10); --build for a changed checkout)"
 fi
+OLD_IMAGE=$(envget OWL_NODE_IMAGE)
+if [ -n "$OLD_IMAGE" ] && [ "$OLD_IMAGE" != "$IMAGE" ]; then say "changing the engine from $OLD_IMAGE to $IMAGE"; fi
 if [ "$NEED_BUILD" = 0 ] && [ "$DRY" = 0 -o "${IMAGE%%:*}" != owl-node ] && ! $DOCKER image inspect "$IMAGE" >/dev/null 2>&1; then
   if [ "$BUILD" = no ]; then echo "image $IMAGE is not loaded (build.sh on a build machine, or drop --no-build)" >&2; exit 1; fi
   [ -f "$HERE/Dockerfile" ] || { echo "image $IMAGE is not loaded and there is no Dockerfile next to install.sh to build it" >&2; exit 1; }
   if ask "The owl-node image $IMAGE is not on this machine. Build it here now (minutes on a PC, 20-40 min on a Pi)?" y; then NEED_BUILD=1
   else echo "not building; load $IMAGE (build.sh) and re-run" >&2; exit 1; fi
 fi
-[ -S "/run/user/$UIDN/pipewire-0" ] || { echo "no PipeWire socket at /run/user/$UIDN/pipewire-0 (run as the audio user)" >&2; exit 1; }
 if systemctl --user is-active -q owl-aes67.service 2>/dev/null; then
   if [ "$REPLACE_N1" = 1 ]; then run systemctl --user stop owl-aes67.service
   else echo "N1's owl-aes67 user unit is running; it would duplicate the PTP driver and senders. Re-run with --replace-n1 (stops it, leaves its files)" >&2; exit 1; fi
@@ -407,7 +461,7 @@ vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (
   [ -z "$HA_LABEL" ] || echo "ha_label: \"$(yq "$HA_LABEL")\""
   echo "roles: [$(echo "$ROLES" | sed 's/,/, /g')]"
   echo "interfaces: {media: $MEDIA_IF}"
-  echo "clock: {phc_if: $PHC_IF}"
+  echo "clock: {phc_if: $PHC_IF$([ "$NO_CLOCK" = 0 ] || echo ", ptp: none")}"
   echo "http_port: 8360"
   if [ -n "$REGISTRY" ]; then echo "registry: $REGISTRY"
   else echo "registry: []   # none: the hub pairs this node (designer -> + Add a machine... $IP), see /var/lib/owl-node/hub.json"; fi
@@ -479,6 +533,8 @@ if [ ${#VOICE_ALLOW[@]} -gt 0 ]; then VA=$(IFS=,; echo "${VOICE_ALLOW[*]}"); els
 AO=$(envget OWL_ALLOWED_ORIGINS)
 HU=$(envget OWL_HA_URL) HT=$(envget OWL_HA_TOKEN)      # set by hand in .env (docs/guide/10-home-assistant.md: Rooms and TVs)
 SH=$(envget OWL_STALL_HEAL)          # 0: a stalled AES67 stream is reported, not restarted (docs/guide/13-operations.md: Monitoring)
+# the settings of the version before this one stay beside the new ones: they name the image to go back to
+if [ -e "$OPT/.env" ] && [ "${OLD_IMAGE:-$IMAGE}" != "$IMAGE" ]; then run sudo install -m 0600 -o "$UIDN" -g "$GIDN" "$OPT/.env" "$OPT/.env.old"; fi
 # 0600 and the user's: it holds the MQTT password and the Home Assistant token, and the user runs docker compose with it
 put 0600 "$OPT/.env" "$UIDN:$GIDN" <<EOF
 # owl-node $NAME (install.sh)
@@ -520,7 +576,7 @@ if [ "$PHC_IF" != none ]; then
     fi
   fi
   if [ "$PTP" = grandmaster ] || [ "$PTP" = backup ] || [ "$PTP" = follower ]; then
-    command -v /usr/sbin/ptp4l >/dev/null || run sudo apt-get install -y linuxptp
+    command -v /usr/sbin/ptp4l >/dev/null || { run sudo apt-get update -qq || true; run sudo apt-get install -y linuxptp; }
     CFG=/etc/linuxptp/owl-aes67-$PTP.cfg
     put 0644 "$CFG" < "$HERE/ptp/ptp4l-$PTP.cfg"
     put 0644 "$PTP_UNIT" <<EOF
@@ -543,7 +599,7 @@ WantedBy=multi-user.target
 EOF
   fi
   if [ "$PTP_UDP" = 1 ]; then
-    command -v /usr/sbin/ptp4l >/dev/null || run sudo apt-get install -y linuxptp
+    command -v /usr/sbin/ptp4l >/dev/null || { run sudo apt-get update -qq || true; run sudo apt-get install -y linuxptp; }
     put 0644 "$PTP_UDP_CFG" < "$HERE/ptp/ptp4l-gm-udpv4.cfg"
     put 0644 "$PTP_UDP_UNIT" <<EOF
 [Unit]
@@ -589,6 +645,17 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+fi
+if [ "$NO_CLOCK" = 1 ]; then    # chosen: what an earlier install set up must not go on leading or following the network's time
+  for u in owl-ptp4l-udpv4 owl-node-ptpstat owl-ptp4l; do
+    f=/etc/systemd/system/$u.service
+    [ -e "$f" ] || continue
+    if ! grep -qs '^Description=owl-node PTP' "$f"; then say "$f is not from this installer: left running as it is"; continue; fi
+    say "turning off $u"
+    run sudo systemctl disable --now "$u.service" 2>/dev/null || true
+    run sudo rm -f "$f"
+  done
+  run sudo rm -f "$PTP_UDP_CFG" "$RUNDIR/ptp.json"
 fi
 put 0644 "$BOOT_UNIT" <<EOF
 [Unit]
@@ -694,9 +761,9 @@ if [ "$START" = 1 ]; then
   if [ $HUB = 0 ]; then run sudo systemctl restart owl-node-netwatch.service; fi
   if [ -n "$RESTORE_FROM" ] && [ "$DRY" = 0 ]; then
     say "restoring the previous hub's backup from $RESTORE_FROM"
-    python3 - "$RESTORE_FROM" "${RESTORE_FILE:-}" "$RESTORE_CODE" "$OLD_HUB_STAYS" <<'PY' || { echo "restore failed: run it again later with: owl-node/install.sh --hub --restore-from $RESTORE_FROM" >&2; exit 1; }
-import json, sys, time, urllib.error, urllib.request
-src, path, code, stays = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+    python3 - "$RESTORE_FROM" "${RESTORE_FILE:-}" "$RESTORE_CODE" "$OLD_HUB_STAYS" "$CODE_FILE" <<'PY' || { echo "restore failed: run it again later with: owl-node/install.sh --hub --restore-from $RESTORE_FROM" >&2; exit 1; }
+import json, subprocess, sys, time, urllib.error, urllib.request
+src, path, code, stays, codefile = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5]
 def get(url, timeout=5, headers=None):
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
@@ -724,7 +791,8 @@ else:
     if url.count(":") < 2:
         url += ":8362"
     bundle = get(url.rstrip("/") + "/api/dsp/hub-backup", 10, {"X-Owl-Pairing-Code": code})
-req = urllib.request.Request("http://127.0.0.1:8362/api/dsp/restore", data=json.dumps({"backup": bundle, "keep_names": stays}).encode(),
+mine = subprocess.run(["sudo", "cat", codefile], capture_output=True, text=True).stdout.strip()     # this hub's own code: only its own machine can restore
+req = urllib.request.Request("http://127.0.0.1:8362/api/dsp/restore", data=json.dumps({"code": mine, "backup": bundle, "keep_names": stays}).encode(),
                              method="POST", headers={"Content-Type": "application/json"})
 with urllib.request.urlopen(req, timeout=120) as r:
     res = json.loads(r.read())
@@ -741,5 +809,5 @@ if [ $HUB = 1 ]; then
   echo; echo "Next: open the designer at http://$IP:8361/. Devices -> + Add a machine... shows a line to paste on each other machine."
 elif [[ ",$ROLES," == *",dsp,"* ]] && [ -z "${OWL_JOIN:-}" ]; then      # OWL_JOIN: kit/join.sh tells the hub itself
   echo; echo "Next: in your hub's designer (http://<hub>:8361/), Devices -> + Add a machine... -> By its address, address $IP, pairing code ${CODE:-(shown after a real install)}."
-  echo "This machine's inputs and outputs appear there. (owl-node/install.sh --pairing-code shows the code again.)"
+  echo "This machine's inputs and outputs appear there. (install.sh --pairing-code shows the code again.)"
 fi

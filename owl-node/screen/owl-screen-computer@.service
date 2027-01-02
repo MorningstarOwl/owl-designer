@@ -13,3 +13,4 @@ Restart=always
 RestartSec=5
 TimeoutStartSec=infinity
 TimeoutStopSec=10
+CPUAffinity=2 3

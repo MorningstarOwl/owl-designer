@@ -43,7 +43,7 @@ class Bundle(unittest.TestCase):
         bundle = BK.make("oldhub")
         fresh = tempfile.mkdtemp(prefix="owl-bk2-")
         config.STATE_DIR = fresh
-        config.atomic_write(os.path.join(fresh, "mqtt.json"), {"host": "x", "password": "local"})
+        config.atomic_write(os.path.join(fresh, "mqtt.json"), {"host": "broker", "username": "ha", "password": "local"})
         r = BK.restore(bundle, "newhub")
         self.assertTrue(r["renamed"])
         d = config.read_json(os.path.join(fresh, "dsp-design.json"))
@@ -56,6 +56,15 @@ class Bundle(unittest.TestCase):
         self.assertEqual(config.read_json(os.path.join(fresh, "mqtt.json")), {"host": "broker", "username": "ha", "password": "local"})
         # the new hub was one of the old hub's nodes: it is not its own node now
         self.assertEqual([n["host"] for n in config.read_json(os.path.join(fresh, "dsp-nodes.json"))["nodes"]], ["kitchen"])
+
+    def test_a_password_is_not_taken_to_another_broker(self):
+        bundle = BK.make("oldhub")
+        for other in ({"host": "elsewhere"}, {"tls": True}, {"port": 1}, {"username": "x"}):
+            b = json.loads(json.dumps(bundle))
+            b["data"]["mqtt"].update(other, password="sent along")
+            BK.restore(b, "newhub")
+            self.assertNotIn("password", config.read_json(os.path.join(self.dir, "mqtt.json")), other)
+            config.atomic_write(os.path.join(self.dir, "mqtt.json"), {"host": "broker", "username": "ha", "password": "s3cret"})
 
     def test_restore_keeps_the_names_when_the_old_hub_stays(self):
         # moving the hub to a new machine while the old one stays on as a node: its blocks and devices stay its own

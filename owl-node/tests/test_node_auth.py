@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from _owltmp import isolate  # noqa: E402
 from owlnode import config  # noqa: E402
 from owlnode.dsp import auth  # noqa: E402
+from owlnode.dsp.satellite import SatClient  # noqa: E402
 from owlnode.dsp import backup as BK  # noqa: E402
 
 KEY = "k" * 43
@@ -152,8 +153,7 @@ class NodeAuth(unittest.TestCase):
 
 
 class BackupPush(unittest.TestCase):
-    """The hub's backup goes only to nodes added in the designer, and the house key in it only to nodes of 0.14 or
-    later (an older node would store it world-readable and serve it to anyone)."""
+    """The hub's backup goes only to nodes added in the designer, and never with the house key or a camera's link."""
 
     def test_who_gets_what(self):
         from http.server import BaseHTTPRequestHandler
@@ -178,14 +178,20 @@ class BackupPush(unittest.TestCase):
         key = auth.house_key()
 
         def node(name, status, trusted=True, salt=None):
-            return SimpleNamespace(ok=True, trusted=trusted, salt=salt, status=status, url=f"{base}/{name}", key=lambda: key if trusted else None)
+            c = SatClient(name, f"{base}/{name}", trusted=trusted, salt=salt)
+            c.ok, c.status, c.access = True, status, lambda: (f"{base}/{name}", key if trusted else None)
+            return c
         inv = SimpleNamespace(book=None, sats={"new": node("new", {"mode": "satellite", "auth": "key"}),
                                                "old": node("old", {"mode": "satellite"}),
                                                "own": node("own", {"mode": "satellite", "auth": "key"}, salt="s"),
                                                "found": node("found", {"mode": "satellite", "auth": "key"}, trusted=False)})
         server.BACKUP_PUSHED.clear()
+        config.atomic_write(os.path.join(config.STATE_DIR, "dsp-design.json"), {"blocks": [
+            {"id": "cam", "type": "rtsp", "params": {"url": "rtsp://u:s3cret@192.0.2.9/x"}}], "wires": []})
+        from owlnode.dsp import blocks, hidden
+        links = hidden.Links(blocks.load())
         stopping = []
-        t = threading.Thread(target=server.push_backups, args=(SimpleNamespace(name="livingroom"), inv, stopping, 1), daemon=True)
+        t = threading.Thread(target=server.push_backups, args=(SimpleNamespace(name="livingroom"), inv, stopping, 1, links), daemon=True)
         t.start()
         try:
             for _ in range(100):
@@ -199,9 +205,10 @@ class BackupPush(unittest.TestCase):
             rec.server_close()
         by = {name: (authz, body) for name, authz, body in got}
         self.assertEqual(sorted(by), ["new", "old", "own"])                   # never to a node merely found
-        self.assertEqual(by["new"][1]["data"]["house_key"], key)
-        self.assertNotIn("house_key", by["old"][1]["data"])
-        self.assertNotIn("house_key", by["own"][1]["data"])                  # it has a key of its own: the house key stays here
+        for _, body in by.values():
+            self.assertNotIn(key, json.dumps(body))
+            self.assertNotIn("s3cret", json.dumps(body))
+            self.assertIn("#hidden:", json.dumps(body))
         self.assertEqual(by["new"][0], f"Bearer {key}")
 
 
@@ -219,11 +226,11 @@ class Keys(unittest.TestCase):
         for name in ("house-key", "pairing-code"):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(config.STATE_DIR, name)).st_mode), 0o600)
 
-    def test_backup_carries_the_key_to_nodes_only_and_restore_takes_it_over(self):
+    def test_a_backup_never_carries_the_key_but_an_old_one_still_brings_it(self):
         k = auth.house_key()
-        self.assertNotIn("house_key", BK.make("livingroom")["data"])
-        bundle = BK.make("livingroom", with_key=True)
-        self.assertEqual(bundle["data"]["house_key"], k)
+        bundle = BK.make("livingroom")
+        self.assertNotIn(k, json.dumps(bundle))
+        bundle["data"]["house_key"] = k                                     # a node's copy from 0.14.1
         isolate(self)                                                       # a replacement machine
         self.assertNotEqual(auth.house_key(), k)
         r = BK.restore(bundle, "newhub")

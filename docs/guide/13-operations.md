@@ -4,16 +4,27 @@
 
 ## Updating
 
-1. **The hub first**: `git pull` in the checkout, then the same `owl-node/install.sh --hub` command as before. Add
+1. **The hub first**: `git fetch --tags && git checkout v0.15.0` in the checkout (the newest version is on the
+   [releases page](https://github.com/MorningstarOwl/owl-designer/releases)), then the same `owl-node/install.sh --hub` command as before. Add
    `--dry-run` to see the difference first.
-2. **Then each node**: `git pull`, `owl-node/install.sh`. A node of 0.14 or later cannot be paired by an older hub.
+2. **Then each node**: press **Devices → ＋ Add a machine…** and paste the line there, as when it was new. It brings the
+   machine to the hub's version and keeps its name, senders and receivers. (From a checkout: the same two steps as on the
+   hub, with `owl-node/install.sh` and no `--hub`.) A node of 0.14 or later cannot be paired by an older hub.
 3. **The Home Assistant add-on**: Home Assistant offers the update by itself when a version is released.
+
+The sound stops for up to half a minute while a machine changes over. A node with a TV: run `owl-node/screen/install.sh`
+there too (`~/.local/share/owl-node/kit/screen/install.sh` after the line), for the programs that show pictures.
+
+**To go back**, get the version you had (`git checkout vX.Y.Z`) and run the same command. From 0.15 to an older version, do that
+on every machine, each from a checkout, and add the nodes again on the hub: the older hub does not know their keys. The
+settings of the version before are in `/opt/owl-node/.env.old`.
 
 A re-run also brings improved settings for the sound clock and keeps the old ones beside them (`.cfg.old`).
 
 A re-run keeps the machine's name, roles, senders, receivers, MQTT settings and start-at-boot choice. Versions are
 plain `X.Y.Z` everywhere (the add-on, the image, the release tag `vX.Y.Z`); the add-on's changelog says which hub
-version it needs. The status strip names any node whose version differs from the hub's.
+version it needs. The status strip names any node whose version differs from the hub's, and one that says the same
+version but runs other code (**another build**); the inspector shows each machine's build.
 
 ## Monitoring
 
@@ -52,9 +63,12 @@ the previous design, the canvas draft, the list of nodes, the wake-word switch a
 password). **Every paired node keeps a copy**, refreshed within about 30 seconds of any change, so losing the hub does
 not lose the house.
 
-- `GET http://<hub>:8362/api/dsp/backup` downloads it at any time; `POST :8362/api/dsp/restore` restores one. The
-  download has no camera links in it: the same hub puts them back, another hub asks for them again. The nodes' copies
-  have them.
+- `GET http://<hub>:8362/api/dsp/backup` downloads it at any time. `POST :8362/api/dsp/restore` with
+  `{"code": "<the hub's pairing code>", "backup": …}` restores one; `owl-node/install.sh --pairing-code` on the hub shows
+  the code.
+- The cameras' links and the secrets the nodes' keys are made from never leave the hub, so they are in neither
+  copy. A copy of the hub's whole `/var/lib/owl-node`, kept somewhere safe and put on a machine with the hub's name and
+  address, has them too. It holds passwords: keep it to yourself.
 - **Design ▾ → Export** saves just the design as a file (see [Deploying](06-deploy.md#export-and-import)).
 - Not in the backup: the sound library (**Design ▾ → Sounds**: keep your originals), the MQTT password, and custom
   wake-word models.
@@ -68,6 +82,8 @@ designer, Home Assistant controls, the voice assistant and the camera relay.
 
 ### Replacing the hub
 
+(On a machine that joined with the designer's line, the installer is `~/.local/share/owl-node/kit/install.sh`.)
+
 On the replacement machine, restore from any node's copy:
 
 ```bash
@@ -80,17 +96,14 @@ or turn a node into the hub, from the copy it holds:
 owl-node/install.sh --hub --restore-from /var/lib/owl-node/hub-backup.json
 ```
 
-The designs come back. Whether the nodes accept the new hub by themselves depends on whose copy it is:
-
-- a node added by **0.14.1 or earlier** holds the house key, and its copy carries it: every node is paired with the new hub;
-- a node with **a key of its own** (added later) does not get the house key, and neither does a backup downloaded from the
-  API: add each node again, with **＋ Add a machine…** (on a machine that runs owl-node the line only joins it) or its
-  pairing code.
+The designs come back. The nodes do not know the new hub yet: add each one again, with a new line from **＋ Add a machine…**
+or its pairing code. (A copy made by 0.14.1 or earlier may hold the house key; then the nodes accept the new hub by
+themselves.)
 
 Then redo what the backup leaves out:
 
 - the MQTT password (`--mqtt …`);
-- the cameras' links, if you restored a backup downloaded from the API (a node's copy has them);
+- the cameras' links: open each RTSP block and paste its link again;
 - Home Assistant's address and token, if you use them ([Rooms and TVs](10-home-assistant.md#rooms-and-tvs));
 - wires to the old hub's own sound devices, if the new machine's are different (they show as missing until re-wired);
 - in Home Assistant, the Wyoming satellite's address.
@@ -122,7 +135,9 @@ Do it in this order, so the house never has two hubs or two clocks:
    the two never fight over the same entities.
 3. Copy `/var/lib/owl-node/mqtt.json` (and `dsp-mqtt.json`, the list of entities it published) to the new machine,
    then install the new hub as above. It becomes the grandmaster.
-4. Add the old hub on the new one as a node (**Devices → ＋ Add a machine… → By its address…**, its pairing code).
+4. Add the old hub on the new one as a node (**Devices → ＋ Add a machine… → By its address…**, its pairing code), and then
+   **every other machine** the same way or with a new line: they obey only the hub they were added on. Paste the cameras'
+   links again, and set Home Assistant's address and token ([Rooms and TVs](10-home-assistant.md#rooms-and-tvs)).
 5. In Home Assistant, point the Wyoming satellites at the new address if it has not followed them itself.
 
 ## Network ports
@@ -145,7 +160,7 @@ Do it in this order, so the house never has two hubs or two clocks:
 ## Security
 
 - **Nodes obey only their hub.** A node is paired with a pairing code and from then on accepts its share of the design
-  only from the hub that holds the house key. A share carries block types, labels and parameters, never code or
+  only from the hub it is paired with. A share carries block types, labels and parameters, never code or
   configuration of its own.
 - **Other web pages cannot drive the designer.** The designer and the APIs answer only requests that name the machine
   by its address or a local name (`.local`, `.lan`, `.home.arpa`, `.internal`, a single-label name), and refuse
@@ -156,8 +171,7 @@ Do it in this order, so the house never has two hubs or two clocks:
 - **Secrets**: the MQTT password is never shown or copied, and state files are readable by their owner only.
 - **Camera links stay on the hub.** A link holds the camera's password, so the designer, the API, exported designs and
   downloaded backups get a stand-in that names only the camera's address. To change a link, paste a new one. The link
-  itself is in the hub's own files and in the backup every paired node keeps, which a node gives only to its hub or for
-  its pairing code. The *picture* is not protected: anyone who can open the designer can watch its preview. Give each
+  itself is only in the hub's own files. The *picture* is not protected: anyone who can open the designer can watch its preview. Give each
   camera an account that can only watch.
 - **No login on the LAN yet.** Anyone on your network who can reach the hub's port 8361 or 8362 can change the design.
   Home Assistant's sidebar is behind Home Assistant's login; for anything more, keep the hub on a trusted network.

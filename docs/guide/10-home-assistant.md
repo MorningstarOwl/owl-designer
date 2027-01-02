@@ -59,7 +59,7 @@ OWL_HA_TOKEN=<the token>
 ```
 
 Then run `owl-node/install.sh --hub` again. Every later run keeps the two lines, and `--dry-run` does not show the
-token. It is a secret: it can do in Home Assistant what its user can do. `install.sh --remove` deletes it with the file.
+token. It is a secret: it can do in Home Assistant what its user can do. `install.sh --remove` moves the file to `/var/lib/owl-node.removed-…/opt`; delete that folder to be rid of it.
 
 ## The voice assistant
 

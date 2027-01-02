@@ -101,14 +101,16 @@
   // an output: something that takes it (a speaker, HDMI, a display or video receiver). Duplex devices are both.
   const sideOf = (b) => (b.class === "sink" || b.class === "app-in" ? "out" : b.class === "duplex" ? "both" : (b.outputs || []).length ? "in" : (b.inputs || []).length ? "out" : "in");
   const majorMinor = (v) => String(v || "").split(".").slice(0, 2).join(".");
+  // the same version, but not the same code (a fix tried on one machine); unknown builds (before 0.15) say nothing
+  const otherBuild = (v, build, hubV, hubBuild) => !!(build && hubBuild && v === hubV && build !== hubBuild);
   const LEVEL = { ok: 0, off: 1, warn: 2, bad: 3 };
 
   // what the machine's header says: answering, paired, PTP, version; level = the worst of them
-  function machineStatus(m, hubVersion) {
+  function machineStatus(m, hubVersion, hubBuild, hubStatus) {
     const chips = [];
     let level = "ok";
     const add = (text, lv, title) => { chips.push({ text, level: lv, title }); if (LEVEL[lv] > LEVEL[level]) level = lv; };
-    const st = m.node && m.node.status, b = m.book, s = m.sat;
+    const st = (m.node && m.node.status) || (m.isHub && hubStatus), b = m.book, s = m.sat;
     if (m.kind === "node") {
       const ok = !!((b && b.ok) || (s && s.ok));
       if (!ok) add(b && b.seen ? "not answering" : b && b.from_registry ? "no dsp role" : "not answering", "bad", (b && b.error) || (s && s.error) || undefined);
@@ -126,17 +128,18 @@
       else if (p.state) add(`PTP ${p.state}`, "warn", "No PTP lock: streams to and from this machine drift");
       else if (st.clock === "internal") add("no PTP", "warn", "Runs on its own clock: streams to and from this machine drift");
     }
-    const v = (st && st.version) || (b && b.version) || (s && s.version);
+    const from = [st, b, s].find((x) => x && x.version), v = from && from.version, build = from && from.build;
     if (v) {
       if (!m.isHub && hubVersion && majorMinor(v) !== majorMinor(hubVersion)) add(`owl-node ${v}`, "warn", `The hub runs ${hubVersion}: update this machine`);
-      else chips.push({ text: v, level: "muted", title: `owl-node ${v}` });
+      else if (!m.isHub && otherBuild(v, build, hubVersion, hubBuild)) add(`${v}, another build`, "warn", `Build ${build}; the hub runs build ${hubBuild} of the same version: update this machine`);
+      else chips.push({ text: v, level: "muted", title: `owl-node ${v}${build ? `, build ${build}` : ""}` });
     }
     return { level, chips };
   }
 
   // hub: the hub's name. devices: the device blocks as the canvas has them (ids as drawn; on canvas or not; missing ones
-  // too). designBlocks: the design's processing blocks. book: the Nodes list (api/dsp/nodes). sats: inventory.satellites.
-  function machines({ hub, devices, designBlocks, book, sats, hubVersion }) {
+  // too; the hub is among them only when it has video: hubStatus). designBlocks: the design's processing blocks. book: the Nodes list (api/dsp/nodes). sats: inventory.satellites.
+  function machines({ hub, devices, designBlocks, book, sats, hubVersion, hubBuild, hubStatus }) {
     const M = new Map();
     const get = (host) => {
       if (!M.has(host)) M.set(host, { host, label: host, area: null, isHub: host === hub, kind: host === "aes67" ? "streams" : host === hub ? "hub" : "node",
@@ -167,7 +170,7 @@
     for (const b of designBlocks || []) get(b.host || hub).procs.push(b);
     if (M.has("aes67")) M.get("aes67").label = "Network streams";
     const out = [...M.values()];
-    for (const m of out) m.status = m.kind === "streams" ? { level: "ok", chips: [{ text: "announced (SAP)", level: "muted" }] } : machineStatus(m, hubVersion);
+    for (const m of out) m.status = m.kind === "streams" ? { level: "ok", chips: [{ text: "announced (SAP)", level: "muted" }] } : machineStatus(m, hubVersion, hubBuild, hubStatus);
     const byLabel = (a, b) => (a.label || "").localeCompare(b.label || "");
     for (const m of out) { m.inputs.sort(byLabel); m.outputs.sort(byLabel); }
     const rank = (m) => (m.isHub ? 0 : m.kind === "streams" ? 2 : 1);
@@ -180,6 +183,6 @@
   const clockOk = (p) => (p.ok != null ? p.ok : clockOff(p) != null && clockOff(p) <= 100000);
   const clockText = (p) => { const v = clockOff(p); return v == null ? "" : v < 1000 ? `${v} ns` : v < 1e6 ? `${Math.round(v / 1000)} µs` : `${(v / 1e6).toFixed(1)} ms`; };
 
-  const api = { clockOff, clockOk, clockText, refs, refersTo, canvasIds, lookalike, baseName, parseRef, anatomy, isTransport, sideOf, machines, machineStatus };
+  const api = { clockOff, clockOk, clockText, refs, refersTo, canvasIds, lookalike, baseName, parseRef, anatomy, isTransport, sideOf, machines, machineStatus, otherBuild };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.OwlDevices = api;
 })(typeof window !== "undefined" ? window : globalThis);

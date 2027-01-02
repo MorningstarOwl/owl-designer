@@ -144,7 +144,7 @@ describes its expected behaviour (tone in, level out) for those checks.
 **Satellite `dsp` role** (`--roles agent,audio,dsp`; compose profile `dsp`; the same service as the hub's, in
 satellite mode when the node has no `hub` role). It is a PipeWire *executor*, not a designer: the hub's `dsp` compiles
 the design, splits off each satellite's **share** (the blocks placed on that host, the links between its own PipeWire
-nodes, its meter taps, the live control values) and pushes it (`PUT /api/dsp/share`, with the house key: 0.14,
+nodes, its meter taps, the live control values) and pushes it (`PUT /api/dsp/share`, with the node's own key:
 `owlnode/dsp/auth.py`); the satellite renders each block's process itself, from the share's block types and parameters
 and its own block files (it never takes a config or a command line from the network), and applies it against its own
 daemon (PipeWire 1.2 on pinode; the blocks are `pipewire -c` clients, like the audio role's), persists
@@ -271,5 +271,5 @@ Patch from the browser: `http://192.0.2.10:8361/`. From a shell (same API the pa
 curl -s -X POST http://192.0.2.10:8361/api/patch -d '{"receiver_id":"<rx uuid>","sender_id":"<tx uuid or null>"}'
 ```
 
-Undo: `./install.sh --remove` on each host (keeps the image and owl-ptp4l; the
-patch state is moved aside, not deleted).
+Undo: `./install.sh --remove` on each host (keeps the image; the settings, designs
+and patch state are moved aside to `/var/lib/owl-node.removed-…`, not deleted).

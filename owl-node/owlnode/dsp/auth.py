@@ -2,7 +2,8 @@
 
 The hub holds a **house key** (STATE_DIR/house-key, made on first use). Each node gets a **key of its own**, derived from
 the house key and a random salt the hub keeps with the node (nodes.py), so a node cannot act as the hub towards another.
-Nodes added before that hold the house key itself (no salt) and go on working. A node is paired once with its **pairing
+Nodes added before that hold the house key itself (no salt): the
+hub gives them a key of their own as soon as they prove they hold it (nodes.ensure_keys). A node is paired once with its **pairing
 code** (STATE_DIR/pairing-code, made by install.sh or on the dsp role's first start, and shown by install.sh; join.py
 hands it over for the household), and from then on accepts its share, live controls, the injector and the hub backup only
 with its key (Authorization: Bearer <key>).
@@ -14,7 +15,7 @@ with its key (Authorization: Bearer <key>).
                          (another hub, or a hub restored without the key)
 
 Every path is resolved at call time: tests point config.STATE_DIR elsewhere."""
-import base64, hashlib, hmac, ipaddress, os, re, secrets, socket
+import base64, hashlib, hmac, ipaddress, os, re, secrets, socket, threading
 from urllib.parse import urlsplit
 
 from .. import config
@@ -22,6 +23,20 @@ from ..config import atomic_write, read_json
 
 CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"      # no 0/O, 1/I: read off a terminal, typed into a phone
 KEY_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+KEY_DIR = "/etc/owl-node"       # the keys the household puts on the hub by hand (phone.key, phone-announce.token)
+
+
+def key_file(value, suffix):
+    """The path of a key a design names, or ValueError. A design comes in over an API without a login, and what is in the
+    file is used as a key or sent to an address from the same design: so a name that ends in `suffix`, in KEY_DIR, and
+    nothing else (not /proc/self/environ, not the house key, not a link out of the folder)."""
+    d, name = os.path.split(str(value or "").strip())
+    if d not in ("", KEY_DIR) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", name) or not name.endswith(suffix):
+        raise ValueError(f"a key file is a name ending in {suffix} in {KEY_DIR}")
+    p = os.path.join(KEY_DIR, name)
+    if os.path.realpath(p) != os.path.join(os.path.realpath(KEY_DIR), name):
+        raise ValueError(f"{p} is a link to somewhere else")
+    return p
 
 
 def _path(name):
@@ -37,16 +52,24 @@ def _read(path):
 
 
 # ---------------------------------------------------------------------------------------------- hub: the house key
+_making = threading.Lock()          # two threads must not each make one
+
+
+def _secret(name, create=True):
+    k = _read(_path(name))
+    if k and KEY_RE.match(k) or not create:
+        return k if k and KEY_RE.match(k) else None
+    with _making:
+        k = _read(_path(name))
+        if not k or not KEY_RE.match(k):
+            k = secrets.token_urlsafe(32)
+            atomic_write(_path(name), k)
+    return k
+
+
 def house_key(create=True):
     """The hub's house key (made on first use), or None."""
-    k = _read(_path("house-key"))
-    if k and KEY_RE.match(k):
-        return k
-    if not create:
-        return None
-    k = secrets.token_urlsafe(32)
-    atomic_write(_path("house-key"), k)
-    return k
+    return _secret("house-key", create)
 
 
 def set_house_key(key):
@@ -56,16 +79,23 @@ def set_house_key(key):
     atomic_write(_path("house-key"), key)
 
 
+def node_secret():
+    """Hub: what the nodes' own keys are made from. Never on any other machine, unlike the house key, which every node
+    added before 0.15 was given: such a node, or its old memory card, cannot work out another's key."""
+    return _secret("node-secret")
+
+
 def new_salt():
-    return secrets.token_hex(16)
+    return "s2-" + secrets.token_hex(16)
 
 
 def node_key(salt=None):
-    """Hub: the key of the node with this salt; without one (added before nodes had their own) the house key. Nothing but
-    the salt is stored, so a hub restored with its house key knows every node's key."""
-    k = house_key()
+    """Hub: the key of the node with this salt; without one (added before nodes had their own) the house key, which goes
+    only to a machine that proved it holds it (nodes.proves_key). Nothing but the salt is stored, so a hub restored with
+    its secrets knows every node's key. (A salt without "s2-" is from before node_secret: made from the house key.)"""
     if not salt:
-        return k
+        return house_key()
+    k = node_secret() if salt.startswith("s2-") else house_key()
     d = hmac.new(k.encode(), f"owl-node key|{salt}".encode(), hashlib.sha256).digest()
     return base64.urlsafe_b64encode(d).decode().rstrip("=")
 
@@ -166,12 +196,12 @@ def may_pair(handler, body):
         if got and hmac.compare_digest(got, rec["key"]):
             return None
         return ("this node is paired with a hub already: pair it again with its pairing code "
-                "(owl-node/install.sh --pairing-code shows it on that machine)")
+                "(install.sh --pairing-code shows it on that machine)")
     if rec and from_hub(handler.client_address[0], rec):
         return None                            # the hub it was paired with before 1a, now handing over its key
     if body.get("code") is not None:
         return "wrong pairing code"
-    return "pairing code required: owl-node/install.sh --pairing-code shows it on that machine"
+    return "pairing code required: install.sh --pairing-code shows it on that machine"
 
 
 # ------------------------------------------------------------------------------- a node that moved to a new address
@@ -207,7 +237,7 @@ def node_move_proof(nonce, local_addr, rec=None):
 
 def move_proof_ok(nonce, addr, proof, salt=None):
     """Hub: does `proof` show that the node reached at `addr` holds the key this hub gave it (node_key)?"""
-    if not house_key(create=False) or not isinstance(proof, str):
+    if not house_key(create=False) or not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof):
         return False
     key = node_key(salt)
     return hmac.compare_digest(proof, move_proof(key, nonce, addr))

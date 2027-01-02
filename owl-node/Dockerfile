@@ -49,6 +49,11 @@ RUN git init -q /src/gstrs && cd /src/gstrs \
  && git fetch -q --depth 1 https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs.git "$GSTRS_REF" && git checkout -q FETCH_HEAD \
  && J=$([ "$JOBS" = 0 ] && nproc || echo "$JOBS") && CARGO_PROFILE_RELEASE_DEBUG=false nice cargo build -j"$J" --release --locked -p gst-plugin-rtp \
  && strip -o /src/libgstrsrtp.so target/release/libgstrsrtp.so && rm -rf target ~/.cargo/registry ~/.cargo/git
+# their licences travel with them (THIRD_PARTY_NOTICES.md)
+RUN L=/opt/owl-node/licenses && mkdir -p $L/svt-jpeg-xs $L/gst-plugins-bad $L/gst-plugins-rs \
+ && cp /src/svtjxs/LICENSE* $L/svt-jpeg-xs/ \
+ && tar xf /src/gst-plugins-bad-1.28.2.tar.xz -O gst-plugins-bad-1.28.2/COPYING > $L/gst-plugins-bad/COPYING \
+ && cp /src/gstrs/LICENSE-MPL-2.0 /src/gstrs/Cargo.lock $L/gst-plugins-rs/
 
 FROM ubuntu:26.04
 ARG DEBIAN_FRONTEND=noninteractive
@@ -107,6 +112,7 @@ COPY --from=gstbuild /src/owl_ducker.so /opt/owl-node/ladspa/
 COPY --from=jxsbuild /opt/owl-node/lib/libSvtJpegxs.so.0 /opt/owl-node/lib/
 COPY --from=jxsbuild /opt/owl-node/bin/SvtJpegxsEncApp /opt/owl-node/bin/SvtJpegxsDecApp /opt/owl-node/bin/
 COPY --from=jxsbuild /src/libgstsvtjpegxs.so /src/libgstrsrtp.so /opt/owl-node/gst/
+COPY --from=jxsbuild /opt/owl-node/licenses /opt/owl-node/licenses
 COPY owlnode /opt/owl-node/owlnode
 COPY dsp /opt/owl-node/dsp
 COPY entrypoint.sh /usr/local/bin/owl-node

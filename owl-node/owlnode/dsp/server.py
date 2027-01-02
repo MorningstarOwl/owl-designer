@@ -42,7 +42,7 @@ D2, named controls:
   GET  /metrics                     Prometheus metrics of the whole system (health.py)
   GET  /api/dsp/history             the last deployed designs; GET /api/dsp/history/<id> one of them
   GET  /api/dsp/backup              this hub's backup bundle (backup.py), without camera links; the satellites keep the whole one
-  POST /api/dsp/restore             {backup, keep_names?}: restore a bundle on this hub (re-pairs the nodes, re-applies the
+  POST /api/dsp/restore             {code, backup, keep_names?}: restore a bundle on this hub, with its pairing code (re-pairs the nodes, re-applies the
                                     design; keep_names: the old hub stays on as a node, its names are kept)
 D3, satellites (a node without the hub role runs this server in satellite mode: the PipeWire executor of its share,
 see satellite.py; the hub's dsp finds it on :8362 through the registry):
@@ -61,7 +61,7 @@ from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-from .. import VERSION, config, websec
+from .. import VERSION, build_id, config, websec
 from ..config import atomic_write, read_json
 from ..controller import Controller
 from . import auth
@@ -81,7 +81,7 @@ from .clients import Clients
 from .phone import Phone, PhoneError
 from .rooms import rooms_of
 from .ha import Areas, HaError, Home
-from .nodes import NodeBook, NodeError
+from .nodes import KEYS, NodeBook, NodeError, same_address
 from . import probe as P
 from . import sap as SAP
 from . import backup as BK
@@ -104,6 +104,9 @@ UNAUTHORIZED = ("this node takes that only from the hub it is paired with (house
 
 
 WEB_PORT = int(os.environ.get("OWL_CONTROLLER_PORT", "8361"))      # where the designer is served (controller.py)
+
+
+RUN = os.urandom(8).hex()               # this start of the program: one machine at two addresses shows the same, a copy of its card another
 
 
 class SatHandler(websec.Guard, BaseHTTPRequestHandler):
@@ -140,7 +143,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
         p = urlsplit(self.path).path
         try:
             if p == "/healthz":
-                return self._send(200, {"ok": True, "version": VERSION, "mode": "satellite"})
+                return self._send(200, {"ok": True, "version": VERSION, "build": build_id(), "mode": "satellite"})
             if p == "/api/dsp/status":
                 return self._send(200, dict(self.sd.status(), **self._identity(), **self._move_proof()))
             if p == "/api/dsp/graph":
@@ -158,7 +161,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
                 code = self.headers.get("X-Owl-Pairing-Code")
                 if not (code and auth.code_ok(code)) and not self._authorized():
                     return self._send(401, {"ok": False, "error": "give this node's pairing code (X-Owl-Pairing-Code): "
-                                                                  "owl-node/install.sh --pairing-code shows it there"})
+                                                                  "install.sh --pairing-code shows it there"})
                 b = BK.stored()
                 return self._send(200, b) if b else self._send(404, {"error": "no hub backup stored here yet"})
         except Exception as e:
@@ -172,7 +175,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
         rec = auth.pairing()
         return {"label": getattr(c, "label", None) or c.name, "area": getattr(c, "area", None), "roles": list(c.roles),
                 "paired": auth.public_pairing(rec), "auth": auth.state(rec), "key_id": auth.key_id((rec or {}).get("key")),
-                "registries": list(c.registries), "tv": self.tv.look() if self.tv else None}
+                "run": RUN, "registries": list(c.registries), "tv": self.tv.look() if self.tv else None}
 
     def _move_proof(self):
         """?challenge=<nonce>: the hub asks whether the node the registry shows at a new address is the one it paired
@@ -307,7 +310,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         p = urlsplit(self.path).path
         try:
             if p == "/healthz":
-                return self._send(200, {"ok": True, "version": VERSION})
+                return self._send(200, {"ok": True, "version": VERSION, "build": build_id()})
             if p == "/api/dsp/ws":
                 return self._ws()
             if p == "/api/dsp/probe":
@@ -496,8 +499,9 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                         "ok": bool(c and c.ok), "seen": bool(c and c.seen), "error": c.error if c else None,
                         # 0.14: auth = unpaired | legacy (paired before 0.14, the key is on its way) | key; key_ok: it
                         # holds this hub's key (False: a hub reinstalled without its backup: pair it again with its code)
-                        "auth": st.get("auth"), "key_ok": (st.get("key_id") == mine) if st.get("auth") == "key" else None,
-                        "version": c.version if c else None, "paired": st.get("paired"), "area": st.get("area"),
+                        # (legacy from one that has proved a key before: not the same pairing any more, it needs its code)
+                        "auth": "unpaired" if st.get("auth") == "legacy" and (added.get(host) or {}).get("trust") else st.get("auth"), "key_ok": (st.get("key_id") == mine) if st.get("auth") == "key" else None,
+                        "version": c.version if c else None, "build": c.build if c else None, "paired": st.get("paired"), "area": st.get("area"),
                         "devices": pw_n, "design_blocks": design_hosts.get(host, 0),
                         "tv": HDMI.reported(st) if c and c.ok else None, "screen": screens.get(host),
                         "transport": {k: len(v) for k, v in (inv.node_transport.get(host) or {}).items()}})
@@ -530,8 +534,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if what == "hello":
                 there = {}
                 for e in self.book.entries():
-                    c = self.inv._probes.get(e["host"])
-                    there[e["host"]] = (urlsplit(e["url"]).hostname, bool(c and c.ok))
+                    at = text("address", 60)
+                    there[e["host"]] = (at if same_address(e["url"], f"http://{at}") else urlsplit(e["url"]).hostname, self._answers(e["host"]))
                 name = JOIN.free_name(text("name", 60), text("address", 60), self.dep.cfg.name, there)
                 e = self.joins.note(pw, state="installing", name=name, step="starting", error=None)
                 log(f"join: {text('name', 60)} at {text('address', 60)} runs the line of {e['id']}" + (f", as {name}" if name != text("name", 60) else ""))
@@ -607,7 +611,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     def _answers(self, host):
         """Does the machine the book knows by this name answer where the book says it is?"""
         c = self.inv._probes.get(host)
-        return bool(c and c.ok)
+        return bool(c and getattr(c, "there", c.ok))
 
     def _lan_registry(self):
         """The registry for a machine that came in through the join line: a loopback address becomes this hub's own."""
@@ -768,8 +772,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if not c.trusted:
                 raise INJ.InjectError(f"{t['host']}: {NOT_PAIRED}")
             try:
-                code, r = sat_http("POST", f"{c.url}/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]),
-                                   timeout=10, token=c.key())
+                code, r = c.call("POST", "/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]), timeout=10)
             except urllib.error.HTTPError as e:
                 raise INJ.InjectError(f"{t['host']}: {http_error(e)}")
             except Exception as e:
@@ -786,7 +789,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         if c is None:
             raise INJ.InjectError(f"{host} is no longer a node of this hub")
         try:
-            code, r = sat_http(method, f"{c.url}/api/dsp/inject/{rid}", body, timeout=5, token=c.key())
+            code, r = c.call(method, f"/api/dsp/inject/{rid}", body)
         except urllib.error.HTTPError as e:
             raise INJ.InjectError(http_error(e))
         except Exception as e:
@@ -817,17 +820,19 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         """A hub backup -> this hub: files, nodes re-paired with this hub's registry, design re-applied. keep_names: the
         old hub stays on as a node, so the design keeps its name (its blocks wait for it until it is paired)."""
         hub = self.dep.cfg.name
-        summary = BK.restore(bundle, hub, keep_names=keep_names)
-        book = NodeBook()
-        Handler.book = self.inv.book = book
         me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", hub}
         paired = {}
-        for e in book.entries():
-            try:
-                r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me)
-                paired[e["host"]] = "paired" if r.get("paired") else f"added, not paired: {r.get('pair_error')}"
-            except NodeError as err:
-                paired[e["host"]] = f"not reachable now: {err}"
+        with KEYS:                                      # no key is on its way while the book changes
+            book = self.inv.book
+            if book is None:
+                book = Handler.book = self.inv.book = NodeBook()
+            summary = book.replace(lambda: BK.restore(bundle, hub, keep_names=keep_names))
+            for e in book.entries():
+                try:
+                    r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me, expect=e["host"])
+                    paired[e["host"]] = "paired" if r.get("paired") else f"added, not paired: {r.get('pair_error')}"
+                except Exception as err:                # (one odd machine must not stop the restore)
+                    paired[e["host"]] = f"not paired now: {err if isinstance(err, NodeError) else type(err).__name__}"
         summary["nodes"] = paired
         design = read_json(DESIGN, None)
         if design:
@@ -892,7 +897,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 try:
                     me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", self.dep.cfg.name}
                     r = self.book.add(b.get("address") or b.get("url"), self.dep.cfg.name, self._registry_url(), self._hub_url(), me,
-                                      code=(str(b.get("code")).strip() or None) if b.get("code") is not None else None)
+                                      code=(str(b.get("code")).strip() or None) if b.get("code") is not None else None,
+                                      alive=self._answers)
                 except NodeError as e:
                     return self._send(400, {"ok": False, "error": str(e)})
                 self.inv.time = 0
@@ -903,8 +909,13 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if p.startswith("/api/dsp/inject/"):
                 return self._inject_level(p[len("/api/dsp/inject/"):], b.get("level_db"))
             if p == "/api/dsp/restore":
-                bundle = self._links().backup(b["backup"] if "backup" in b else b, self._links().reveal)
-                return self._send(200, self._restore(bundle, keep_names="backup" in b and bool(b.get("keep_names"))))
+                if not auth.code_ok(b.get("code")):
+                    log(f"refused a restore from {self.client_address[0]}: no pairing code of this hub")
+                    return self._send(401, {"ok": False, "error": "a restore replaces this hub's designs, nodes and keys: send this "
+                                                                  "hub's pairing code with it ({\"code\": ..., \"backup\": ...}; "
+                                                                  "install.sh --pairing-code shows it there)"})
+                bundle = self._links().backup(b.get("backup"), self._links().reveal)
+                return self._send(200, self._restore(bundle, keep_names=bool(b.get("keep_names"))))
             if p == "/api/dsp/plan":
                 design = self._links().reveal(b.get("design") or b)
                 r = self.dep.plan(design, strict=not b.get("allow_missing"))
@@ -997,7 +1008,7 @@ def main():
         sys.exit("dsp needs registry: in node.yaml (the hub's own) or OWL_REGISTRY")
     port = int(os.environ.get("OWL_DSP_PORT") or (cfg.raw.get("dsp") or {}).get("port", 8362))
     auth.tighten()
-    log(f"house key {auth.key_id(auth.house_key())} (each node gets a key made from it)")
+    log(f"keys: {auth.key_id(auth.node_secret())} (each node gets a key made from it), house key {auth.key_id(auth.house_key())} (nodes from before 0.15)")
     types = B.load()
     ctl = Controller(reg)
     inv = Inventory(cfg, ctl)
@@ -1032,13 +1043,15 @@ def main():
     Handler.clients = clients
     Handler.areas = areas
     Handler.book, Handler.registry = inv.book, reg
+    auth.pairing_code()                            # a restore needs it (install.sh reads it here)
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True
+    links = Handler.links = Links(types, dep.saved_designs)
     stopping = []
 
     def stop(*_):
         stopping.append(1)
-        srv.shutdown()
+        threading.Thread(target=srv.shutdown, daemon=True).start()      # (it waits for the loop this handler interrupted)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     log(f"owl-node {VERSION} dsp on :{port}, hub {cfg.name}, registry {reg}, {len(types)} block types "
@@ -1062,7 +1075,7 @@ def main():
                 log(f"reconcile: {type(e).__name__}: {e}")
             time.sleep(2)
     threading.Thread(target=loop, daemon=True).start()
-    threading.Thread(target=push_backups, args=(cfg, inv, stopping), daemon=True).start()
+    threading.Thread(target=push_backups, args=(cfg, inv, stopping, 30, links), daemon=True).start()
     try:
         srv.serve_forever()
     finally:
@@ -1080,25 +1093,23 @@ def main():
 BACKUP_PUSHED = {}       # satellite host -> {digest, at, error}: GET /api/dsp/status shows it
 
 
-def push_backups(cfg, inv, stopping, every=30):
-    """Keep the hub's backup on every node added in the designer (sent when it changed or the node lacks it), and hand
-    the house key to nodes paired before 0.14. Nodes merely found in the registry get neither."""
+def push_backups(cfg, inv, stopping, every=30, links=None):
+    """Keep the hub's backup on every node added in the designer (sent when it changed or the node lacks it), without
+    the cameras' links, and give every node a key of its own. Nodes merely found in the registry get neither."""
     while not stopping:
+        soon = False
         try:
             if inv.book is not None:
-                inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
-            # the house key only to nodes that hold it anyway: added before nodes had a key of their own (no salt), and of
-            # 0.14 or later (they report `auth`, keep the bundle 0600 and hand it out only to the key or their pairing
-            # code; an older node stores it world-readable and serves it to anyone)
-            bundles = {True: BK.make(cfg.name, with_key=True), False: BK.make(cfg.name)}
-            digests = {k: BK.digest(b) for k, b in bundles.items()}
+                soon = inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
+            bundle = BK.make(cfg.name)
+            if links is not None:
+                bundle = links.backup(bundle, links.hide)
+            dig = BK.digest(bundle)
             for host, c in list(inv.sats.items()):
-                keeps_it_safe = "auth" in (c.status or {}) and not c.salt
-                dig = digests[keeps_it_safe]
                 if not c.ok or not c.trusted or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
                     continue
                 try:
-                    code, r = sat_http("PUT", f"{c.url}/api/dsp/hub-backup", bundles[keeps_it_safe], timeout=5, token=c.key())
+                    code, r = c.call("PUT", "/api/dsp/hub-backup", bundle)
                     BACKUP_PUSHED[host] = {"digest": dig if code == 200 else None, "at": time.time(),
                                            "error": None if code == 200 else f"HTTP {code} (owl-node there older than 0.8?)"}
                 except urllib.error.HTTPError as e:
@@ -1107,7 +1118,7 @@ def push_backups(cfg, inv, stopping, every=30):
                     BACKUP_PUSHED[host] = {"digest": None, "at": time.time(), "error": f"{type(e).__name__}: {e}"}
         except Exception as e:
             log(f"backup push: {type(e).__name__}: {e}")
-        for _ in range(every):
+        for _ in range(min(3, every) if soon else every):
             if stopping:
                 return
             time.sleep(1)
@@ -1129,7 +1140,7 @@ def satellite_main(cfg):
 
     def stop(*_):
         stopping.append(1)
-        srv.shutdown()
+        threading.Thread(target=srv.shutdown, daemon=True).start()      # (it waits for the loop this handler interrupted)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     log(f"owl-node {VERSION} dsp (satellite mode) on :{port}, node {cfg.name}: share {sd.share.get('digest')} "

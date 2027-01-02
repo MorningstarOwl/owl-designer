@@ -224,7 +224,7 @@ class Joining(unittest.TestCase):
         H.types = B.load([os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dsp", "blocks")])
         H.book.nodes["kitchen"] = {"host": "kitchen", "url": "http://192.0.2.20:8362", "label": "Kitchen", "added_at": 0, "salt": "s"}
         st = {"mode": "satellite", "host": "kitchen", "label": "Kitchen", "area": ""}
-        probe = SimpleNamespace(ok=True, seen=True, status=st, url="http://192.0.2.20:8362", error=None, version=VERSION)
+        probe = SimpleNamespace(ok=True, seen=True, status=st, url="http://192.0.2.20:8362", error=None, version=VERSION, build=None)
         out = {"id": "pw:kitchen:alsa_output.hdmi-stereo", "label": "HDMI", "host": "kitchen", "class": "sink", "live": True, "node": "alsa_output.hdmi-stereo", "inputs": [1]}
         H.inv = SimpleNamespace(_probes={"kitchen": probe}, time=1, book=H.book, nmos={}, blocks=[out], node_transport={})
         added = []

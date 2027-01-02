@@ -1,5 +1,5 @@
 """AES67 SDP: what our senders publish as their IS-05 transport file, and what receivers accept."""
-import re
+import ipaddress, re
 
 
 def sender_sdp(s, src_ip, gmid=None, domain=0, version=1, rtp=None, localmac=None):
@@ -46,6 +46,17 @@ class SDPError(ValueError):
     pass
 
 
+STREAM_ID = re.compile(r"[A-Za-z0-9._:/=,@-]{1,128}")     # it becomes part of an SRT address in a GStreamer pipeline
+
+
+def _ip4(v):
+    """An IPv4 address from an SDP, or None (a host name, or something that has no business in a config file)."""
+    try:
+        return str(ipaddress.IPv4Address(v))
+    except ValueError:
+        return None
+
+
 def parse(sdp):
     """The parts of an SDP an AES67 receiver needs. Raises SDPError on anything we cannot play."""
     if not sdp or not sdp.strip().startswith("v=0"):
@@ -59,11 +70,11 @@ def parse(sdp):
         elif line.startswith("o="):
             f = line[2:].split()
             if len(f) >= 6:
-                out["origin_ip"] = f[5]
+                out["origin_ip"] = _ip4(f[5])
         elif line.startswith("c="):
             f = line[2:].split()
             if len(f) >= 3 and f[1] == "IP4":
-                out["group"] = f[2].split("/")[0]
+                out["group"] = _ip4(f[2].split("/")[0])
         elif line.startswith("m="):
             if media:
                 break                       # first media section only (no ST 2022-7 second leg yet)
@@ -83,7 +94,7 @@ def parse(sdp):
         elif line.startswith("a=source-filter:"):
             f = line.split()
             if len(f) >= 6:
-                out["source_ip"] = f[-1]
+                out["source_ip"] = _ip4(f[-1])
     if out["port"] is None:
         raise SDPError("no m=audio line")
     if out["encoding"] not in ("L24", "L16"):
@@ -132,11 +143,11 @@ def parse_video(sdp, codecs=None):
         elif line.startswith("o="):
             f = line[2:].split()
             if len(f) >= 6:
-                out["origin_ip"] = f[5]
+                out["origin_ip"] = _ip4(f[5])
         elif line.startswith("c="):
             f = line[2:].split()
             if len(f) >= 3 and f[1] == "IP4":
-                out["source_ip"] = f[2].split("/")[0]
+                out["source_ip"] = _ip4(f[2].split("/")[0])
         elif line.startswith("m="):
             if media:
                 break
@@ -164,6 +175,8 @@ def parse_video(sdp, codecs=None):
         elif line.startswith("a=x-owl-srt:"):
             m = re.search(r"streamid=(\S+)", line)       # an SRT listener that names its streams (MediaMTX read:<path>)
             if m:
+                if not STREAM_ID.fullmatch(m.group(1)):
+                    raise SDPError("the stream id has characters that are not allowed")
                 out["streamid"] = m.group(1)
     if out["port"] is None:
         raise SDPError("no m= line")
@@ -228,11 +241,11 @@ def parse_jxsv(sdp):
         elif line.startswith("o="):
             f = line[2:].split()
             if len(f) >= 6:
-                out["origin_ip"] = f[5]
+                out["origin_ip"] = _ip4(f[5])
         elif line.startswith("c="):
             f = line[2:].split()
             if len(f) >= 3 and f[1] == "IP4":
-                out["dest"] = f[2].split("/")[0]
+                out["dest"] = _ip4(f[2].split("/")[0])
         elif line.startswith("b=AS:"):
             try:
                 out["bit_rate"] = int(line[5:])
@@ -260,7 +273,7 @@ def parse_jxsv(sdp):
         elif line.startswith("a=source-filter:"):
             f = line.split()
             if len(f) >= 6:
-                out["source_ip"] = f[-1]
+                out["source_ip"] = _ip4(f[-1])
         elif line.startswith("a=x-owl-source:"):
             f = line.split(":", 1)[1].split()
             if f and f[0] == "testsrc":
@@ -289,7 +302,7 @@ def jxsv_caps(f, payload=None):
     """udpsrc caps for rtpjxsvdepay from parse_jxsv()'s fmtp (it derives its output caps from them)."""
     c = ["application/x-rtp", "media=video", "clock-rate=90000", "encoding-name=JXSV", f"payload={payload or f['payload']}"]
     for k, v in sorted(f["fmtp"].items()):
-        if v is True or not re.fullmatch(r"[A-Za-z0-9.:/_+-]+", str(v)):
+        if v is True or not re.fullmatch(r"[A-Za-z0-9.:/_+-]+", str(v)) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", k):
             continue                         # flags (interlace, segmented) and odd values stay out of the caps
         c.append(f'{k.lower()}=(string)"{v}"')
     return ",".join(c)
