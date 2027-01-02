@@ -5,8 +5,8 @@
 #   video  pulled once by the hub's MediaMTX (path owl-cam-<id>) and re-served over SRT (MPEG-TS): wire it to any SRT
 #          video receiver (pinode's, PCNode's...): the deployer patches the receiver over IS-05 with a transport file
 #          that names MediaMTX's SRT read path. The designer previews it over WebRTC.
-# The URL holds credentials (UniFi Protect: the path is an access token): it is never logged, never a Home Assistant
-# entity, and shown masked in the designer.
+# The URL holds credentials (UniFi Protect: the path is an access token). `secret: true` keeps it on the hub: a design in an
+# answer of the API has a stand-in for it (owlnode/dsp/hidden.py), and it is never a Home Assistant entity.
 type: rtsp
 label: RTSP source
 group: Sources

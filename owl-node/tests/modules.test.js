@@ -61,6 +61,18 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owl-designer-modules-"));
     assert.strictEqual(lib.OwlCards, globalThis.OwlCards);
     // a Screen block's choices are the names of what is wired in, the same here as on the hub (tests/test_screen.py)
     const model = await import(pathToFileURL(path.join(tmp, "designer/model.js")).href);
+    // camera links: the canvas shows the address at most, and swaps a pasted link for the hub's stand-in (tests/test_hidden.py)
+    for (const [url, want] of [["rtsps://u:p@192.0.2.20:7441/T0ken", "rtsps://192.0.2.20:7441"], ["rtsp://u:pa/55@cam/x", ""], ["rtsp://u:12/3@cam/x", ""], ["rtsp://u:p@ss@cam/x", "rtsp://cam"],
+      ["rtsp://[2001:db8::1]:554/x", "rtsp://[2001:db8::1]:554"], ["", ""]]) assert.strictEqual(model.rtspHost(url), want, url);
+    const secret = { rtsp: { secret_params: ["url"] } }, stand = "rtsp://cam/#hidden:" + "a".repeat(32);
+    const sent = { blocks: [{ id: "cam", type: "rtsp", params: { url: "rtsp://u:p@cam/x", video: true } }, { id: "v", type: "gain", params: {} }] };
+    assert.deepStrictEqual(model.typedLinks(sent, secret), [["cam", "url"]]);
+    const swapped = model.withHidden(sent, { cam: { url: stand } }, sent);
+    assert.deepStrictEqual(swapped.blocks[0].params, { url: stand, video: true });
+    assert.deepStrictEqual(model.typedLinks(swapped, secret), []);
+    const edited = { blocks: [{ id: "cam", type: "rtsp", params: { url: "rtsp://u:p@cam/y" } }] };
+    assert.strictEqual(model.withHidden(edited, { cam: { url: stand } }, sent), edited, "a link changed since stays");
+    assert.strictEqual(model.withHidden(sent, undefined, sent), sent, "an engine that answers without stand-ins");
     const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/screen-choices.json"), "utf8"));
     const types = { cast: { label: "Nyx cast", engine: "cast" }, computer: { label: "Computer", engine: "computer" }, rtsp: { label: "RTSP", engine: "rtsp" }, screen: { engine: "screen", defaults: { show: "Automatic", rest: "in1", phones: true, jellyfin: true, popup: "Nothing" },
       inputs: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `in${n}` })) } };

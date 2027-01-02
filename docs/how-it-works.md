@@ -550,7 +550,7 @@ rebinding. Changes and WebSockets from a browser must come from the same site. R
 
 - change the design, play sounds and use the controls;
 - listen to any point of the hub's sound with the probe, a room microphone included;
-- read the saved design. Camera links are hidden in the designer, but the API returns them complete, with any user name and password in them;
+- read the saved design and watch a camera's preview. The camera's link, which holds its password, is not given out: the API puts a stand-in in its place, and the hub turns that back into the link when the design is saved or deployed;
 - make a join line.
 
 Also worth knowing:
@@ -566,7 +566,7 @@ cameras an account that can only watch.
 ### Keeping secrets out of the repository
 
 Keys are made on the machine or copied there by you, and live in `/etc/owl-node`, `/var/lib/owl-node` and `/opt/owl-node/.env`. None belongs in git.
-Before you share a design file, check RTSP blocks for a link with a password.
+A design exported from the designer has no camera links in it. One exported by an older version may: check its RTSP blocks before you share it.
 
 ## 16. Backup and recovery
 

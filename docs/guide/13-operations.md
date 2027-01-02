@@ -52,7 +52,9 @@ the previous design, the canvas draft, the list of nodes, the wake-word switch a
 password). **Every paired node keeps a copy**, refreshed within about 30 seconds of any change, so losing the hub does
 not lose the house.
 
-- `GET http://<hub>:8362/api/dsp/backup` downloads it at any time; `POST :8362/api/dsp/restore` restores one.
+- `GET http://<hub>:8362/api/dsp/backup` downloads it at any time; `POST :8362/api/dsp/restore` restores one. The
+  download has no camera links in it: the same hub puts them back, another hub asks for them again. The nodes' copies
+  have them.
 - **Design ▾ → Export** saves just the design as a file (see [Deploying](06-deploy.md#export-and-import)).
 - Not in the backup: the sound library (**Design ▾ → Sounds**: keep your originals), the MQTT password, and custom
   wake-word models.
@@ -88,6 +90,7 @@ The designs come back. Whether the nodes accept the new hub by themselves depend
 Then redo what the backup leaves out:
 
 - the MQTT password (`--mqtt …`);
+- the cameras' links, if you restored a backup downloaded from the API (a node's copy has them);
 - Home Assistant's address and token, if you use them ([Rooms and TVs](10-home-assistant.md#rooms-and-tvs));
 - wires to the old hub's own sound devices, if the new machine's are different (they show as missing until re-wired);
 - in Home Assistant, the Wyoming satellite's address.
@@ -151,9 +154,10 @@ Do it in this order, so the house never has two hubs or two clocks:
 - **The voice satellite answers only Home Assistant** (the first address that connects; `--voice-allow` adds
   another).
 - **Secrets**: the MQTT password is never shown or copied, and state files are readable by their owner only.
-- **Camera links are hidden, not protected.** The designer hides the link, and the engine's own log lines name only the
-  camera's address. But the link is part of the design: the API returns it in full, password included, to anyone on your
-  network who can reach the hub, and it is in exported designs and in the backup every paired node keeps. Give each
+- **Camera links stay on the hub.** A link holds the camera's password, so the designer, the API, exported designs and
+  downloaded backups get a stand-in that names only the camera's address. To change a link, paste a new one. The link
+  itself is in the hub's own files and in the backup every paired node keeps, which a node gives only to its hub or for
+  its pairing code. The *picture* is not protected: anyone who can open the designer can watch its preview. Give each
   camera an account that can only watch.
 - **No login on the LAN yet.** Anyone on your network who can reach the hub's port 8361 or 8362 can change the design.
   Home Assistant's sidebar is behind Home Assistant's login; for anything more, keep the hub on a trusted network.

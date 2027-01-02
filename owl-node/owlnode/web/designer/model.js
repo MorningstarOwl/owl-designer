@@ -62,12 +62,26 @@ export const uniqueWires = (d) => {
 };
 
 // an RTSP URL without its credentials or token path: what the canvas may show
-const rtspHost = (url) => { const m = /^(\w+):\/\/(?:[^@/]*@)?([^/]+)/.exec(String(url || "")); return m ? `${m[1]}://${m[2]}` : ""; };
+// (a password with a / in it: nothing is shown rather than a piece of it; the same rule as dsp/hidden.py address)
+export const rtspHost = (url) => {
+  const m = /^(\w+):\/\/([^/?#\s]*)(.*)$/s.exec(String(url || "")); if (!m || m[3].includes("@")) return "";
+  const at = m[2].split("@").pop(); return /^([\w.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/.test(at) ? `${m[1]}://${at}` : "";
+};
+// The hub never sends a camera's link: a design holds a stand-in for it, which the hub turns back when the design is
+// saved or deployed (dsp/hidden.py). A link pasted here is whole until the hub has it and has answered with its stand-in.
+export const isHidden = (v) => /#hidden:[0-9a-f]{32}$/.test(String(v || ""));
+export const typedLinks = (d, types) => ((d && d.blocks) || []).flatMap((b) => (((types || {})[b.type] || {}).secret_params || []).filter((k) => (b.params || {})[k] && !isHidden(b.params[k])).map((k) => [b.id, k]));
+// hidden: {block id: {parameter: stand-in}} as the hub answered for the design `sent`; a link changed since stays
+export const withHidden = (d, hidden, sent) => {
+  const was = Object.fromEntries(((sent && sent.blocks) || []).map((b) => [b.id, b.params || {}]));
+  const swap = (b) => Object.fromEntries(Object.entries((hidden || {})[b.id] || {}).filter(([k]) => (b.params || {})[k] === (was[b.id] || {})[k]));
+  return d && (d.blocks || []).some((b) => Object.keys(swap(b)).length) ? { ...d, blocks: d.blocks.map((b) => ({ ...b, params: { ...b.params, ...swap(b) } })) } : d;
+};
 export const streamSummary = (b) => {
   const p = b.params || {}, name = String(p.path || "").trim().replace(/\.wav$/i, "") || b.id;
   return `http://<hub>:${p.port || 8370}/${name}.wav`;
 };
-export const rtspSummary = (p) => [rtspHost(p.url) || "no URL yet", p.audio === false ? null : "audio", p.video === false ? null : "video"].filter(Boolean).join(" · ");
+export const rtspSummary = (p) => [rtspHost(p.url) || (p.url ? "a camera" : "no URL yet"), p.audio === false ? null : "audio", p.video === false ? null : "video"].filter(Boolean).join(" · ");
 
 export function portsOf(t, params) {
   const ch = (spec) => { const c = spec.channels == null ? 2 : spec.channels; if (typeof c === "string" && c.startsWith("$p.")) return Number((params || {})[c.slice(3)] ?? t.defaults[c.slice(3)] ?? 2); return Number(c); };

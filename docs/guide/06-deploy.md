@@ -73,7 +73,8 @@ and presets. **Import…** opens such a file on the canvas as the draft. Use the
 try something risky, or to move a design to a new hub. If the imported design has another name than the running one,
 a red bar says that deploying it replaces the whole room design.
 
-Sounds are not in the file (they are on the hub, in **Design ▾ → Sounds**). Device names refer to machines by name, so
+Sounds are not in the file (they are on the hub, in **Design ▾ → Sounds**), and neither are camera links: the hub they
+came from fills them in again, on another hub you paste each one once more. Device names refer to machines by name, so
 a design imported on another hub finds its devices only if the machines and their sound cards are the same; Check lists
 what it cannot find.
 
