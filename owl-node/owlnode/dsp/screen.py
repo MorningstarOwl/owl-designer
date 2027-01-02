@@ -15,7 +15,7 @@ whose picture this one then follows), and what people cast here, a phone's scree
 
 Services are started and stopped when the answer changes, not all the time: stopping one by hand still works. When this process ends,
 the picture stays as it is; a restarted one looks at what is playing before it touches anything."""
-import argparse, json, os, re, signal, socket, sys, threading, time
+import argparse, glob, json, os, re, signal, socket, sys, threading, time
 
 from ..config import RUN_DIR
 from .cast_audio import announce
@@ -70,6 +70,13 @@ def wired(design, types, bid, addr=lambda host: "", nested=False):
     return out
 
 
+def cast_card(design, types, bid):
+    """The Nyx cast block whose picture is wired into a Screen (its id), or None: then no phone may cast its screen there."""
+    cards = {b.get("id") for b in design.get("blocks") or [] if isinstance(b, dict) and getattr(types.get(b.get("type")), "engine", None) == "cast"}
+    return next((s for w in design.get("wires") or [] if isinstance(w, dict) and w.get("to") == f"{bid}|cast"
+                 for s, _, port in [str(w.get("from")).rpartition("|")] if s in cards and port == "picture"), None)
+
+
 def choices(design, types, block, param):
     """[(value, name for people)] of a Screen block's `show`, `rest` or `popup` (cameras only). designer/model.js has the same for the canvas."""
     p = types[block["type"]].coerce(block.get("params"))
@@ -83,7 +90,7 @@ def choices(design, types, block, param):
         taken.add(name)
         out.append((s["id"], name))
     if param == "show":
-        out += [(v, v) for v, on in ((JELLYFIN, p["jellyfin"]), (PHONE, p["phones"])) if on]
+        out += [(v, v) for v, on in ((JELLYFIN, p["jellyfin"]), (PHONE, p["phones"] and cast_card(design, types, block["id"]))) if on]
     out.append((NOTHING, NOTHING))
     if p[param] not in [v for v, _ in out]:
         out.append((p[param], MEDIA_MACHINE if p[param] == MEDIA_MACHINE and MEDIA_MACHINE not in taken else f"{p[param]} (nothing there)"))
@@ -122,17 +129,30 @@ def popup_file(bid):
 
 class Said:
     """What is on this screen, for whoever connects to tcp/10741: a line of JSON {"on": source, "how": "rest" | "cast" | "chosen"} at once, at
-    every change, and every few seconds. Other screens that show the same follow it, and the hub does, for Home Assistant and the TV's power."""
+    every change, and every few seconds. Other screens that show the same follow it, and the hub does, for Home Assistant and the TV's power.
+    Once Watch has looked, also "hdmi" (is anything plugged in) and "trouble" (why the picture does not arrive, or null)."""
 
     def __init__(self, port=STATE_PORT):
         self.now, self.more, self.free = None, threading.Condition(), threading.BoundedSemaphore(16)
+        self.seen = {}
         self.sock = socket.create_server(("0.0.0.0", port), backlog=8)
         threading.Thread(target=self.serve, daemon=True).start()
 
     def say(self, on, how):
         with self.more:
-            self.now = {"on": on, "how": how}
+            if "trouble" in self.seen:
+                self.seen["trouble"] = None         # that was the source before; Watch looks again shortly
+            self.now = {"on": on, "how": how, **self.seen}
             self.more.notify_all()
+
+    def report(self, on, hdmi, trouble):
+        """What Watch saw while `on` was on the screen."""
+        with self.more:
+            seen = {"hdmi": hdmi, "trouble": trouble}
+            if self.now and self.now["on"] == on and seen != self.seen:
+                self.seen = seen
+                self.now = dict(self.now, **seen)
+                self.more.notify_all()
 
     def serve(self):
         while True:
@@ -183,8 +203,11 @@ class Follow(threading.Thread):
                         if not line.endswith(b"\n"):
                             break
                         heard, d = time.monotonic(), json.loads(line) if line.strip() else None
+                        if d:
+                            d = {"on": str(d["on"]), "how": str(d["how"]),
+                                 **({"hdmi": bool(d["hdmi"]), "trouble": str(d["trouble"])[:300] if d.get("trouble") else None} if "hdmi" in d else {})}
                         if d and d != self.now:
-                            self.now = {"on": str(d["on"]), "how": str(d["how"])}
+                            self.now = d
                             if self.on_change:
                                 self.on_change(self.now)
             except (OSError, ValueError, KeyError, TypeError):
@@ -238,6 +261,15 @@ class Bus:
         except self.glib.Error:
             return None
 
+    def state(self, unit):
+        """(is it installed, systemd's sub-state) of a service; None when the bus did not answer."""
+        try:
+            u = self.call("org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "ListUnitsByNames",
+                          self.glib.Variant("(as)", ([unit],)), "(a(ssssssouso))")[0][0]
+            return u[2] != "not-found", u[4]
+        except (self.glib.Error, IndexError):
+            return None
+
     def run(self, unit, on):
         """Queue a start or stop. "" when systemd took it, else why not; None when the bus did not answer (try again)."""
         try:
@@ -255,6 +287,7 @@ class Screen:
         self.bus, self.show, self.rest, self.clock = bus, show, rest, clock
         self.casts = [s for s, on in ((JELLYFIN, jellyfin), (PHONE, phones)) if on]
         self.units, self.names, self.looked, self.tell = dict(FIXED), {}, False, tell
+        self.computers = {}                 # the services that show a computer: its address
         self.mirrors = {}                   # input: (its Follow, {what that screen shows: our service for it})
         self.popup, self.popup_unit, self.popup_until = popup, None, None
         for s in sources:
@@ -263,11 +296,14 @@ class Screen:
                     if not re.fullmatch(ADDRESS, str(s["address"])):
                         raise ValueError(f"{s['name']!r}: the address of its machine is not known")
                     table = {x["id"]: unit(x) for x in s["sources"] if x.get("address")}
+                    self.computers.update({table[x["id"]]: x["address"] for x in s["sources"] if x["id"] in table and x.get("kind") == "computer"})
                     f = follow(s["address"])
                     f.start()
                     self.mirrors[s["id"]] = f, dict(table, **{PHONE: template(RELAY, s["address"])})
                 else:
                     self.units[s["id"]] = unit(s)
+                    if s.get("kind") == "computer":
+                        self.computers[self.units[s["id"]]] = s["address"]
                     if popup and popup[0] == s["id"] and s.get("kind") == "stream":
                         self.popup_unit = unit(s, popup=True)
                 self.names[s["id"]] = s["name"]
@@ -336,6 +372,76 @@ class Screen:
             self.tell(now_on, "chosen" if self.show != AUTO else "cast" if self.playing else "rest")
 
 
+class Watch(threading.Thread):
+    """Looks every few seconds whether the picture that should be on this screen gets there, and tells Said. It only looks, on its own
+    connection to the bus, so nothing it waits for holds up a switch of the source."""
+    LOOK_S, ASK_S, STOPPED_S, SUNSHINE = 3, 15, 15, 47989
+
+    def __init__(self, scr, bus, report, drm="/sys/class/drm", clock=time.monotonic, connect=socket.create_connection):
+        super().__init__(daemon=True)
+        self.scr, self.bus, self.report, self.drm, self.clock, self.connect = scr, bus, report, drm, clock, connect
+        self.stopped, self.asked, self.over = {}, {}, threading.Event()        # unit: when it was last seen between two tries; address: (when, answered)
+
+    def run(self):
+        while not self.over.wait(self.LOOK_S):
+            try:
+                self.look()
+            except Exception as e:  # noqa: BLE001 - a look that fails is tried again; the TV does not depend on it
+                log(f"look: {type(e).__name__}: {e}")
+
+    def look(self):
+        on = self.scr.said
+        if on is not None:
+            self.report(on, self.hdmi(), self.trouble(on))
+
+    def hdmi(self):
+        for f in glob.glob(os.path.join(glob.escape(self.drm), "card*-HDMI-*", "status")):
+            try:
+                with open(f) as s:
+                    if s.read().strip() == "connected":
+                        return True
+            except OSError:
+                pass
+        return False
+
+    def answers(self, address):
+        when, ok = self.asked.get(address, (None, None))
+        if when is None or self.clock() - when >= self.ASK_S:
+            try:
+                self.connect((address, self.SUNSHINE), 2).close()
+                ok = True
+            except OSError:
+                ok = False
+            self.asked = {address: (self.clock(), ok)}
+        return ok
+
+    def trouble(self, on):
+        scr = self.scr
+        if on not in scr.units and on not in scr.mirrors or on in (JELLYFIN, PHONE):
+            return None
+        name, u = scr.names.get(on, on), scr.service(on)
+        if u is None:
+            other = scr.mirrors[on][0].now
+            if other is None:
+                return f"the machine of {name} does not answer"
+            return f"a Jellyfin film is on {name}, and that is not passed on" if other["on"] == JELLYFIN else f"{name} shows nothing that can be passed on"
+        if u in scr.computers and not self.answers(scr.computers[u]):
+            return f"{scr.computers[u]} does not answer: is the computer on, and Sunshine running?"
+        st, now = self.bus.state(u), self.clock()
+        if st is None:
+            return None
+        if not st[0]:
+            return "the program that shows it is not set up on this machine"
+        if st[1] == "auto-restart":
+            self.stopped = {u: now}
+        if now - self.stopped.get(u, -1e9) < self.STOPPED_S:
+            return "the program that shows it keeps stopping" + (": is Moonlight installed here, and paired with that computer?" if u in scr.computers else "")
+        return None
+
+    def stop(self):
+        self.over.set()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--block", default="")
@@ -362,6 +468,8 @@ def main(argv=None):
     scr = Screen(Bus(), a.show, a.rest, a.sources, not a.no_phones, not a.no_jellyfin, popup, tell=said.say if said else lambda *_: None)
     say = lambda s: scr.names.get(s, s)  # noqa: E731
     log(f"block {a.block}: {say(a.show)}" + (f", otherwise {say(a.rest)}" if a.show == AUTO else ""))
+    if said:
+        Watch(scr, Bus(), said.report).start()
     zc = announce(a.room or a.block, a.block, PORT, SERVICE) if a.show == PHONE or a.show == AUTO and not a.no_phones else None
     try:
         while not end.wait(POLL_S):

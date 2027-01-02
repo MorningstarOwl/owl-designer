@@ -12,7 +12,10 @@
   POST /api/dsp/rollback    re-apply the previous design
   POST /api/dsp/clear       tear down everything the deployer owns
   POST /api/dsp/control     {block, param, value}: live control (filter-chain) or a restart of that block (D1 form)
-  GET  /api/dsp/status      wires ok/pending/missing, processes, patches, meters, events, mqtt, websocket clients
+  GET  /api/dsp/status      wires ok/pending/missing, processes, patches, meters, events, mqtt, websocket clients, pictures (which TV shows what)
+  POST /api/dsp/picture     {screen, source}: what a Screen block shows when nothing is cast to it (block ids; source null = nothing);
+                            adds the wire when it is missing (pictures.py)
+                            {screen, cast}: the Nyx cast block whose phones may put their screen there (null = none)
 D2, named controls:
   GET  /api/dsp/controls            every control (key, name, type, range, value), meters with values, presets, panels
   GET  /api/dsp/controls/<ref>      one control by key, name or alias (meters include their level)
@@ -22,6 +25,10 @@ D2, named controls:
   GET/PUT /api/dsp/panels           the deployed design's panels (pages of controls); PUT changes no audio
   GET  /api/dsp/presets             POST /api/dsp/presets {name, keys|values, fade_s, id?}   DELETE /api/dsp/presets/<id>
   POST /api/dsp/presets/recall      {preset, fade_s?}
+  GET  /api/dsp/tv/<host>     the TV on that node's HDMI, and the TVs and inputs Home Assistant has: what "Which TV is this?" asks with
+  POST /api/dsp/tv            {host, label, tv, tv_input, sound}: a Screen block for it, in the running design (pictures.py with_screen)
+  POST /api/dsp/join                 a one-time pass and the line to paste on a new machine; GET: how each one is doing;
+                                    /api/dsp/join/<pass>/... is for that machine (join.py)
   GET  /api/dsp/mqtt                the HA bridge's state (broker, entities, errors; never the password)
   GET  /api/dsp/previews            which MediaMTX preview paths are live (for the HA add-on's designer)
   GET  /api/dsp/sap                 AES67 streams announced over SAP (Dante, ...), with their SDPs (OWL_SAP=off: none)
@@ -48,7 +55,7 @@ see satellite.py; the hub's dsp finds it on :8362 through the registry):
   (X-Owl-Pairing-Code), for `install.sh --hub --restore-from <node>`.
 Every request on both sides passes websec.Guard first (Host allow-list, same-origin writes and WebSockets).
 """
-import json, os, signal, sys, threading, time, urllib.error
+import json, os, re, signal, sys, threading, time, urllib.error
 from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -78,6 +85,9 @@ from . import sap as SAP
 from . import backup as BK
 from . import health as HL
 from . import inject as INJ
+from . import hdmi as HDMI
+from . import join as JOIN
+from . import pictures as PIC
 from . import sounds as SND
 from .satellite import NOT_PAIRED, http_error
 from .satellite import http as sat_http
@@ -91,10 +101,14 @@ UNAUTHORIZED = ("this node takes that only from the hub it is paired with (house
                 "with its pairing code")
 
 
+WEB_PORT = int(os.environ.get("OWL_CONTROLLER_PORT", "8361"))      # where the designer is served (controller.py)
+
+
 class SatHandler(websec.Guard, BaseHTTPRequestHandler):
     """Satellite mode: the executor's API (no designer, no controls, no MQTT). See the module docstring for what needs
     the house key."""
     sd = None
+    tv = None                     # what is on this machine's HDMI (hdmi.py)
     injector = INJ.Injector(log=lambda *a: log(*a))
     server_version = "owl-node-dsp/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -156,7 +170,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
         rec = auth.pairing()
         return {"label": getattr(c, "label", None) or c.name, "area": getattr(c, "area", None), "roles": list(c.roles),
                 "paired": auth.public_pairing(rec), "auth": auth.state(rec), "key_id": auth.key_id((rec or {}).get("key")),
-                "registries": list(c.registries)}
+                "registries": list(c.registries), "tv": self.tv.look() if self.tv else None}
 
     def _move_proof(self):
         """?challenge=<nonce>: the hub asks whether the node the registry shows at a new address is the one it paired
@@ -261,6 +275,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     mqtt = None
     sap = None
     clients = None                # clients.Clients: the programs that belong to a block but run elsewhere (the face)
+    joins = JOIN.Joins()          # the passes of machines that are joining (hub)
     areas = None                  # ha.Areas: Home Assistant's rooms, for the designer's Room picker
     injector = INJ.Injector(log=lambda *a: log(*a))
     sounds = None                 # sounds.Library (hub)
@@ -305,7 +320,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                     return self._send(200, {"deployed": True, "design": self.dep.design})
                 return self._send(200, {"deployed": False, "design": self.dep.baseline_design()})
             if p == "/api/dsp/draft":
-                return self._send(200, {"draft": read_json(DRAFT, None)})
+                return self._send(200, {"draft": self.dep.draft()})
             if p == "/api/dsp/status":
                 st = self.dep.status()
                 st["mqtt"] = self.mqtt.status() if self.mqtt else {"enabled": False}
@@ -317,6 +332,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 st["ws_clients"] = Handler.ws_clients
                 st["controls_version"] = self.ctl.version
                 st["clients"] = self.clients.status() if self.clients else []
+                st["pictures"] = PIC.table(self.dep.design or {}, self.types, self.dep.cfg.name, self.ctl.screens.last if self.ctl.screens else lambda bid: None, self.ctl.meter_values())
                 return self._send(200, st)
             if p == "/api/dsp/clients":
                 return self._send(200, {"clients": self.clients.status() if self.clients else []})
@@ -344,6 +360,12 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, self.mqtt.status() if self.mqtt else {"enabled": False})
             if p == "/api/dsp/nodes":
                 return self._send(200, self._nodes())
+            if p.startswith("/api/dsp/tv/"):
+                return self._tv(unquote(p[len("/api/dsp/tv/"):]))
+            if p == "/api/dsp/join":
+                return self._send(200, {"joins": self.joins.listing()})
+            if p.startswith("/api/dsp/join/"):
+                return self._join_get(*p[len("/api/dsp/join/"):].partition("/")[::2])
             if p == "/api/dsp/history":
                 return self._send(200, {"history": self.dep.history()})
             if p.startswith("/api/dsp/history/"):
@@ -438,7 +460,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     def _hub_url(self):
         h = self._public_host()
         if not h or h.startswith(("127.", "localhost")):
-            h = f"{self.dep.cfg.ip}:8361"
+            h = f"{self.dep.cfg.ip}:{WEB_PORT}"
         return f"http://{h}"
 
     def _nodes(self):
@@ -447,13 +469,15 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         added = {e["host"]: e for e in self.book.entries()}
         nst = (inv.nmos or {}).get("status") or {}
         registered = {(nst.get(n["id"]) or {}).get("name") for n in (inv.nmos or {}).get("nodes") or []}
-        design_hosts = {}
+        design_hosts, screens = {}, {}
         for b in (self.dep.design or {}).get("blocks") or []:
             if b.get("host"):
                 design_hosts[b["host"]] = design_hosts.get(b["host"], 0) + 1
+                if b.get("type") == "screen":
+                    screens[b["host"]] = b["id"]
         out = []
-        mine = auth.key_id(auth.house_key())
         for host in sorted(set(added) | set(inv._probes)):
+            mine = auth.key_id(auth.node_key((added.get(host) or {}).get("salt")))
             c = inv._probes.get(host)
             st = (c.status if c else None) or {}
             pw_n = sum(1 for b in inv.blocks if b.get("host") == host and b.get("source") == "pipewire")
@@ -465,8 +489,120 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                         "auth": st.get("auth"), "key_ok": (st.get("key_id") == mine) if st.get("auth") == "key" else None,
                         "version": c.version if c else None, "paired": st.get("paired"), "area": st.get("area"),
                         "devices": pw_n, "design_blocks": design_hosts.get(host, 0),
+                        "tv": HDMI.reported(st) if c and c.ok else None, "screen": screens.get(host),
                         "transport": {k: len(v) for k, v in (inv.node_transport.get(host) or {}).items()}})
         return {"hub": self.dep.cfg.name, "registry": self._registry_url(), "nodes": out, "removed": sorted(self.book.removed)}
+
+    # ---- a machine that joins by itself (join.py)
+    def _raw(self, code, data, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _join_get(self, pw, what):
+        try:
+            self.joins.check(pw)
+            if what == "script":
+                return self._raw(200, JOIN.script(f"http://{self.dep.cfg.ip}:{WEB_PORT}", pw).encode(), "text/x-shellscript; charset=utf-8")
+            if what == "kit":
+                return self._raw(200, JOIN.kit(), "application/gzip")
+        except JOIN.JoinError as e:
+            return self._raw(200, JOIN.refusal(str(e)).encode(), "text/x-shellscript; charset=utf-8") if what == "script" \
+                else self._send(410, {"ok": False, "error": str(e)})
+        return self._send(404, {"error": "not found"})
+
+    def _join_post(self, pw, what, b):
+        text = lambda k, n: re.sub(r"[\x00-\x1f\x7f]", " ", str(b.get(k) or ""))[:n].strip()      # noqa: E731
+        try:
+            if what == "hello":
+                there = {}
+                for e in self.book.entries():
+                    c = self.inv._probes.get(e["host"])
+                    there[e["host"]] = (urlsplit(e["url"]).hostname, bool(c and c.ok))
+                name = JOIN.free_name(text("name", 60), text("address", 60), self.dep.cfg.name, there)
+                e = self.joins.note(pw, state="installing", name=name, step="starting", error=None)
+                log(f"join: {text('name', 60)} at {text('address', 60)} runs the line of {e['id']}" + (f", as {name}" if name != text("name", 60) else ""))
+                return self._send(200, {"ok": True, "name": name})
+            if what == "step":
+                self.joins.note(pw, state="installing", step=text("step", 120), error=None)
+                return self._send(200, {"ok": True})
+            if what == "failed":
+                e = self.joins.note(pw, state="failed", error=text("error", 300))
+                log(f"join: {e['name'] or e['id']} gave up: {e['error']}")
+                return self._send(200, {"ok": True})
+            if what == "done":
+                me = {self.dep.cfg.ip, "127.0.0.1", "localhost", self.dep.cfg.name}
+                r = self.joins.join(pw, lambda: self.book.add(text("address", 60), self.dep.cfg.name, self._lan_registry(),
+                                                              f"http://{self.dep.cfg.ip}:{WEB_PORT}", me, code=text("code", 20) or "-", alive=self._answers))
+                self.joins.tv(pw, text("tv", 200))
+                self.inv.time = 0
+                log(f"join: {r['host']} joined ({r['url']}, owl-node {r.get('version')})")
+                return self._send(200, {"ok": True, "host": r["host"], "label": r["label"]})
+        except JOIN.JoinError as e:
+            return self._send(410, {"ok": False, "error": str(e)})
+        except NodeError as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+        return self._send(404, {"error": "not found"})
+
+    # ---- the TV of a node (hdmi.py)
+    def _tv(self, host):
+        """What the designer needs to ask which TV this is; with everything already chosen that can be known."""
+        n = next((n for n in self._nodes()["nodes"] if n["host"] == host and n["added"]), None)
+        if n is None:
+            return self._send(404, {"ok": False, "error": f"no machine {host!r} on this hub"})
+        t = n["tv"] or {}
+        why = (f"{n['label']} does not answer yet" if not n["ok"] else
+               f"the TV on {n['label']} is in the design already" if n["screen"] else
+               f"{n['label']} runs an owl-node that does not say what is on its HDMI: update it first" if n["tv"] is None else
+               f"the programs that show pictures are not set up on {n['label']} (owl-node/screen/install.sh there)" if not t["programs"] else None)
+        out = {"ok": True, "host": host, "label": n["label"], "area": n["area"], "screen": n["screen"], "why": why,
+               "connected": t.get("connected"), "programs": t.get("programs"), "tvs": [], "suggested": None, "ha_error": None,
+               "sounds": PIC.sounds(self.inv.blocks, host)}
+        used = {}
+        for b in (self.dep.design or {}).get("blocks") or []:
+            if b.get("type") == "screen" and (b.get("params") or {}).get("tv"):
+                used[b["params"]["tv"]] = b.get("label") or "Screen"
+        try:
+            port = (out["connected"] or {}).get("input")
+            for v in Home().tvs():
+                out["tvs"].append(dict(v, used_by=used.get(v["entity"]), input=HDMI.match_input(v["inputs"], port)))
+            out["suggested"] = HDMI.suggest(out["tvs"], (out["connected"] or {}).get("name"))
+        except HaError as e:
+            out["ha_error"] = str(e)
+        return self._send(200, out)
+
+    def _tv_add(self, b):
+        b = b if isinstance(b, dict) else {}
+        host, text = b.get("host"), {k: re.sub(r"[\x00-\x1f\x7f]", " ", str(b.get(k) or ""))[:n].strip() for k, n in (("label", 40), ("tv", 120), ("tv_input", 60))}
+        n = next((n for n in self._nodes()["nodes"] if n["host"] == host and n["added"]), None)
+        if n is None or not n["ok"]:
+            return self._send(409, {"ok": False, "error": f"{host} does not answer"})
+        p = (n["tv"] or {}).get("programs")
+        if not p:
+            return self._send(409, {"ok": False, "error": f"the programs that show pictures are not set up on {n['label']}"})
+        sound = b.get("sound") or None
+        if sound and sound not in [s["id"] for s in PIC.sounds(self.inv.blocks, host)]:
+            return self._send(409, {"ok": False, "error": "that sound output is not there any more"})
+        params = {"tv": text["tv"], "tv_input": text["tv_input"] if text["tv"] else "", "sink": p["sink"], "phones": p["phones"], "jellyfin": p["jellyfin"]}
+        try:
+            r = self.dep.add_screen(host, text["label"] or f"{n['label']} TV", params, sound)
+        except DeployError as e:
+            return self._send(409, {"ok": False, "error": str(e)})
+        log(f"tv: {text['label']!r} on {host}: {text['tv'] or 'not in Home Assistant'}, input {text['tv_input'] or '-'}, sound {sound or '-'}")
+        return self._send(200, r)
+
+    def _answers(self, host):
+        """Does the machine the book knows by this name answer where the book says it is?"""
+        c = self.inv._probes.get(host)
+        return bool(c and c.ok)
+
+    def _lan_registry(self):
+        """The registry for a machine that came in through the join line: a loopback address becomes this hub's own."""
+        u = urlsplit((Handler.registry or "").rstrip("/"))
+        return f"{u.scheme or 'http'}://{self.dep.cfg.ip}:{u.port or 8010}" if u.hostname in ("127.0.0.1", "localhost", "::1", None) else u.geturl()
 
     # ---- the sound library (sounds.py)
     def _sounds_changed(self, what):
@@ -734,6 +870,14 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._announce(b or {})
             if p == "/api/dsp/client":
                 return self._client(b or {})
+            if p == "/api/dsp/tv":
+                return self._tv_add(b)
+            if p == "/api/dsp/join":
+                pw, e = self.joins.make()
+                log(f"join: a pass for one machine ({e['id']}), good for {JOIN.TTL_S // 60} minutes")
+                return self._send(200, dict(e, ok=True, line=f"curl -fsSL http://{self.dep.cfg.ip}:{WEB_PORT}/join/{pw} | bash"))
+            if p.startswith("/api/dsp/join/"):
+                return self._join_post(*p[len("/api/dsp/join/"):].partition("/")[::2], b or {})
             if p == "/api/dsp/nodes":
                 try:
                     me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", self.dep.cfg.name}
@@ -780,6 +924,14 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 try:
                     return self._send(200, self.ctl.set(b.get("key") or b.get("name"), b.get("value"), fade_s=float(b.get("fade_s") or 0),
                                                         source=b.get("source") or "api"))
+                except DeployError as e:
+                    return self._send(409, {"ok": False, "error": str(e)})
+            if p == "/api/dsp/picture":                 # {screen, source} or {screen, cast}: block ids; null = nothing, no phone
+                what = [k for k in ("source", "cast") if k in b] if isinstance(b, dict) else []
+                if len(what) != 1 or not isinstance(b.get("screen"), str) or not isinstance(b[what[0]], (str, type(None))):
+                    return self._send(400, {"ok": False, "error": "a screen and a source or a cast (null = nothing) are needed"})
+                try:
+                    return self._send(200, (self.ctl.route_picture if what == ["source"] else self.ctl.route_cast)(b["screen"], b[what[0]]))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
             if p == "/api/dsp/presets":
@@ -832,7 +984,7 @@ def main():
         sys.exit("dsp needs registry: in node.yaml (the hub's own) or OWL_REGISTRY")
     port = int(os.environ.get("OWL_DSP_PORT") or (cfg.raw.get("dsp") or {}).get("port", 8362))
     auth.tighten()
-    log(f"house key {auth.key_id(auth.house_key())} (nodes added in the designer get it)")
+    log(f"house key {auth.key_id(auth.house_key())} (each node gets a key made from it)")
     types = B.load()
     ctl = Controller(reg)
     inv = Inventory(cfg, ctl)
@@ -854,7 +1006,7 @@ def main():
     player = SND.Player(dep, library, log=log, on_change=sound_changed)
     controls.sounds, controls.player = library, player
     Handler.sounds, Handler.player = library, player
-    mqtt = Bridge(controls, cfg, controller_port=int(os.environ.get("OWL_CONTROLLER_PORT", "8361")))
+    mqtt = Bridge(controls, cfg, controller_port=WEB_PORT)
     voice = None
     if os.environ.get("OWL_VOICE", "on") not in ("off", "0", "no"):
         voice = VoiceSet(cfg, dep, controls.bus)       # the original satellite + one per other room's Voice assistant
@@ -885,7 +1037,8 @@ def main():
     if sap:
         sap.start()
     Handler.sap = sap
-    screens = controls.screens = Screens(dep, types, Home(), log=log, on_change=lambda bid: controls.bus.publish({"type": "screen", "block": bid}))
+    screens = controls.screens = Screens(dep, types, Home(), log=log, on_change=lambda bid: controls.bus.publish({"type": "screen", "block": bid}),
+                                         port=lambda host: (((HDMI.reported(getattr(inv._probes.get(host), "status", None)) or {}).get("connected")) or {}).get("input"))
     screens.start()
 
     def loop():
@@ -921,12 +1074,13 @@ def push_backups(cfg, inv, stopping, every=30):
         try:
             if inv.book is not None:
                 inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
-            # the key only to nodes of 0.14 or later (they report `auth`, keep the bundle 0600 and hand it out only to the
-            # key or their pairing code); an older node stores it world-readable and serves it to anyone
+            # the house key only to nodes that hold it anyway: added before nodes had a key of their own (no salt), and of
+            # 0.14 or later (they report `auth`, keep the bundle 0600 and hand it out only to the key or their pairing
+            # code; an older node stores it world-readable and serves it to anyone)
             bundles = {True: BK.make(cfg.name, with_key=True), False: BK.make(cfg.name)}
             digests = {k: BK.digest(b) for k, b in bundles.items()}
             for host, c in list(inv.sats.items()):
-                keeps_it_safe = "auth" in (c.status or {})
+                keeps_it_safe = "auth" in (c.status or {}) and not c.salt
                 dig = digests[keeps_it_safe]
                 if not c.ok or not c.trusted or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
                     continue
@@ -955,6 +1109,7 @@ def satellite_main(cfg):
     taps = Taps()
     sd = ShareDeployer(cfg, taps)
     SatHandler.sd = sd
+    SatHandler.tv = HDMI.Tv(config.STATE_DIR)
     srv = ThreadingHTTPServer(("0.0.0.0", port), SatHandler)
     srv.daemon_threads = True
     stopping = []

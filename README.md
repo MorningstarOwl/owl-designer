@@ -1,8 +1,8 @@
 <h1 align="center">Owl Designer</h1>
 
 <p align="center">
-  <b>A Q-SYS-style audio designer for your whole house</b>: every speaker, microphone, app and camera on every machine,
-  on one canvas, wired by drag and drop. Built on PipeWire, AES67 and AMWA NMOS, made for Home Assistant.
+  <b>A Q-SYS-style audio and video designer for your whole house</b>: every speaker, microphone, app, camera and TV on
+  every machine, on one canvas, wired by drag and drop. Built on PipeWire, AES67 and AMWA NMOS, made for Home Assistant.
 </p>
 
 <p align="center">
@@ -14,21 +14,23 @@
 
 ![Owl Designer: the Devices tree on the left, one card per machine on the canvas, wires between rooms](docs/images/designer-overview.png)
 
-Owl Designer turns the Linux machines in your house into one audio system. Each machine runs **owl-node**: its sound
-cards, USB microphones and app streams appear in the designer, each machine in its own card, next to processing
+Owl Designer turns the Linux machines in your house into one audio and video system. Each machine runs **owl-node**: its
+sound cards, USB microphones, app streams and TV appear in the designer, each machine in its own card, next to processing
 blocks: EQ, compressor, ducker, limiter, an **echo canceller**, a **Home Assistant voice satellite**, a doorbell,
-**RTSP cameras**. Draw wires, press **Deploy…**, and the hub turns them into PipeWire links on each machine and AES67
-network streams between machines, all on one clock.
+**RTSP cameras**, **casting from phones**. Draw wires, press **Deploy…**, and the hub turns them into PipeWire links on
+each machine and AES67 network streams between machines, all on one clock.
 
 **New here?** The **[guide](docs/guide/README.md)** walks you through it, from [the concepts](docs/guide/01-concepts.md)
 and [installing](docs/guide/02-install.md) to [your first design](docs/guide/04-first-design.md) and a
-[voice assistant in every room](docs/guide/10-home-assistant.md).
+[voice assistant in every room](docs/guide/10-home-assistant.md). **Want to know what happens inside?** Read
+[How Owl Designer works](docs/how-it-works.md).
 
 ## Contents
 
 [Features](#features) · [How it fits together](#how-it-fits-together) · [Requirements](#requirements) ·
-[Quick start](#quick-start) · [The guide](#the-guide) · [Blocks](#blocks) · [Updating](#updating) ·
-[Help](#help) · [Status](#status-and-roadmap)
+[Quick start](#quick-start) · [The guide](#the-guide) · [Blocks](#blocks) · [Security](#security) ·
+[Updating](#updating) · [Help](#help) · [What else is here](#what-else-is-in-this-repository) ·
+[Status](#status-and-roadmap)
 
 ## Features
 
@@ -36,6 +38,8 @@ and [installing](docs/guide/02-install.md) to [your first design](docs/guide/04-
   the Devices tree lists every machine with its status, inputs and outputs. Drag a block into another machine's card
   to run it there. Wires between machines become AES67 streams and NMOS patches by themselves: you never pick a
   transport.
+- **Machines join by themselves.** The designer shows one line to paste on a new Linux machine. It installs owl-node and,
+  if the machine has a TV on its HDMI, what the TV needs; then the machine appears on the canvas.
 - **Safe deploys.** Deploy… shows every change before it is applied (processes, links, network patches), calls out a
   deploy that would replace the whole design or leave the voice assistant deaf, and a failed deploy rolls back by
   itself. History keeps the last 20 deploys; Rollback is one click.
@@ -55,10 +59,15 @@ and [installing](docs/guide/02-install.md) to [your first design](docs/guide/04-
 - **A readable canvas.** Wires run at right angles around blocks; **Organize** lays everything out; boxes, notes and
   signal names structure a big design; selecting anything traces its signal path. **Check** finds what is broken or
   left over and fixes it. Undo, multi-select, copy and paste, find.
+- **TVs.** A **Screen** block decides what a machine's TV shows: a computer's screen (through Sunshine and Moonlight), a
+  camera, a Jellyfin film, a phone, or what another TV shows. The **Network** tab routes sources to TVs in a grid, a camera
+  can pop up in a corner, and Home Assistant can switch the TV on.
+- **Casting into a room.** A **DLNA player** block puts the room in the cast list of music apps; a **Nyx cast** block takes
+  the sound and screen of a phone with the Nyx app. Both go through the room's own volume, ducking and limiter.
 - **Streams for other players.** A **Stream out** block serves any signal as an HTTP WAV stream for ESPHome speakers
   and Home Assistant media players.
 - **RTSP cameras.** Paste a camera link: its audio becomes a source you can wire anywhere, its video can be previewed
-  and sent to any node's video receiver.
+  and shown on a TV.
 - **Dante and AES67 gear.** Streams that Dante devices (in AES67 mode) and other AES67 equipment announce appear as
   sources, each channel pair wireable on its own; the hub can serve them the house clock.
 - **Watching over itself.** A status strip names any machine that is not answering, not paired, off the clock or on
@@ -92,10 +101,11 @@ flowchart LR
     mtx["MediaMTX<br/>(previews, camera relay)"]
   end
   subgraph NODES["Nodes: owl-node install.sh"]
-    n1["Raspberry Pi 5<br/>speakers, mics, blocks"]
+    n1["Raspberry Pi 5<br/>speakers, mics, TV, blocks"]
     n2["PC / laptop<br/>sound card, HDMI"]
   end
   cam["RTSP cameras"]
+  phone["Phones and music apps"]
   addon -- "remote engine" --> engine
   engine -- "entities" --> mqtt
   wyoming -- "TCP 10700+" --> engine
@@ -103,15 +113,18 @@ flowchart LR
   engine -- "AES67 audio + PTP" --- n2
   n1 & n2 -- "IS-04 registration" --> registry
   cam -- "RTSP" --> mtx
+  phone -- "cast" --> n1
 ```
 
 | | What it runs | Where |
 |---|---|---|
 | **Hub** | the designer (`http://<hub>:8361/`), the engine, the NMOS registry, the voice satellite, the media server | one Linux machine with sound hardware and some CPU |
-| **Nodes** | AES67 audio, the machine's own devices in the designer, the blocks placed on it, optional video | every other Linux machine (a Pi 5 works) |
+| **Nodes** | AES67 audio, the machine's own devices in the designer, the blocks placed on it, what its TV shows | every other Linux machine (a Pi 5 works) |
 | **Home Assistant add-on** | the designer in Home Assistant's sidebar, behind its login; the engine stays on the hub | HA OS / Supervised, amd64 or aarch64 |
 
 [Concepts](docs/guide/01-concepts.md) explains the pieces and the words (AES67, PTP, NMOS) in plain terms.
+[How Owl Designer works](docs/how-it-works.md) is the technical description: the design format, the compiler and deployer,
+network audio, voice, pictures, security and the API.
 
 ## Requirements
 
@@ -121,6 +134,8 @@ flowchart LR
   i210/i225/i226, the Raspberry Pi 5's built-in port) keeps every machine on the same clock; without one a machine
   still shows its devices but its network audio drifts. A node on Wi-Fi works for a microphone or a voice assistant
   (`install.sh --wifi`).
+- For a TV: a machine with a desktop on the TV's HDMI, tested on a Raspberry Pi 5 with Raspberry Pi OS. For a computer's
+  screen on it, [Sunshine](https://github.com/LizardByte/Sunshine) on that computer.
 - For the voice assistant: Home Assistant with an Assist pipeline and the **Wyoming** integration; for entities: an
   **MQTT broker** (the Mosquitto add-on).
 
@@ -135,19 +150,15 @@ git clone https://github.com/MorningstarOwl/owl-designer.git && cd owl-designer
 owl-node/install.sh --hub
 ```
 
-Run it as your desktop user (it asks for sudo itself). It finds the wired interface and the PTP clock, pulls the
-engine image (or builds it), asks whether to start at boot, and ends with the designer's address. `--dry-run` shows
-every file it would write first.
+Run it as your desktop user (it asks for sudo itself). It finds the wired interface and the PTP clock, gets the engine
+image, asks whether to start at boot, and ends with the designer's address. `--dry-run` shows every file it would write
+first. When no published image matches the version you checked out, it builds one on the spot: minutes on a PC, 20 to 40
+minutes on a Raspberry Pi.
 
 **2. Every other machine.**
 
-```bash
-git clone https://github.com/MorningstarOwl/owl-designer.git && cd owl-designer
-owl-node/install.sh
-```
-
-It ends with the machine's **pairing code**. In the designer, **Devices → ＋ Add a device…**, type the machine's address
-and that code, and press **Add**: its inputs and outputs appear, and it gets a card on the canvas.
+In the designer, **Devices → ＋ Add a machine…** shows one line to paste into a terminal there. It installs owl-node with
+the hub's own version, and the machine joins by itself: its inputs and outputs appear, and it gets a card on the canvas.
 
 **3. Home Assistant (optional).** Add the repository `https://github.com/MorningstarOwl/owl-designer` under **Settings →
 Add-ons → Add-on store → ⋮ → Repositories**, install **Owl Designer**, set `engine_url` to your hub's address, start
@@ -189,18 +200,31 @@ The step-by-step version, from a test tone to music in two rooms with a fader on
 
 | Group | Blocks |
 |---|---|
-| Sources | **App Input** (a named output apps play into) · **RTSP source** (a camera's audio and video) · **Sound player** (doorbells, chimes, alarms) |
+| Sources | **App Input** (a named output apps play into) · **Computer** (a computer's screen, for a TV) · **DLNA player** (music apps cast to the room) · **Nyx cast** (a phone's sound and screen) · **RTSP source** (a camera's audio and video) · **Sound player** (doorbells, chimes, alarms) |
 | Dynamics | **Compressor** · **Ducker** · **Gain** · **Limiter** |
 | EQ | **Parametric EQ** (shelves + 3 bands per channel) · **DJ EQ** (3 bands; the template for any LADSPA plugin) |
 | Routing | **Delay** (lip-sync, speaker alignment) · **Mixer 4x2** · **Router 4:1** |
-| Voice | **AEC** (WebRTC AEC3 echo canceller) · **Voice assistant** (a Home Assistant Wyoming satellite) |
+| Voice | **AEC** (WebRTC AEC3 echo canceller) · **Voice assistant** (a Home Assistant Wyoming satellite) · **Nyx** (the same, and it knows its room) · **Nyx phone** (a phone as a room's microphone and speaker) |
+| Interface | **Screen** (what the TV on a machine shows) · **Nyx face** (settings for the animated face in `owl-avatar/`) |
 | Metering | **Meter** (RMS and peak, in Run mode, Panels and Home Assistant) |
 | Outputs | **Stream out** (an HTTP WAV stream for ESPHome speakers and media players) |
 | Test | **Test Tone** |
 | Devices | **XVF3800 mic array** (ReSpeaker USB array) |
 
-Every parameter: [Block reference](docs/guide/12-blocks.md). Each block type is a YAML file in
+The parameters: [Block reference](docs/guide/12-blocks.md). Each block type is a YAML file in
 [`owl-node/dsp/blocks/`](owl-node/dsp/blocks/); wrapping a LADSPA plugin is about 25 lines.
+
+## Security
+
+- **Nodes obey only their hub.** Every node is paired and has its own key. The hub sends it block types and settings, never
+  code or command lines.
+- **Web pages cannot drive the designer** through your browser, and in Home Assistant it is behind Home Assistant's login.
+- **There is no login on the local network yet.** Anyone who can reach the hub's ports 8361 and 8362 can change the design,
+  listen to the hub's sound with the probe, a room microphone included, and read the saved design, camera links included.
+  Keep the hub on a network you trust and never forward its ports to the internet.
+
+More: [what is protected and what is not](docs/how-it-works.md#15-security). Please report a vulnerability
+[privately](CONTRIBUTING.md#security).
 
 ## Updating
 
@@ -214,17 +238,36 @@ Assistant offers add-on updates by itself. More: [Running the house](docs/guide/
   crackling sound cards, a wake word that stops working.
 - [If the hub fails](docs/guide/13-operations.md#if-the-hub-fails): what keeps playing, and replacing it from a node's
   backup.
-- [Network ports](docs/guide/13-operations.md#network-ports) and [security](docs/guide/13-operations.md#security).
+- [Network ports](docs/how-it-works.md#network-ports).
+
+## What else is in this repository
+
+None of this is needed for audio and video routing.
+
+| Folder | What |
+|---|---|
+| [`nyx-personal/`](nyx-personal/README.md) | **Nyx**, an Android assistant that casts to rooms, and can turn a phone into a bedside clock |
+| [`owl-avatar/`](owl-avatar/README.md) | An animated face for a small touch screen, following a voice assistant block |
+| [`ha/owl_router/`](ha/owl_router/README.md) | A Home Assistant conversation agent that knows which room you are in |
+| [`nyx-voice-pe/`](nyx-voice-pe/README.md) | Firmware that makes a Home Assistant Voice PE a USB microphone, dial and light ring |
+| [`wake-words/`](wake-words/README.md) | The "Hey Nyx" wake word and how it was trained |
 
 ## Status and roadmap
 
-Used every day in one house (a hub, a Raspberry Pi 5 node, a PC node and Home Assistant) and still young. Planned: a login for the designer and the APIs on the LAN (nodes already take orders only from their paired hub
-and no web page can drive the APIs through a browser, but a device on the LAN can still change the design through the
-hub's API; the Home Assistant sidebar is behind its login), casting from phones (AirPlay, Spotify Connect, DLNA,
-Bluetooth; the plan: [docs/improvement-plan.md](docs/improvement-plan.md)), sample-aligned (timestamp-locked) playout
-between rooms, a local-engine mode for powerful Home Assistant hosts, and a zero-config MQTT link from the add-on.
-Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md); how it is built:
-[docs/architecture.md](docs/architecture.md).
+Used every day in one house (a Raspberry Pi 5 as the hub, two more as nodes, and Home Assistant) and still young.
+
+**Planned:**
+
+- a login for the designer and the APIs on the local network;
+- casting with AirPlay, Spotify Connect and Bluetooth (DLNA and the Nyx app work);
+- sample-aligned playout between rooms;
+- a local-engine mode for powerful Home Assistant hosts, and an MQTT link that needs no setup.
+
+The older H.265 and JPEG XS video endpoints are experimental.
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). How it works inside:
+[docs/how-it-works.md](docs/how-it-works.md); how it came about: [docs/architecture.md](docs/architecture.md) and
+[docs/lab-notes.md](docs/lab-notes.md).
 
 ## License
 

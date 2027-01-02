@@ -66,7 +66,9 @@ class Deployer(unittest.TestCase):
         config.atomic_write(D.DESIGN, repeated())
         restored = []
         with mock.patch.object(D, "StreamWatcher"), mock.patch.object(D.Deployer, "_restore", lambda s: restored.append(s.design)):
-            dep = D.Deployer(config.Node.__new__(config.Node), FakeInv(), TYPES, taps=None, controller=None)
+            cfg = config.Node.__new__(config.Node)
+            cfg.name = "hub"
+            dep = D.Deployer(cfg, FakeInv(), TYPES, taps=None, controller=None)
         self.assertEqual(len(restored), 1, "the design is restored, not refused")
         self.assertEqual([w["id"] for w in restored[0]["wires"]], ["w0", "w1", "w0_2"])
         compile_design(restored[0], FakeInv(), TYPES, strict=False)      # what _restore compiles
@@ -76,6 +78,8 @@ class Deployer(unittest.TestCase):
 
     def compiled_by_apply(self, reason):
         dep = D.Deployer.__new__(D.Deployer)
+        dep.types, dep.cfg = TYPES, mock.Mock()
+        dep.cfg.name = "hub"
         dep.lock, dep.events, dep.state, dep.design, dep.desired = threading.RLock(), [], {}, None, None
         dep.event = lambda m: dep.events.append(m)
         seen = []
@@ -114,6 +118,8 @@ class Api(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         dep = D.Deployer.__new__(D.Deployer)
+        dep.types, dep.cfg = TYPES, mock.Mock()
+        dep.cfg.name = "hub"
         dep.lock, dep.design = threading.RLock(), None
         dep._compile = lambda des, strict=True: compile_design(des, FakeInv(), TYPES, strict=strict)
         saved = server.Handler.dep, server.Handler.ctl

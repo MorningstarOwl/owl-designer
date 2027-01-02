@@ -177,10 +177,11 @@ class BackupPush(unittest.TestCase):
         base = f"http://127.0.0.1:{rec.server_address[1]}"
         key = auth.house_key()
 
-        def node(name, status, trusted=True):
-            return SimpleNamespace(ok=True, trusted=trusted, status=status, url=f"{base}/{name}", key=lambda: key if trusted else None)
+        def node(name, status, trusted=True, salt=None):
+            return SimpleNamespace(ok=True, trusted=trusted, salt=salt, status=status, url=f"{base}/{name}", key=lambda: key if trusted else None)
         inv = SimpleNamespace(book=None, sats={"new": node("new", {"mode": "satellite", "auth": "key"}),
                                                "old": node("old", {"mode": "satellite"}),
+                                               "own": node("own", {"mode": "satellite", "auth": "key"}, salt="s"),
                                                "found": node("found", {"mode": "satellite", "auth": "key"}, trusted=False)})
         server.BACKUP_PUSHED.clear()
         stopping = []
@@ -188,7 +189,7 @@ class BackupPush(unittest.TestCase):
         t.start()
         try:
             for _ in range(100):
-                if len(got) >= 2:
+                if len(got) >= 3:
                     break
                 threading.Event().wait(0.05)
         finally:
@@ -197,9 +198,10 @@ class BackupPush(unittest.TestCase):
             rec.shutdown()
             rec.server_close()
         by = {name: (authz, body) for name, authz, body in got}
-        self.assertEqual(sorted(by), ["new", "old"])                          # never to a node merely found
+        self.assertEqual(sorted(by), ["new", "old", "own"])                   # never to a node merely found
         self.assertEqual(by["new"][1]["data"]["house_key"], key)
         self.assertNotIn("house_key", by["old"][1]["data"])
+        self.assertNotIn("house_key", by["own"][1]["data"])                  # it has a key of its own: the house key stays here
         self.assertEqual(by["new"][0], f"Bearer {key}")
 
 

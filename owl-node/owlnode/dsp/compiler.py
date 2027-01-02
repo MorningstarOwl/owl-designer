@@ -228,6 +228,7 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
         ctx = bt.ctx(bid, b.get("label"), b.get("params"))
         if bt.engine == "screen":
             ctx.params["sources"] = json.dumps(V.wired(design, types, bid, addr))      # whatever a design says here, only its wires count
+            ctx.params["phones"] = bool(ctx.params["phones"] and V.cast_card(design, types, bid))
         nm = bt.node_map(ctx)
         if bt.engine == "voice":
             if host != hub:
@@ -407,6 +408,8 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                         "device": dv["label"], "host": bk["host"], "block": None}
             if bk["type"].engine == "computer":
                 return {"kind": "picture", "block": bid, "media": "video", "host": hub, "label": bk["ctx"].label}
+            if bk["type"].engine == "cast" and port.get("media") == "video":
+                return {"kind": "cast_picture", "block": bid, "media": "video", "host": bk["host"], "label": bk["ctx"].label}
             if bk["type"].engine == "screen" and port.get("media") == "video":
                 return {"kind": "picture" if role == "from" else "screen", "screen": True, "block": bid, "port": pid, "media": "video", "host": bk["host"], "label": bk["ctx"].label}
             if bk["type"].engine == "voice":
@@ -774,6 +777,21 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
             d.warnings.append(f"wire {wid}: {src.get('device') or src['node']} is a {sc}-channel mic but {bk['ctx'].label}'s "
                               f"Mic channels is {dc}: set it to {sc}")
         try:
+            if src["kind"] == "cast_picture" or dst["kind"] == "screen" and dst["port"] == "cast":
+                if dst["kind"] != "screen" or dst["port"] != "cast":
+                    raise CompileError([f"wire {wid}: {src['label']}'s picture goes into the Nyx cast input of a Screen block"])
+                if src["kind"] != "cast_picture":
+                    raise CompileError([f"wire {wid}: the Nyx cast input of {dst['label']} takes the picture of a Nyx cast block only"])
+                if src["host"] != dst["host"]:
+                    raise CompileError([f"wire {wid}: a phone sends its picture straight to the TV's machine: {dst['label']} needs a Nyx cast block on {dst['host']}, and {src['label']} is on {src['host']}"])
+                if (dst["block"], "cast") in screen_inputs:
+                    raise CompileError([f"wire {wid}: {dst['label']} already takes the casts of another Nyx cast block"])
+                screen_inputs.add((dst["block"], "cast"))
+                if dst["host"] != hub:
+                    d.wire_hosts.setdefault(wid, []).append(dst["host"])
+                d.wire_impl[wid] = [f"phones may put their screen on {dst['label']}; the picture comes straight to {dst['host']}"]
+                d.picture_wires.append(wid)
+                continue
             if src["kind"] == "picture" or dst["kind"] == "screen":
                 if dst["kind"] != "screen":
                     raise CompileError([f"wire {wid}: {src['label']}'s picture goes into a Screen block"])

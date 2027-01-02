@@ -1,9 +1,11 @@
 """Who may drive a node's dsp role (roadmap phase 1a, docs/improvement-plan.md).
 
-The hub holds a **house key** (STATE_DIR/house-key, made on first use). A node is paired once with its **pairing
-code** (STATE_DIR/pairing-code, made by install.sh or on the dsp role's first start, and shown by install.sh), and from
-then on accepts its share, live controls, the injector and the hub backup only with that key
-(Authorization: Bearer <key>).
+The hub holds a **house key** (STATE_DIR/house-key, made on first use). Each node gets a **key of its own**, derived from
+the house key and a random salt the hub keeps with the node (nodes.py), so a node cannot act as the hub towards another.
+Nodes added before that hold the house key itself (no salt) and go on working. A node is paired once with its **pairing
+code** (STATE_DIR/pairing-code, made by install.sh or on the dsp role's first start, and shown by install.sh; join.py
+hands it over for the household), and from then on accepts its share, live controls, the injector and the hub backup only
+with its key (Authorization: Bearer <key>).
 
   hub.json on the node   {registry, hub, hub_name, paired_at, key}   (`key` absent: paired before 1a)
   paired before 1a       the node accepts calls from its hub's address only (the address in hub.json), until that hub,
@@ -12,7 +14,7 @@ then on accepts its share, live controls, the injector and the hub backup only w
                          (another hub, or a hub restored without the key)
 
 Every path is resolved at call time: tests point config.STATE_DIR elsewhere."""
-import hashlib, hmac, ipaddress, os, re, secrets, socket
+import base64, hashlib, hmac, ipaddress, os, re, secrets, socket
 from urllib.parse import urlsplit
 
 from .. import config
@@ -52,6 +54,20 @@ def set_house_key(key):
     if not isinstance(key, str) or not KEY_RE.match(key):
         raise ValueError("not a house key")
     atomic_write(_path("house-key"), key)
+
+
+def new_salt():
+    return secrets.token_hex(16)
+
+
+def node_key(salt=None):
+    """Hub: the key of the node with this salt; without one (added before nodes had their own) the house key. Nothing but
+    the salt is stored, so a hub restored with its house key knows every node's key."""
+    k = house_key()
+    if not salt:
+        return k
+    d = hmac.new(k.encode(), f"owl-node key|{salt}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(d).decode().rstrip("=")
 
 
 def key_id(key):
@@ -189,11 +205,11 @@ def node_move_proof(nonce, local_addr, rec=None):
     return move_proof(rec["key"], nonce, local_addr)
 
 
-def move_proof_ok(nonce, addr, proof):
-    """Hub: does `proof` show that the node reached at `addr` holds this hub's house key?"""
-    key = house_key(create=False)
-    if not key or not isinstance(proof, str):
+def move_proof_ok(nonce, addr, proof, salt=None):
+    """Hub: does `proof` show that the node reached at `addr` holds the key this hub gave it (node_key)?"""
+    if not house_key(create=False) or not isinstance(proof, str):
         return False
+    key = node_key(salt)
     return hmac.compare_digest(proof, move_proof(key, nonce, addr))
 
 

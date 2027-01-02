@@ -9,7 +9,7 @@ levels in **Run** mode and the **Network** tab. Most problems show up in one of 
 
 ### A machine does not appear when I add it
 
-The **Add a device** dialog says what it found:
+**Add a machine → By its address** says what it found:
 
 | Message | Meaning |
 |---|---|

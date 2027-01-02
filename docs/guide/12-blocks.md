@@ -8,7 +8,7 @@ unless they say otherwise.
 
 | Group | Blocks |
 |---|---|
-| Sources | [App Input](#app-input) · [Computer](#computer) · [DLNA player](#dlna-player) · [Phone cast](#phone-cast) · [RTSP source](#rtsp-source) · [Sound player](#sound-player) |
+| Sources | [App Input](#app-input) · [Computer](#computer) · [DLNA player](#dlna-player) · [Nyx cast](#nyx-cast) · [RTSP source](#rtsp-source) · [Sound player](#sound-player) |
 | Dynamics | [Compressor](#compressor) · [Ducker](#ducker) · [Gain](#gain) · [Limiter](#limiter) |
 | EQ | [DJ EQ](#dj-eq) · [Parametric EQ](#parametric-eq) |
 | Routing | [Delay](#delay) · [Mixer 4x2](#mixer-4x2) · [Router 4:1](#router-41) |
@@ -62,10 +62,14 @@ no passwords. (`dlna` · runs on the hub or a node)
 | Name in the apps | up to 40 characters | the block's label | |
 | Port | 1024 to 65535 | `10730` | TCP. Apps find it by themselves, over udp/1900: open both in a host firewall if there is one. |
 
-### Phone cast
+### Nyx cast
 
-Plays what other apps play on the phone, sent by Phone Nyx's Cast button. Wire `out` in beside the room's music, before the ducker. The phone must hold
+Receives what the Nyx app on a phone casts to this room, sound and picture. Put it on the machine with the speakers and the TV. The phone must hold
 the same key as `/etc/owl-node/cast.key` on this machine. (`cast` · runs on the hub or a node)
+
+- Outputs: sound, 2 ch: what other apps play on the phone. Wire it in beside the room's music, before the ducker. Picture, into the *Nyx cast* input
+  of the [Screen](#screen) on the same machine: that wire lets phones put their screen on that TV. Without it, only the sound comes.
+- The [Network page](09-network.md#video) shows each one, where it goes and whether anything arrives.
 
 | Parameter | Range | Default | |
 |---|---|---|---|
@@ -337,15 +341,16 @@ Jellyfin app, or a phone's whole screen from Phone Nyx. The latest one takes ove
 [owl-node/screen](../../owl-node/screen/README.md). (`screen` · runs on the hub or a node · one per machine)
 
 - Inputs: source 1 to source 6 (picture). One [Computer](#computer), camera (the picture of an RTSP block) or other Screen each; what is wired here becomes a choice under *Show* and *When nothing plays*,
-  by its name. The picture goes straight from the source to this machine, and only while it is shown.
-- Outputs: picture, for another Screen: that TV then shows what this one shows (not a Jellyfin film). Sound, 2 ch: the sound of what is on the TV. A phone's sound is the exception: it comes from the room's [Phone cast](#phone-cast) block,
+  by its name. The picture goes straight from the source to this machine, and only while it is shown. Nyx cast: the picture of this machine's
+  [Nyx cast](#nyx-cast) block, which lets phones take this TV over.
+- Outputs: picture, for another Screen: that TV then shows what this one shows (not a Jellyfin film). Sound, 2 ch: the sound of what is on the TV. A phone's sound is the exception: it comes from the room's [Nyx cast](#nyx-cast) block,
   which goes on when the phone is locked.
 
 | Parameter | Range | Default | |
 |---|---|---|---|
 | Show | Automatic · the wired sources · Jellyfin · Phone · Nothing | `Automatic` | One source by name = that one only. The Jellyfin app finds the TV on Jellyfin or Automatic, Phone Nyx on Phone or Automatic |
 | When nothing plays | the wired sources · Nothing | source 1 | What Automatic rests on. Nothing = the machine's own desktop |
-| Phones may cast their screen here | on · off | on | Off: this TV is not in Phone Nyx's list on Automatic |
+| Phones may cast their screen here | on · off | on | Works while a Nyx cast block is wired in. Off: this TV is not in Phone Nyx's list on Automatic |
 | Jellyfin may cast films here | on · off | on | Off: this TV is not in the Jellyfin app's list on Automatic |
 | Pop-up camera | the wired cameras · Nothing | `Nothing` | Appears in a corner over whatever is on, without sound, when *Show the pop-up* is pressed: a button in Home Assistant, so a doorbell's automation can press it |
 | Pop-up stays | 3 to 300 s | 20 | |

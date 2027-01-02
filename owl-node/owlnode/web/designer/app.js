@@ -1,12 +1,12 @@
 // Owl Designer: the designer page itself: its state, the toolbar, the canvas and the panels beside it.
 import { Background, Controls, Flow, h, MarkerType, OwlCards, OwlDevices, OwlWires, React, RF, useCallback, useEffect, useMemo, useReactFlow, useRef, useState } from "./lib.js";
 import { api, lsGet, lsSet, useLive } from "./api.js";
-import { ago, designDiff, fmtDb, isAnnot, newId, portsOf, sameSeen, seenOf, tapName, TINTS, uniqueWires, WIRE_COLORS } from "./model.js";
+import { ago, designDiff, fmtDb, isAnnot, newId, portsOf, samePictures, sameSeen, seenOf, tapName, TINTS, uniqueWires, WIRE_COLORS } from "./model.js";
 import { checkDesign, CheckList, machineIssues } from "./check.js";
 import { InjectPanel, ListenRow, ProbePanel, ProbePlayer } from "./probe.js";
 import { blockGeometry, edgeTypes, Guides, nodeTypes } from "./canvas.js";
 import { AnnotInfo, DeviceInfo, Inspector, SignalPick, SignalRow, WireInfo } from "./inspector.js";
-import { AddDeviceDialog, DevicesPanel } from "./devices.js";
+import { AddMachineDialog, DevicesPanel, TvDialog } from "./devices.js";
 import { BlockPopover, DesignMenu, EngineDown, EventsList, PlanModal, Pop, ViewMenu } from "./menus.js";
 import { Panels } from "./panels.js";
 
@@ -156,21 +156,28 @@ export function App() {
   });
   // the running design changed (a deploy or rollback, here or in another browser): follow it when the canvas has no
   // edits of its own, else say so
-  const deployedAtRef = useRef(null);
+  const deployedAtRef = useRef(undefined);             // undefined: the engine's status is not known yet; null: nothing is deployed
   useEffect(() => {
-    const prev = deployedAtRef.current; deployedAtRef.current = deployedAt;
-    if (prev == null || deployedAt == null || prev === deployedAt) return;
+    if (!status) return;
+    if (deployedAtRef.current === undefined) deployedAtRef.current = status.deployed_at || null;       // what ran when this page was opened
+    const prev = deployedAtRef.current; deployedAtRef.current = deployedAt ?? prev;
+    if (deployedAt == null || prev === deployedAt) return;
     (async () => {
       try {
         const d = await api("GET", "api/dsp/design");
-        const before = deployedRef.current;
+        const before = deployedRef.current || { name: d.design && d.design.name, blocks: [], wires: [] };      // the hub's first design
+        const c = designRef.current, empty = !c || !(c.blocks || []).length && !(c.wires || []).length;
         setDeployed(d.deployed ? d.design : null);
         if (!d.deployed || !designDiff(designRef.current, d.design).length) return;      // what the canvas shows (our own deploy)
-        if (!designDiff(designRef.current, before).length) { setDesign(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } })); setPositions({}); setFlowKey((k) => k + 1); }
+        if (samePictures(d.design, before)) {           // only a TV was switched: the engine has put that into the draft too (deploy.py route_picture)
+          const dr = (await api("GET", "api/dsp/draft")).draft;
+          if (dr && dr.wires && dr.based_on && dr.based_on.deployed_at === deployedAt && samePictures(dr, designRef.current)) { setDesign(opened(dr)); return; }
+        }
+        if (empty || !designDiff(c, before).length) { setDesign(opened({ ...d.design, based_on: { name: d.design.name, deployed_at: deployedAt } })); setPositions({}); setFlowKey((k) => k + 1); }
         else setNotice({ kind: "moved", name: d.design && d.design.name, at: deployedAt });
       } catch (e) {}
     })();
-  }, [deployedAt]);
+  }, [deployedAt, !status]);
 
 
   // ---- nodes & edges from inventory + design
@@ -686,6 +693,10 @@ export function App() {
       if (c.type === "remove" && !c.id.startsWith("ext:")) update((d) => removeIds({ ...d, wires: d.wires.filter((w) => w.id !== c.id) }, []));
     }
   }, [update]);
+  // a port that takes only one kind of thing: a Nyx cast's picture and the Screen's input for it
+  const portOnly = (bid, pid) => {
+    const b = blocks.find((x) => x.id === bid); if (!b || b.kind !== "proc") return null;
+    const ps = portsOf(types[b.type], b.params), p = ps.inputs.concat(ps.outputs).find((x) => x.id === pid); return (p && p.only) || null; };
   const portMedia = (bid, pid) => {
     const b = blocks.find((x) => x.id === bid); if (!b) return null;
     if (b.kind === "proc") { const ps = portsOf(types[b.type], b.params); const p = ps.inputs.concat(ps.outputs).find((x) => x.id === pid); return p ? p.media : "audio"; }
@@ -693,7 +704,7 @@ export function App() {
   const isValidConnection = useCallback((c) => {
     if (run || !c.sourceHandle || !c.targetHandle || c.source === c.target) return false;
     const sm = portMedia(c.source, c.sourceHandle), tm = portMedia(c.target, c.targetHandle);
-    return !!sm && !!tm && (sm === tm || sm === "other" || tm === "other");
+    return !!sm && !!tm && (sm === tm || sm === "other" || tm === "other") && portOnly(c.source, c.sourceHandle) === portOnly(c.target, c.targetHandle);
   }, [blocks, run]);
   const onConnect = useCallback((c) => {
     if (!isValidConnection(c)) return;
@@ -836,7 +847,7 @@ export function App() {
   const setSignal = (wid, name) => setCanvas((cv) => { const sg = { ...(cv.signals || {}) }; if (name == null) delete sg[wid]; else sg[wid] = name; return { ...cv, signals: sg }; });
   const connectSignal = (n, to) => {
     const [sb, sp] = n.from.split("|"), [tb, tp] = to.split("|");
-    if (!isValidConnection({ source: sb, sourceHandle: sp, target: tb, targetHandle: tp })) return say("That signal does not fit this input (audio and video do not mix)", true);
+    if (!isValidConnection({ source: sb, sourceHandle: sp, target: tb, targetHandle: tp })) return say("That signal does not fit this input (audio and video do not mix; a phone's picture goes into a Screen's Nyx cast input)", true);
     update((d) => {
       if (d.wires.some((w) => w.from === n.from && w.to === to)) return d;
       const id = newId("w", new Set(d.wires.map((w) => w.id)));
@@ -1200,11 +1211,12 @@ export function App() {
     pop && pop.name === "view" && h(Pop, { anchor: pop.anchor, onClose: closePop }, h(ViewMenu, { view, setView, nHidden: drawer.filter((b) => b.offReason === "hidden").length, hosts: cardList.map((c) => c.host) })),
     pop && pop.name === "design" && h(Pop, { anchor: pop.anchor, onClose: closePop, className: "pop-design" }, h(DesignMenu, { design, update, run, exportDesign, importDesign, openFromHistory, deployedAt: deployedAtRef.current, sounds, loadSounds, say })),
     pop && pop.name === "events" && h(Pop, { anchor: pop.anchor, onClose: closePop, align: "right", className: "pop-events" }, h(EventsList, { events })),
-    pop && pop.name === "add" && h(AddDeviceDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); } }),
+    pop && pop.name === "add" && h(AddMachineDialog, { preset: pop.preset, onClose: closePop, onAdded: () => { loadBook(); setTimeout(() => setFlowKey((k) => k + 1), 3500); }, onTv: (host) => setPop({ name: "tv", host }) }),
+    pop && pop.name === "tv" && h(TvDialog, { key: pop.host, host: pop.host, onClose: closePop, onAdded: loadBook, onNetwork: () => { closePop(); setMode("routing"); } }),
     h("div", { className: "main", style: noticeBar || stripH ? { top: `calc(var(--toph, 49px) + ${stripH + (noticeBar ? 56 : 0)}px)` } : null },
       cm && h("div", { className: `side${sheet === "palette" ? "" : " hidden"}` },
         h(DevicesPanel, { machines, run, onCanvas, sel, view, setView, transportOn, setDevice, focusIds, showDevice, dragFrom, adopt: adoptDevice,
-          onAdd: (preset) => setPop({ name: "add", preset }), onRemove: removeMachine })),
+          onAdd: (preset) => setPop({ name: "add", preset }), onRemove: removeMachine, onTv: (host) => setPop({ name: "tv", host }) })),
       (mode === "design" || mode === "run") && h("div", { className: `canvas${dragProbe ? " drop-probe" : ""}`, onDragOver: (e) => { if (!run) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }, onDrop },
         selNodes.length > 1 && !run && h("div", { className: "multibar" },
           h("span", null, `${selNodes.length} selected`),

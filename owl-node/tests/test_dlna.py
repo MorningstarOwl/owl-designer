@@ -77,7 +77,7 @@ class Compile(unittest.TestCase):
         two = [{"id": "a", "type": "cast", "host": "kitchen"}, {"id": "b", "type": "dlna", "host": "kitchen", "params": {"port": 10720}}]
         with self.assertRaises(CompileError) as e:
             compile_(two)
-        self.assertIn("already the port of Phone cast a", str(e.exception))
+        self.assertIn("already the port of Nyx cast a", str(e.exception))
         two[1]["params"] = {}
         compile_(two)
 

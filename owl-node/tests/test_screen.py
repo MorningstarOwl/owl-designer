@@ -47,7 +47,7 @@ class Compile(unittest.TestCase):
 
     def test_runs_on_a_node(self):
         node = SimpleNamespace(types=TYPES, cfg=SimpleNamespace(name="loud-owl"))
-        procs = S.ShareDeployer.render(node, {"scr1": {"type": "screen", "label": "TV", "params": {}}})
+        procs = S.ShareDeployer.render(node, {"scr1": {"type": "screen", "label": "TV", "params": {"phones": False}}})          # what the hub sends while no Nyx cast is wired in
         self.assertIn("owlnode.dsp.screen", procs["scr1"])
         d = compile_design({"blocks": [{"id": "scr1", "type": "screen"}], "wires": []}, FakeInv(), TYPES)
         self.assertEqual(d.procs["scr1"], procs["scr1"].replace("room=TV", "room=Screen"))

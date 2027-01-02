@@ -21,6 +21,17 @@ export const designDiff = (a, b) => {
   if (deviceNames(a.devices) !== deviceNames(b.devices)) out.push("device names / hidden devices");
   return out;
 };
+// The same design but for which TV shows what (the Network page's Video grid switches that while somebody may be drawing here)
+export const samePictures = (a, b) => {
+  const old = new Set(((b && b.blocks) || []).map((x) => x.id)), added = new Set(((a && a.blocks) || []).filter((x) => x.type === "screen" && !old.has(x.id)).map((x) => x.id));
+  const plain = (d0) => {
+    const d = { ...d0, blocks: (d0.blocks || []).filter((x) => !added.has(x.id)), wires: (d0.wires || []).filter((w) => ![w.from, w.to].some((e) => added.has(String(e).split("|")[0]))) };
+    const tv = new Set((d.blocks || []).filter((x) => x.type === "screen").map((x) => x.id));
+    return { ...d, blocks: (d.blocks || []).map((x) => { if (!tv.has(x.id)) return x; const { show, rest, phones, ...params } = x.params || {}; return { ...x, params }; }),
+      wires: (d.wires || []).filter((w) => { const [to, port] = String(w.to).split("|"); return !(tv.has(to) && /^(in\d|cast)$/.test(port)); }) };
+  };
+  return !!a && !!b && designDiff(plain(a), plain(b)).length === 0;
+};
 // design.devices: {<device id>: {label, hidden, seen}}. label and hidden are the user's; seen is what the device looked
 // like the last time it was present (seenOf), which is no change of the design
 function deviceNames(devs) {
@@ -60,12 +71,14 @@ export const rtspSummary = (p) => [rtspHost(p.url) || "no URL yet", p.audio === 
 
 export function portsOf(t, params) {
   const ch = (spec) => { const c = spec.channels == null ? 2 : spec.channels; if (typeof c === "string" && c.startsWith("$p.")) return Number((params || {})[c.slice(3)] ?? t.defaults[c.slice(3)] ?? 2); return Number(c); };
-  const mk = (p) => { const media = p.media || "audio"; return { id: p.id, label: p.label || p.id, media, channels: media === "audio" ? ch(p) : null }; };
+  const mk = (p) => { const media = p.media || "audio"; return { id: p.id, label: p.label || p.id, media, channels: media === "audio" ? ch(p) : null, ...(p.only ? { only: p.only } : {}) }; };
   return { inputs: (t.inputs || []).map(mk), outputs: (t.outputs || []).map(mk) };
 }
 
 // What a Screen block's `show`, `rest` or `popup` can be, as [value, name]: the pictures wired into it by name (a pop-up:
 // cameras only), and what may be cast there. The same as choices() in dsp/screen.py (tests/fixtures/screen-choices.json holds both to it).
+const castCard = (d, types, id) => (d.wires || []).some((w) => { const [s, port] = String(w.from).split("|"), b = w.to === `${id}|cast` && port === "picture" && (d.blocks || []).find((x) => x.id === s);
+  return !!b && !!types[b.type] && types[b.type].engine === "cast"; });
 export function screenChoices(d, types, b, param) {
   const t = types[b.type], p = { ...t.defaults, ...b.params }, taken = new Set(["Automatic", "Jellyfin", "Phone", "Nothing"]);
   const out = param === "show" ? [["Automatic", "Automatic"]] : [];
@@ -77,7 +90,7 @@ export function screenChoices(d, types, b, param) {
     taken.add(name);
     out.push([id, name]);
   }
-  if (param === "show") for (const [v, on] of [["Jellyfin", p.jellyfin], ["Phone", p.phones]]) if (on) out.push([v, v]);
+  if (param === "show") for (const [v, on] of [["Jellyfin", p.jellyfin], ["Phone", p.phones && castCard(d, types, b.id)]]) if (on) out.push([v, v]);
   out.push(["Nothing", "Nothing"]);
   const v = p[param];
   if (!out.some(([x]) => x === v)) out.push([v, v === "Media Machine" && !taken.has(v) ? v : `${v} (nothing there)`]);

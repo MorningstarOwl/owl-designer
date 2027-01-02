@@ -94,9 +94,10 @@ You do not need to know these to use the designer, but they explain its messages
 
 ## Pairing
 
-A node joins a hub with a **pairing code** that `install.sh` prints on the node. When you add the node in the designer
-with that code, the hub hands it the **house key**; from then on the node accepts its share of the design only from
-this hub. A node that moves to a new address is followed there once it proves it holds the key.
+A node joins a hub with the line the designer shows (**＋ Add a machine…**), which holds a **one-time pass**, or with the
+**pairing code** that `install.sh` prints on the node. The hub then gives the node **a key of its own**; from then on the
+node accepts its share of the design only from this hub, and its key opens no other node. (Nodes added by 0.14.1 or
+earlier hold the hub's **house key**, all the same one; add one again to give it its own.) A node that moves to a new address is followed there once it proves it holds the key.
 
 ## Glossary
 

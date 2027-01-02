@@ -1,6 +1,6 @@
 # DLNA player: music apps show this room in their own cast list (engine dlna; runs on the hub or on any node).
 #
-# Unlike Phone cast, the app only sends the address of the music, and this machine fetches and plays it: the phone can lock or play
+# Unlike Nyx cast, the app only sends the address of the music, and this machine fetches and plays it: the phone can lock or play
 # something else. Symfonium, BubbleUPnP and other DLNA/UPnP control points find it by themselves (SSDP, udp/1900). Wire `out` where
 # the room's music goes, before the ducker. The volume the app sets is on top of the room's own; 100 is the room's.
 #

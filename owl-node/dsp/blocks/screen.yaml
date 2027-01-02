@@ -3,7 +3,7 @@
 # The programs are services on the machine itself, put there by owl-node/screen/install.sh; this block starts and stops them
 # (owlnode/dsp/screen.py). A picture wire makes a source a choice here; the picture itself goes straight from the source to this machine.
 # Every program plays its sound into one null sink on the machine, and `out` is that sink's monitor. The sound of a phone is the exception: it
-# comes in through the room's Phone cast block, which goes on when the phone is locked.
+# comes in through the room's Nyx cast block, which goes on when the phone is locked.
 type: screen
 label: Screen
 group: Interface
@@ -16,6 +16,7 @@ inputs:
   - {id: in4, label: source 4, media: video}
   - {id: in5, label: source 5, media: video}
   - {id: in6, label: source 6, media: video}
+  - {id: cast, label: Nyx cast, media: video, only: cast}       # from this machine's Nyx cast block: phones may use this TV
 outputs:
   - {id: out, label: sound, channels: 2}
   - {id: picture, label: picture, media: video}       # into another Screen: that TV shows what this one shows
@@ -25,7 +26,7 @@ params:
          help: "Automatic: the resting picture, and whatever is cast here for as long as it lasts. A single source: that one only."}
   rest: {label: When nothing plays, type: select, options: [in1, in2, in3, in4, in5, in6, "Nothing", "Media Machine"], default: in1,
          help: "What Automatic shows the rest of the time. Nothing = the machine's own desktop."}
-  phones: {label: Phones may cast their screen here, type: bool, default: true}
+  phones: {label: Phones may cast their screen here, type: bool, default: true, help: "Works while the picture of this machine's Nyx cast block is wired in."}
   jellyfin: {label: Jellyfin may cast films here, type: bool, default: true}
   popup: {label: Pop-up camera, type: select, options: ["Nothing", in1, in2, in3, in4, in5, in6], default: "Nothing",
           help: "One of the wired cameras. It appears in a corner over whatever is on, without sound, when Show the pop-up is pressed: a doorbell's automation in Home Assistant can do that."}

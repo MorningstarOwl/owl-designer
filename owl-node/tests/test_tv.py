@@ -11,11 +11,11 @@ TV = "media_player.a_tv"
 
 
 class FakeHome:
-    def __init__(self, state="off", source="AV"):
-        self.s, self.source, self.did = state, source, []
+    def __init__(self, state="off", source="AV", inputs=()):
+        self.s, self.source, self.did, self.inputs = state, source, [], list(inputs)
 
     def state(self, entity):
-        return {"state": self.s, "attributes": {"source": self.source}}
+        return {"state": self.s, "attributes": {"source": self.source, **({"source_list": self.inputs} if self.inputs else {})}}
 
     def call(self, domain, service, data):
         self.did.append((domain, service, data))
@@ -29,11 +29,11 @@ class Tv(unittest.TestCase):
     def setUp(self):
         self.enterContext(mock.patch.object(T, "RETRY_S", 0.01))
 
-    def make(self, home, **params):
+    def make(self, home, port=None, **params):
         b = {"id": "tv", "type": "screen", "label": "A TV", "params": dict({"tv": TV, "tv_input": "HDMI 1", "rest": "Nothing"}, **params)}
         dep = SimpleNamespace(design={"blocks": [b], "wires": []}, desired=SimpleNamespace(screens={"tv": "192.0.2.3"}))
         self.said = []
-        s = T.Screens(dep, TYPES, home, log=self.said.append, follow=lambda a, on_change: SimpleNamespace(now=None, start=lambda: None, stop=lambda: None))
+        s = T.Screens(dep, TYPES, home, log=self.said.append, follow=lambda a, on_change: SimpleNamespace(now=None, start=lambda: None, stop=lambda: None), port=lambda host: port)
         s.sync()
         return s
 
@@ -50,6 +50,18 @@ class Tv(unittest.TestCase):
             s.heard("tv", d)
         self.settle(s)
         self.assertEqual(h.did, [("media_player", "turn_on", {"entity_id": TV}), ("media_player", "select_source", {"entity_id": TV, "source": "HDMI 1"})])
+
+    def test_an_input_that_was_renamed_since(self):
+        """The design says "Nintendo Switch"; the TV calls that input HDMI 2 now, and the cable says it is the second."""
+        for port, inputs, name, goes in ((2, ["HDMI\xa01", "HDMI\xa02"], "Nintendo Switch", "HDMI\xa02"),
+                                         (2, ["HDMI 1", "HDMI 2", "PC"], "PC", "PC"),            # its own name is still there: that one
+                                         (3, ["HDMI 1", "HDMI 2", "PC"], "Old", "Old"),          # no way to tell: as before
+                                         (None, ["HDMI 1", "HDMI 2"], "Old", "Old")):
+            h = FakeHome("on", "AV", inputs)
+            s = self.make(h, port, tv_input=name)
+            s.wake("tv")
+            self.settle(s)
+            self.assertEqual(h.did, [("media_player", "select_source", {"entity_id": TV, "source": goes})], name)
 
     def test_only_what_begins_now_does(self):
         h = FakeHome()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A phone's screen on this machine's TV: Phone Nyx sends it, mpv shows it (owl-screen-phone.service). The phone's sound goes the way it
-always did, to the room's Phone cast block; this holds the picture back just long enough that the two meet.
+always did, to the room's Nyx cast block; this holds the picture back just long enough that the two meet.
 
 One TCP connection (tcp/10740), both ends holding the house's cast key, which neither sends:
 

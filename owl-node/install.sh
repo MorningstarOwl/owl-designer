@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # owl-node installer: one host becomes an NMOS/AES67 node (and, with the hub role, the registry, the designer + Routing
 # page and the D1 dsp engine).
-# Run ON the target host as the desktop/audio user, from a copy of satellite/ (it reads ../aes67/ptp4l-*.cfg when it
-# installs PTP). sudo is used for /etc, /var/lib, /run and systemd. See owl-node/README.md.
+# Run ON the target host as the desktop/audio user. sudo is used for /etc, /var/lib, /run and systemd. See
+# owl-node/README.md. A new node does not need this file: the hub's designer (Devices, + Add a machine...) shows one line
+# to paste there, which runs the hub's own copy of it (kit/join.sh).
 #
 # Quick start (E2: nothing to know about the network; everything below is detected):
 #   node:   ./install.sh            (= --node: roles agent,audio,dsp; then add this machine's IP in the hub's designer,
-#                                    + Add a device...; the hub pairs it, no --registry needed)
+#                                    + Add a machine...; the hub pairs it, no --registry needed)
 #   hub:    ./install.sh --hub      (roles agent,audio,hub; the designer opens on http://<this IP>:8361)
 #   Detected when not given: --media-if (the wired interface of the default route; a bridge like br0 is fine),
 #   --phc-if (that interface or the bridge member with a PTP hardware clock; none = system clock, see below),
@@ -67,7 +68,7 @@
 #   --mqtt URL             hub only (D2): Home Assistant over MQTT, mqtt://user:pass@host:1883 -> OWL_MQTT_URL in .env
 #                          (the dsp role publishes HA discovery for every control). Or write
 #                          /var/lib/owl-node/mqtt.json {host, port, username, password} instead; neither = bridge off
-#   --pairing-code         show this node's pairing code (the hub's designer asks for it in + Add a device...) and exit
+#   --pairing-code         show this node's pairing code (the hub's designer asks for it in + Add a machine...) and exit
 #   --restore-code CODE    with --restore-from NODE: that node's pairing code (asked for when not given)
 #   --ha-name NAME         hub: the name Home Assistant knows it by (MQTT device and entity ids, the voice satellites'
 #                          mDNS names), default its own name. A hub moved to a new machine passes the old hub's name so
@@ -88,6 +89,7 @@
 #   --no-start             write files only        --dry-run   show what would change     --remove   undo everything
 # Never touches the host's PipeWire/WirePlumber daemons or their config.
 set -euo pipefail
+trap 'echo "owl-node: install.sh stopped at line $LINENO: $BASH_COMMAND" >&2' ERR       # never without a word
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NAME="" LABEL="" AREA="" HA_NAME="" HA_LABEL="" ROLES="" MEDIA_IF="" PHC_IF="" REGISTRY="" PTP="" IMAGE=owl-node:0.14.1 MQTT_URL=""
 TX=() RX=() VTX=() VRX=() VDEV=() DRY=0 REMOVE=0 ENABLE="" START=1 REPLACE_N1=0 YES=0 MODE="" BUILD=auto PTP_UDP="" RESTORE_FROM="" OLD_HUB_STAYS=0
@@ -123,7 +125,7 @@ ask() { # ask "question" default(y|n) [answer-without-a-terminal] -> 0 for yes
 # ---------------------------------------------------------------- E2: roles from --node / --hub
 # what the last install made this machine: a hub that becomes a node (or the other way) changes the PTP and registry
 # defaults below
-OLD_ROLES=$(sed -n 's/^roles: *\[\(.*\)\].*/\1/p' /etc/owl-node/node.yaml 2>/dev/null | tr -d ' ' | head -1)
+OLD_ROLES=$(sed -n 's/^roles: *\[\(.*\)\].*/\1/p' /etc/owl-node/node.yaml 2>/dev/null | tr -d ' ' | head -1 || true)
 WAS_HUB=0; [[ ",$OLD_ROLES," == *",hub,"* ]] && WAS_HUB=1
 # a re-run over an existing install with no role/stream flags keeps its roles and its audio/video sections verbatim
 KEEP_STREAMS=0
@@ -225,7 +227,8 @@ phc_of() { # /dev/ptpN of an interface, or nothing
   [ -n "$n" ] && [ -e "/dev/$n" ] && echo "/dev/$n"
 }
 if [ -z "$MEDIA_IF" ]; then
-  MEDIA_IF=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
+  # the interface towards the hub (a machine that joins one: kit/join.sh), else the default route's; neither: any wired one
+  MEDIA_IF=$(ip route get "${OWL_HUB_IP:-1.1.1.1}" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1 || true)
   if [ -z "$MEDIA_IF" ] || ! wired_ok "$MEDIA_IF"; then
     was="$MEDIA_IF"; MEDIA_IF=""
     for i in $(ls /sys/class/net); do if wired_ok "$i"; then MEDIA_IF="$i"; break; fi; done
@@ -247,7 +250,7 @@ if [ -z "$PHC_IF" ]; then
   if [ "$PHC_IF" = none ]; then say "no PTP hardware clock on $MEDIA_IF: audio runs on the system clock (it lists devices; AES67 audio will drift, plan E4)"
   else say "PTP hardware clock on $PHC_IF (detected)"; fi
 fi
-IP=$(ip -4 -o addr show dev "$MEDIA_IF" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
+IP=$(ip -4 -o addr show dev "$MEDIA_IF" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1 || true)
 [ -n "$IP" ] || { echo "$MEDIA_IF has no IPv4 address" >&2; exit 1; }
 is_wifi() { [ -d "/sys/class/net/$1/wireless" ] || [[ "$1" == wl* ]]; }
 if is_wifi "$MEDIA_IF" || is_wifi "$PHC_IF"; then
@@ -262,7 +265,7 @@ if [ -n "$PHC_IF" ] && [ "$PHC_IF" != none ]; then
   PHC_DEV=$(phc_of "$PHC_IF") || { echo "$PHC_IF has no PTP hardware clock" >&2; exit 1; }
 else PHC_IF=none; fi
 HUB=0; [[ ",$ROLES," == *",hub,"* ]] && HUB=1
-# E2: a node needs no registry up front: the hub's designer pairs it (+ Add a device... writes the hub's registry to
+# E2: a node needs no registry up front: the hub's designer pairs it (+ Add a machine... writes the hub's registry to
 # /var/lib/owl-node/hub.json, which the agent prefers); --registry still works for a node without the dsp role
 # a re-run keeps what the last install chose: the registry of the existing node.yaml, start-at-boot from .env
 if [ "$REGISTRY" = none ]; then REGISTRY=""; REG_NONE=1; else REG_NONE=0; fi
@@ -402,7 +405,7 @@ vopts() { # vopts ID 'LABEL|k=v,k=v' sender|receiver  -> one YAML flow mapping (
   echo "clock: {phc_if: $PHC_IF}"
   echo "http_port: 8360"
   if [ -n "$REGISTRY" ]; then echo "registry: $REGISTRY"
-  else echo "registry: []   # none: the hub pairs this node (designer -> + Add a device... $IP), see /var/lib/owl-node/hub.json"; fi
+  else echo "registry: []   # none: the hub pairs this node (designer -> + Add a machine... $IP), see /var/lib/owl-node/hub.json"; fi
   if [ "$KEEP_STREAMS" = 1 ]; then awk '/^audio:/{f=1} f' "$ETC/node.yaml"; else
   echo "audio:"
   echo "  senders:"
@@ -500,7 +503,7 @@ if [ "$PHC_IF" != none ]; then
   if [ "$PTP" = grandmaster ] || [ "$PTP" = backup ] || [ "$PTP" = follower ]; then
     command -v /usr/sbin/ptp4l >/dev/null || run sudo apt-get install -y linuxptp
     CFG=/etc/linuxptp/owl-aes67-$PTP.cfg
-    put 0644 "$CFG" < "$HERE/../aes67/ptp4l-$PTP.cfg"
+    put 0644 "$CFG" < "$HERE/ptp/ptp4l-$PTP.cfg"
     put 0644 "$PTP_UNIT" <<EOF
 [Unit]
 Description=owl-node PTP $PTP on $PHC_IF (AES67 media clock)
@@ -716,8 +719,8 @@ echo "$([ $DRY = 1 ] && echo "[dry-run] would install" || echo installed) owl-no
      "registry=${REGISTRY:-paired-by-hub} $([ "$KEEP_STREAMS" = 1 ] && echo "streams=kept from the existing node.yaml" || echo "senders=${#TX[@]} receivers=${#RX[@]} video senders=${#VTX[@]} video receivers=${#VRX[@]}")" \
      "at-boot=$([ $ENABLE = 1 ] && echo yes || echo no)"
 if [ $HUB = 1 ]; then
-  echo; echo "Next: open the designer at http://$IP:8361/ and add your nodes there (Devices -> + Add a device..., the node's IP)."
-elif [[ ",$ROLES," == *",dsp,"* ]]; then
-  echo; echo "Next: in your hub's designer (http://<hub>:8361/), Devices -> + Add a device..., address $IP, pairing code ${CODE:-(shown after a real install)}."
+  echo; echo "Next: open the designer at http://$IP:8361/. Devices -> + Add a machine... shows a line to paste on each other machine."
+elif [[ ",$ROLES," == *",dsp,"* ]] && [ -z "${OWL_JOIN:-}" ]; then      # OWL_JOIN: kit/join.sh tells the hub itself
+  echo; echo "Next: in your hub's designer (http://<hub>:8361/), Devices -> + Add a machine... -> By its address, address $IP, pairing code ${CODE:-(shown after a real install)}."
   echo "This machine's inputs and outputs appear there. (owl-node/install.sh --pairing-code shows the code again.)"
 fi

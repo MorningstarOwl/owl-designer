@@ -16,7 +16,7 @@ from .. import config
 from ..audio import Proc
 from ..config import atomic_write, read_json
 from . import pw
-from . import blocks as B, screen as V
+from . import blocks as B, pictures as PIC, screen as V
 from .blocks import CMD_PREFIX
 from .compiler import CompileError, compile_design, receiver_wires, unique_wire_ids
 from .satellite import share_digest
@@ -290,7 +290,7 @@ class Deployer:
         self._setup_done = {}               # device block id -> params signature its setup commands ran for
         self.state = read_json(STATE, None) or {"links": [], "patches": {}, "alloc": {}, "procs": [], "taps": [],
                                                  "adopted": [], "deployed_at": None}
-        self.design = read_json(DESIGN, None)
+        self.design = PIC.current(read_json(DESIGN, None), types, cfg.name)      # written back with the next change only
         self.desired = None
         self.repairs, self.events = 0, deque(maxlen=40)
         self.patch_bad_since = {}
@@ -872,6 +872,7 @@ class Deployer:
 
     # ------------------------------------------------------------------ plan / apply
     def plan(self, design, strict=True):
+        design = PIC.current(design, self.types, self.cfg.name)
         with self.lock:
             try:
                 new = self._compile(design, strict=strict)
@@ -976,6 +977,7 @@ class Deployer:
 
     def apply(self, design, rollback=True, reason="deploy", strict=True, keep_prev=False):
         """keep_prev: do not move the current design into the rollback slot (the block tests deploy and restore)."""
+        design = PIC.current(design, self.types, self.cfg.name)
         with self.lock:
             t0 = time.time()
             if reason in ("rollback", "restore"):        # a design from disk: repeated wire ids are renamed, not refused
@@ -1073,7 +1075,7 @@ class Deployer:
 
     def remove_all(self):
         """Tear down everything the deployer owns (an empty design)."""
-        return self.apply({"version": 1, "name": "empty", "blocks": [], "wires": [], "layout": {}}, rollback=False, reason="clear")
+        return self.apply({"version": PIC.VERSION, "name": "empty", "blocks": [], "wires": [], "layout": {}}, rollback=False, reason="clear")
 
     # ------------------------------------------------------------------ reconcile
     def reconcile(self):
@@ -1243,7 +1245,7 @@ class Deployer:
         h = read_json(os.path.join(HISTORY, hid + ".json"), None)
         if not isinstance(h, dict):
             raise DeployError("no such history entry")
-        return h
+        return dict(h, design=PIC.current(h.get("design"), self.types, self.cfg.name))
 
     def _block_lock(self, bid):
         with self._block_locks_guard:
@@ -1352,6 +1354,67 @@ class Deployer:
             r = self.apply(design, rollback=True, reason=f"param {bid}.{name}")
         self._notify("param", block=bid, param=name, source=source)
         return r
+
+    def route_picture(self, bid, source):
+        """What a Screen shows when nothing is cast to it: `source` (a block id) or None. Only that Screen's process restarts."""
+        with self.lock:
+            host = (self.desired.block_host.get(bid) if self.desired else None) or self.cfg.name
+            return self._amend(host, lambda d, taken: PIC.routed(d, self.types, bid, source, taken),
+                               lambda draft, before, taken: PIC.follow(draft, self.types, before, bid, source, taken))
+
+    def route_cast(self, bid, card):
+        """Which Nyx cast block's phones may put their screen on a Screen: its block id, or None for no phone."""
+        with self.lock:
+            host, hub = (self.desired.block_host.get(bid) if self.desired else None) or self.cfg.name, self.cfg.name
+            return self._amend(host, lambda d, taken: PIC.casting(d, self.types, bid, card, taken, hub),
+                               lambda draft, before, taken: PIC.follow_casting(draft, self.types, before, bid, card, taken, hub))
+
+    def add_screen(self, host, label, params, sound=None):
+        """A Screen block for the TV of a machine that has none (the designer's "Which TV is this?")."""
+        with self.lock:
+            ids = {b.get("id") for d in (self.design, read_json(DRAFT, None)) if isinstance(d, dict) for b in d.get("blocks") or [] if isinstance(b, dict)}
+            bid = next(f"screen{n}" for n in range(1, 1000) if f"screen{n}" not in ids)
+
+            def add(d, taken):
+                return PIC.with_screen(d, self.types, host, bid, label, params, sound, taken)
+
+            def follow(draft, before, taken):
+                try:
+                    return add(draft, taken)
+                except PIC.RouteError:          # the canvas has one on that machine already, not deployed yet
+                    return draft
+            return dict(self._amend(host, add, follow, fresh=True), block=bid)
+
+    def draft(self):
+        """The canvas's unfinished design, as this version has it; None = there is none."""
+        return PIC.current(read_json(DRAFT, None), self.types, self.cfg.name)
+
+    def _amend(self, host, change, follow, fresh=False):
+        """Change the running design in one place, while somebody may be at work on the canvas: an unfinished draft that was started from the
+        running design gets the same change and stays current; otherwise it would be put aside as out of date. change(design, wire ids not to
+        use) -> the new design; follow(draft, the design before, wire ids not to use) -> the new draft. fresh: a hub that
+        runs nothing yet starts with this. Call with the lock."""
+        if not self.design and not fresh:
+            raise DeployError("nothing deployed")
+        draft = self.draft()
+        before = self.design or {"version": PIC.VERSION, "name": (draft.get("name") if isinstance(draft, dict) else None) or "House", "blocks": [], "wires": []}
+        stamp = self.state.get("deployed_at") if self.design else None
+        current = isinstance(draft, dict) and isinstance(draft.get("wires"), list) and (draft.get("based_on") or {}).get("deployed_at") == stamp
+        try:
+            new = change(before, {w.get("id") for w in draft["wires"]} if current else ())
+        except PIC.RouteError as e:
+            raise DeployError(str(e))
+        if new == before:
+            return {"ok": True, "changed": False}
+        c = self.sats.get(host)
+        if host != self.cfg.name and not (c and c.ok):
+            raise DeployError(f"{host} does not answer")
+        r = self.apply(new, reason="picture", strict=False)         # a microphone that is unplugged is no reason to refuse a TV
+        draft = self.draft() if current else None                   # again: it may have been saved meanwhile
+        if isinstance(draft, dict) and (draft.get("based_on") or {}).get("deployed_at") == stamp:
+            draft = follow(draft, before, {w.get("id") for w in before.get("wires") or []})
+            atomic_write(DRAFT, dict(draft, based_on=dict(draft.get("based_on") or {"name": before.get("name")}, deployed_at=self.state["deployed_at"])))
+        return dict(r, changed=True)
 
     def update_design(self, panels=None, presets=None):
         """Panels and presets live in the design but change no audio: edit the deployed design (and the draft, so
@@ -1537,7 +1600,7 @@ class Deployer:
             if sub.get("active") and sub.get("sender_id") in ports and rid in ports:
                 wires.append({"id": f"w-{rid[:8]}", "from": ports[sub["sender_id"]], "to": ports[rid]})
                 adopted.append(rid)
-        return {"version": 1, "name": "Living room", "blocks": [], "wires": wires, "layout": {},
+        return {"version": PIC.VERSION, "name": "Living room", "blocks": [], "wires": wires, "layout": {},
                 "meta": {"adopted": adopted, "baseline": True}}
 
     def stop(self):

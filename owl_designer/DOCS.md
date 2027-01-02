@@ -34,8 +34,8 @@ Assistant's login.
 ## First steps
 
 1. Set `engine_url`, start the add-on, enable **Show in sidebar**, open **Owl Designer**.
-2. **Devices → ＋ Add a device…**: type each node's address and the pairing code `install.sh` printed on it. Its inputs
-   and outputs appear in the Devices tree, and it gets a card on the canvas.
+2. **Devices → ＋ Add a machine…**: paste the line it shows into a terminal on each other machine. Its inputs and outputs
+   appear in the Devices tree, and it gets a card on the canvas.
 3. Put devices on the canvas (**＋** in the Devices tree), add blocks with **＋ Block** (drag one into the card of the
    machine it should run on), and wire outputs to inputs. Press **Deploy…**: it shows every change first and rolls
    back on failure. **Organize** tidies the canvas, **Check** finds what is broken or left over, Ctrl+Z undoes.

@@ -4,6 +4,29 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **One card for what the Nyx app casts.** *Phone cast* is now **Nyx cast** and has a picture beside its sound. Its picture goes into the new *Nyx cast*
+  input of the Screen on the same machine, and that wire lets phones onto that TV (the switch *Phones may cast their screen here* still turns it off).
+  Saved designs get the wire by themselves (design version 2), so casting goes on as before; nodes and the app need no update. An engine from before this
+  refuses a design with such a wire. The Network page shows each card as a column of the Video grid, where a click allows or stops it, and in a list with
+  where its picture and sound go and whether anything arrives.
+- **A machine joins by itself.** **Devices → ＋ Add a machine…** shows one line to paste on the new machine: a one-time pass, good for half an
+  hour. The line installs owl-node with the hub's own installer and code (on top of the published image, so nothing is compiled there), offers to
+  install Docker when it is missing, and joins the machine; the designer shows how far it is. No address and no pairing code to type, and no
+  two machines with one name. Adding by address and code is still there (**By its address…**).
+- **The same line sets up a TV.** With a TV on the new machine's HDMI, it also installs what shows pictures there (`screen/install.sh --get`; Moonlight on a
+  Raspberry Pi from its makers' signed source), and the designer asks **Which TV is this?**. The input comes from the cable: a node reads the TV's name
+  and HDMI number from its EDID (`dsp/hdmi.py`) and the hub finds what Home Assistant calls it. Adding it makes the Screen block and its sound wire in the
+  running design. An input that is renamed later in Home Assistant is still found by its number. `screen/install.sh` no longer needs a Jellyfin address.
+- **Each node has a key of its own.** It is made from the house key and a random value kept with the node, so a node no longer holds the key to the
+  others, and the hub backup it keeps does not carry the house key. Nodes added earlier go on with the house key until they are added again.
+  Restoring a hub from a node with its own key means adding the nodes again.
+- **`install.sh` works again on a machine that never had owl-node.** Since 0.14.1 it ended there without a word (reading the last install's
+  settings), and also on a network without a default route. When it does stop it now says at which line.
+- **The Network page routes the TVs.** Its Video grid now has a row for every Screen block and a column for every computer, camera and TV that can be
+  followed. A click puts a source on a TV at once (`POST /api/dsp/picture`), as what that TV rests on, so casts still take over; a missing wire is
+  added to the running design. Only that Screen's process restarts, and an unfinished draft gets the same change instead of being set aside as
+  out of date. A Screen's machine also says whether HDMI is plugged in and why a picture does not arrive (update the TV's machine for that). The
+  old grid for SRT and JPEG XS streams shows only when a node has any.
 - **Screens show cameras and each other, and look after their TV.** An RTSP block's picture can be wired into a Screen: the TV's machine plays the
   hub's relay of it (SRT), so the camera's link stays on the hub. One wired camera can be the Screen's pop-up, in a corner over what is on, when
   *Show the pop-up* is pressed (a button in Home Assistant). A Screen has a picture output for another Screen, which then shows the same: it opens the

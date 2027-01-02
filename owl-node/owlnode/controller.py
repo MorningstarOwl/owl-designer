@@ -3,6 +3,7 @@
   GET  /                 the designer (D1): canvas of every device's ports + processing blocks, Design/Run/Panels
                          modes and the Network grid as a view; static app, React Flow vendored under /vendor/
   GET  /routing          the Network page (senders x receivers grid), also embedded by the designer
+  /join/<pass>           the script a new machine runs to join this hub (dsp/join.py), from the `dsp` role
   /api/dsp/*             proxied to the `dsp` role (OWL_DSP_API, default http://127.0.0.1:8362): inventory, palette,
                          plan, deploy, rollback, status, named controls, panels, presets; /api/dsp/ws is tunnelled
                          at the TCP level (WebSocket upgrade) so the designer's live values stay same-origin (D2)
@@ -352,6 +353,9 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             return self._static(p[1:])
         if p.startswith("/designer/") and p.endswith(".js") and p.count("/") == 2:      # its modules (designer/*.js), not cached either
             return self._static(p[1:])
+        if p.startswith("/join/"):                          # the line a new machine pastes (dsp/join.py)
+            self.path = f"/api/dsp/join/{p[len('/join/'):].strip('/')}/script"
+            return self._proxy("GET")
         if p.startswith("/api/dsp/"):
             return self._proxy("GET")
         if p == "/api/graph":

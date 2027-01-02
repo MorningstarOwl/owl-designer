@@ -211,6 +211,7 @@ class History(unittest.TestCase):
         D.HISTORY, D.HISTORY_KEEP = d, 3
         try:
             dep = D.Deployer.__new__(D.Deployer)
+            dep.types, dep.cfg = {}, SimpleNamespace(name="hub")
             dep.event = lambda m: None
             for i in range(5):
                 dep._remember({"name": f"d{i}", "blocks": [{}] * i, "wires": []}, "deploy")

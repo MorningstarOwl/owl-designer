@@ -57,7 +57,7 @@ Every machine the hub knows, the hub first:
   canvas, for wiring by hand) and **Remove from this hub**.
 - **▾** folds a machine's entry.
 
-**＋ Add a device…** at the top adds a machine: its address and its pairing code ([Installing](02-install.md#2-every-other-machine)).
+**＋ Add a machine…** at the top adds one: it shows a line to paste on that machine ([Installing](02-install.md#2-every-other-machine)).
 
 A machine found in the NMOS registry but not added yet is listed with **Add it with its pairing code**.
 
