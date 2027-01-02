@@ -8,6 +8,7 @@ from owlnode.dsp import voice as V  # noqa: E402
 
 
 class FakeVoice:
+    _hush_lost = V.Voice._hush_lost
     ptt = V.Voice.ptt
     _tap_ok = V.Voice._tap_ok
     _tap = V.Voice._tap

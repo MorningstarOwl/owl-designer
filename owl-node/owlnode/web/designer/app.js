@@ -1,7 +1,7 @@
 // Owl Designer: the designer page itself: its state, the toolbar, the canvas and the panels beside it.
 import { Background, Controls, Flow, h, MarkerType, OwlCards, OwlDevices, OwlWires, React, RF, useCallback, useEffect, useMemo, useReactFlow, useRef, useState } from "./lib.js";
 import { api, lsGet, lsSet, useLive } from "./api.js";
-import { ago, designDiff, fmtDb, isAnnot, newId, portsOf, samePictures, sameSeen, seenOf, tapName, TINTS, uniqueWires, WIRE_COLORS } from "./model.js";
+import { ago, designDiff, fmtDb, isAnnot, newId, portsOf, samePictures, sameSeen, seenOf, tapName, TINTS, typedLinks, uniqueWires, WIRE_COLORS, withHidden } from "./model.js";
 import { checkDesign, CheckList, machineIssues } from "./check.js";
 import { InjectPanel, ListenRow, ProbePanel, ProbePlayer } from "./probe.js";
 import { blockGeometry, edgeTypes, Guides, nodeTypes } from "./canvas.js";
@@ -133,7 +133,18 @@ export function App() {
   }, [run]);
   // draft -> server (debounced) + localStorage
   const saveT = useRef(null);
-  const save = (nd) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => { api("PUT", "api/dsp/draft", { draft: { ...nd, based_on: nd.based_on || { name: deployedRef.current && deployedRef.current.name, deployed_at: deployedAtRef.current }, saved_at: Date.now() / 1000 } }).catch(() => {}); }, 800); };
+  const putDraft = (nd) => api("PUT", "api/dsp/draft", { draft: { ...nd, based_on: nd.based_on || { name: deployedRef.current && deployedRef.current.name, deployed_at: deployedAtRef.current }, saved_at: Date.now() / 1000 } });
+  const save = (nd) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => { putDraft(nd).catch(() => {}); }, 800); };
+  // A camera's link pasted here goes to the hub, and its stand-in takes its place on the canvas: before a deploy is planned
+  // (the running design then compares equal to the canvas) and before an export. Not while it is being typed. -> the design
+  const hideLinks = async () => {
+    const d = designRef.current;
+    if (!typedLinks(d, types).length) return d;
+    clearTimeout(saveT.current);
+    const r = await putDraft(d);
+    setDesign((x) => withHidden(x, r.hidden, d));
+    return withHidden(d, r.hidden, d);
+  };
   // every edit goes through update(): it is saved as the draft and can be undone. Edits in quick succession (a slider
   // being dragged, typing a name) are one undo step.
   const hist = useRef({ past: [], future: [], t: 0, seen: null });
@@ -958,6 +969,7 @@ export function App() {
   const doPlan = async () => {
     setBusy(true);
     try {
+      const design = await hideLinks().catch(() => designRef.current);
       const p = await api("POST", "api/dsp/plan", { design });
       if (!p.ok && p.errors.length && p.errors.every((e) => / no device /.test(e))) {
         // only absent devices (an app whose stream exists while it plays, a satellite that is down): offer to deploy anyway
@@ -976,8 +988,8 @@ export function App() {
       say(`Deployed in ${r.seconds} s: ${r.links_created} links made, ${r.links_removed} removed, ${r.patch_changes.length} patch changes${r.pending.length ? `, pending: ${r.pending.join(", ")}` : ""}`);
       setDeployedName(design.name);
       const st = await api("GET", "api/dsp/status");
-      setDeployed(design); setDeployedAt(st.deployed_at || null); setNotice(null);
-      update((d) => ({ ...d, based_on: { name: d.name, deployed_at: st.deployed_at } }));
+      setDeployed(withHidden(design, r.hidden, design)); setDeployedAt(st.deployed_at || null); setNotice(null);
+      update((d) => ({ ...withHidden(d, r.hidden, design), based_on: { name: d.name, deployed_at: st.deployed_at } }));
       setMode("run");
     } catch (e) { say("Deploy failed (rolled back): " + e.message, true); }
     setBusy(false);
@@ -1004,8 +1016,9 @@ export function App() {
   const loadOnCanvas = (d, msg) => {
     update(opened({ ...d, based_on: { name: deployed && deployed.name, deployed_at: deployedAtRef.current } }, msg)); setPositions({}); setSel(null); setFlowKey((k) => k + 1);
   };
-  const exportDesign = () => {
-    const { based_on, ...rest } = designRef.current || design;
+  const exportDesign = async () => {
+    let d; try { d = await hideLinks(); } catch (e) { return say(`Not exported: the hub did not take the camera's link (${e.message})`, true); }
+    const { based_on, ...rest } = d;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(rest, null, 1)], { type: "application/json" }));
     a.download = `${(rest.name || "design").replace(/[^A-Za-z0-9._-]+/g, "_")}.json`;

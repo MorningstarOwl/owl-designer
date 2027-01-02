@@ -2,6 +2,7 @@
 
   GET  /api/dsp/inventory   device blocks (hub PipeWire + every NMOS node) with live status
   GET  /api/dsp/palette     block types from dsp/blocks/*.yaml
+  A design in an answer has a stand-in for each camera link (hidden.py), and a stand-in in a request becomes the link again.
   GET  /api/dsp/design      the deployed design (or, when none, a baseline built from the running patches)
   GET  /api/dsp/draft       PUT /api/dsp/draft   the canvas's work in progress (shared between browsers; a design that
                             repeats a wire id is refused, like plan and deploy do)
@@ -40,7 +41,7 @@ D2, named controls:
   GET  /api/dsp/health              what needs attention (PTP, packet loss, restarts, nodes; health.py)
   GET  /metrics                     Prometheus metrics of the whole system (health.py)
   GET  /api/dsp/history             the last deployed designs; GET /api/dsp/history/<id> one of them
-  GET  /api/dsp/backup              this hub's backup bundle (backup.py); it is also pushed to every satellite
+  GET  /api/dsp/backup              this hub's backup bundle (backup.py), without camera links; the satellites keep the whole one
   POST /api/dsp/restore             {backup, keep_names?}: restore a bundle on this hub (re-pairs the nodes, re-applies the
                                     design; keep_names: the old hub stays on as a node, its names are kept)
 D3, satellites (a node without the hub role runs this server in satellite mode: the PipeWire executor of its share,
@@ -68,6 +69,7 @@ from . import blocks as B
 from .compiler import duplicate_wire_ids
 from .controls import Controls
 from .deploy import DESIGN, DRAFT, DeployError, Deployer
+from .hidden import Links
 from .inventory import Inventory
 from .meters import Taps
 from .mqtt import Bridge
@@ -274,6 +276,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     ctl = None
     mqtt = None
     sap = None
+    links = None                  # hidden.Links
     clients = None                # clients.Clients: the programs that belong to a block but run elsewhere (the face)
     joins = JOIN.Joins()          # the passes of machines that are joining (hub)
     areas = None                  # ha.Areas: Home Assistant's rooms, for the designer's Room picker
@@ -317,10 +320,10 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, {"types": [t.palette() for t in self.types.values()]})
             if p == "/api/dsp/design":
                 if self.dep.design:
-                    return self._send(200, {"deployed": True, "design": self.dep.design})
+                    return self._send(200, {"deployed": True, "design": self._links().hide(self.dep.design)})
                 return self._send(200, {"deployed": False, "design": self.dep.baseline_design()})
             if p == "/api/dsp/draft":
-                return self._send(200, {"draft": self.dep.draft()})
+                return self._send(200, {"draft": self._links().hide(self.dep.draft())})
             if p == "/api/dsp/status":
                 st = self.dep.status()
                 st["mqtt"] = self.mqtt.status() if self.mqtt else {"enabled": False}
@@ -370,7 +373,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, {"history": self.dep.history()})
             if p.startswith("/api/dsp/history/"):
                 try:
-                    return self._send(200, self.dep.history_item(unquote(p[len("/api/dsp/history/"):])))
+                    h = self.dep.history_item(unquote(p[len("/api/dsp/history/"):]))
+                    return self._send(200, dict(h, design=self._links().hide(h["design"])))
                 except DeployError as e:
                     return self._send(404, {"error": str(e)})
             if p == "/api/dsp/inject":
@@ -390,7 +394,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(data)
             if p == "/api/dsp/backup":
-                return self._send(200, BK.make(self.dep.cfg.name))
+                return self._send(200, self._links().backup(BK.make(self.dep.cfg.name), self._links().hide))
             if p == "/api/dsp/sap":
                 if not self.sap:
                     return self._send(200, {"enabled": False, "streams": []})
@@ -407,6 +411,12 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         self._send(404, {"error": "not found"})
+
+    def _links(self):
+        """What hides the camera links of a design on its way out, and puts them back on its way in."""
+        if Handler.links is None or Handler.links.types is not self.types:
+            Handler.links = Links(self.types or {}, lambda: Handler.dep.saved_designs())
+        return Handler.links
 
     def _ws(self):
         Handler.ws_clients += 1
@@ -426,8 +436,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 dup = duplicate_wire_ids(draft) if isinstance(draft, dict) else []
                 if dup:
                     return self._send(400, {"ok": False, "error": "; ".join(dup), "errors": dup})
-                atomic_write(DRAFT, draft)
-                return self._send(200, {"ok": True})
+                atomic_write(DRAFT, self._links().reveal(draft))
+                return self._send(200, {"ok": True, "hidden": self._links().typed(draft)})
             if p == "/api/dsp/panels":
                 return self._send(200, self.ctl.set_panels(b.get("panels") if "panels" in b else b))
             if p.startswith("/api/dsp/controls/"):
@@ -893,19 +903,20 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if p.startswith("/api/dsp/inject/"):
                 return self._inject_level(p[len("/api/dsp/inject/"):], b.get("level_db"))
             if p == "/api/dsp/restore":
-                if "backup" in b:
-                    return self._send(200, self._restore(b["backup"], keep_names=bool(b.get("keep_names"))))
-                return self._send(200, self._restore(b))
+                bundle = self._links().backup(b["backup"] if "backup" in b else b, self._links().reveal)
+                return self._send(200, self._restore(bundle, keep_names="backup" in b and bool(b.get("keep_names"))))
             if p == "/api/dsp/plan":
-                design = b.get("design") or b
+                design = self._links().reveal(b.get("design") or b)
                 r = self.dep.plan(design, strict=not b.get("allow_missing"))
                 v = self.ctl.validate(design)
                 r["warnings"] = (r.get("warnings") or []) + v["warnings"]
                 r["renames"] = v["renames"]
                 return self._send(200, r)
             if p == "/api/dsp/deploy":
+                design = b.get("design") or b
                 try:
-                    return self._send(200, self.dep.apply(b.get("design") or b, keep_prev=bool(b.get("keep_prev")), strict=not b.get("allow_missing")))
+                    r = self.dep.apply(self._links().reveal(design), keep_prev=bool(b.get("keep_prev")), strict=not b.get("allow_missing"))
+                    return self._send(200, dict(r, hidden=self._links().typed(design)))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e), "rolled_back": self.dep.design is not None})
             if p == "/api/dsp/rollback":
@@ -917,7 +928,9 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                 return self._send(200, self.dep.remove_all())
             if p == "/api/dsp/control":
                 try:
-                    return self._send(200, self.dep.set_param(b["block"], b["param"], b["value"], source=b.get("source") or "api"))
+                    blk = next((x for x in (self.dep.design or {}).get("blocks") or [] if x.get("id") == b["block"]), {})
+                    value = self._links().param(blk.get("type"), b["param"], b["value"])
+                    return self._send(200, self.dep.set_param(b["block"], b["param"], value, source=b.get("source") or "api"))
                 except DeployError as e:
                     return self._send(409, {"ok": False, "error": str(e)})
             if p == "/api/dsp/controls/set":

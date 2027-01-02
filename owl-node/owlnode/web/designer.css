@@ -60,7 +60,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -appl
 .badge { display: inline-block; font-size: 10px; padding: 0 6px; border-radius: 99px; }
 .b-ok { background: var(--ok-bg); color: var(--ok); } .b-warn { background: var(--warn-bg); color: var(--warn); } .b-bad { background: var(--bad-bg); color: var(--bad); } .b-none { background: var(--hover); color: var(--muted); }
 .insp label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 2px; }
-.insp input[type=text], .insp input[type=number], .insp select { width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.insp input[type=text], .insp input[type=password], .insp input[type=number], .insp select { width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .insp input[type=range] { width: 100%; }
 .insp .row { display: flex; gap: 8px; align-items: center; }
 .insp .row input[type=number] { width: 80px; }

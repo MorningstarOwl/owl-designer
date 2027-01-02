@@ -11,6 +11,7 @@ from owlnode.dsp import voice as V  # noqa: E402
 
 
 class FakeVoice:
+    _hush_lost = V.Voice._hush_lost
     cancel, _handle, _end_command, _start_command = (V.Voice.cancel, V.Voice._handle, V.Voice._end_command,
                                                      V.Voice._start_command)
     _tap_ok = V.Voice._tap_ok

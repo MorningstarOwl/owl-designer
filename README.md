@@ -220,7 +220,8 @@ The parameters: [Block reference](docs/guide/12-blocks.md). Each block type is a
   code or command lines.
 - **Web pages cannot drive the designer** through your browser, and in Home Assistant it is behind Home Assistant's login.
 - **There is no login on the local network yet.** Anyone who can reach the hub's ports 8361 and 8362 can change the design,
-  listen to the hub's sound with the probe, a room microphone included, and read the saved design, camera links included.
+  listen to the hub's sound with the probe, a room microphone included, watch a camera's preview and read the saved design.
+  Camera links, which hold passwords, stay on the hub.
   Keep the hub on a network you trust and never forward its ports to the internet.
 
 More: [what is protected and what is not](docs/how-it-works.md#15-security). Please report a vulnerability

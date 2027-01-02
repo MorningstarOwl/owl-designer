@@ -26,6 +26,7 @@ while True:
 
 
 class FakeVoice:
+    _hush_lost = V.Voice._hush_lost
     _handle = V.Voice._handle
     _timer_list, _timer_event, _ring = V.Voice._timer_list, V.Voice._timer_event, V.Voice._ring
     _silence_alarm, _alarm_done, _drop_finished = V.Voice._silence_alarm, V.Voice._alarm_done, V.Voice._drop_finished
@@ -35,6 +36,7 @@ class FakeVoice:
                                                                V.Voice._timer_alarm_status, V.Voice.set_timer_alarm)
 
     def __init__(self, outdir):
+        self._halt = threading.Event()
         self.lock = threading.RLock()
         self.state, self.timings, self.wake, self._phase = "wake", {}, True, None
         self.wake_detections, self.run_started = 0, None

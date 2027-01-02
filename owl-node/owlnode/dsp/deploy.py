@@ -19,6 +19,7 @@ from . import pw
 from . import blocks as B, pictures as PIC, screen as V
 from .blocks import CMD_PREFIX
 from .compiler import CompileError, compile_design, receiver_wires, unique_wire_ids
+from .hidden import scrub
 from .satellite import share_digest
 
 DESIGN = os.path.join(config.STATE_DIR, "dsp-design.json")
@@ -550,7 +551,11 @@ class Deployer:
         import hashlib, ssl
         from urllib.parse import urlsplit
         u = urlsplit(url)
-        key = f"{u.hostname}:{u.port or 322}"
+        try:
+            key = f"{u.hostname}:{u.port or 322}"
+        except ValueError:                  # its message would quote a piece of the link
+            self.event("a camera's link has no address that can be read: the video relay cannot pull it")
+            return None
         pins = self.state.setdefault("fingerprints", {})
         if key in pins and not refresh:
             return pins[key]
@@ -586,11 +591,11 @@ class Deployer:
             cur = have.get(name)
             if cur is None:
                 c, r = self._mtx("POST", f"/v3/config/paths/add/{name}", conf)
-                self.event(f"MediaMTX path {name} for {v['label']}: " + ("added" if c == 200 else f"HTTP {c} {r}"))
+                self.event(f"MediaMTX path {name} for {v['label']}: " + ("added" if c == 200 else f"HTTP {c} {scrub(r, v['url'])}"))
             elif (cur.get("source") != v["url"] or cur.get("rtspTransport") != "tcp"
                   or (conf.get("sourceFingerprint") or "") != (cur.get("sourceFingerprint") or "")):
                 c, r = self._mtx("PATCH", f"/v3/config/paths/patch/{name}", conf)
-                self.event(f"MediaMTX path {name} for {v['label']}: " + ("updated" if c == 200 else f"HTTP {c} {r}"))
+                self.event(f"MediaMTX path {name} for {v['label']}: " + ("updated" if c == 200 else f"HTTP {c} {scrub(r, v['url'])}"))
         for name in have:
             if name.startswith("owl-cam-") and name not in want:
                 c, _ = self._mtx("DELETE", f"/v3/config/paths/delete/{name}")
@@ -1384,6 +1389,14 @@ class Deployer:
                 except PIC.RouteError:          # the canvas has one on that machine already, not deployed yet
                     return draft
             return dict(self._amend(host, add, follow, fresh=True), block=bid)
+
+    def saved_designs(self):
+        """Every design this hub holds: the running one, the one before, the draft and the history."""
+        yield self.design
+        yield read_json(PREV, None)
+        yield read_json(DRAFT, None)
+        for h in self.history():
+            yield (read_json(os.path.join(HISTORY, h["id"] + ".json"), None) or {}).get("design")
 
     def draft(self):
         """The canvas's unfinished design, as this version has it; None = there is none."""

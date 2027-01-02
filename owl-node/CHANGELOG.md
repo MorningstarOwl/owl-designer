@@ -4,10 +4,16 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
-- **She says when she can't answer.** When Home Assistant reported an error, or no reply came within 45 s, a room's Nyx only showed it on her face. She now says
-  "I can't reach my brain right now. Give me a minute and ask me again.", or, when the answer came but not its speech, "I have an answer, but my voice
-  isn't working right now." Both are recorded ahead of time by the Voice assistant's own TTS, so they need neither at that moment. `OWL_VOICE_LOST_SAY`
-  and `OWL_VOICE_MUTE_SAY` change them (`-` for silence).
+- **She says when she can't answer.** When something went wrong after a question, a room's Nyx only showed it on her face. She now says "I can't reach my
+  brain right now. Give me a minute and ask me again." after an error, when Home Assistant goes away in the middle of a question, and at her wake word or a
+  tap while it is away; "Sorry, I didn't get an answer in time." after 45 s; and "I have an answer, but my voice isn't working right now." when only the
+  speech is missing. The lines are recorded ahead of time by the Voice assistant's own TTS, so they need neither at that moment, and a tap stops them.
+  `OWL_VOICE_LOST_SAY`, `OWL_VOICE_LATE_SAY` and `OWL_VOICE_MUTE_SAY` change them (`-` for silence).
+- **The hub keeps camera links to itself.** An RTSP link holds the camera's password, and the API gave it to anyone on the network with the design, the
+  draft, the history and the downloaded backup. All of these now have a stand-in (`rtsp://<camera>/#hidden:<code>`), which the hub turns back into the
+  link when the design is saved, deployed or restored there. The designer shows the camera's address and takes a new link, but cannot show the saved one.
+  An exported design or a downloaded backup opened on another hub asks for each link again. The copies that paired nodes keep still hold the links, so a
+  new hub gets its cameras back from a node. MediaMTX's and GStreamer's error messages are cleaned of the link too.
 - **The sound clock no longer jumps when the network is busy.** A large copy or download anywhere on the network could hold up the clock messages, and a
   machine that follows the hub then jumped by up to seconds and ran at the wrong speed until it was quiet. It now rides through (at most 100 ppm of
   correction; a jump only above 5 s). Re-running `install.sh` brings the new settings to a machine that has the clock already and keeps the old file as

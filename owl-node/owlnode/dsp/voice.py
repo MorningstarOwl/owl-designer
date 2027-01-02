@@ -75,12 +75,14 @@ or OWL_VOICE_TIMER_RING_S. If the block will not play, the chime rings instead. 
 sound, say, tts, tts_voice, block?} sets them (persisted with the wake switch); OWL_VOICE_TIMER_ALARM, _ALARM_SOUND,
 _SAY, OWL_VOICE_TTS and _TTS_VOICE are the defaults (no alarm block: the chime, as before).
 
-When no answer comes (2027-01-02: her brain's computer was off, or too slow, and she just went quiet): a command that was
-heard and ends in an error, or in no reply within RUN_TIMEOUT_S, or that Home Assistant is not there to take, is answered with
-lost_say, and a reply whose speech could not be made with mute_say. Both are rendered ahead of time by the same TTS and
-kept on disk like the timer's line, so they need neither the brain nor the TTS at that moment. Nothing is said when
-nothing was understood (a false wake), when the run was cancelled, or without a TTS. OWL_VOICE_LOST_SAY and OWL_VOICE_MUTE_SAY
-change them ("-" = silence).
+When no answer comes (2027-01-02: her brain's computer was off, or too slow, and she just went quiet) she says so, once per run:
+lost_say after an error, when the link to Home Assistant breaks off in the middle of a run, and when it is away at a wake word
+or a tap (while it is away, _away_listen keeps listening for her word, only for this); late_say when no reply came within
+RUN_TIMEOUT_S (which may also be a command that was done and answered with nothing, so it does not ask to repeat it); mute_say when
+the answer came but not its speech. All are rendered ahead of time by the same TTS and kept on disk like the timer's line, so they
+need neither the brain nor the TTS at that moment. They play like a reply (the microphone does not listen meanwhile, a tap
+or a cancel stops them, a late answer waits for the end). Nothing is said when nothing was asked (a false wake), when the run was
+cancelled, or without a TTS. OWL_VOICE_LOST_SAY, OWL_VOICE_LATE_SAY and OWL_VOICE_MUTE_SAY change them ("-" = silence).
 
 Reply playback never holds up the link. HA sends the reply audio faster than it plays, and the thread that reads HA's
 events used to write it into pw-play itself: once the pipe held ~1.5 s, every write waited for the speaker, and then
@@ -175,9 +177,12 @@ TIMER_ALARM = os.environ.get("OWL_VOICE_TIMER_ALARM") or ""                 # a 
 TIMER_ALARM_SOUND = os.environ.get("OWL_VOICE_TIMER_ALARM_SOUND") or ""     # a library sound for it ("" = its own)
 TIMER_SAY = os.environ.get("OWL_VOICE_TIMER_SAY") or "Time's up!"
 LOST_SAY = os.environ.get("OWL_VOICE_LOST_SAY") or "I can't reach my brain right now. Give me a minute and ask me again."
+LATE_SAY = os.environ.get("OWL_VOICE_LATE_SAY") or "Sorry, I didn't get an answer in time."
 MUTE_SAY = os.environ.get("OWL_VOICE_MUTE_SAY") or "I have an answer, but my voice isn't working right now."
 # error codes of Home Assistant's pipeline that mean nothing was asked: a false wake, silence, another device took it
 NOTHING_ASKED = ("stt-no-text-recognized", "duplicate_wake_up_detected", "wake-word-timeout", "wake-word-trigger-timeout")
+AWAY_AFTER_S = 5.0             # Home Assistant gone this long: listen for the wake word just to say so
+AWAY_AGAIN_S = 8.0             # and not again within this
 TTS = os.environ.get("OWL_VOICE_TTS") or ""                                 # host:port of a Wyoming TTS ("" = say nothing)
 TTS_VOICE = os.environ.get("OWL_VOICE_TTS_VOICE") or ""
 ENGINE_URL = f"http://127.0.0.1:{os.environ.get('OWL_DSP_PORT') or 8362}"  # this engine (the Sound player's controls)
@@ -1058,9 +1063,13 @@ class Voice(threading.Thread):
         tap = None
         with self.lock:
             if not self.ha_connected:
+                if self._play is None:
+                    self.timings = {"ptt": time.time()}
+                    self._say_lost("not-connected")
                 raise RuntimeError("Home Assistant is not connected to the voice satellite (Wyoming on :%d)" % self.port)
             if not self.ha_enabled:
                 raise RuntimeError("the satellite is paused in Home Assistant (muted or disabled)")
+            self._hush_lost("a tap")
             if self.wake:
                 tap = self._tap_ok()
         if tap is not None:
@@ -1109,6 +1118,8 @@ class Voice(threading.Thread):
         with self.lock:
             st, phase, playing = self.state, self._phase, self._play is not None
             idle = "wake" if self.wake else "idle"
+            if self._hush_lost(f"cancelled by {source}"):
+                return {"ok": True, "state": st, "cancelled": True}
             if st == idle and phase in (None, "wake") and not playing:
                 return {"ok": True, "state": st, "cancelled": False, "note": "nothing to cancel"}
             self.cancelled, self.cancelled_at = True, time.time()
@@ -1684,6 +1695,9 @@ class Voice(threading.Thread):
                 with self.lock:
                     replaced = self._link is not None
                 if not replaced:
+                    self._say_lost("disconnected")
+                    # she was listening until now (a stop of Home Assistant pauses her first); muted or off stays off
+                    listening = self.wake or time.time() - getattr(self, "_paused_on_at", 0.0) < 10
                     if self.wake:
                         self.set_wake(False, source="HA disconnected")
                     self._stop_listening("HA disconnected")
@@ -1692,6 +1706,8 @@ class Voice(threading.Thread):
                     replaced = self._link is not None
                     if not replaced:
                         self._set(ha_connected=False, ha_enabled=False, ha_peer=None, state="idle", mic_live=False)
+                if not replaced and listening:
+                    threading.Thread(target=self._away_listen, daemon=True, name="voice-away").start()
                 self._log(f"Home Assistant disconnected ({peer}" + (f": {link.dead}" if link.dead != "closed" else "") + ")"
                     + (" — a newer link had already taken over" if replaced else ""))
             elif link.is_ctrl:
@@ -1713,6 +1729,9 @@ class Voice(threading.Thread):
         link disconnected afterwards. The previous link is shut down for real, so HA cannot keep using it."""
         with self.lock:
             carried = self._link is not None and self.wake
+            broken = self._link is not None
+        if broken:
+            self._say_lost("disconnected")
         if carried:
             self.set_wake(False, source="HA disconnected")
         with self.lock:
@@ -1742,9 +1761,13 @@ class Voice(threading.Thread):
             self._set(ha_enabled=True)
             threading.Timer(1.0, self._resume_if_wanted, ("HA enabled the satellite",)).start()
         elif typ == "pause-satellite":
+            asked = self._in_flight()              # Home Assistant also sends this when it stops or restarts
+            self._paused_on_at = time.time() if self.wake else 0.0
             if self.wake:
                 self.set_wake(False, source="paused by HA")
             self._abort_play("paused by HA")
+            if asked:
+                self._say_lost("paused")
             self._set(ha_enabled=False, state="idle")
         elif typ == "ping":
             self._send("pong", data or None, link=link)
@@ -1903,7 +1926,7 @@ class Voice(threading.Thread):
         for wait in (0, 60, 300, 1800):
             if self._halt.wait(wait):
                 return
-            if all([self._say_pcm(text=t) for t in (self.timer_say, LOST_SAY, MUTE_SAY) if t not in ("", "-")]) or not self.tts:
+            if all([self._say_pcm(text=t) for t in (self.timer_say, LOST_SAY, LATE_SAY, MUTE_SAY) if t not in ("", "-")]) or not self.tts:
                 return
 
     def _say_pcm(self, render=True, text=None):
@@ -1960,30 +1983,119 @@ class Voice(threading.Thread):
         cmd.append("-")
         return cmd, pcm, len(pcm) / float(rate * width * ch)
 
+    def _in_flight(self):
+        """Something was asked in the run that is going on, and no reply has started."""
+        tm = self.timings
+        heard = bool(self.last_text.strip()) or "voice_started" in tm
+        return (self.state in ("listening", "processing", "responding") and ("detection" in tm or "ptt" in tm) and heard
+                and not tm.get("reply_audio"))
+
     def _say_lost(self, code):
-        """No answer came for something she was asked: say so, once per run (see the top)."""
+        """No answer came for something she was asked: say so, once per run (see the top). Call it before the state is reset."""
         with self.lock:
-            tm, asked = self.timings, bool(self.last_text.strip())
-            # a command that Home Assistant never took, or whose words it could not turn into text, was still asked
-            asked = asked or code == "not-connected" or code.startswith("stt-")
-            if code in NOTHING_ASKED or not asked or tm.get("said_lost") or tm.get("reply_audio") or getattr(self, "cancelled", False):
+            tm, run = self.timings, "detection" in self.timings or "ptt" in self.timings
+            # Home Assistant checks the whole pipeline before it listens: with the brain or the TTS missing it sends the error
+            # before any words, so every other code counts as asked once she was called
+            asked = (True if code == "paused" else self._in_flight() if code == "disconnected" else      # paused: the caller looked
+                     bool(self.last_text.strip()) or "voice_started" in tm if code == "timeout" else code not in NOTHING_ASKED)
+            if not (run and asked) or tm.get("said_lost") or tm.get("reply_audio") or getattr(self, "cancelled", False):
                 return
             tm["said_lost"] = time.time()
-        line = MUTE_SAY if code.startswith("tts-") else LOST_SAY
-        if line == "-":
-            return
+            line = MUTE_SAY if tm.get("synthesize") else LATE_SAY if code == "timeout" else LOST_SAY
+        self._speak_lost(line, code)
 
-        def run():
-            speech = self._speech(line, render=False)          # no asking the TTS now: it may be what is down
-            if not speech:
-                return self._log(f"no answer ({code}), and no spoken line for it yet")
-            cmd, pcm, secs = speech
-            self._log(f"no answer ({code}): saying {line!r}")
-            try:
-                subprocess.run(cmd, input=pcm, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=secs + 5)
-            except (OSError, subprocess.SubprocessError) as e:
-                self._log(f"could not say it: {type(e).__name__}: {e}")
-        threading.Thread(target=run, daemon=True, name="voice-lost-say").start()
+    def _speak_lost(self, line, code):
+        speech = self._speech(line, render=False) if line != "-" else None     # no asking the TTS now: it may be what is down
+        if not speech:
+            if line != "-":
+                self._log(f"no answer ({code}), and no spoken line for it yet")
+            return False
+        cmd, pcm, secs = speech
+        if self._ringing():
+            return False
+        with self.lock:
+            if self._play is not None:
+                return False                       # never over a reply or an announcement
+            r = self._play = self._lost = _Reply(cmd, len(pcm) / max(0.1, secs), done=self._lost_done, spawn=getattr(self, "_spawn", None))
+        r.feed(pcm)
+        r.end()
+        self._log(f"no answer ({code}): saying {line!r}")
+        return True
+
+    def _lost_done(self, r):
+        with self.lock:
+            if self._play is r:
+                self._play = None
+            self._lost = None if getattr(self, "_lost", None) is r else getattr(self, "_lost", None)
+        if r.error:
+            self._log(f"could not say it: {r.error}")
+
+    def _hush_lost(self, why):
+        """Stop her "no answer" line, when that is what is playing. -> True if it was."""
+        with self.lock:
+            r = getattr(self, "_lost", None)
+            if r is None or self._play is not r:
+                return False
+            self._play = self._lost = None
+        if r.kill():
+            self._log(f"the line about no answer stopped ({why})")
+        return True
+
+    def _away_listen(self):
+        """Home Assistant is away, so the wake word mode is off. Keep hearing her word on this device, only to say that nothing can
+        answer (or to stop a ringing alarm), until Home Assistant is back. It has its own recorder and detector and
+        changes nothing of the run state."""
+        def away():
+            return not self._halt.is_set() and not self.ha_connected and self.wake_wanted and self.wake_engine == "local"
+        with self.lock:
+            if getattr(self, "_away", False):
+                return
+            self._away = True
+        rec = det = None
+        try:
+            end = time.time() + AWAY_AFTER_S
+            while time.time() < end:
+                if self._halt.wait(0.2) or not away():
+                    return
+            mic = self.mic_node()
+            if not mic or not self.tts or LOST_SAY == "-":
+                return
+            det = WakeSet(self.wake_ids())
+            rec = open_recorder(mic, "owl voice wake-word mic", self._log)
+            threading.Thread(target=self._away_guard, args=(rec, away), daemon=True, name="voice-away-guard").start()
+            self._log("Home Assistant is away: listening for the wake word only to say so")
+            said = 0.0
+            while away():
+                buf = rec.stdout.read(CHUNK)
+                if not buf:
+                    return
+                if self._play is not None:
+                    continue
+                ringing = self._ringing()
+                if (det.process(buf, RING_CUTOFF) if ringing else det.process(buf)) and time.time() - said > AWAY_AGAIN_S:
+                    said = time.time()
+                    det.reset()
+                    if not self._silence_alarm("wake word"):
+                        self._speak_lost(LOST_SAY, "not-connected")
+        except Exception as e:
+            self._log(f"listening while Home Assistant is away: {type(e).__name__}: {e}")
+        finally:
+            for stop in ((rec.kill, rec.wait) if rec is not None else ()) + ((det.close,) if det is not None else ()):
+                try:
+                    stop()
+                except Exception:
+                    pass
+            with self.lock:
+                self._away = False
+
+    def _away_guard(self, rec, away):
+        """Ends the recorder the moment Home Assistant is back (a read on a silent microphone would wait on)."""
+        while rec.poll() is None and away():
+            time.sleep(0.2)
+        try:
+            rec.kill()
+        except Exception:
+            pass
 
     def _timer_alarm_status(self):
         return {"alarm": self.timer_alarm, "sound": self.timer_alarm_sound, "say": self.timer_say, "tts": self.tts,
@@ -2118,7 +2230,7 @@ class Voice(threading.Thread):
         threading.Thread(target=run, daemon=True, name="voice-cue").start()
 
     def _start_play(self, fmt, link=None):
-        """audio-start: a new _Reply. One still arriving is abandoned (HA gave up on that stream, as before); one that
+        """audio-start: a new _Reply (after her "no answer" line, should that still be playing). One still arriving is abandoned (HA gave up on that stream, as before); one that
         is complete and still playing out finishes first."""
         prev = self._play
         if prev is not None and not prev.ended:
