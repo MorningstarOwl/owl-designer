@@ -86,8 +86,10 @@ UniFi Protect: turn on RTSP for the camera and copy its `rtsps://…:7441/…` o
 - Its **video** is pulled from the camera once by the hub and can be wired to any node's video receiver; **▶ Preview**
   in the inspector plays it in the browser (browsers generally need H.264 for that; H.265 cameras still play on
   receivers).
-- The link is a secret: masked in the designer, never logged, never an entity. Self-signed `rtsps` certificates are
-  pinned on Deploy (deploy again after the camera's certificate changes).
+- The link is a secret, so use a camera account that can only watch. The designer hides it and it never becomes an
+  entity, but anyone on your network can read it from the hub's API, and exported designs contain it
+  ([Security](13-operations.md#security)).
+- Self-signed `rtsps` certificates are pinned on Deploy (deploy again after the camera's certificate changes).
 
 ## Dante and other AES67 gear
 
