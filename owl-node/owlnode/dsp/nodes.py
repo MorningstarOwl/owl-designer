@@ -100,18 +100,16 @@ def settled(n, salt, trust):
 
 def claim(url, n):
     """What the machine at url can show for being the node of entry n: (2: it holds the key the node held all along, 1: one that was
-    sent to whoever was there, 0: nothing; its status), or None without an answer. Several nodes may still hold the house key, so
-    that one counts only under the node's name."""
+    sent to whoever was there, 0: nothing; its status; [the salt of that key]), or None without a proper answer. Several nodes may
+    still hold the house key, so that one counts only under the node's name."""
     try:
         _, code, st, proved = ask(url)
-    except urllib.error.HTTPError:
-        return 0, {}
     except Exception:
         return None
     if code != 200 or not isinstance(st, dict):
-        return 0, {}
-    rank = max((2 if x == before(n) else 1 for x in known_salts(n) if (x or st.get("host") == n["host"]) and proved(x)), default=0)
-    return rank, st
+        return 0, {}, []
+    has = [x for x in known_salts(n) if (x or st.get("host") == n["host"]) and proved(x)][:1]       # (a machine holds one key)
+    return (2 if has == [before(n)] else 1) if has else 0, st, has
 
 
 def trust_in(n, salt):
@@ -315,11 +313,12 @@ class NodeBook:
 
     def _taken(self, was, url, alive):
         """NodeError when the node `was` is where the book says, and the machine at `url` is another one of that name."""
-        there, here = claim(was["url"], was), claim(url, was) or (0, {})
+        there, here = claim(was["url"], was), claim(url, was) or (0, {}, [])
         if there is None:                               # no answer just now: what the last poll says
             taken = alive(was["host"])
         elif there[0]:                                  # one that shows less than this one only took its address
-            one = here[0] == there[0] and here[1].get("run") and here[1]["run"] == there[1].get("run")      # its cable and its Wi-Fi
+            # its cable and its Wi-Fi: the same key as well, for anyone can read and repeat a node's `run`
+            one = here[2] == there[2] and here[1].get("run") and here[1]["run"] == there[1].get("run")
             taken = here[0] <= there[0] and not one
         else:                                           # (a node from before keys can show nothing)
             taken = here[0] < 2 and alive(was["host"])

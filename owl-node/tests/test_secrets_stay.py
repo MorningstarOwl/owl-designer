@@ -521,6 +521,8 @@ class RealNode(Server):
             with b.lock:
                 b.nodes["kitchen"]["url"] = self.url
             was, holds = b.entries()[0], auth.pairing()
+            if key != "same":
+                fake.status["run"] = self.status()["run"]                       # which anyone can read and repeat
             for code in (None, "ABCD-EFGH"):
                 # (the last poll may be from before the node was there: the node itself is asked as well)
                 for alive in ((True,) if key == "offered" else (True, False)):
@@ -530,6 +532,15 @@ class RealNode(Server):
                     self.assertEqual({x[0] for x in fake.seen}, {"GET"}, (had, key, code))
                     self.assertEqual((b.entries()[0], auth.pairing()), (was, holds), (had, key, code))
             self.assertTrue(self.works(self.at(b, self.url)), (had, key))
+
+    def test_a_copy_does_not_get_the_name_while_the_node_answers_with_an_error(self):
+        from owlnode.dsp import server
+        b, (fake, url) = nodes.NodeBook(), self.impostor()
+        self.at(b, self.url)
+        fake.key = auth.pairing()["key"]
+        with mock.patch.object(server.SatHandler.sd, "status", side_effect=OSError("just now")), self.assertRaisesRegex(nodes.NodeError, "another machine is called"):
+            b.add(url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", alive=lambda h: True)
+        self.assertTrue(self.works(self.at(b, self.url)))
 
     def test_a_node_with_another_name(self):
         """install.sh --name on a node the hub has already: it proves its own key and goes on; the house key says less."""
