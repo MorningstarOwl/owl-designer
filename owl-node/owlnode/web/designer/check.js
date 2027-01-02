@@ -1,5 +1,5 @@
 // Owl Designer: Check design, and the strip under the toolbar that names the machines that need a look.
-import { h, OwlCards, OwlWires } from "./lib.js";
+import { h, OwlCards, OwlDevices, OwlWires } from "./lib.js";
 import { newId, slug, uniqueWires } from "./model.js";
 
 // ------------------------------------------------------------------ Check design
@@ -151,9 +151,11 @@ export function machineIssues(inv, nodes) {
       if (s) {
         const p = s.ptp || {};
         if (p.stale) add("bad", "PTP status stale");
-        else if (p.state === "SLAVE") { const off = Math.abs(p.offset_ns ?? 1e9); if (off >= 1000) add("warn", `PTP offset ${off} ns`, "Locked, but more than 1 µs off the grandmaster"); }
+        else if (p.state === "SLAVE") { if (!OwlDevices.clockOk(p)) add("warn", "sound clock off", "Its clock is more than 0.1 ms from the hub's: rooms can play out of step"); }
         else if (p.state && p.state !== "MASTER") add("bad", `PTP ${p.state}`, "No PTP lock: its AES67 streams drift against the others");
         else if (!p.state) add(s.clock === "internal" ? "warn" : "bad", s.clock === "internal" ? "no PTP (system clock)" : "PTP: no data", "No PTP lock: its AES67 streams drift against the others");
+        const t = p.trouble;
+        if (t && t.day && (p.state === "MASTER" || OwlDevices.clockOk(p))) add("note", `clock held up ${t.day}× in a day`, `Its clock messages came late or not at all, last at ${new Date(t.last * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, for up to ${t.longest_s} s. Usually a big download or copy that filled the network.`);
       }
       const v = (s && s.version) || (n && n.version) || (sat && sat.version);
       const mm = (x) => String(x).split(".").slice(0, 2).join(".");

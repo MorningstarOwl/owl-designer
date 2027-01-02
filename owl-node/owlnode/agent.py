@@ -11,7 +11,7 @@ import json, os, socket, sys, threading, time, traceback, urllib.error, urllib.r
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from . import VERSION, config, sdp
+from . import VERSION, config, ptp, sdp
 from .config import new_version, read_json
 from .connection import Endpoint, PatchError
 from .rtpstat import Monitor
@@ -132,8 +132,7 @@ class Agent:
             return {"name": "clk0", "ref_type": "internal"}
         p = self.ptp()
         gm = gmid_nmos(p.get("gm"))
-        locked = bool(p) and not p.get("stale") and (
-            p.get("port_state") == "MASTER" or (p.get("port_state") == "SLAVE" and abs(p.get("offset_ns") or 1e9) < 1000))
+        locked = ptp.locked(p)
         c = {"name": "clk0", "ref_type": "ptp", "traceable": False, "version": "IEEE1588-2008",
              "gmid": gm or "00-00-00-00-00-00-00-00", "locked": locked and gm is not None}
         return c

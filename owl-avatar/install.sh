@@ -43,7 +43,8 @@ start() {
 case "$1" in
 --to)
     [ -n "$2" ] || { echo "usage: $0 --to HOST"; exit 2; }
-    rsync -a --delete --exclude __pycache__ --exclude '*.pyc' --exclude art/source --exclude art/frames-preview.png "$here/" "$2:owl-avatar/"
+    # slowed down (kB/s; LIMIT=0 = not): at full speed a copy to the hub makes the sound clock jump
+    rsync -a --bwlimit="${LIMIT:-5000}" --delete --exclude __pycache__ --exclude '*.pyc' --exclude art/source --exclude art/frames-preview.png "$here/" "$2:owl-avatar/"
     hermes="$HOME/.hermes/.env"
     if [ -f "$hermes" ] && ! ssh "$2" "grep -q '^OWL_AVATAR_HA_TOKEN=' ~/.config/owl-avatar.env 2>/dev/null"; then
         # the token goes over SSH's stdin (never on a command line) into a file only its owner may read
