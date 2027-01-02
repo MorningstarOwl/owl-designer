@@ -141,8 +141,8 @@ if [ -z "$ROLES" ]; then
 elif [ "$MODE" = hub ] && [[ ",$ROLES," != *",hub,"* ]]; then ROLES="$ROLES,hub"; fi
 put() { # put MODE DEST [UID:GID] (content on stdin; sudo outside $HOME; owner root unless given)
   local mode="$1" dest="$2" owner="${3:-}" tmp; tmp=$(mktemp); cat > "$tmp"
-  if [ "$DRY" = 1 ]; then
-    if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then echo "= $dest (unchanged)"; else echo "+ write $dest"; [ -f "$dest" ] && diff -u "$dest" "$tmp" | sed 's/^/    /' || sed 's/^/    /' "$tmp"; fi
+  if [ "$DRY" = 1 ]; then     # the Home Assistant token is never shown
+    if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then echo "= $dest (unchanged)"; else echo "+ write $dest"; { [ -f "$dest" ] && diff -u "$dest" "$tmp" | sed 's/^/    /' || sed 's/^/    /' "$tmp"; } | sed 's/\(OWL_HA_TOKEN=\)..*/\1(hidden)/'; fi
   else case "$dest" in "$HOME"/*) mkdir -p "$(dirname "$dest")"; install -m "$mode" "$tmp" "$dest";;
          *) sudo install -d "$(dirname "$dest")"
             if [ -n "$owner" ]; then sudo install -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$tmp" "$dest"
@@ -170,7 +170,12 @@ if [ "$SHOW_CODE" = 1 ]; then
   if [ -n "$c" ]; then echo "Pairing code of this node ($(hostname -s)): $c"; exit 0; fi
   echo "no pairing code yet: install owl-node here first (owl-node/install.sh)" >&2; exit 1
 fi
-envget() { sed -n "s/^$1=//p" "$OPT/.env" 2>/dev/null | head -1 || true; }   # a value the last install wrote
+# a value the last install wrote, or the household added since: the last line of that name, which is the one compose uses
+# (sudo when .env is not this user's: a setting that cannot be read would be lost without a word)
+envget() {
+  [ -e "$OPT/.env" ] || return 0
+  { if [ -r "$OPT/.env" ]; then cat "$OPT/.env"; else sudo cat "$OPT/.env"; fi; } | sed -n "s/^$1=//p" | tail -1
+}
 DOCKER="docker"; docker info >/dev/null 2>&1 || DOCKER="sudo docker"     # docker group members need no sudo
 if [ ${#VTX[@]} -gt 0 ] && [[ ",$ROLES," != *",video-enc,"* ]]; then ROLES="$ROLES,video-enc"; fi
 if [ ${#VRX[@]} -gt 0 ] && [[ ",$ROLES," != *",video-dec,"* ]]; then ROLES="$ROLES,video-dec"; fi
@@ -467,13 +472,14 @@ fi
 put 0644 "$OPT/docker-compose.yml" < "$HERE/docker-compose.yml"
 put 0644 "$OPT/registry-container-config" < "$HERE/registry-container-config"
 # kept from the last install unless given again: the MQTT URL (a re-run without --mqtt used to turn HA entities off),
-# the allowed host names and origins, the voice satellite's extra addresses
+# the allowed host names and origins, the voice satellite's extra addresses, Home Assistant's address and token
 [ -n "$MQTT_URL" ] || MQTT_URL=$(envget OWL_MQTT_URL)
 if [ ${#ALLOWED_HOSTS[@]} -gt 0 ]; then AH=$(IFS=,; echo "${ALLOWED_HOSTS[*]}"); else AH=$(envget OWL_ALLOWED_HOSTS); fi
 if [ ${#VOICE_ALLOW[@]} -gt 0 ]; then VA=$(IFS=,; echo "${VOICE_ALLOW[*]}"); else VA=$(envget OWL_VOICE_ALLOW); fi
 AO=$(envget OWL_ALLOWED_ORIGINS)
+HU=$(envget OWL_HA_URL) HT=$(envget OWL_HA_TOKEN)      # set by hand in .env (docs/guide/10-home-assistant.md: Rooms and TVs)
 SH=$(envget OWL_STALL_HEAL)          # 0: a stalled AES67 stream is reported, not restarted (docs/guide/13-operations.md: Monitoring)
-# 0600 and the user's: it holds the MQTT password, and the user runs docker compose with it
+# 0600 and the user's: it holds the MQTT password and the Home Assistant token, and the user runs docker compose with it
 put 0600 "$OPT/.env" "$UIDN:$GIDN" <<EOF
 # owl-node $NAME (install.sh)
 OWL_NODE_IMAGE=$IMAGE
@@ -488,6 +494,8 @@ OWL_ALLOWED_HOSTS=$AH
 OWL_ALLOWED_ORIGINS=$AO
 OWL_VOICE_ALLOW=$VA
 OWL_STALL_HEAL=${SH:-1}
+OWL_HA_URL=$HU
+OWL_HA_TOKEN=$HT
 EOF
 put 0644 "$TMPF" <<EOF
 # owl-node run-time status (audio.json from the audio container, ptp.json from owl-node-ptpstat)
