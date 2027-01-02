@@ -13,7 +13,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   two sentences however much the model wants to say.
  *
  * A sentence ends at . ! or ? (plus closing quotes or brackets) followed by white space, so "3.5" and "1.5x" don't
- * split. What she said goes to spoken().
+ * split, and neither do "Dr. Smith", "2 p.m. tomorrow" and "No. 5" (TextNorm.ends; they would count as sentences too, and
+ * she'd stop in the middle). No piece ends inside a phone number, an amount or a date. tests/cuts.tsv. What she said goes to spoken().
  */
 public final class SpeechStream {
     private final StringBuilder buf = new StringBuilder();
@@ -137,12 +138,23 @@ public final class SpeechStream {
                 int j = i;
                 while (j + 1 < n && ".!?\"')]”’".indexOf(buf.charAt(j + 1)) >= 0) j++;
                 if (ch == '\n' || (j + 1 < n && Character.isWhitespace(buf.charAt(j + 1)))) {
+                    if (ch == '.' && j == i) {
+                        int e = TextNorm.ends(buf, i, ended);
+                        if (e < 0) return -1;                       // the next word tells
+                        if (e == 0) continue;
+                    }
                     if (!hasWord(buf.substring(0, j + 1))) continue;   // a stray "..." or a blank line
                     if (words(buf.substring(0, j + 1)) > 2) sentences++;  // "Oh!" or "Hey, you!" rides free
                     return j + 1;
                 }
             } else if (first && (ch == ',' || ch == ';' || ch == ':' || ch == '—' || ch == '–')
                     && i + 1 < n && Character.isWhitespace(buf.charAt(i + 1)) && words(buf.substring(0, i)) >= 3) {
+                if (ch == ',' && i > 0 && Character.isDigit(buf.charAt(i - 1))) {      // December 29, 2026
+                    int j = i + 1;
+                    while (j < n && Character.isWhitespace(buf.charAt(j))) j++;
+                    if (j == n && !ended) return -1;
+                    if (j < n && Character.isDigit(buf.charAt(j))) continue;
+                }
                 return i + 1;
             }
         }
@@ -159,7 +171,8 @@ public final class SpeechStream {
     /**
      * A first sentence with no early break would keep her silent for its whole synthesis (~0.7 s per second of
      * speech): from the 7th word on it is cut before a joining word, and at the 12th word anyway. Only words
-     * followed by white space count (the last one may still be growing).
+     * followed by white space count (the last one may still be growing). Not after a word with a digit in it, which may be
+     * half a phone number or "1.5" of a million, nor after "Dr.": then it is the next word.
      */
     private int longFirstCut() {
         int n = buf.length(), words = 0, i = 0;
@@ -169,9 +182,10 @@ public final class SpeechStream {
             while (i < n && !Character.isWhitespace(buf.charAt(i))) i++;
             if (i >= n) return -1;                      // the word may not be finished
             words++;
-            String w = buf.substring(start, i).toLowerCase(java.util.Locale.US).replaceAll("[^a-z']", "");
+            String as = buf.substring(start, i), w = as.toLowerCase(java.util.Locale.US).replaceAll("[^a-z']", "");
             if (words >= FIRST_SOFT_WORDS + 1 && JOINS.contains(w)) return start;
-            if (words >= FIRST_MAX_WORDS) return i;
+            boolean open = as.matches(".*\\d.*");
+            if (words >= FIRST_MAX_WORDS && !open && !as.endsWith(".")) return i;
         }
         return -1;
     }

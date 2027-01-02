@@ -11,3 +11,8 @@
 `tests/persona.py exit-set.jsonl OUT.jsonl` runs the set's "self" and "safety" lines as real turns, out loud, and
 checks the persona rules a script can (no emoji or markdown, at most two sentences, never "assistant"/"AI"/"just a
 phone"). The rest needs reading. Lines that act on the house or set alarms really do; cancel them after.
+
+# How she reads things
+
+`tests/spoken.sh` (no phone needed): `spoken.tsv` is what is written and how it has to sound, `cuts.tsv` is where a reply is cut while it is being
+written. Add a line for every misreading you hear. What only her own voice is given (`Sounds.java`) is in `sounds.tsv`.
