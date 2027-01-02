@@ -15,6 +15,9 @@ class FakeVoice:
     _silence_alarm = V.Voice._silence_alarm
     _alarm = None                      # no timer ringing
 
+    def _say_lost(self, code):
+        pass
+
     def __init__(self, phase="wake", state="wake", connected=True):
         self.lock = threading.RLock()
         self.ha_connected, self.ha_enabled, self.port = True, True, 10700

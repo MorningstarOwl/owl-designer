@@ -40,6 +40,8 @@ def _get_config():
         raise ValueError("the phone guard is not running, so the house is switched off for this agent")
 ''')
 patch(H, '    return bool(get_secret("HASS_TOKEN"))\n', '    return _guarded() and bool(get_secret("HASS_TOKEN"))\n')
-patch('plugins/wiseowl-local/tools/ha_assist.py', 'def _handle_ha_assist(args: dict, **kw) -> str:\n',
-      'def _handle_ha_assist(args: dict, **kw) -> str:\n    return json.dumps({"error": "not available on the phone"})  # it can work the front door lock\n')
+# The quick house command (ha_assist) can work the front door lock. The plugin is shared with the room Nyxes, so it is not patched
+# here: it runs only for an agent whose own .env has HASS_ASSIST_COMMANDS=1, and the phone's must not.
+assert '_switched_on()' in open(P + 'plugins/wiseowl-local/tools/ha_assist.py').read(), 'ha_assist has no switch per agent: look before connecting the house'
+assert not re.search(r'^HASS_ASSIST_COMMANDS=', open(P + '.env').read(), re.M), 'take HASS_ASSIST_COMMANDS out of the phone agent\'s .env'
 print(len(soul), 'characters')

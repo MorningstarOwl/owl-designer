@@ -75,6 +75,13 @@ or OWL_VOICE_TIMER_RING_S. If the block will not play, the chime rings instead. 
 sound, say, tts, tts_voice, block?} sets them (persisted with the wake switch); OWL_VOICE_TIMER_ALARM, _ALARM_SOUND,
 _SAY, OWL_VOICE_TTS and _TTS_VOICE are the defaults (no alarm block: the chime, as before).
 
+When no answer comes (2027-01-02: her brain's computer was off, or too slow, and she just went quiet): a command that was
+heard and ends in an error, or in no reply within RUN_TIMEOUT_S, or that Home Assistant is not there to take, is answered with
+lost_say, and a reply whose speech could not be made with mute_say. Both are rendered ahead of time by the same TTS and
+kept on disk like the timer's line, so they need neither the brain nor the TTS at that moment. Nothing is said when
+nothing was understood (a false wake), when the run was cancelled, or without a TTS. OWL_VOICE_LOST_SAY and OWL_VOICE_MUTE_SAY
+change them ("-" = silence).
+
 Reply playback never holds up the link. HA sends the reply audio faster than it plays, and the thread that reads HA's
 events used to write it into pw-play itself: once the pipe held ~1.5 s, every write waited for the speaker, and then
 the end of the reply was waited out too. HA heard no pong for 5 s, dropped the link and reconnected, and the
@@ -167,6 +174,10 @@ TIMER_SOUND = os.environ.get("OWL_VOICE_TIMER_SOUND") or chimes.DEFAULT         
 TIMER_ALARM = os.environ.get("OWL_VOICE_TIMER_ALARM") or ""                 # a Sound player block, e.g. alarm1; "" = chime
 TIMER_ALARM_SOUND = os.environ.get("OWL_VOICE_TIMER_ALARM_SOUND") or ""     # a library sound for it ("" = its own)
 TIMER_SAY = os.environ.get("OWL_VOICE_TIMER_SAY") or "Time's up!"
+LOST_SAY = os.environ.get("OWL_VOICE_LOST_SAY") or "I can't reach my brain right now. Give me a minute and ask me again."
+MUTE_SAY = os.environ.get("OWL_VOICE_MUTE_SAY") or "I have an answer, but my voice isn't working right now."
+# error codes of Home Assistant's pipeline that mean nothing was asked: a false wake, silence, another device took it
+NOTHING_ASKED = ("stt-no-text-recognized", "duplicate_wake_up_detected", "wake-word-timeout", "wake-word-trigger-timeout")
 TTS = os.environ.get("OWL_VOICE_TTS") or ""                                 # host:port of a Wyoming TTS ("" = say nothing)
 TTS_VOICE = os.environ.get("OWL_VOICE_TTS_VOICE") or ""
 ENGINE_URL = f"http://127.0.0.1:{os.environ.get('OWL_DSP_PORT') or 8362}"  # this engine (the Sound player's controls)
@@ -1486,6 +1497,8 @@ class Voice(threading.Thread):
             self._phase = "wake"
             self._set(last_error=f"wake word heard but HA is not connected ({e})")
             self._log(f"wake word heard but HA is not connected: {e}")
+            self._silence_alarm("wake word")
+            self._say_lost("not-connected")
             return
         self._set(state="listening", last_text="", last_reply="", last_error="")
         self._silence_alarm("wake word")
@@ -1570,7 +1583,7 @@ class Voice(threading.Thread):
         threading.Thread(target=self._thinker, daemon=True, name="voice-think").start()
         # the timer sound renders in pure Python (about 1.5 s on a Pi 5): do it now, not when a timer finishes
         threading.Thread(target=chimes.pcm, args=(self.timer_sound,), daemon=True, name="voice-chimes").start()
-        threading.Thread(target=self._say_pcm, daemon=True, name="voice-timer-say").start()   # the TTS, ahead of time
+        threading.Thread(target=self._render_lines, daemon=True, name="voice-timer-say").start()   # the TTS, ahead of time
         while not self._halt.is_set():
             try:
                 conn, addr = self.srv.accept()
@@ -1780,6 +1793,7 @@ class Voice(threading.Thread):
             self._finish_play()
         elif typ == "error":
             self.timings["error"] = time.time()
+            self._say_lost(data.get("code") or "error")
             if self.wake and self._phase is not None:
                 self._end_command("pipeline error")    # back to listening on this device; nothing to re-arm in HA
                 self._set(last_error=f"{data.get('code') or 'error'}: {data.get('text') or ''}", state="wake")
@@ -1884,10 +1898,18 @@ class Voice(threading.Thread):
                                  spawn=getattr(self, "_spawn", None))
         self._log(f"timer alarm ringing ({sound}) into {target or 'the default sink'} (at most {TIMER_RING_S:.0f} s)")
 
-    def _say_pcm(self, render=True):
-        """The timer's spoken line as (pcm, rate, width, channels): from memory, from the TTS (kept on disk too), or
-        the copy on disk when the TTS is down. None without a line, a TTS, or any copy."""
-        text, addr, voice = self.timer_say, self.tts, self.tts_voice
+    def _render_lines(self):
+        """Every line she may need when the TTS is not there to ask; a failed one is tried again for a while."""
+        for wait in (0, 60, 300, 1800):
+            if self._halt.wait(wait):
+                return
+            if all([self._say_pcm(text=t) for t in (self.timer_say, LOST_SAY, MUTE_SAY) if t not in ("", "-")]) or not self.tts:
+                return
+
+    def _say_pcm(self, render=True, text=None):
+        """A spoken line (the timer's, unless given) as (pcm, rate, width, channels): from memory, from the TTS (kept on
+        disk too), or the copy on disk when the TTS is down. None without a line, a TTS, or any copy."""
+        text, addr, voice = self.timer_say if text is None else text, self.tts, self.tts_voice
         if not (text and addr):
             return None
         key = (text, addr, voice)
@@ -1899,7 +1921,7 @@ class Voice(threading.Thread):
             try:
                 t0 = time.time()
                 got = tts(addr, text, voice)
-                self._log(f"timer line {text!r} rendered by the TTS at {addr} in {time.time() - t0:.1f} s "
+                self._log(f"line {text!r} rendered by the TTS at {addr} in {time.time() - t0:.1f} s "
                           f"({len(got[0]) / (got[1] * got[2] * got[3]):.1f} s of speech)")
                 try:
                     tmp = path + ".tmp"
@@ -1912,7 +1934,7 @@ class Voice(threading.Thread):
                 except OSError:
                     pass
             except Exception as e:
-                self._log(f"timer line: the TTS at {addr} failed ({type(e).__name__}: {e})")
+                self._log(f"line {text!r}: the TTS at {addr} failed ({type(e).__name__}: {e})")
         if not got:
             try:
                 with wave.open(path, "rb") as w:
@@ -1922,9 +1944,9 @@ class Voice(threading.Thread):
         self._say_cache[key] = got
         return got
 
-    def _speech(self):
-        """The spoken line as (pw-play command into the reply sink, pcm, seconds), or None (then the music alone)."""
-        got = self._say_pcm()
+    def _speech(self, text=None, render=True):
+        """A spoken line (the timer's, unless given) as (pw-play command into the reply sink, pcm, seconds), or None."""
+        got = self._say_pcm(render, text)
         if not got:
             return None
         pcm, rate, width, ch = got
@@ -1937,6 +1959,31 @@ class Voice(threading.Thread):
             cmd += ["--target", target]
         cmd.append("-")
         return cmd, pcm, len(pcm) / float(rate * width * ch)
+
+    def _say_lost(self, code):
+        """No answer came for something she was asked: say so, once per run (see the top)."""
+        with self.lock:
+            tm, asked = self.timings, bool(self.last_text.strip())
+            # a command that Home Assistant never took, or whose words it could not turn into text, was still asked
+            asked = asked or code == "not-connected" or code.startswith("stt-")
+            if code in NOTHING_ASKED or not asked or tm.get("said_lost") or tm.get("reply_audio") or getattr(self, "cancelled", False):
+                return
+            tm["said_lost"] = time.time()
+        line = MUTE_SAY if code.startswith("tts-") else LOST_SAY
+        if line == "-":
+            return
+
+        def run():
+            speech = self._speech(line, render=False)          # no asking the TTS now: it may be what is down
+            if not speech:
+                return self._log(f"no answer ({code}), and no spoken line for it yet")
+            cmd, pcm, secs = speech
+            self._log(f"no answer ({code}): saying {line!r}")
+            try:
+                subprocess.run(cmd, input=pcm, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=secs + 5)
+            except (OSError, subprocess.SubprocessError) as e:
+                self._log(f"could not say it: {type(e).__name__}: {e}")
+        threading.Thread(target=run, daemon=True, name="voice-lost-say").start()
 
     def _timer_alarm_status(self):
         return {"alarm": self.timer_alarm, "sound": self.timer_alarm_sound, "say": self.timer_say, "tts": self.tts,
@@ -1960,7 +2007,7 @@ class Voice(threading.Thread):
         self._remember(self.wake_wanted)
         self._set()
         self._log(f"timer alarm -> {self._timer_alarm_status()} ({source})")
-        threading.Thread(target=self._say_pcm, daemon=True, name="voice-timer-say").start()
+        threading.Thread(target=self._render_lines, daemon=True, name="voice-timer-say").start()
         return dict({"ok": True}, **self._timer_alarm_status())
 
     def set_timer_sound(self, name, source="api"):
@@ -2172,11 +2219,13 @@ class Voice(threading.Thread):
                 self._abort_play("run timed out")
                 self._set(state="idle", last_error=self.last_error or "no reply from the pipeline in time")
                 self._log("run timed out")
+                self._say_lost("timeout")
             elif (st in ("listening", "processing", "responding") and self.wake and self.timings.get("detection")
                   and time.time() - self.timings["detection"] > RUN_TIMEOUT_S and not self._reply_busy()):
                 self._abort_play("wake-word run timed out")
                 self._set(state="wake", last_error=self.last_error or "no reply from the pipeline in time")
                 self._log("wake-word run timed out, back to listening for the wake word")
+                self._say_lost("timeout")
             # Safety net for the HA reconnect race: the switch is on and a control link is up and enabled, but wake
             # went off because of a disconnect and no resume armed it. Never after an explicit off, a time limit, a
             # pause or during PTT; at most every 10 s, so a resume that keeps failing cannot flood the log.

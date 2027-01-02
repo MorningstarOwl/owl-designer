@@ -4,6 +4,10 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **She says when she can't answer.** When Home Assistant reported an error, or no reply came within 45 s, a room's Nyx only showed it on her face. She now says
+  "I can't reach my brain right now. Give me a minute and ask me again.", or, when the answer came but not its speech, "I have an answer, but my voice
+  isn't working right now." Both are recorded ahead of time by the Voice assistant's own TTS, so they need neither at that moment. `OWL_VOICE_LOST_SAY`
+  and `OWL_VOICE_MUTE_SAY` change them (`-` for silence).
 - **A re-run of `install.sh` keeps the Home Assistant address and token.** It wrote `.env` without `OWL_HA_URL` and `OWL_HA_TOKEN`, and the Compose
   file did not hand them to the engine, so the list of rooms and switching TVs stopped working. A setting that is in `.env` twice is now read as
   Compose reads it (the last line counts), and `--dry-run` does not show the token.
