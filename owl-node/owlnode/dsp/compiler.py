@@ -36,6 +36,7 @@ import os
 from urllib.parse import urlsplit
 
 from . import blocks as B, screen as V
+from .hidden import is_stand_in
 
 NO_WIRE = object()
 # the hub's original voice satellite listens here (voice.PRIMARY_PORT); a Voice assistant block on this port is the one
@@ -310,7 +311,10 @@ def compile_design(design, inv, types, prev_alloc=None, hub=None, strict=True, p
                 d.errors.append(f"block {bid}: an RTSP source runs on the hub only")
                 continue
             url = str(ctx.params.get("url") or "").strip()
-            if not url:
+            if is_stand_in(url):            # a design from another hub: what it holds is a stand-in only that hub can turn back
+                url = ctx.params["url"] = ""
+                d.warnings.append(f"block {bid} ({ctx.label}): this hub does not know the camera's link; paste it again")
+            elif not url:
                 d.warnings.append(f"block {bid} ({ctx.label}): no RTSP URL yet")
             elif not url.startswith(("rtsp://", "rtsps://")):
                 d.errors.append(f"block {bid} ({ctx.label}): the URL must start with rtsp:// or rtsps://")

@@ -1,7 +1,7 @@
 // Owl Designer: the inspector (the right panel): what is selected, a block, a device, a wire, a box or a note, and its settings.
 import { h, React, useEffect, useRef, useState } from "./lib.js";
 import { api } from "./api.js";
-import { ago, fmtDb, HUB_ONLY, portsOf, screenChoices, slug, TINTS, voiceOf } from "./model.js";
+import { ago, fmtDb, HUB_ONLY, isHidden, portsOf, rtspHost, screenChoices, slug, TINTS, voiceOf } from "./model.js";
 
 export function AnnotInfo({ a, kind, run, set, remove }) {
   return h("div", { className: "insp" },
@@ -33,6 +33,9 @@ export function SignalPick({ inputs, named, connect }) {
 
 function TextParam({ value, secret, onChange }) {
   const [show, setShow] = useState(false);
+  if (secret && isHidden(value)) return h("div", null,
+    h("input", { type: "password", value: "", placeholder: "saved on the hub: paste a new link to replace it", autoComplete: "off", spellCheck: false, onChange: (e) => onChange(e.target.value.trim()) }),
+    h("p", { className: "help" }, `The link of ${rtspHost(value)} is kept on the hub and not shown again: it holds the camera's password or token.`));
   return h("div", null,
     h("input", { type: secret && !show ? "password" : "text", value, autoComplete: "off", spellCheck: false, onChange: (e) => onChange(e.target.value.trim()) }),
     secret ? h("label", { className: "row", style: { margin: "4px 0 0", fontSize: 11 } }, h("input", { type: "checkbox", checked: show, onChange: (e) => setShow(e.target.checked) }), "show (it holds the camera's password or token)") : null);

@@ -4,6 +4,11 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **The hub keeps camera links to itself.** An RTSP link holds the camera's password, and the API gave it to anyone on the network with the design, the
+  draft, the history and the downloaded backup. All of these now have a stand-in (`rtsp://<camera>/#hidden:<code>`), which the hub turns back into the
+  link when the design is saved, deployed or restored there. The designer shows the camera's address and takes a new link, but cannot show the saved one.
+  An exported design or a downloaded backup opened on another hub asks for each link again. The copies that paired nodes keep still hold the links, so a
+  new hub gets its cameras back from a node. MediaMTX's and GStreamer's error messages are cleaned of the link too.
 - **A re-run of `install.sh` keeps the Home Assistant address and token.** It wrote `.env` without `OWL_HA_URL` and `OWL_HA_TOKEN`, and the Compose
   file did not hand them to the engine, so the list of rooms and switching TVs stopped working. A setting that is in `.env` twice is now read as
   Compose reads it (the last line counts), and `--dry-run` does not show the token.

@@ -16,6 +16,8 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
+from .hidden import address, scrub  # noqa: E402
+
 RATE, CH = 48000, 2
 
 
@@ -25,8 +27,8 @@ def log(*a):
 
 def redact(url):
     """scheme://host:port only: RTSP URLs carry passwords and access tokens (UniFi Protect's path is the token)."""
-    m = re.match(r"^(\w+)://(?:[^@/]*@)?([^/]+)", url or "")
-    return f"{m.group(1)}://{m.group(2)}/..." if m else "(url)"
+    at = address(url)
+    return f"{at}/..." if at else "(url)"
 
 
 def main():
@@ -125,7 +127,7 @@ def main():
     def on_msg(_bus, m):
         if m.type == Gst.MessageType.ERROR:
             err, dbg = m.parse_error()
-            log(f"error from {m.src.get_name()}: {err.message}")
+            log(f"error from {m.src.get_name()}: {scrub(err.message, a.url)}")
             loop.quit()
         elif m.type == Gst.MessageType.EOS:
             log("stream ended")
