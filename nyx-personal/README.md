@@ -231,6 +231,18 @@ Tests: `../nyx-phone/tests/spoken.sh` (`spoken.tsv`: what is written and how it 
 lookalikes that must not change. Old and new were also compared over 17,000 lines of these documents and the app's own sentences.
 On both real phones and in the living room since 2027-01-01, checked without a sound on the phones. Not tried: a listen on each, and `stay-exam.sh`.
 
+### 0.32.0: streets, units, symbols and times
+
+- **Places** (`TextNorm.places`): "12 Oak Dr." is Oak drive and "Main St." Main street, while Dr. Smith and St. George stay doctor and saint; Ave, Blvd, Rd, N., "400 W 200 N",
+  "Paris, TX" and ZIPs. House, room, suite, flight and highway numbers in pairs: Room 1204 is "twelve oh four".
+- **Units:** GB, Mbps, GB/s, tsp, W, kWh, Hz, mg, sq ft and more, with "a 2 TB disk" in the singular. Capitals count. "in" is inches only where it can't be the word.
+- **Inches and feet:** 65" and 6'2"; a mark that closes a quotation stays one.
+- **Symbols:** > < ≥ ≤ ± ~ ½ × and the minus sign; "Settings > Voice" is a pause.
+- **Times:** 14:30 is "two thirty p m", except a time left, a score or a verse. 10am-2pm, Mon-Fri and Nov 3rd – Nov 5th are ranges.
+
+Known limits: a street with a name that isn't common, without a dot and with a capital after it ("Juniper St Cafe") is read as saint. A digit right before a closing quotation mark that was
+opened in an earlier piece of the reply is read as inches. On both real phones and in the living room since 2027-01-01; heard through Whisper only. Not tried: a listen on each, and `stay-exam.sh`.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).
