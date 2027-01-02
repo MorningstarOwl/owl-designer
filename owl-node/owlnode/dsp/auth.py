@@ -2,7 +2,8 @@
 
 The hub holds a **house key** (STATE_DIR/house-key, made on first use). Each node gets a **key of its own**, derived from
 the house key and a random salt the hub keeps with the node (nodes.py), so a node cannot act as the hub towards another.
-Nodes added before that hold the house key itself (no salt) and go on working. A node is paired once with its **pairing
+Nodes added before that hold the house key itself (no salt): the
+hub gives them a key of their own as soon as they prove they hold it (nodes.ensure_keys). A node is paired once with its **pairing
 code** (STATE_DIR/pairing-code, made by install.sh or on the dsp role's first start, and shown by install.sh; join.py
 hands it over for the household), and from then on accepts its share, live controls, the injector and the hub backup only
 with its key (Authorization: Bearer <key>).
@@ -22,6 +23,20 @@ from ..config import atomic_write, read_json
 
 CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"      # no 0/O, 1/I: read off a terminal, typed into a phone
 KEY_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+KEY_DIR = "/etc/owl-node"       # the keys the household puts on the hub by hand (phone.key, phone-announce.token)
+
+
+def key_file(value, suffix):
+    """The path of a key a design names, or ValueError. A design comes in over an API without a login, and what is in the
+    file is used as a key or sent to an address from the same design: so a name that ends in `suffix`, in KEY_DIR, and
+    nothing else (not /proc/self/environ, not the house key, not a link out of the folder)."""
+    d, name = os.path.split(str(value or "").strip())
+    if d not in ("", KEY_DIR) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", name) or not name.endswith(suffix):
+        raise ValueError(f"a key file is a name ending in {suffix} in {KEY_DIR}")
+    p = os.path.join(KEY_DIR, name)
+    if os.path.realpath(p) != os.path.join(os.path.realpath(KEY_DIR), name):
+        raise ValueError(f"{p} is a link to somewhere else")
+    return p
 
 
 def _path(name):
@@ -61,8 +76,9 @@ def new_salt():
 
 
 def node_key(salt=None):
-    """Hub: the key of the node with this salt; without one (added before nodes had their own) the house key. Nothing but
-    the salt is stored, so a hub restored with its house key knows every node's key."""
+    """Hub: the key of the node with this salt; without one (added before nodes had their own) the house key, which goes
+    only to a machine that proved it holds it (nodes.proves_key). Nothing but the salt is stored, so a hub restored with
+    its house key knows every node's key."""
     k = house_key()
     if not salt:
         return k

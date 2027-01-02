@@ -12,10 +12,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import urllib.error
 import urllib.request
 
+from . import auth
+
+ADDRESS = re.compile(r"(https?://)?[A-Za-z0-9]([A-Za-z0-9.-]{0,252})(:\d{1,5})?/?")
 MAX_TEXT = 300          # the phone refuses more; refusing it here keeps the failure where the sentence was written
 TIMEOUT_S = 10
 
@@ -24,9 +28,19 @@ class PhoneError(Exception):
     """Something went wrong that is safe to show (never the token)."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The token goes to the phone's address and nowhere the answer points to."""
+    def redirect_request(self, *a):
+        return None
+
+
+_open = urllib.request.build_opener(_NoRedirect).open
+
+
 class Phone:
     def __init__(self, address, token_file=None, log=print):
-        a = str(address or "").strip().rstrip("/")
+        a = str(address or "").strip()
+        a = a.rstrip("/") if ADDRESS.fullmatch(a) else ""
         if a and "://" not in a:
             a = "http://" + a
         self.address = a
@@ -42,6 +56,10 @@ class Phone:
             raise PhoneError("no announce token file is set for this phone (the phone's POST /announce needs its own "
                              "token: put it in the file this block names, one line, chmod 600)")
         try:
+            self.token_file = auth.key_file(self.token_file, ".token")
+        except ValueError as e:
+            raise PhoneError(str(e))
+        try:
             st = os.stat(self.token_file)
         except OSError:
             raise PhoneError(f"the announce token file {self.token_file} is not there (readable by the engine's user)")
@@ -54,19 +72,21 @@ class Phone:
             raise PhoneError(f"the announce token file {self.token_file} cannot be read")
         if not tok:
             raise PhoneError(f"the announce token file {self.token_file} is empty")
+        if not re.fullmatch(r"[\x21-\x7e]{1,512}", tok):
+            raise PhoneError(f"the announce token file {self.token_file} does not hold a token (one line, no spaces)")
         self._tok = tok
         return tok
 
     def _call(self, path, body=None, token=None, timeout=TIMEOUT_S):
         if not self.address:
-            raise PhoneError("this block has no address — set the phone's address (host:port of its API)")
+            raise PhoneError("this block has no address that can be used — set the phone's address (host:port of its API)")
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.address + path, data=data, method="POST" if data else "GET",
                                      headers={"Content-Type": "application/json"})
         if token:
             req.add_header("Authorization", "Bearer " + token)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _open(req, timeout=timeout) as r:
                 raw = r.read()
                 return r.status, (json.loads(raw) if raw else {})
         except urllib.error.HTTPError as e:

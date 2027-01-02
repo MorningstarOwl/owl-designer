@@ -143,8 +143,13 @@ class Api(unittest.TestCase):
     def test_a_downloaded_backup_restores_here(self):
         b = self.call("GET", "backup")
         with mock.patch.object(self.H, "_restore", lambda h, bundle, keep_names=False: self.applied.append((bundle, keep_names)) or {"ok": True}):
-            self.call("POST", "restore", b)
-            self.call("POST", "restore", {"backup": b, "keep_names": True})
+            from owlnode.dsp import auth
+            for no in (b, {"backup": b}, {"backup": b, "code": "AAAA-AAAA"}):
+                with self.assertRaisesRegex(AssertionError, "pairing code"):
+                    self.call("POST", "restore", no)
+            self.assertEqual(self.applied, [])
+            self.call("POST", "restore", {"code": auth.pairing_code(), "backup": b})
+            self.call("POST", "restore", {"code": auth.pairing_code(), "backup": b, "keep_names": True})
         self.assertEqual([(link_of(x["data"]["design"]), link_of(x["data"]["prev"]), k) for x, k in self.applied], [(LINK, OLD, False), (LINK, OLD, True)])
 
     def test_the_code_says_nothing_without_the_house_key(self):

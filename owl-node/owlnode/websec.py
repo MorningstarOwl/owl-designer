@@ -1,5 +1,5 @@
 """The request guard every owl-node HTTP server runs before a handler sees the request (controller, the dsp engine on
-the hub and on nodes, Stream out).
+the hub and on nodes, the node agent, Stream out).
 
 What it stops: a web page someone in the house opens acting on these APIs (a cross-site form or fetch, a cross-site
 WebSocket, DNS rebinding), and requests too large to hold. What it does not stop: a device on the LAN talking to the
@@ -120,7 +120,7 @@ def refuse(handler, trust_ingress=False):
         return 403, (f"host {host_name(host)!r} is not allowed here (DNS rebinding protection): open this machine by its "
                      "address or local name, or add the name to OWL_ALLOWED_HOSTS")
     upgrade = "websocket" in (handler.headers.get("Upgrade") or "").lower()
-    if (handler.command in UNSAFE or upgrade) and not same_origin(handler.headers):
+    if (handler.command in UNSAFE or upgrade) and not same_origin(handler.headers) and not handler.origin_allowed(handler.headers.get("Origin") or ""):
         return 403, "cross-site request refused: open the designer from this machine's own address"
     return None
 
@@ -157,6 +157,10 @@ class Guard:
     """Mixin for BaseHTTPRequestHandler subclasses (first in the bases): every request passes refuse() before its do_*
     method runs, whatever the method."""
     trust_ingress = False
+
+    def origin_allowed(self, origin):
+        """A page from elsewhere this server takes writes from after all."""
+        return False
 
     def parse_request(self):
         if not super().parse_request():

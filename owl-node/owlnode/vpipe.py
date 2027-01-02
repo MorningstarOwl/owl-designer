@@ -596,7 +596,8 @@ class Decoder:
             lat = int(spec.get("latency_ms", 40))
             uri = srt_uri(spec["source_ip"], spec["source_port"], "caller",
                           {"streamid": spec["streamid"]} if spec.get("streamid") else None)
-            src = (f'srtsrc name=srt uri="{uri}" latency={lat} ! queue name=nq max-size-buffers=0 max-size-time=0 '
+            self.srt_uri = uri                  # set on the element, not in the text below: part of it comes from the network
+            src = (f'srtsrc name=srt latency={lat} ! queue name=nq max-size-buffers=0 max-size-time=0 '
                    f'max-size-bytes=4000000')
         if self.encap == "ts":
             self.desc = f'{src} ! tsdemux name=demux latency={int(spec.get("demux_latency_ms", 0))}'
@@ -615,6 +616,8 @@ class Decoder:
 
     def build(self):
         self.p = Gst.parse_launch(self.desc)
+        if self.encap != "rtp-udp":
+            self.p.get_by_name("srt").set_property("uri", self.srt_uri)
         if self.encap == "ts":
             self.p.get_by_name("demux").connect("pad-added", self._pad)
         elif self.encap == "rtp-udp":

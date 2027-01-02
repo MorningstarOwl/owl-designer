@@ -14,6 +14,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from owlnode.dsp import phone_audio as P  # noqa: E402
+from owlnode.dsp import auth  # noqa: E402
+from unittest import mock  # noqa: E402
 
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 
@@ -139,7 +141,10 @@ class Key(unittest.TestCase):
             f.write(KEY.hex() + "\n")
             p = f.name
         try:
-            self.assertEqual(P.key_from(p), KEY)
+            with mock.patch.object(auth, "KEY_DIR", os.path.dirname(p)):
+                self.assertEqual(P.key_from(p), KEY)
+            with self.assertRaises(SystemExit):
+                P.key_from(p)                                   # a file anywhere else is not a key file
         finally:
             os.unlink(p)
 

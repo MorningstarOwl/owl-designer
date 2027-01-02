@@ -28,7 +28,7 @@ added in the designer (`SatClient.trusted`), never to nodes it merely found in t
 """
 import hashlib, json, math, os, re, threading, time, urllib.error, urllib.request
 
-from .. import VERSION, config
+from .. import VERSION, build_id, config
 from ..config import atomic_write, read_json
 from . import auth, pw
 from . import blocks as B, screen as V
@@ -129,9 +129,10 @@ class SatClient(threading.Thread):
         self.status, self.graph, self.graph_time = None, None, 0
         self.ok, self.error, self.last_ok, self.seen = False, None, 0, False
         self.started_at = time.time()   # inventory: how long an address has gone unanswered
-        self.version = None
+        self.version = self.build = None
         self.trusted = trusted          # added in the designer (NodeBook): gets a key, shares and backups
         self.salt = salt                # of its own key (NodeBook); None: it holds the house key
+        self._proved = False            # it holds the house key (a node without a salt)
         self._halt = threading.Event()
         self.lock = threading.Lock()
 
@@ -142,7 +143,7 @@ class SatClient(threading.Thread):
                 if code == 200 and isinstance(st, dict) and st.get("mode") == "satellite":
                     with self.lock:
                         self.status, self.ok, self.error, self.last_ok, self.seen = st, True, None, time.time(), True
-                        self.version = st.get("version")
+                        self.version, self.build = st.get("version"), st.get("build")
                     if time.time() - self.graph_time > 1.0:
                         code, g = http("GET", f"{self.url}/api/dsp/graph", timeout=2)
                         if code == 200:
@@ -164,8 +165,12 @@ class SatClient(threading.Thread):
         self._halt.set()
 
     def key(self):
-        """The key for this node's protected endpoints; None for a node not added in the designer."""
-        return auth.node_key(self.salt) if self.trusted else None
+        """The key for this node's protected endpoints; None for a node not added in the designer. One that has no key of its
+        own yet gets the house key, as soon as it proved it holds it (nodes.py)."""
+        if self.trusted and not self.salt and not self._proved:
+            from .nodes import proves_key
+            self._proved = proves_key(self.url)
+        return auth.node_key(self.salt) if self.trusted and (self.salt or self._proved) else None
 
     def put_share(self, share, timeout=30):
         if not self.trusted:
@@ -219,7 +224,7 @@ class SatClient(threading.Thread):
 
     def public(self):
         st = self.status or {}
-        return {"host": self.host, "url": self.url, "ok": self.ok, "error": self.error, "version": self.version,
+        return {"host": self.host, "url": self.url, "ok": self.ok, "error": self.error, "version": self.version, "build": self.build,
                 "share": st.get("share"), "pipewire": st.get("pipewire"), "procs": len(st.get("procs") or {}),
                 "last_ok": self.last_ok, "trusted": self.trusted, "auth": st.get("auth"), "key_id": st.get("key_id")}
 
@@ -417,8 +422,7 @@ class ShareDeployer:
             taps = {name: dict(t, stats=tstats.get(name)) for name, t in (self.share.get("taps") or {}).items()}
             procs = {bid: dict(p.info(), nodes={n: bool(g.node(n)) for n in (self.share.get("block_nodes") or {}).get(bid, [])})
                      for bid, p in self.procs.items()}
-            from .. import VERSION
-            return {"mode": "satellite", "host": self.cfg.name, "version": VERSION, "time": time.time(),
+            return {"mode": "satellite", "host": self.cfg.name, "version": VERSION, "build": build_id(), "time": time.time(),
                     "share": {"digest": self.share.get("digest"), "design": self.share.get("design"), "applied_at": self.applied_at,
                               "blocks": sorted((self.share.get("blocks") or {}).keys()), "error": self.error},
                     "procs": procs, "wires": wires, "taps": taps, "repairs": self.repairs, "events": self.events[:20],

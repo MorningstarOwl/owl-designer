@@ -170,8 +170,8 @@ class Endpoint:
                         raise PatchError(400, "protocol must be caller, listener or rendezvous")
                     if k == "latency" and (not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 1000):
                         raise PatchError(400, "latency must be an integer 0..1000 (ms)")
-                    if k == "stream_id" and v is not None and not isinstance(v, str):
-                        raise PatchError(400, "stream_id must be a string or null")
+                    if k == "stream_id" and v is not None and not (isinstance(v, str) and sdp.STREAM_ID.fullmatch(v)):
+                        raise PatchError(400, "stream_id must be null or at most 128 of A-Z a-z 0-9 . _ : / = , @ -")
                     if k == "destination_ip" and v not in ("auto", None) and not _is_ip(v):
                         raise PatchError(400, "destination_ip must be an IPv4 address, 'auto' or null")
                 elif k == "rtp_enabled":

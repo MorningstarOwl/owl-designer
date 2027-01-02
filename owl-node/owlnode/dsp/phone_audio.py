@@ -94,6 +94,10 @@ def upmix(pcm: bytes, channels: int) -> bytes:
 
 
 def key_from(path: str) -> bytes:
+    try:
+        path = auth.key_file(path, ".key")
+    except ValueError as e:
+        raise SystemExit(f"phone-audio: {e}")
     with open(path, "rb") as f:
         raw = f.read().strip()
     if len(raw) < 16:
@@ -104,6 +108,7 @@ def key_from(path: str) -> bytes:
 # ---------------------------------------------------------------------------- the tunnels
 # The client modules a block process needs (protocol-native, client-node, adapter): the same header every block process
 # uses, from blocks.py — a process without them starts and silently creates no nodes.
+from . import auth  # noqa: E402
 from .blocks import COMMON  # noqa: E402
 
 

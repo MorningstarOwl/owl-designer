@@ -16,7 +16,7 @@ A pass lives half an hour, in memory only: a restarted hub has forgotten it. It 
 not a key, and it never reaches the design. Like the rest of the designer's API, making one takes no login (websec.py)."""
 import hmac, io, os, re, secrets, tarfile, threading, time
 
-from .. import VERSION
+from .. import VERSION, build_id
 from . import auth
 
 TTL_S = 30 * 60
@@ -119,7 +119,7 @@ def _kit_dir():
 def script(hub_url, pw):
     with open(os.path.join(_kit_dir()[0], "join.sh")) as f:
         s = f.read()
-    for k, v in (("@HUB@", hub_url), ("@PASS@", pw), ("@VERSION@", VERSION)):
+    for k, v in (("@HUB@", hub_url), ("@PASS@", pw), ("@VERSION@", VERSION), ("@BUILD@", build_id())):
         if not re.fullmatch(r"[A-Za-z0-9:/._-]+", v):                    # it ends up in a shell script
             raise JoinError(f"cannot make a join line for the address {hub_url!r}")
         s = s.replace(k, v)
