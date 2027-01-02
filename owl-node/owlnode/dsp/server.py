@@ -158,7 +158,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
                 code = self.headers.get("X-Owl-Pairing-Code")
                 if not (code and auth.code_ok(code)) and not self._authorized():
                     return self._send(401, {"ok": False, "error": "give this node's pairing code (X-Owl-Pairing-Code): "
-                                                                  "owl-node/install.sh --pairing-code shows it there"})
+                                                                  "install.sh --pairing-code shows it there"})
                 b = BK.stored()
                 return self._send(200, b) if b else self._send(404, {"error": "no hub backup stored here yet"})
         except Exception as e:
@@ -768,8 +768,9 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if not c.trusted:
                 raise INJ.InjectError(f"{t['host']}: {NOT_PAIRED}")
             try:
-                code, r = sat_http("POST", f"{c.url}/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]),
-                                   timeout=10, token=c.key())
+                at, key = c.access()
+                code, r = sat_http("POST", f"{at}/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]),
+                                   timeout=10, token=key)
             except urllib.error.HTTPError as e:
                 raise INJ.InjectError(f"{t['host']}: {http_error(e)}")
             except Exception as e:
@@ -786,7 +787,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         if c is None:
             raise INJ.InjectError(f"{host} is no longer a node of this hub")
         try:
-            code, r = sat_http(method, f"{c.url}/api/dsp/inject/{rid}", body, timeout=5, token=c.key())
+            at, key = c.access()
+            code, r = sat_http(method, f"{at}/api/dsp/inject/{rid}", body, timeout=5, token=key)
         except urllib.error.HTTPError as e:
             raise INJ.InjectError(http_error(e))
         except Exception as e:
@@ -908,7 +910,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                     log(f"refused a restore from {self.client_address[0]}: no pairing code of this hub")
                     return self._send(401, {"ok": False, "error": "a restore replaces this hub's designs, nodes and keys: send this "
                                                                   "hub's pairing code with it ({\"code\": ..., \"backup\": ...}; "
-                                                                  "owl-node/install.sh --pairing-code shows it there)"})
+                                                                  "install.sh --pairing-code shows it there)"})
                 bundle = self._links().backup(b.get("backup"), self._links().reveal)
                 return self._send(200, self._restore(bundle, keep_names=bool(b.get("keep_names"))))
             if p == "/api/dsp/plan":
@@ -1103,7 +1105,8 @@ def push_backups(cfg, inv, stopping, every=30, links=None):
                 if not c.ok or not c.trusted or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
                     continue
                 try:
-                    code, r = sat_http("PUT", f"{c.url}/api/dsp/hub-backup", bundle, timeout=5, token=c.key())
+                    at, key = c.access()
+                    code, r = sat_http("PUT", f"{at}/api/dsp/hub-backup", bundle, timeout=5, token=key)
                     BACKUP_PUSHED[host] = {"digest": dig if code == 200 else None, "at": time.time(),
                                            "error": None if code == 200 else f"HTTP {code} (owl-node there older than 0.8?)"}
                 except urllib.error.HTTPError as e:

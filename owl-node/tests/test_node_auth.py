@@ -177,7 +177,7 @@ class BackupPush(unittest.TestCase):
         key = auth.house_key()
 
         def node(name, status, trusted=True, salt=None):
-            return SimpleNamespace(ok=True, trusted=trusted, salt=salt, status=status, url=f"{base}/{name}", key=lambda: key if trusted else None)
+            return SimpleNamespace(ok=True, trusted=trusted, salt=salt, status=status, url=f"{base}/{name}", access=lambda: (f"{base}/{name}", key if trusted else None))
         inv = SimpleNamespace(book=None, sats={"new": node("new", {"mode": "satellite", "auth": "key"}),
                                                "old": node("old", {"mode": "satellite"}),
                                                "own": node("own", {"mode": "satellite", "auth": "key"}, salt="s"),

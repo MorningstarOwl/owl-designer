@@ -46,9 +46,10 @@ To release:
 2. Open the pull request and wait until its checks are green.
 3. **Tag `vX.Y.Z` on the tip of the branch, before merging.** CI installs, updates and removes the engine on clean amd64 and
    arm64 machines (`owl-node/tests/fresh-install.sh`), publishes it as `ghcr.io/morningstarowl/owl-node:X.Y.Z` and
-   `:latest`, downloads it again without a login and writes the GitHub release from the changelog.
+   `:latest`, downloads it again without a login and writes the GitHub release from the changelog. It publishes the add-on
+   image `:X.Y.Z` too.
 4. When that is done, merge with a merge commit (not squash: the tag has to be part of `main`). Now the README and the guide on
-   `main` name `vX.Y.Z`, whose image exists, and CI publishes the add-on image `:X.Y.Z`, which Home Assistant offers. A
+   `main` name `vX.Y.Z`, whose image exists, and Home Assistant offers the add-on `X.Y.Z`, whose image exists as well. A
    version's add-on image is published once; later merges only move its `:main`.
 
 In this order nobody is ever told to install a version that cannot be downloaded yet.

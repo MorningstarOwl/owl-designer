@@ -141,12 +141,15 @@ main() {
   fi
   # a machine that has a name here keeps it (install.sh); a new one gets its own, or the next free one
   if [ -z "$roles" ] && [[ " $* " != *" --name "* ]]; then name=(--name "$(printf '%s' "$out" | field name)"); fi
+  # one that was installed before keeps what it does, and gets what the hub needs of it
+  local role=(--node)
+  if [ -n "$roles" ]; then case ",$roles," in *,dsp,*) role=(--roles "$roles");; *) role=(--roles "$roles,dsp");; esac; fi
   need_docker
   get_kit
   get_image
   step "installing"
-  if { : </dev/tty; } 2>/dev/null; then OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --node --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/tty
-  else OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" --node --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/null; fi
+  if { : </dev/tty; } 2>/dev/null; then OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" "${role[@]}" --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/tty
+  else OWL_JOIN=1 OWL_HUB_IP="$host_ip" bash "$KIT/install.sh" "${role[@]}" --no-build ${name[@]+"${name[@]}"} ${wifi[@]+"${wifi[@]}"} "$@" </dev/null; fi
   tv
   tell_hub
 }

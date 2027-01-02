@@ -28,6 +28,7 @@ gone() { # after --remove
   left=$(docker ps -a --format '{{.Names}}' | grep '^owl-node-' || true)
   for d in /etc/owl-node /opt/owl-node /etc/systemd/system/owl-node.service /etc/systemd/system/owl-ptp4l.service; do [ ! -e "$d" ] || left="$left $d"; done
   [ -z "$left" ] || { echo "left behind: $left" >&2; return 1; }
+  sudo sh -c 'ls /var/lib/owl-node.removed-*/etc/node.yaml /var/lib/owl-node.removed-*/opt/.env' >/dev/null || { echo "the settings were not kept" >&2; return 1; }
 }
 
 up() { # the hub answers everywhere, runs this code, and its containers stay up
@@ -130,11 +131,11 @@ OLD=0.12.1     # the newest release before this one: what most people update fro
 echo "== $OLD, then the update to $V"
 R=$(git rev-parse --show-toplevel)
 git -C "$R" rev-parse -q --verify "v$OLD^{commit}" >/dev/null || git -C "$R" fetch -q --depth 1 origin "refs/tags/v$OLD:refs/tags/v$OLD"
-mkdir "$T/old"; git -C "$R" archive "v$OLD" owl-node | tar -x -C "$T/old"
+mkdir "$T/old"; git -C "$R" archive "v$OLD" owl-node aes67 | tar -x -C "$T/old"
 "$T/old/owl-node/install.sh" --hub --yes --name house --label "The house" </dev/null
 for _ in $(seq 60); do curl -fsS -m 3 http://127.0.0.1:8362/healthz 2>/dev/null | grep -q "$OLD" && break; sleep 2; done
 curl -fsS http://127.0.0.1:8362/healthz | grep -q "$OLD"
-was() { sudo cat /etc/owl-node/node.yaml | grep -E '^(name|label|roles):|[{ ]id:'; }
+was() { sudo cat /etc/owl-node/node.yaml | grep -E '^(name|label|roles|interfaces|clock):|[{ ]id:'; }
 before=$(was)
 ./install.sh --hub --yes </dev/null
 up

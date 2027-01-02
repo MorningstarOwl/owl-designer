@@ -200,17 +200,28 @@ if [ "$REMOVE" = 1 ]; then
   elif [ -e "$PTP_UNIT" ]; then say "$PTP_UNIT is not from this installer: left as it is"; fi
   for f in "$BOOT_UNIT" "$PTPSTAT_UNIT" "$TMPF" "$UDEV" "$PTP_UDP_UNIT" "$PTP_UDP_CFG" /usr/local/lib/owl-node/owl-node-ptpstat.py \
            "$NETWATCH_UNIT" "$NETWATCH_PY" "$JOURNALD_CONF" /etc/NetworkManager/conf.d/owl-wifi-powersave.conf ${PTP_FILES[@]+"${PTP_FILES[@]}"}; do [ -e "$f" ] && run sudo rm -f "$f"; done
-  [ -d "$OPT" ] && run sudo rm -rf "$OPT"
-  [ -d "$ETC" ] && run sudo rm -rf "$ETC"
   [ -d "$RUNDIR" ] && run sudo rm -rf "$RUNDIR"
-  if [ -d "$STATE" ]; then run sudo mv "$STATE" "$STATE.removed-$(date +%Y%m%d%H%M%S)"; fi   # keep the patch state
+  KEPT="$STATE.removed-$(date +%Y%m%d%H%M%S)"      # designs, pairing and patches; etc/ and opt/ are /etc/owl-node and /opt/owl-node
+  if [ -d "$STATE" ]; then run sudo mv "$STATE" "$KEPT"; else run sudo install -d "$KEPT"; fi
+  run sudo chmod 0700 "$KEPT"                      # passwords are in there
+  [ -d "$OPT" ] && run sudo mv "$OPT" "$KEPT/opt"
+  [ -d "$ETC" ] && run sudo mv "$ETC" "$KEPT/etc"
   run sudo systemctl daemon-reload
-  echo "removed owl-node. Its settings are kept in $STATE.removed-..., and its image: docker image rm $IMAGE"
+  echo "removed owl-node. Its settings, passwords among them, are kept in $KEPT: sudo rm -r $KEPT forgets them."
+  echo "Its image stays too: docker image rm $IMAGE"
   exit 0
 fi
 
 # ---------------------------------------------------------------- validate
-yget() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *\"\{0,1\}\([^\"#]*\)\"\{0,1\}.*/\1/p" "$ETC/node.yaml" | head -1 | sed 's/ *$//'; }
+yget() { # a top-level value of the installed node.yaml, as yq() below wrote it ("..." with \" and \\) or typed by hand
+  local v quoted='^"(([^"\]|\\.)*)"'
+  [ -r "$ETC/node.yaml" ] || return 0
+  v=$(sed -n "s/^$1: *//p" "$ETC/node.yaml" | head -1)
+  if [[ "$v" =~ $quoted ]]; then v="${BASH_REMATCH[1]}"; v="${v//\\\"/\"}"; v="${v//\\\\/\\}"
+  else v=$(printf '%s' "$v" | sed 's/\(^\| \)#.*//; s/ *$//'); fi
+  printf '%s' "$v"
+}
+yflow() { [ -r "$ETC/node.yaml" ] || return 0; sed -n "s/^$1: *{\(.*[ ,]\)\{0,1\}$2: *\([^ ,}]*\).*/\2/p" "$ETC/node.yaml" | head -1; }     # yflow interfaces media
 # a re-run keeps the installed name/label/area: designs refer to devices by name (pw:<name>:...), so a hostname that
 # differs from the installed name must never rename the node behind the household's back
 if [ -z "$NAME" ] && [ -n "$(yget name)" ]; then NAME=$(yget name); say "keeping the installed name $NAME (--name to change it)"; fi
@@ -235,6 +246,19 @@ phc_of() { # /dev/ptpN of an interface, or nothing
     awk -F': *' '/^(PTP Hardware Clock|Hardware timestamp provider index):/ && $2 ~ /^[0-9]+$/ {print "ptp" $2; exit}')
   [ -n "$n" ] && [ -e "/dev/$n" ] && echo "/dev/$n"
 }
+# the cable and the sound clock the last install settled on stay too, as long as they are there; a machine that turns into the
+# hub, or no longer is one, looks again
+NOW_HUB=0; [[ ",$ROLES," == *",hub,"* ]] && NOW_HUB=1
+was_media=$(yflow interfaces media) was_phc=$(yflow clock phc_if)
+if [ -z "$MEDIA_IF" ] && [ -n "$was_media" ] && wired_ok "$was_media"; then
+  MEDIA_IF="$was_media"; say "keeping the media interface $MEDIA_IF (--media-if to choose another)"
+fi
+if [ -n "$was_phc" ] && [ "$MEDIA_IF" = "$was_media" ] && [ -z "$PHC_IF" ] && [ "$NOW_HUB" = "$WAS_HUB" ]; then
+  if [ "$was_phc" != none ]; then if [ -n "$(phc_of "$was_phc")" ]; then PHC_IF="$was_phc"; fi
+  elif [ -z "$PTP" ] && [ -n "$(phc_of "$MEDIA_IF")" ]; then
+    PTP=none; say "no sound clock on this machine, as the last install (--ptp backup to have one)"
+  fi
+fi
 if [ -z "$MEDIA_IF" ]; then
   # the interface towards the hub (a machine that joins one: kit/join.sh), else the default route's; neither: any wired one
   MEDIA_IF=$(ip route get "${OWL_HUB_IP:-1.1.1.1}" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1 || true)
@@ -325,9 +349,9 @@ if [ -n "$RESTORE_FROM" ]; then
   else
     # 0.14: a node hands out the hub backup it keeps only to its hub or to its own pairing code
     if [ -z "$RESTORE_CODE" ] && [ -t 0 ] && [ "$YES" = 0 ]; then
-      read -r -p "Pairing code of $RESTORE_FROM (owl-node/install.sh --pairing-code shows it on that machine): " RESTORE_CODE || true
+      read -r -p "Pairing code of $RESTORE_FROM (install.sh --pairing-code shows it on that machine): " RESTORE_CODE || true
     fi
-    [ -n "$RESTORE_CODE" ] || [ "$DRY" = 1 ] || { echo "--restore-from $RESTORE_FROM needs that node's pairing code: --restore-code CODE (owl-node/install.sh --pairing-code on that machine shows it)" >&2; exit 2; }
+    [ -n "$RESTORE_CODE" ] || [ "$DRY" = 1 ] || { echo "--restore-from $RESTORE_FROM needs that node's pairing code: --restore-code CODE (install.sh --pairing-code on that machine shows it)" >&2; exit 2; }
   fi
 fi
 if [ "$PTP_UDP" = 1 ]; then
@@ -496,7 +520,7 @@ AO=$(envget OWL_ALLOWED_ORIGINS)
 HU=$(envget OWL_HA_URL) HT=$(envget OWL_HA_TOKEN)      # set by hand in .env (docs/guide/10-home-assistant.md: Rooms and TVs)
 SH=$(envget OWL_STALL_HEAL)          # 0: a stalled AES67 stream is reported, not restarted (docs/guide/13-operations.md: Monitoring)
 # the settings of the version before this one stay beside the new ones: they name the image to go back to
-if [ -e "$OPT/.env" ] && [ "${OLD_IMAGE:-$IMAGE}" != "$IMAGE" ]; then run sudo cp -p "$OPT/.env" "$OPT/.env.old"; fi
+if [ -e "$OPT/.env" ] && [ "${OLD_IMAGE:-$IMAGE}" != "$IMAGE" ]; then run sudo install -m 0600 -o "$UIDN" -g "$GIDN" "$OPT/.env" "$OPT/.env.old"; fi
 # 0600 and the user's: it holds the MQTT password and the Home Assistant token, and the user runs docker compose with it
 put 0600 "$OPT/.env" "$UIDN:$GIDN" <<EOF
 # owl-node $NAME (install.sh)
@@ -760,5 +784,5 @@ if [ $HUB = 1 ]; then
   echo; echo "Next: open the designer at http://$IP:8361/. Devices -> + Add a machine... shows a line to paste on each other machine."
 elif [[ ",$ROLES," == *",dsp,"* ]] && [ -z "${OWL_JOIN:-}" ]; then      # OWL_JOIN: kit/join.sh tells the hub itself
   echo; echo "Next: in your hub's designer (http://<hub>:8361/), Devices -> + Add a machine... -> By its address, address $IP, pairing code ${CODE:-(shown after a real install)}."
-  echo "This machine's inputs and outputs appear there. (owl-node/install.sh --pairing-code shows the code again.)"
+  echo "This machine's inputs and outputs appear there. (install.sh --pairing-code shows the code again.)"
 fi

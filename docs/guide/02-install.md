@@ -13,7 +13,8 @@ On **every machine**:
   Debian 12 and Debian 13. `ls /run/user/$(id -u)/pipewire-0` finds its socket when it runs.
 - **Docker Engine with the compose plugin.** `docker compose version` should print a version. Install it from
   [docs.docker.com/engine/install](https://docs.docker.com/engine/install/) and add yourself to the `docker` group
-  (then log in again): `sudo usermod -aG docker $USER`. A machine you add with the designer's line gets Docker by itself.
+  (then log in again): `sudo usermod -aG docker $USER`. The designer's line offers to do this on the other machines
+  (not on Debian 12, whose own Docker packages are too old: install it there first).
 - **git** on the hub and **curl** on the others: `sudo apt-get install -y git curl`.
 - **Your desktop user.** Run the installer as the user whose PipeWire plays the sound, not as root; it asks for
   `sudo` when it needs it. owl-node waits for that user's PipeWire, so that user's session has to start at boot (a
@@ -109,7 +110,8 @@ You can also answer later: the machine has a **Set up …** button in the Device
 ### By its address
 
 The way without the line, for a machine you install from a checkout (`git clone`, then `owl-node/install.sh`): its last
-lines print the node's **pairing code**; `owl-node/install.sh --pairing-code` shows it again later. In the designer,
+lines print the node's **pairing code**; `owl-node/install.sh --pairing-code` shows it again later
+(`~/.local/share/owl-node/kit/install.sh` on a machine that joined with the line). In the designer,
 **Devices → ＋ Add a machine… → By its address…**, type the node's address (`192.0.2.21`, or
 `192.0.2.21:8362`) and its pairing code, press **Add**.
 
@@ -187,7 +189,7 @@ and start-at-boot choice.
 | `--yes`, `-y` | Answer every question with its default. |
 | `--enable` / `--no-enable` | Start at boot, or not. Without it nothing comes back after a reboot. |
 | `--no-start` | Write the files only. |
-| `--remove` | Undo everything the installer did, the sound clock's service included. Your settings are kept in `/var/lib/owl-node.removed-…`. |
+| `--remove` | Undo everything the installer did, the sound clock's service included. Your designs and settings move to `/var/lib/owl-node.removed-…`, passwords among them; delete that folder to forget them. |
 | `--pairing-code` | Show this machine's pairing code and exit. |
 | `--name NAME`, `--label LABEL`, `--area AREA` | The machine's id, its name in the designer, its Home Assistant area. |
 | `--roles LIST` | `agent`, `audio`, `hub`, `dsp`, `video-enc`, `video-dec`, comma-separated. |

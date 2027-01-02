@@ -71,17 +71,27 @@ def set_house_key(key):
     atomic_write(_path("house-key"), key)
 
 
+def node_secret():
+    """Hub: what the nodes' own keys are made from. Never on any other machine, unlike the house key, which every node
+    added before 0.15 was given: such a node, or its old memory card, cannot work out another's key."""
+    k = _read(_path("node-secret"))
+    if not k:
+        k = secrets.token_urlsafe(32)
+        atomic_write(_path("node-secret"), k)
+    return k
+
+
 def new_salt():
-    return secrets.token_hex(16)
+    return "s2-" + secrets.token_hex(16)
 
 
 def node_key(salt=None):
     """Hub: the key of the node with this salt; without one (added before nodes had their own) the house key, which goes
     only to a machine that proved it holds it (nodes.proves_key). Nothing but the salt is stored, so a hub restored with
-    its house key knows every node's key."""
-    k = house_key()
+    its secrets knows every node's key. (A salt without "s2-" is from before node_secret: made from the house key.)"""
     if not salt:
-        return k
+        return house_key()
+    k = node_secret() if salt.startswith("s2-") else house_key()
     d = hmac.new(k.encode(), f"owl-node key|{salt}".encode(), hashlib.sha256).digest()
     return base64.urlsafe_b64encode(d).decode().rstrip("=")
 
@@ -182,12 +192,12 @@ def may_pair(handler, body):
         if got and hmac.compare_digest(got, rec["key"]):
             return None
         return ("this node is paired with a hub already: pair it again with its pairing code "
-                "(owl-node/install.sh --pairing-code shows it on that machine)")
+                "(install.sh --pairing-code shows it on that machine)")
     if rec and from_hub(handler.client_address[0], rec):
         return None                            # the hub it was paired with before 1a, now handing over its key
     if body.get("code") is not None:
         return "wrong pairing code"
-    return "pairing code required: owl-node/install.sh --pairing-code shows it on that machine"
+    return "pairing code required: install.sh --pairing-code shows it on that machine"
 
 
 # ------------------------------------------------------------------------------- a node that moved to a new address

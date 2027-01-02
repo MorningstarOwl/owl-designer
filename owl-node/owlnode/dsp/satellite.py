@@ -132,7 +132,6 @@ class SatClient(threading.Thread):
         self.version = self.build = None
         self.trusted = trusted          # added in the designer (NodeBook): gets a key, shares and backups
         self.salt = salt                # of its own key (NodeBook); None: it holds the house key
-        self._proved = False            # it holds the house key (a node without a salt)
         self._halt = threading.Event()
         self.lock = threading.Lock()
 
@@ -164,19 +163,24 @@ class SatClient(threading.Thread):
     def stop(self):
         self._halt.set()
 
-    def key(self):
-        """The key for this node's protected endpoints; None for a node not added in the designer. One that has no key of its
-        own yet gets the house key, as soon as it proved it holds it (nodes.py)."""
-        if self.trusted and not self.salt and not self._proved:
-            from .nodes import proves_key
-            self._proved = proves_key(self.url)
-        return auth.node_key(self.salt) if self.trusted and (self.salt or self._proved) else None
+    def access(self):
+        """-> (address, key) for a call to this node's protected endpoints; no key for a node not added in the designer. One that
+        has no key of its own yet (for the minute until ensure_keys gives it one) gets the house key, each time only at the
+        address where it just proved that it holds it (nodes.py)."""
+        if not self.trusted:
+            return self.url, None
+        if self.salt:
+            return self.url, auth.node_key(self.salt)
+        from .nodes import proves_key
+        at = proves_key(self.url)
+        return (at, auth.node_key()) if at else (self.url, None)
 
     def put_share(self, share, timeout=30):
         if not self.trusted:
             return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            code, r = http("PUT", f"{self.url}/api/dsp/share", {"share": share}, timeout=timeout, token=self.key())
+            at, key = self.access()
+            code, r = http("PUT", f"{at}/api/dsp/share", {"share": share}, timeout=timeout, token=key)
             if code == 200 and r.get("ok"):
                 self.poke()
                 return True, r
@@ -192,8 +196,9 @@ class SatClient(threading.Thread):
         if not self.trusted:
             return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            code, r = http("POST", f"{self.url}/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}, "popup": list(popup)},
-                           timeout=5, token=self.key())
+            at, key = self.access()
+            code, r = http("POST", f"{at}/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}, "popup": list(popup)},
+                           timeout=5, token=key)
             return code == 200 and r.get("ok"), r
         except urllib.error.HTTPError as e:
             return False, f"{self.host}: {http_error(e)}"

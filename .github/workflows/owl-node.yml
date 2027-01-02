@@ -171,7 +171,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v="${GITHUB_REF#refs/tags/v}"
-          awk -v v="$v" '$0 == "## " v {f=1; next} /^## / && f {exit} f' owl-node/CHANGELOG.md > /tmp/notes.md
+          awk -v v="$v" '$0 == "## " v {f=1; next} /^## / && f {exit} f' owl-node/CHANGELOG.md \
+            | sed "s#](\.\./#](https://github.com/$GITHUB_REPOSITORY/blob/v$v/#g" > /tmp/notes.md
           [ -s /tmp/notes.md ] || { echo "::error::owl-node/CHANGELOG.md has no '## $v' section"; exit 1; }
           if gh release view "v$v" >/dev/null 2>&1; then echo "release v$v exists"
           else gh release create "v$v" --verify-tag --title "owl-designer $v" --notes-file /tmp/notes.md; fi

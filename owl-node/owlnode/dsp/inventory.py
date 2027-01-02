@@ -368,7 +368,7 @@ class Inventory:
             return
         if code != 200 or not isinstance(st, dict) or st.get("mode") != "satellite" or st.get("host") != name:
             return
-        if st.get("challenge") != nonce or not auth.move_proof_ok(nonce, host, st.get("proof"), self.book.salt(name) if self.book is not None else None):
+        if st.get("challenge") != nonce or not any(auth.move_proof_ok(nonce, host, st.get("proof"), s) for s in (self.book.salts(name) if self.book is not None else [None])):
             _log(f"dsp: node {name} is registered at {host} now, but the machine there cannot prove it is the node paired "
                  f"here (an owl-node too old to answer, or another machine): + Add a machine... by its address ({host}) takes it")
             return

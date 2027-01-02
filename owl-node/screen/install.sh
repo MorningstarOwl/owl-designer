@@ -86,6 +86,8 @@ install -m 644 "$here"/owl-screen-{phone,sound,computer@,stream@,popup@,relay@}.
 [ -z "$url" ] || install -m 644 "$here/owl-screen-jellyfin.service" "$units/"
 install -m 644 "$here/phone.py" "$HOME/.local/share/owl-screen/"
 install -m 755 "$here"/owl-screen-{signin,computer,stream} "$HOME/.local/bin/"
+# the units keep to processors 2 and 3, away from the sound (a Raspberry Pi has four); a machine without those could not start them
+[ "$(getconf _NPROCESSORS_ONLN)" -ge 4 ] || sed -i '/^CPUAffinity=/d' "$units"/owl-screen-{phone,jellyfin,computer@,stream@,popup@,relay@}.service 2>/dev/null || true
 systemctl --user daemon-reload
 systemctl --user enable --now --quiet owl-screen-sound.service
 echo "Installed as \"$name\", sound into the sink \"$sink\"."

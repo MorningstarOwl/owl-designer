@@ -28,6 +28,9 @@ services:
   agent:
     <<: *node
     command: ["agent"]
+    environment:
+      OWL_ALLOWED_HOSTS: ${OWL_ALLOWED_HOSTS:-}           # see the controller
+      OWL_ALLOWED_ORIGINS: ${OWL_ALLOWED_ORIGINS:-}       # another browser-based NMOS controller, http://192.0.2.9:3000
 
   audio:
     <<: *node

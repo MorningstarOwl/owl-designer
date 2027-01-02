@@ -114,7 +114,9 @@ def restore(bundle, hub_name, keep_names=False):
             if same and cur.get("password"):
                 v["password"] = cur["password"]         # a password set here stays, for the broker it was set for
         if k == "nodes" and isinstance(v, dict):
-            v = dict(v, nodes=[n for n in v.get("nodes") or [] if n.get("host") != hub_name])  # this machine was a node
+            # the key a node was given since the copy was made stays the one it holds
+            now = {n.get("host"): {x: n[x] for x in ("salt", "pending") if n.get(x)} for n in (read_json(path, None) or {}).get("nodes") or []}
+            v = dict(v, nodes=[dict(n, **now.get(n.get("host"), {})) for n in v.get("nodes") or [] if n.get("host") != hub_name])  # (this machine was a node)
         atomic_write(path, v)
         written.append(k)
     rooms = data.get("voices")

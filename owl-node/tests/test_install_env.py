@@ -71,8 +71,10 @@ class InstallEnv(unittest.TestCase):
             with tempfile.TemporaryDirectory() as opt:
                 with open(os.path.join(opt, ".env"), "w") as f:
                     f.write("x")
-                subprocess.run(["bash", "-euc", f'run() {{ "$@"; }}; sudo() {{ "$@"; }}; OPT={opt} IMAGE=owl-node:test OLD_IMAGE={old_image}\n{line}'], check=True)
-                self.assertEqual(os.path.exists(os.path.join(opt, ".env.old")), kept, old_image)
+                subprocess.run(["bash", "-euc", f'run() {{ "$@"; }}; sudo() {{ "$@"; }}; OPT={opt} UIDN=$(id -u) GIDN=$(id -g) IMAGE=owl-node:test OLD_IMAGE={old_image}\n{line}'], check=True)
+                was = os.path.join(opt, ".env.old")
+                self.assertEqual(os.path.exists(was), kept, old_image)
+                self.assertTrue(not kept or os.stat(was).st_mode & 0o777 == 0o600)       # (0.12.1 left it readable by all)
 
     def test_a_dry_run_does_not_show_the_token(self):
         for old in (f"OWL_HA_TOKEN={TOKEN}\n", f"OWL_HA_TOKEN={TOKEN}\nOWL_HA_URL=http://192.0.2.5:8123\n"):
@@ -86,6 +88,50 @@ class InstallEnv(unittest.TestCase):
         dsp = c[c.index("\n  dsp:\n"):c.index("\n  registry:\n")]
         for k in ("OWL_HA_URL", "OWL_HA_TOKEN"):
             self.assertIn(k + ": ${" + k + ":-}", dsp)
+
+
+class InstallKeeps(unittest.TestCase):
+    """What the last install settled on, read back from its node.yaml on a re-run."""
+    SRC = read("install.sh")
+
+    def run_part(self, yaml, script, **env):
+        with tempfile.TemporaryDirectory() as etc:
+            with open(os.path.join(etc, "node.yaml"), "w") as f:
+                f.write(yaml)
+            r = subprocess.run(["bash", "-c", f'set -euo pipefail\nETC="{etc}"\nsay() {{ :; }}\n{script}'], capture_output=True, text=True,
+                               timeout=20, env=dict(os.environ, **env))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def part(self, a, b):
+        return self.SRC[self.SRC.index(a):self.SRC.index(b)]
+
+    def test_names_come_back_as_they_were(self):
+        yq = next(l for l in self.SRC.splitlines() if l.startswith("yq()"))
+        yget = self.part("yget() {", "yflow() {")
+        for name in ("Kitchen", "Kitchen #2", 'Bar "A" # 3', "back\\slash", 'both \\"x\\', "", "Küche & Bad"):
+            line = self.run_part("", f'{yq}\nprintf \'label: "%s"   # a note "here"\\n\' "$(yq "$V")"', V=name)
+            self.assertEqual(self.run_part(line, yget + "yget label"), name)
+        self.assertEqual(self.run_part("label: Den   # by hand\n", yget + "yget label"), "Den")
+        self.assertEqual(self.run_part("label: Den\n", yget + "yget area"), "")
+
+    def choose(self, media, phc, ptp="", now="agent,audio,dsp", was_hub=0, clocks="eth0 eth1", wired="eth0 eth1", given=""):
+        part = self.part("yflow() {", "# a re-run keeps the installed name") + self.part("# the cable and the sound clock", 'if [ -z "$MEDIA_IF" ]; then\n')
+        return self.run_part(
+            f"interfaces: {{media: {media}}}\nclock: {{phc_if: {phc}}}\n",
+            f'wired_ok() {{ [[ " {wired} " == *" $1 "* ]]; }}\nphc_of() {{ [[ " {clocks} " != *" $1 "* ]] || echo /dev/ptp0; }}\n'
+            f'ROLES={now} WAS_HUB={was_hub} MEDIA_IF="{given}" PHC_IF="" PTP="{ptp}"\n{part}\necho "$MEDIA_IF/$PHC_IF/$PTP"').strip()
+
+    def test_the_cable_and_the_clock_stay(self):
+        self.assertEqual(self.choose("eth1", "eth1"), "eth1/eth1/")
+        self.assertEqual(self.choose("br0", "eth1", wired="br0"), "br0/eth1/")
+        self.assertEqual(self.choose("eth1", "none"), "eth1//none")                       # --ptp none, last time
+        self.assertEqual(self.choose("eth1", "none", ptp="backup"), "eth1//backup")       # and now it is asked for
+        self.assertEqual(self.choose("eth1", "none", clocks=""), "eth1//")                # there is none to have
+        self.assertEqual(self.choose("eth1", "none", now="agent,audio,hub"), "eth1//")    # a new hub needs one
+        self.assertEqual(self.choose("eth9", "eth9"), "//")                               # the card is gone: look again
+        self.assertEqual(self.choose("wlan0", "none"), "//")                              # Wi-Fi: a cable may be there now
+        self.assertEqual(self.choose("eth1", "eth1", given="eth0"), "eth0//")
 
 
 if __name__ == "__main__":

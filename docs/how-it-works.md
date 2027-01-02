@@ -162,7 +162,7 @@ Nothing starts at boot unless the installer was told `--enable`.
 | `/opt/owl-node/` | `docker-compose.yml`, `docker-compose.devices.yml` and `.env` (image tag, MQTT address, options; mode 0600) |
 | `/var/lib/owl-node/state.json` | The machine's active patches, so they survive a restart |
 | `/var/lib/owl-node/hub.json` | Node: the hub it is paired with, and its key |
-| `/var/lib/owl-node/house-key`, `pairing-code` | Hub: the key all node keys come from. Every machine: its pairing code |
+| `/var/lib/owl-node/node-secret`, `house-key`, `pairing-code` | Hub: what the nodes' keys are made from, and the one key older nodes shared. Every machine: its pairing code |
 | `/var/lib/owl-node/dsp-design.json` | Hub: **the deployed design**. Beside it `dsp-design.prev.json`, `dsp-draft.json` and `dsp-history/` (the last 20) |
 | `/var/lib/owl-node/dsp-state.json` | Hub: what the deployer owns: links, patches, channel allocation |
 | `/var/lib/owl-node/dsp-nodes.json` | Hub: the list of nodes |
@@ -510,14 +510,14 @@ They are experimental and separate from Screens. Their grid appears only when a 
 
 ### What is protected
 
-**Pairing.** A node belongs to one hub. The hub holds a random *house key*. Every node gets a key of its own, calculated from the house key and a random
-salt (HMAC-SHA256), and only the salt is stored on the hub. A node accepts its share, live controls, test signals and the hub's backup only with its key.
-A node therefore cannot pose as the hub to another node. Nodes that were added by older versions hold the house key itself; the hub gives each a key of its own as soon as it has proved that it holds it.
+**Pairing.** A node belongs to one hub. The hub holds a random secret that never leaves it. Every node gets a key of its own, calculated from that secret and a
+random salt (HMAC-SHA256), and only the salt is stored on the hub. A node accepts its share, live controls, test signals and the hub's backup only with its key.
+A node therefore cannot pose as the hub to another node. Nodes that were added by older versions all hold one and the same *house key*; the hub gives each a key of its own as soon as it has proved that it holds it.
 
 **Joining.** There are two ways to add a machine:
 
 - **The join line.** The designer shows a line to paste on the new machine. It contains a pass that works for one machine, for 30 minutes, and is kept
-  in the hub's memory only. The machine fetches the hub's own installer and code, installs Docker if it is missing, and is paired at the end.
+  in the hub's memory only. The machine fetches the hub's own installer and code, offers to install Docker if it is missing and the system's own package is new enough, and is paired at the end.
 
 ```mermaid
 sequenceDiagram
@@ -561,7 +561,8 @@ Also worth knowing:
 - Audio streams, casts and the APIs are not encrypted. The join line is fetched over plain HTTP.
 - Multicast audio can be received by any machine on the same network.
 - The registry and the DLNA player accept anyone on the network.
-- The Nyx phone block sends its key unencrypted when it connects. Nyx cast does not.
+- The Nyx phone block sends its key unencrypted when it connects, and its announce token to the address in the design, which anyone who can
+  change the design can change. With the token they can make that phone speak. Nyx cast sends no key.
 
 **So keep the hub on a network you trust**, not one you share with guests, never forward its ports to the internet, and use Home Assistant's sidebar or a VPN from outside. Give
 cameras an account that can only watch.
@@ -576,7 +577,7 @@ A design exported from the designer has no camera links in it. One exported by a
 The hub packs the design, the previous one, the draft, the list of nodes, the voice switches and the MQTT settings into a bundle, and gives every paired
 node a copy after each change. Left out are the MQTT password, the sound library and custom wake words.
 
-`install.sh --hub --restore-from <node or file>` builds a new hub from such a copy. The nodes have to be added again, because the house key never
+`install.sh --hub --restore-from <node or file>` builds a new hub from such a copy. The nodes have to be added again, because the secret behind their keys never
 leaves the hub, and the cameras' links typed again, for the same reason. The [operations chapter](guide/13-operations.md#if-the-hub-fails) has the steps.
 
 ## 17. Health and monitoring
