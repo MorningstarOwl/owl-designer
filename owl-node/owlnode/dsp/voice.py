@@ -901,6 +901,11 @@ class _Reply:
                     log(f"reply done: {type(e).__name__}: {e}")
 
 
+def _off_for_good(source):
+    """Somebody switched the wake word off, as against a disconnect, a pause or a missing microphone."""
+    return not source.startswith("time limit") and source not in ("HA disconnected", "paused by HA", "mic ended", "no mic in the design")
+
+
 class Voice(threading.Thread):
     """One Wyoming satellite. block=None: the hub's original one (PRIMARY_PORT, controls voice.*, dsp-voice.json, mDNS
     owl-dsp-<hub>), bound to the design's Voice assistant block on its port, or guessing its wires in a design without
@@ -1062,14 +1067,16 @@ class Voice(threading.Thread):
             return {"ok": True, "state": self.state, "note": "silenced the timer alarm"}
         tap = None
         with self.lock:
+            hushed = self._hush_lost("a tap")
+            if hushed and not (self.ha_connected and self.ha_enabled):
+                return {"ok": True, "state": self.state, "note": "stopped the line about no answer"}
             if not self.ha_connected:
                 if self._play is None:
-                    self.timings = {"ptt": time.time()}
+                    self.timings, self.cancelled = {"ptt": time.time()}, False
                     self._say_lost("not-connected")
                 raise RuntimeError("Home Assistant is not connected to the voice satellite (Wyoming on :%d)" % self.port)
             if not self.ha_enabled:
                 raise RuntimeError("the satellite is paused in Home Assistant (muted or disabled)")
-            self._hush_lost("a tap")
             if self.wake:
                 tap = self._tap_ok()
         if tap is not None:
@@ -1117,8 +1124,9 @@ class Voice(threading.Thread):
         """
         with self.lock:
             st, phase, playing = self.state, self._phase, self._play is not None
+            playing_answer = playing and self._play is not getattr(self, "_lost", None)     # also one waiting behind the line
             idle = "wake" if self.wake else "idle"
-            if self._hush_lost(f"cancelled by {source}"):
+            if self._hush_lost(f"cancelled by {source}") and not playing_answer:
                 return {"ok": True, "state": st, "cancelled": True}
             if st == idle and phase in (None, "wake") and not playing:
                 return {"ok": True, "state": st, "cancelled": False, "note": "nothing to cancel"}
@@ -1139,6 +1147,9 @@ class Voice(threading.Thread):
         with self.lock:
             if not on:
                 if not self.wake:
+                    if _off_for_good(source):         # off already, but wanted back (Home Assistant is away or has paused her)
+                        self._remember(False)
+                        self._wake_waits_for_mic = False
                     return {"ok": True, "wake": False}
                 self.wake = False
                 self._phase = None
@@ -1149,7 +1160,7 @@ class Voice(threading.Thread):
                 else:
                     self._abort_play(f"wake word mode off: {source}")
                 self._set(state="idle")
-                if not source.startswith("time limit") and source not in ("HA disconnected", "paused by HA", "mic ended", "no mic in the design"):
+                if _off_for_good(source):
                     self._remember(False)              # an explicit off; a disconnect or pause keeps the wish
                     self._wake_waits_for_mic = False
                 self._log(f"wake word mode OFF ({source}) after {self.wake_detections} detection(s)")
@@ -1695,7 +1706,7 @@ class Voice(threading.Thread):
                 with self.lock:
                     replaced = self._link is not None
                 if not replaced:
-                    self._say_lost("disconnected")
+                    self._say_lost("paused" if time.time() - getattr(self, "_paused_asked_at", 0.0) < 10 else "disconnected")
                     # she was listening until now (a stop of Home Assistant pauses her first); muted or off stays off
                     listening = self.wake or time.time() - getattr(self, "_paused_on_at", 0.0) < 10
                     if self.wake:
@@ -1763,11 +1774,10 @@ class Voice(threading.Thread):
         elif typ == "pause-satellite":
             asked = self._in_flight()              # Home Assistant also sends this when it stops or restarts
             self._paused_on_at = time.time() if self.wake else 0.0
+            self._paused_asked_at = time.time() if asked else 0.0       # a mute looks the same: _serve speaks when the link closes too
             if self.wake:
                 self.set_wake(False, source="paused by HA")
             self._abort_play("paused by HA")
-            if asked:
-                self._say_lost("paused")
             self._set(ha_enabled=False, state="idle")
         elif typ == "ping":
             self._send("pong", data or None, link=link)
@@ -2033,10 +2043,11 @@ class Voice(threading.Thread):
     def _hush_lost(self, why):
         """Stop her "no answer" line, when that is what is playing. -> True if it was."""
         with self.lock:
-            r = getattr(self, "_lost", None)
-            if r is None or self._play is not r:
+            r, self._lost = getattr(self, "_lost", None), None
+            if r is None:
                 return False
-            self._play = self._lost = None
+            if self._play is r:                    # else a late answer already waits behind it
+                self._play = None
         if r.kill():
             self._log(f"the line about no answer stopped ({why})")
         return True
@@ -2063,6 +2074,7 @@ class Voice(threading.Thread):
             det = WakeSet(self.wake_ids())
             rec = open_recorder(mic, "owl voice wake-word mic", self._log)
             threading.Thread(target=self._away_guard, args=(rec, away), daemon=True, name="voice-away-guard").start()
+            self._set(mic_live=True)
             self._log("Home Assistant is away: listening for the wake word only to say so")
             said = 0.0
             while away():
@@ -2087,6 +2099,8 @@ class Voice(threading.Thread):
                     pass
             with self.lock:
                 self._away = False
+                if rec is not None and self._rec is None:
+                    self._set(mic_live=False)
 
     def _away_guard(self, rec, away):
         """Ends the recorder the moment Home Assistant is back (a read on a silent microphone would wait on)."""

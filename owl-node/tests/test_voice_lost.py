@@ -188,6 +188,22 @@ class Lost(unittest.TestCase):
             self.assertIsNone(v._play)
             self.assertFalse(v.cancelled, "there was no run to drop")
 
+    def test_a_cancel_stops_the_line_and_the_answer_behind_it(self):
+        v = FakeVoice()
+        v._say_lost("timeout")
+        self.until(lambda: Player.made, "the line plays")
+        v._handle("audio-start", {}, b"")
+        v._handle("audio-chunk", {}, b"\1\1" * 100)
+        self.assertTrue(v.cancel("tap")["cancelled"])
+        self.assertTrue(Player.made[0].gone.is_set())
+        self.assertIsNone(v._play)
+        self.assertTrue(v.cancelled, "the rest of the answer is dropped")
+
+    def test_a_mute_says_nothing(self):
+        v = FakeVoice()
+        v._handle("pause-satellite", {}, b"")
+        self.assertEqual(v.said(), [])
+
     def test_without_a_recording_she_stays_quiet_and_says_why_in_the_log(self):
         with mock.patch.object(V.config, "STATE_DIR", "/nonexistent"):
             v = FakeVoice(ready=False)
@@ -238,11 +254,19 @@ class Lost(unittest.TestCase):
     def test_a_tap_while_it_is_away(self):
         v = FakeVoice(state="idle")
         v.ha_connected, v.wake = False, False
+        v.cancelled = True                                                   # left over from an earlier run
         with self.assertRaises(RuntimeError):
             v.ptt("tap")
         self.assertEqual(v.said(), [V.LOST_SAY])
+        self.assertTrue(v.ptt("tap")["ok"], "a second tap stops it")
+        self.assertIsNone(v._play)
 
     def test_her_word_while_it_is_away(self):
+        for off in (False, True):
+            with self.subTest(switched_off=off):
+                self.away(off)
+
+    def away(self, off):
         r, w = os.pipe()
 
         class Rec:
@@ -280,8 +304,15 @@ class Lost(unittest.TestCase):
             os.write(w, b"N" * V.CHUNK)
             self.until(lambda: v.said(), "she says so")
             self.assertEqual(v.said(), [V.LOST_SAY])
-            v.ha_connected = True                                            # back: the recorder is let go at once
+            self.assertTrue(v.mic_live, "the status shows the open microphone")
+            if off:
+                v._remember = lambda on: setattr(v, "wake_wanted", on)
+                V.Voice.set_wake(v, False, source="api")                     # switched off meanwhile: the microphone closes
+                self.assertFalse(v.wake_wanted)
+            else:
+                v.ha_connected = True                                        # back: the recorder is let go at once
             t.join(5)
+        self.assertFalse(v.mic_live)
         self.assertFalse(t.is_alive())
         self.assertTrue(rec.killed)
 
