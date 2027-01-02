@@ -274,7 +274,8 @@ class SatClient(threading.Thread):
         salt = self.salt
         at, code, st, proved = ask(self.url, timeout)
         good = code == 200 and isinstance(st, dict) and st.get("mode") == "satellite"
-        mine = good and st.get("host") in (None, self.host)
+        # (a node that was given another name proves the key that only it has; the house key several may have)
+        mine = good and (st.get("host") in (None, self.host) or bool(self.trusted and salt and proved(salt)))
         self.proof = (at, salt, time.monotonic()) if mine and self.trusted and proved(salt) else None
         if not mine:
             raise Unproved(f"HTTP {code}" if code != 200 else "not a satellite dsp role" if not good else
@@ -302,18 +303,21 @@ class SatClient(threading.Thread):
 
     def call(self, method, path, body=None, timeout=5):
         """One call to a protected endpoint of the node -> (HTTP code, answer). When its key is being replaced right now, the call
-        waits for that, or is made once more."""
+        waits for that (not long: until the node has it, the old one is good), or is made once more."""
         for again in (False, True):
-            with self.handover:
-                salt = self.salt
+            salt = self._salt(2)
             try:
                 at, key = self.access()
                 return http(method, at + path, body, timeout=timeout, token=key)
             except (Unproved, urllib.error.HTTPError) as e:
-                with self.handover:
-                    replaced = self.salt != salt
-                if again or not replaced or getattr(e, "code", 401) != 401:
+                if again or getattr(e, "code", 401) != 401 or self._salt(20) == salt:
                     raise
+
+    def _salt(self, wait):
+        """The salt of the node's key, once no other is being given to it; after `wait` seconds the one it had."""
+        if self.handover.acquire(timeout=wait):
+            self.handover.release()
+        return self.salt
 
     def put_share(self, share, timeout=30):
         if not self.trusted:

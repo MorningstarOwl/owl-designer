@@ -1094,9 +1094,10 @@ def push_backups(cfg, inv, stopping, every=30, links=None):
     """Keep the hub's backup on every node added in the designer (sent when it changed or the node lacks it), without
     the cameras' links, and give every node a key of its own. Nodes merely found in the registry get neither."""
     while not stopping:
+        soon = False
         try:
             if inv.book is not None:
-                inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
+                soon = inv.book.ensure_keys(inv.sats, cfg.name, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
             bundle = BK.make(cfg.name)
             if links is not None:
                 bundle = links.backup(bundle, links.hide)
@@ -1114,7 +1115,7 @@ def push_backups(cfg, inv, stopping, every=30, links=None):
                     BACKUP_PUSHED[host] = {"digest": None, "at": time.time(), "error": f"{type(e).__name__}: {e}"}
         except Exception as e:
             log(f"backup push: {type(e).__name__}: {e}")
-        for _ in range(every):
+        for _ in range(min(3, every) if soon else every):
             if stopping:
                 return
             time.sleep(1)

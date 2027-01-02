@@ -255,13 +255,14 @@ class NodeBook:
         host = st["host"]
         with self.lock:
             was = self.nodes.get(host)
-        # a key of its own: the one it holds, if it proves that it does, else a new one (which the node takes with its
-        # code, or from the hub it was paired with before nodes had keys). The name alone proves nothing.
-        got = proves(url, known_salts(was)) if was else None
-        if was and alive and not got and was["url"].rstrip("/") != url and not same_address(was["url"], url) and alive(host):
+        # the node is where the book says: then this is another one, even if it proves the same key (a copied memory card)
+        if was and alive and was["url"].rstrip("/") != url and not same_address(was["url"], url) and \
+                (alive(host) or proves(was["url"], known_salts(was))):
             raise NodeError(f"another machine is called {host} already ({was['url']}): give this one a name of its own "
                             "(install.sh --name)")
-        got = None if code else got
+        # a key of its own: the one it holds, if it proves that it does, else a new one (which the node takes with its
+        # code, or from the hub it was paired with before nodes had keys). The name alone proves nothing.
+        got = proves(url, known_salts(was)) if was and not code else None
         if was and was.get("trust") and not got and not code:
             raise NodeError(f"{st.get('label') or host}: this machine cannot prove that it is the {host} this hub knows: give its pairing "
                             "code (install.sh --pairing-code shows it on that machine)")
@@ -323,7 +324,8 @@ class NodeBook:
         """A key of its own for every node of this book that has none yet: paired before 0.14 ('legacy', it accepts a re-pair
         from this hub's address), or added before nodes had their own, when they were given the house key. Their registry and
         hub stay what they are. A node that holds another key (a hub reinstalled without its backup) needs its pairing code:
-        the designer says so (_nodes, key_ok)."""
+        the designer says so (_nodes, key_ok). -> True: one said it took a key but did not prove it yet, ask again soon."""
+        soon = False
         for e in self.entries():
             c = sats.get(e["host"])
             if c is None or not c.ok:
@@ -335,9 +337,10 @@ class NodeBook:
                 continue                                                    # nothing to do, as nearly always
             try:
                 with KEYS, c.handover:                                      # (calls to this node wait meanwhile)
-                    self._ensure_key(e["host"], c, c.status, kid, hub_name, log)
+                    soon = self._ensure_key(e["host"], c, c.status, kid, hub_name, log) or soon
             except Exception as err:                                        # one odd machine must not stop it for the others
                 log(f"dsp: node {e['host']}: its key: {type(err).__name__}: {err}")
+        return soon
 
     def _ensure_key(self, host, c, st, kid, hub_name, log):
         with self.lock:
@@ -378,4 +381,5 @@ class NodeBook:
             return done(salt, "proved" if held else "claimed")
         if refused:
             self._refused(host, salt)
-        log(f"dsp: node {host}: did not take its key{': ' + str(err) if err else ''}")
+        log(f"dsp: node {host}: " + ("took its key, but did not prove it yet" if ok else f"did not take its key{': ' + str(err) if err else ''}"))
+        return ok
