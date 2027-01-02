@@ -8,6 +8,12 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
   "I can't reach my brain right now. Give me a minute and ask me again.", or, when the answer came but not its speech, "I have an answer, but my voice
   isn't working right now." Both are recorded ahead of time by the Voice assistant's own TTS, so they need neither at that moment. `OWL_VOICE_LOST_SAY`
   and `OWL_VOICE_MUTE_SAY` change them (`-` for silence).
+- **The sound clock no longer jumps when the network is busy.** A large copy or download anywhere on the network could hold up the clock messages, and a
+  machine that follows the hub then jumped by up to seconds and ran at the wrong speed until it was quiet. It now rides through (at most 100 ppm of
+  correction; a jump only above 5 s). Re-running `install.sh` brings the new settings to a machine that has the clock already and keeps the old file as
+  `.cfg.old`. After the hub was away and its clock moved, `owl-node-ptpstat` puts the others right within a few minutes.
+- **The clock light means something.** It used one reading against a limit of 1 µs, so healthy machines were yellow most of the time. It now uses the middle
+  value of 10 seconds and turns yellow above 0.1 ms. A machine whose clock messages were held up for 10 s or more in the last day gets a note that says when.
 - **A re-run of `install.sh` keeps the Home Assistant address and token.** It wrote `.env` without `OWL_HA_URL` and `OWL_HA_TOKEN`, and the Compose
   file did not hand them to the engine, so the list of rooms and switching TVs stopped working. A setting that is in `.env` twice is now read as
   Compose reads it (the last line counts), and `--dry-run` does not show the token.
