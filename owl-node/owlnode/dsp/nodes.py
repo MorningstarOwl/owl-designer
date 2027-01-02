@@ -28,7 +28,7 @@ this hub's address, which such a node still trusts.
 
 The house key itself is never handed to anyone, and used as a password only towards a machine that has just proved it holds
 it (proves_key): whoever adds a machine here, or answers under a known one's name, learns nothing that opens another."""
-import os, re, threading, time, urllib.error
+import os, re, socket, threading, time, urllib.error
 from urllib.parse import urlsplit
 
 from ..config import STATE_DIR, atomic_write, read_json
@@ -77,17 +77,22 @@ def proves_key(url, salt=None):
     return got[0] if got else None
 
 
+def before(n):
+    """The salt of the key the node held before somebody claimed its place, or the one it has (None: the house key)."""
+    return n.get("before") if n.get("trust") == "claimed" else n.get("salt")
+
+
 def known_salts(n):
     """The salts of the keys the node of this book entry may hold (None: the house key), the one it should hold first."""
-    return list(dict.fromkeys([n.get("salt"), *(n.get("pending") or []), n.get("before") or n.get("salt")]))
+    return list(dict.fromkeys([n.get("salt"), *(n.get("pending") or []), before(n)]))
 
 
 def settled(n, salt, trust):
     """What the entry says about its keys once the machine there has proved the one of `salt`."""
     if trust == "proved":
         return {"salt": salt, "trust": trust, "pending": [], "before": None}
-    return {"salt": salt, "trust": trust, "pending": [x for x in n.get("pending") or [] if x != salt],
-            "before": n.get("before") if n.get("trust") else n.get("salt")}
+    had = [n["salt"]] if n.get("trust") and n.get("salt") else []               # (the real node may be the one that holds it)
+    return {"salt": salt, "trust": trust, "pending": [x for x in dict.fromkeys(had + (n.get("pending") or [])) if x != salt], "before": before(n)}
 
 
 def trust_in(n, salt):
@@ -95,6 +100,17 @@ def trust_in(n, salt):
     if salt is None or salt == n.get("before") or n.get("trust") == "proved":
         return "proved"
     return n.get("trust") or "proved" if salt == n.get("salt") else "claimed"
+
+
+def same_address(a, b):
+    """Do two addresses of a book lead to one and the same: a name and the IP it stands for?"""
+    def where(url):
+        u = urlsplit(url)
+        return {(x[4][0], u.port or DSP_PORT) for x in socket.getaddrinfo(u.hostname, None, socket.AF_INET)}
+    try:
+        return bool(where(a) & where(b))
+    except (OSError, ValueError):
+        return False
 
 
 class NodeBook:
@@ -131,7 +147,13 @@ class NodeBook:
         """Salts whose key shows that a machine at another address is this node: not one that was merely offered to somebody."""
         with self.lock:
             n = self.nodes.get(host) or {}
-            return known_salts(n) if n.get("trust") == "proved" else list(dict.fromkeys([n.get("salt"), n.get("before") or n.get("salt")]))
+            return known_salts(n) if n.get("trust") == "proved" else list(dict.fromkeys([n.get("salt"), before(n)]))
+
+    def holds(self, host):
+        """-> (salt, whether the node has proved a key): what SatClient needs to call it."""
+        with self.lock:
+            n = self.nodes.get(host) or {}
+            return n.get("salt"), bool(n.get("trust"))
 
     def _pend(self, host, salt, held=()):
         """`salt`, about to be sent to a node of the book, on disk first. -> False: the node is not in the book any more.
@@ -185,7 +207,7 @@ class NodeBook:
                            f"something answers on :{p}, but it is not an owl-node dsp role" if "HTTP Error" in es else
                            f":{p} {es[:80]}")
                 continue
-            if code == 200 and isinstance(st, dict) and st.get("mode") == "satellite":
+            if code == 200 and isinstance(st, dict) and st.get("mode") == "satellite" and st.get("host") and isinstance(st["host"], str):
                 if st.get("host") == hub_name:
                     raise NodeError(f"{host}:{p} is this hub itself")
                 return url, st
@@ -198,10 +220,10 @@ class NodeBook:
                 f"the hub talks to its dsp role on port {DSP_PORT}.")
         raise NodeError(f"No owl-node at {host}: {'; '.join(why)}. {hint}")
 
-    def pair(self, url, hub_name, registry, hub_url, code=None, salt=None, holds=None):
+    def pair(self, url, hub_name, registry, hub_url, code=None, salt=None, held=()):
         """PUT the pairing (registry, hub, the node's own key; the pairing code when given) on the node. -> (paired, error, refused).
         refused: it said no to this key, so it does not hold it. Without an answer that is not known.
-        `holds` goes in Authorization: the key the node holds now (none: the one it gets), so it accepts a re-pair without
+        `held`: [the salt of the key the node holds now], which goes in Authorization (none: the one it gets), so it accepts a re-pair without
         the code."""
         if not salt:
             raise ValueError("a node gets a key of its own, never the house key")
@@ -210,18 +232,22 @@ class NodeBook:
         if code:
             body["code"] = code
         try:
-            status, r = http("PUT", f"{url}/api/dsp/pair", body, timeout=5, token=holds or key, slack=2)
+            status, r = http("PUT", f"{url}/api/dsp/pair", body, timeout=5, token=auth.node_key(held[0]) if held else key, slack=2)
             if status == 200 and bool((r or {}).get("ok")):
                 return True, None, False
             return False, (r or {}).get("error") if isinstance(r, dict) else f"HTTP {status}", False
         except urllib.error.HTTPError as e:
-            return False, http_error(e), e.code in (400, 401, 403)
+            # (409: it could not write it down, a full disk perhaps. It still proves the key it had)
+            return False, http_error(e), e.code in (400, 401, 403) or e.code == 409 and bool(held) and bool(proves(url, held))
         except Exception as e:
             return False, f"{type(e).__name__}: {str(e)[:80]}", False
 
-    def add(self, addr, hub_name, registry, hub_url, hub_addrs=(), code=None, alive=None):
-        """`alive(host)`: does the machine the book has under that name answer? Then another one cannot take the name."""
+    def add(self, addr, hub_name, registry, hub_url, hub_addrs=(), code=None, alive=None, expect=None):
+        """`alive(host)`: does the machine the book has under that name answer? Then another one cannot take the name.
+        `expect`: only if the machine there has this name."""
         url, st = self.probe(addr, hub_name, hub_addrs)
+        if expect and st["host"] != expect:
+            raise NodeError(f"another machine answers at {url}: {st['host'][:60]}")
         with KEYS:
             return self._add(url, st, hub_name, registry, hub_url, code, alive)
 
@@ -229,22 +255,23 @@ class NodeBook:
         host = st["host"]
         with self.lock:
             was = self.nodes.get(host)
-        if was and alive and was["url"].rstrip("/") != url and alive(host):
-            raise NodeError(f"another machine is called {host} already ({was['url']}): give this one a name of its own "
-                            "(install.sh --name)")
         # a key of its own: the one it holds, if it proves that it does, else a new one (which the node takes with its
         # code, or from the hub it was paired with before nodes had keys). The name alone proves nothing.
-        got = proves(url, known_salts(was)) if was and not code else None
+        got = proves(url, known_salts(was)) if was else None
+        if was and alive and not got and was["url"].rstrip("/") != url and not same_address(was["url"], url) and alive(host):
+            raise NodeError(f"another machine is called {host} already ({was['url']}): give this one a name of its own "
+                            "(install.sh --name)")
+        got = None if code else got
         if was and was.get("trust") and not got and not code:
             raise NodeError(f"{st.get('label') or host}: this machine cannot prove that it is the {host} this hub knows: give its pairing "
                             "code (install.sh --pairing-code shows it on that machine)")
         at, salt = got or (url, None)
-        holds, new = auth.node_key(salt) if got else None, not salt
+        held, new = [salt] if got else [], not salt
         trust = trust_in(was, salt) if got else "proved" if code or not was else "claimed"
         salt = salt or auth.new_salt()
         if was and new:
-            self._pend(host, salt, held=[None] if got else ())
-        paired, pair_error, refused = self.pair(at, hub_name, registry, hub_url, code, salt, holds)
+            self._pend(host, salt, held)
+        paired, pair_error, refused = self.pair(at, hub_name, registry, hub_url, code, salt, held)
         if was and new and refused:
             self._refused(host, salt)
         if not paired and st.get("auth") is not None:
@@ -255,9 +282,13 @@ class NodeBook:
         sure = paired and bool(proves_key(at, salt))
         with self.lock:
             n = self.nodes.get(host) or {}
-            keys = {"salt": salt, "pending": [x for x in known_salts(n) if x and x != salt]}      # (older than 0.14: it has none yet)
             if sure:
                 keys = settled(n, salt, trust)
+            elif n:                                     # what the book knew stays: the key is one that the node may hold
+                keys = {x: n.get(x) for x in ("salt", "trust", "before")}
+                keys["pending"] = [x for x in dict.fromkeys([salt, *(n.get("pending") or [])]) if x != n.get("salt")]
+            else:
+                keys = {"salt": salt}
             self.nodes[host] = dict({"host": host, "url": url, "label": st.get("label") or host, "added_at": time.time()}, **keys)
             self.removed.discard(host)
             self._save()
@@ -302,8 +333,11 @@ class NodeBook:
                 continue                                                    # (paired before keys: no node that had proved one can be)
             if kid and e.get("salt") and e.get("trust") and kid == auth.key_id(auth.node_key(e["salt"])):
                 continue                                                    # nothing to do, as nearly always
-            with KEYS:
-                self._ensure_key(e["host"], c, c.status, kid, hub_name, log)
+            try:
+                with KEYS, c.handover:                                      # (calls to this node wait meanwhile)
+                    self._ensure_key(e["host"], c, c.status, kid, hub_name, log)
+            except Exception as err:                                        # one odd machine must not stop it for the others
+                log(f"dsp: node {e['host']}: its key: {type(err).__name__}: {err}")
 
     def _ensure_key(self, host, c, st, kid, hub_name, log):
         with self.lock:
@@ -319,7 +353,7 @@ class NodeBook:
         if kid and kid in [auth.key_id(auth.node_key(x)) for x in known_salts(e) if x]:     # (one sent earlier arrived after all)
             got = proves(e["url"], [x for x in known_salts(e) if x])
             return done(got[1], trust_in(e, got[1])) if got else None
-        rec, at, holds = st.get("paired") or {}, e["url"], None
+        rec, at, held = st.get("paired") or {}, e["url"], []
         if not rec.get("registry"):
             return
         if kid:                                         # the house key is this hub's, whatever the hub was called then
@@ -328,20 +362,20 @@ class NodeBook:
             at = proves_key(e["url"]) if kid == auth.key_id(auth.house_key()) else None
             if not at:
                 return
-            holds = auth.house_key()
+            held = [None]
         elif rec.get("hub_name") not in (None, hub_name):
             return
-        elif len(e.get("pending") or []) >= MAX_OFFERS:
+        if len(e.get("pending") or []) >= MAX_OFFERS and (not held or e.get("trust") == "proved"):     # (else they went to others)
             if host not in self.told:
                 self.told.add(host)
                 log(f"dsp: node {host}: takes no key: add it again with its pairing code")
             return
         salt = auth.new_salt()
-        if not self._pend(host, salt, held=[None] if holds else ()):
+        if not self._pend(host, salt, held):
             return
-        ok, err, refused = self.pair(at, hub_name, rec["registry"], rec.get("hub"), salt=salt, holds=holds)
+        ok, err, refused = self.pair(at, hub_name, rec["registry"], rec.get("hub"), salt=salt, held=held)
         if proves_key(at, salt):                        # (also when the answer got lost)
-            return done(salt, "proved" if holds else "claimed")
+            return done(salt, "proved" if held else "claimed")
         if refused:
             self._refused(host, salt)
         log(f"dsp: node {host}: did not take its key{': ' + str(err) if err else ''}")

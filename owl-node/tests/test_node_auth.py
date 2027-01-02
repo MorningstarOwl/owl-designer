@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from _owltmp import isolate  # noqa: E402
 from owlnode import config  # noqa: E402
 from owlnode.dsp import auth  # noqa: E402
+from owlnode.dsp.satellite import SatClient  # noqa: E402
 from owlnode.dsp import backup as BK  # noqa: E402
 
 KEY = "k" * 43
@@ -177,7 +178,9 @@ class BackupPush(unittest.TestCase):
         key = auth.house_key()
 
         def node(name, status, trusted=True, salt=None):
-            return SimpleNamespace(ok=True, trusted=trusted, salt=salt, status=status, url=f"{base}/{name}", access=lambda: (f"{base}/{name}", key if trusted else None))
+            c = SatClient(name, f"{base}/{name}", trusted=trusted, salt=salt)
+            c.ok, c.status, c.access = True, status, lambda: (f"{base}/{name}", key if trusted else None)
+            return c
         inv = SimpleNamespace(book=None, sats={"new": node("new", {"mode": "satellite", "auth": "key"}),
                                                "old": node("old", {"mode": "satellite"}),
                                                "own": node("own", {"mode": "satellite", "auth": "key"}, salt="s"),

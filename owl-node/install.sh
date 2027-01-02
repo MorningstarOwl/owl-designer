@@ -269,6 +269,8 @@ if [ -z "$PHC_IF" ] && [ "$NOW_HUB" = "$WAS_HUB" ]; then
   if [ -z "$PTP" ] && [ "$(yflow clock ptp)" = none ]; then
     PHC_IF=none PTP=none NO_CLOCK=1
     say "no sound clock on this machine, as chosen earlier (--ptp $([ $NOW_HUB = 1 ] && echo grandmaster || echo backup) to have one)"
+  elif [ "$was_phc" = none ] && [ -z "$PTP" ]; then
+    say "the last install had no sound clock here; if there is a hardware clock, this one sets it up (--ptp none to have none, which then stays)"
   elif [ -n "$was_phc" ] && [ "$was_phc" != none ] && [ "$MEDIA_IF" = "$was_media" ] && [ -n "$(phc_of "$was_phc")" ]; then PHC_IF="$was_phc"; fi
 fi
 if [ -z "$MEDIA_IF" ]; then

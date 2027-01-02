@@ -194,7 +194,7 @@ and start-at-boot choice.
 | `--name NAME`, `--label LABEL`, `--area AREA` | The machine's id, its name in the designer, its Home Assistant area. |
 | `--roles LIST` | `agent`, `audio`, `hub`, `dsp`, `video-enc`, `video-dec`, comma-separated. |
 | `--media-if IF`, `--phc-if IF` | The network interface for media (a bridge such as `br0` is fine) and the one with the PTP hardware clock. |
-| `--ptp keep\|grandmaster\|backup\|follower\|none` | `keep` uses an existing PTP service; the hub defaults to `grandmaster`, a node to `backup` (takes over when the hub is gone); `follower` never leads; `none`: no sound clock here, and later updates leave it so. |
+| `--ptp keep\|grandmaster\|backup\|follower\|none` | `keep` uses an existing PTP service; the hub defaults to `grandmaster`, a node to `backup` (takes over when the hub is gone); `follower` never leads; `none`: no sound clock here, and later updates leave it so (chosen before 0.15, say it once more with the update). |
 | `--ptp-udp` / `--no-ptp-udp` | Hub: also serve PTP over UDP, for Dante and other AES67 gear (see [Recipes](11-recipes.md#dante-and-other-aes67-gear)). Needs the hardware clock on the media interface itself. |
 | `--wifi` | Accept a Wi-Fi media interface (no PTP: the system clock). Needed again on every re-run while on Wi-Fi. |
 | `--tx 'LABEL[@GROUP][\|channels=N]'` | A sender (repeatable). Channels 1-8; 8 by default on a hub, 2 on a node. |

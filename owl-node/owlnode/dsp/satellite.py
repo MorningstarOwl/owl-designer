@@ -149,16 +149,43 @@ def http(method, url, body=None, timeout=3, token=None, slack=10):
         return r.status, json.loads(got or b"null")
 
 
+_answered = {}          # host name with several addresses -> the one that answered
+
+
+def checked_status(st):
+    """A node's status with only what has the form it should: whatever a machine answers, the hub works on for the others."""
+    st = dict(st)
+    for k in ("paired", "share", "procs", "wires", "taps"):
+        if st.get(k) is not None and not isinstance(st[k], dict):
+            st.pop(k)
+    for k in ("procs", "wires", "taps"):
+        if st.get(k):
+            st[k] = {n: v for n, v in st[k].items() if isinstance(v, dict)}
+    return st
+
+
 def ask(url, timeout=3, slack=2):
     """A node's status, asked with a challenge. -> (the address (http://ip:port) that answered, HTTP code, status,
     proved(salt)). proved: did the machine there just prove that it holds the key made with this salt (None: the house key)? It
     does that without showing the key (auth.move_proof); the proof names the address it was asked at, so nobody can pass on
     another's. Send what the proof was for to that address: a name may lead elsewhere next time."""
     u = urlsplit(url)
-    ip = socket.getaddrinfo(u.hostname, None, socket.AF_INET)[0][4][0]
+    ips = list(dict.fromkeys(a[4][0] for a in socket.getaddrinfo(u.hostname, None, socket.AF_INET)))
+    if len(ips) > 1:                # a name that still has an old address too: the one that answered last comes first
+        ips = sorted(ips, key=lambda x: x != _answered.get(u.hostname))[:4]
     nonce = secrets.token_hex(16)
-    at = f"http://{ip}:{u.port or 8362}"
-    code, st = http("GET", f"{at}/api/dsp/status?challenge={nonce}", timeout=timeout, slack=slack)
+    for ip in ips:
+        at = f"http://{ip}:{u.port or 8362}"
+        try:
+            code, st = http("GET", f"{at}/api/dsp/status?challenge={nonce}", timeout=timeout, slack=slack)
+            break
+        except urllib.error.HTTPError:
+            raise
+        except OSError:
+            if ip == ips[-1]:
+                raise
+    if len(ips) > 1:
+        _answered[u.hostname] = ip
     good = code == 200 and isinstance(st, dict) and st.get("challenge") == nonce
     return at, code, st, lambda salt: bool(good and auth.move_proof_ok(nonce, ip, st.get("proof"), salt))
 
@@ -171,7 +198,7 @@ def http_error(e):
         return f"HTTP {e.code}"
 
 
-PROOF_S = 3             # a proof counts this long: the poll brings a new one every half second
+PROOF_S = 3             # a proof counts this long, and as long as the poll's last round took
 
 
 class Unproved(Exception):
@@ -196,27 +223,42 @@ class SatClient(threading.Thread):
         self.salt = salt                # of its own key (NodeBook); None: it holds the house key
         self.sure = False               # it has proved its key before (NodeBook "trust"): then nothing goes to a machine that does not
         self.proof = None               # (address, salt, when): the last time it did
+        self.round = 0                  # how long the poll's last round took
+        self.last_own = 0               # like last_ok, but not for a machine that only answers under the name of one that is `sure`
+        self.handover = threading.RLock()       # held while the node is given another key (nodes.py)
         self._halt = threading.Event()
         self.lock = threading.Lock()
 
     def run(self):
         while not self._halt.is_set():
+            began = time.monotonic()
             try:
-                code, st = self._ask(1.5)
-                if code == 200 and isinstance(st, dict) and st.get("mode") == "satellite":
-                    with self.lock:
-                        self.status, self.ok, self.error, self.last_ok, self.seen = st, True, None, time.time(), True
-                        self.version, self.build = st.get("version"), st.get("build")
-                    if time.time() - self.graph_time > 1.0:
-                        code, g = http("GET", f"{self.url}/api/dsp/graph", timeout=2)
-                        if code == 200:
-                            with self.lock:
-                                self.graph, self.graph_time = pw.Graph(g.get("objects") or []), time.time()
-                else:
-                    self._fail(f"HTTP {code}" if code != 200 else "not a satellite dsp role")
+                st = self._ask(1.5)
+                self._is_there(st)
+                if time.time() - self.graph_time > 1.0:
+                    code, g = http("GET", f"{self.url}/api/dsp/graph", timeout=2)
+                    if code == 200:
+                        with self.lock:
+                            self.graph, self.graph_time = pw.Graph(g.get("objects") or []), time.time()
+            except Unproved as e:
+                self._fail(str(e))
             except Exception as e:
                 self._fail(f"{type(e).__name__}: {str(e)[:80]}")
+            self.round = time.monotonic() - began
             self._halt.wait(0.5 if self.ok else 5.0)
+
+    def _is_there(self, st):
+        with self.lock:
+            now = time.time()
+            self.status, self.ok, self.error, self.last_ok, self.seen = st, True, None, now, True
+            self.version, self.build = st.get("version"), st.get("build")
+            if self.proof or not self.sure:
+                self.last_own = now
+
+    @property
+    def there(self):
+        """Is it the node itself that answers, as far as the hub can tell?"""
+        return self.ok and self.last_own >= self.last_ok
 
     def _fail(self, why):
         with self.lock:
@@ -228,10 +270,16 @@ class SatClient(threading.Thread):
         self._halt.set()
 
     def _ask(self, timeout):
+        """-> the node's status; also notes whether it proved its key."""
         salt = self.salt
         at, code, st, proved = ask(self.url, timeout)
-        self.proof = (at, salt, time.monotonic()) if self.trusted and proved(salt) else None
-        return code, st
+        good = code == 200 and isinstance(st, dict) and st.get("mode") == "satellite"
+        mine = good and st.get("host") in (None, self.host)
+        self.proof = (at, salt, time.monotonic()) if mine and self.trusted and proved(salt) else None
+        if not mine:
+            raise Unproved(f"HTTP {code}" if code != 200 else "not a satellite dsp role" if not good else
+                           f"another machine answers at {self.url}: {str(st['host'])[:60]}")
+        return checked_status(st)
 
     def access(self):
         """-> (address, key) for a call to this node's protected endpoints; no key for a node not added in the designer. The key
@@ -240,22 +288,38 @@ class SatClient(threading.Thread):
         before, it gets nothing at all."""
         if not self.trusted:
             return self.url, None
+        if not self.sure and self.ok and (self.status or {}).get("auth") in (None, "legacy"):
+            return self.url, None                       # has no key it could prove
         for fresh in (False, True):
             if fresh:
                 self._ask(3)
-            p = self.proof
-            if p and p[1] == self.salt and time.monotonic() - p[2] < PROOF_S:
+            p = self.proof                              # the poll brings a new one each round, on a slow node less often
+            if p and p[1] == self.salt and time.monotonic() - p[2] < PROOF_S + min(self.round, 10):
                 return p[0], auth.node_key(p[1])
         if self.sure:
             raise Unproved(f"the machine at {self.url} does not hold {self.host}'s key: if it is {self.host}, add it again with its pairing code")
         return self.url, None
 
+    def call(self, method, path, body=None, timeout=5):
+        """One call to a protected endpoint of the node -> (HTTP code, answer). When its key is being replaced right now, the call
+        waits for that, or is made once more."""
+        for again in (False, True):
+            with self.handover:
+                salt = self.salt
+            try:
+                at, key = self.access()
+                return http(method, at + path, body, timeout=timeout, token=key)
+            except (Unproved, urllib.error.HTTPError) as e:
+                with self.handover:
+                    replaced = self.salt != salt
+                if again or not replaced or getattr(e, "code", 401) != 401:
+                    raise
+
     def put_share(self, share, timeout=30):
         if not self.trusted:
             return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            at, key = self.access()
-            code, r = http("PUT", f"{at}/api/dsp/share", {"share": share}, timeout=timeout, token=key)
+            code, r = self.call("PUT", "/api/dsp/share", {"share": share}, timeout=timeout)
             if code == 200 and r.get("ok"):
                 self.poke()
                 return True, r
@@ -273,9 +337,7 @@ class SatClient(threading.Thread):
         if not self.trusted:
             return False, f"{self.host}: {NOT_PAIRED}"
         try:
-            at, key = self.access()
-            code, r = http("POST", f"{at}/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}, "popup": list(popup)},
-                           timeout=5, token=key)
+            code, r = self.call("POST", "/api/dsp/control", {"set": sets, "procs": procs or {}, "params": params or {}, "popup": list(popup)})
             return code == 200 and r.get("ok"), r
         except urllib.error.HTTPError as e:
             return False, f"{self.host}: {http_error(e)}"
@@ -287,10 +349,7 @@ class SatClient(threading.Thread):
     def poke(self):
         """Refresh the status right away (after a push)."""
         try:
-            code, st = self._ask(2)
-            if code == 200 and isinstance(st, dict):
-                with self.lock:
-                    self.status, self.ok, self.last_ok = st, True, time.time()
+            self._is_there(self._ask(2))
         except Exception:
             pass
 

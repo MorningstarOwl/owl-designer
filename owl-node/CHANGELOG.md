@@ -39,7 +39,7 @@ In detail:
 - **The pasted line also updates a machine** that runs another version than the hub, and keeps its name and streams.
 - **`install.sh` says more and guesses less:** the download shows its progress; when it fails for want of internet, it stops instead of compiling for half
   an hour; the sound server is checked first; `--dry-run` hides the MQTT password; the last version's settings stay in `.env.old`; a "no" to starting at
-  boot is kept, as are the network interface, a "no sound clock here" (which now also turns off the one that ran) and names with a `#` or quotes in them; and `--remove` takes the sound clock's
+  boot is kept, as are the network interface, a "no sound clock here" (`--ptp none`, which now also turns off the one that ran; give it once more with this update) and names with a `#` or quotes in them; and `--remove` takes the sound clock's
   service with it and keeps your settings in one folder.
 - **The programs for a TV keep to two processors** away from the sound, showing a computer included, where the machine has four.
 - **Updates and restarts are 10 seconds quicker per machine:** the engine ends when asked instead of waiting to be killed.

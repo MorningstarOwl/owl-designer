@@ -81,7 +81,7 @@ from .clients import Clients
 from .phone import Phone, PhoneError
 from .rooms import rooms_of
 from .ha import Areas, HaError, Home
-from .nodes import KEYS, NodeBook, NodeError
+from .nodes import KEYS, NodeBook, NodeError, same_address
 from . import probe as P
 from . import sap as SAP
 from . import backup as BK
@@ -531,8 +531,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if what == "hello":
                 there = {}
                 for e in self.book.entries():
-                    c = self.inv._probes.get(e["host"])
-                    there[e["host"]] = (urlsplit(e["url"]).hostname, bool(c and c.ok))
+                    at = text("address", 60)
+                    there[e["host"]] = (at if same_address(e["url"], f"http://{at}") else urlsplit(e["url"]).hostname, self._answers(e["host"]))
                 name = JOIN.free_name(text("name", 60), text("address", 60), self.dep.cfg.name, there)
                 e = self.joins.note(pw, state="installing", name=name, step="starting", error=None)
                 log(f"join: {text('name', 60)} at {text('address', 60)} runs the line of {e['id']}" + (f", as {name}" if name != text("name", 60) else ""))
@@ -608,7 +608,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
     def _answers(self, host):
         """Does the machine the book knows by this name answer where the book says it is?"""
         c = self.inv._probes.get(host)
-        return bool(c and c.ok)
+        return bool(c and getattr(c, "there", c.ok))
 
     def _lan_registry(self):
         """The registry for a machine that came in through the join line: a loopback address becomes this hub's own."""
@@ -769,9 +769,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             if not c.trusted:
                 raise INJ.InjectError(f"{t['host']}: {NOT_PAIRED}")
             try:
-                at, key = c.access()
-                code, r = sat_http("POST", f"{at}/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]),
-                                   timeout=10, token=key)
+                code, r = c.call("POST", "/api/dsp/inject", dict(args, node=t["node"], ports=t["ports"], label=t["label"]), timeout=10)
             except urllib.error.HTTPError as e:
                 raise INJ.InjectError(f"{t['host']}: {http_error(e)}")
             except Exception as e:
@@ -788,8 +786,7 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         if c is None:
             raise INJ.InjectError(f"{host} is no longer a node of this hub")
         try:
-            at, key = c.access()
-            code, r = sat_http(method, f"{at}/api/dsp/inject/{rid}", body, timeout=5, token=key)
+            code, r = c.call(method, f"/api/dsp/inject/{rid}", body)
         except urllib.error.HTTPError as e:
             raise INJ.InjectError(http_error(e))
         except Exception as e:
@@ -829,10 +826,10 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
             summary = book.replace(lambda: BK.restore(bundle, hub, keep_names=keep_names))
             for e in book.entries():
                 try:
-                    r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me)
+                    r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me, expect=e["host"])
                     paired[e["host"]] = "paired" if r.get("paired") else f"added, not paired: {r.get('pair_error')}"
-                except NodeError as err:
-                    paired[e["host"]] = f"not paired now: {err}"
+                except Exception as err:                # (one odd machine must not stop the restore)
+                    paired[e["host"]] = f"not paired now: {err if isinstance(err, NodeError) else type(err).__name__}"
         summary["nodes"] = paired
         design = read_json(DESIGN, None)
         if design:
@@ -1108,8 +1105,7 @@ def push_backups(cfg, inv, stopping, every=30, links=None):
                 if not c.ok or not c.trusted or (BACKUP_PUSHED.get(host) or {}).get("digest") == dig:
                     continue
                 try:
-                    at, key = c.access()
-                    code, r = sat_http("PUT", f"{at}/api/dsp/hub-backup", bundle, timeout=5, token=key)
+                    code, r = c.call("PUT", "/api/dsp/hub-backup", bundle)
                     BACKUP_PUSHED[host] = {"digest": dig if code == 200 else None, "at": time.time(),
                                            "error": None if code == 200 else f"HTTP {code} (owl-node there older than 0.8?)"}
                 except urllib.error.HTTPError as e:

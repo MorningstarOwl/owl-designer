@@ -119,7 +119,7 @@ class HouseKey(Server):
     def sats(self, **status):
         rec = {"registry": "http://192.0.2.1:8010", "hub": "http://192.0.2.1:8361", "hub_name": "hub"}
         self.fake.status = dict({"paired": rec}, **status)
-        return {"kitchen": SimpleNamespace(ok=True, salt=None, status=dict({"mode": "satellite", "host": "kitchen", "paired": rec}, **status))}
+        return {"kitchen": SimpleNamespace(ok=True, salt=None, handover=threading.RLock(), status=dict({"mode": "satellite", "host": "kitchen", "paired": rec}, **status))}
 
     def nothing_leaked(self):
         self.assertNotIn(self.key, json.dumps(self.fake.seen))
@@ -147,6 +147,29 @@ class HouseKey(Server):
             c = SatClient("kitchen", self.url, trusted=True)
             self.assertIsNone(c.access()[1])
             self.nothing_leaked()
+
+    def test_malformed_answers(self):
+        """Text where a table belongs, a proof of other characters, no name: that machine's affair, not the other nodes'."""
+        b = self.book()
+        other = type("F", (FakeNode,), {"seen": [], "status": {"auth": "legacy", "host": "attic", "paired": {"registry": "http://192.0.2.1:8010", "hub_name": "hub"}}})
+        b.nodes["attic"] = {"host": "attic", "url": self.serve(other)}
+        for st in ({"auth": "legacy", "paired": "x"}, {"auth": "key", "key_id": auth.key_id(self.key), "proof": "\u00e9" * 64},
+                   {"share": "x", "wires": ["a"], "taps": {"t": "x"}, "procs": 3}, {"host": None}, {"host": 5}, {"host": "garage"}):
+            other.seen.clear()
+            self.fake.status = st
+            sats = {}
+            for e in b.entries():
+                c = sats[e["host"]] = SatClient(e["host"], e["url"], trusted=True)
+                try:
+                    c._is_there(c._ask(2))
+                except Exception as x:
+                    c._fail(str(x))
+                c.share_digest(), c.public()
+            sats["kitchen"].ok, sats["kitchen"].status = True, dict(st)            # (even if it got past the poll)
+            b.ensure_keys(sats, "hub", log=lambda *a: None)
+            self.assertTrue([x for x in other.seen if x[0] == "PUT"], st)
+        with self.assertRaisesRegex(nodes.NodeError, "another machine answers"):
+            b.add(self.url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", expect="kitchen")
 
     def test_another_machine_under_a_known_name_does_not_get_its_key(self):
         b = self.book(salt="5a" * 16)
@@ -371,6 +394,167 @@ class RealNode(Server):
         self.assertTrue(self.works(self.at(b, self.url)))
         self.assertEqual((auth.pairing()["key"], c.salt), (key, b.entries()[0]["salt"]))
 
+    def test_any_order_of_events(self):
+        """The rules, whatever happens: the real node or an impostor at the address, answers lost, the hub restarted, an older copy
+        put back, added again with and without its code, and the impostor showing any key it ever saw."""
+        import random
+        from owlnode.dsp import backup
+        reg, hub = "http://192.0.2.1:8010", "http://192.0.2.1:8361"
+        real_http, real_ask = nodes.http, nodes.ask
+        for seed in range(int(os.environ.get("OWL_TEST_SEEDS") or 25)):
+            rnd = random.Random(seed)
+            had = rnd.choice(["house", "own", "none"])
+            salt = auth.new_salt() if had == "own" else None
+            self.hold(**({} if had == "none" else {"key": auth.node_key(salt)}))
+            config.atomic_write(nodes.NODES_FILE, {"nodes": [dict({"host": "kitchen", "url": self.url}, **({"salt": salt} if salt else {}))]})
+            b, (fake, url), where, copies, proven, lose, seen = nodes.NodeBook(), self.impostor(), "real", [], False, [0], []
+
+            def lossy(f):
+                def g(*a, **k):
+                    if rnd.random() < lose[0]:
+                        raise OSError("lost before")
+                    got = f(*a, **k)
+                    if rnd.random() < lose[0]:
+                        raise OSError("lost after")
+                    return got
+                return g
+            with mock.patch.multiple(nodes, http=lossy(real_http), ask=lossy(real_ask)):
+                for step in range(40):
+                    at = self.url if where == "real" else url
+                    with b.lock:
+                        b.nodes["kitchen"]["url"] = at
+                    lose[0] = rnd.choice([0, 0, 0.3])
+                    op = rnd.choices(["ensure", "where", "restart", "copy", "restore", "add", "code", "show"], [6, 3, 1, 1, 1, 2, .5, 2])[0]
+                    why, offers, was_proven = (seed, step, op, where, had), len(self.offered(fake)), proven
+                    if op == "ensure":
+                        e, = b.entries()
+                        c = SatClient("kitchen", at, trusted=True, salt=e.get("salt"))
+                        c.sure, c.ok, c.status = bool(e.get("trust")), True, real_http("GET", at + "/api/dsp/status")[1]
+                        b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None)
+                    elif op == "where":
+                        where = "fake" if where == "real" else "real"
+                    elif op == "show":
+                        fake.key = rnd.choice([None, *sorted(self.offered(fake))])
+                        fake.status = dict(fake.status, auth=rnd.choice(["legacy", "key", "unpaired"]), key_id=auth.key_id(fake.key))
+                    elif op == "restart":
+                        b = nodes.NodeBook()
+                    elif op == "copy":
+                        copies.append(backup.make("hub"))
+                    elif op == "restore" and copies:
+                        old = rnd.choice(copies)
+                        b.replace(lambda: backup.restore(old, "hub"))           # (bound: called at once)
+                    if op in ("restore", "add") or op == "code" and where == "real":
+                        try:
+                            b.add(at, "hub", reg, hub, code=auth.pairing_code() if op == "code" else None)
+                        except nodes.NodeError:
+                            pass
+                    (e,), key = b.entries(), (auth.pairing() or {}).get("key")
+                    proven = proven or bool(key and e.get("trust") == "proved" and key in [auth.node_key(x) for x in nodes.known_salts(e)])
+                    self.assertNotIn(key, self.offered(fake), why)
+                    if was_proven:
+                        self.assertEqual(len(self.offered(fake)), offers, why)
+                        self.assertEqual(e.get("trust"), "proved", why)
+                    if e.get("trust") == "proved":
+                        self.assertNotIn(auth.node_key(e.get("salt")), self.offered(fake), why)
+                seen.append(key)
+                lose[0] = 0
+                if key:                                            # (one without any key needs its code once another was taken for it)
+                    for _ in range(3):
+                        c = self.at(b, self.url)
+                    self.assertTrue(self.works(c), (seed, had))
+                    self.assertNotIn(auth.pairing()["key"], self.offered(fake), (seed, had))
+
+    def test_moved_while_another_machine_answers_at_its_old_address(self):
+        """Two machines swapped addresses: the hub follows the node, and its code is good at the new address."""
+        from owlnode.dsp import inventory
+        from owlnode.dsp.server import Handler
+        b = nodes.NodeBook()
+        self.at(b, self.url)
+        attic = type("F", (FakeNode,), {"seen": [], "status": {"host": "attic"}})
+        for what, url in (("another name", self.serve(attic)), ("its name, no proof", self.impostor(auth_="key")[1])):
+            with b.lock:
+                b.nodes["kitchen"]["url"] = url
+            salt, sure = b.holds("kitchen")
+            c = SatClient("kitchen", url, trusted=True, salt=salt)
+            c.sure, c.started_at = sure, 0
+            try:
+                c._is_there(c._ask(2))
+            except Exception as e:
+                c._fail(str(e))
+            self.assertFalse(c.there, what)
+            inv = inventory.Inventory(SimpleNamespace(name="hub", node_id="hub"), None)
+            inv.book, inv._probes = b, {"kitchen": c}
+            tried = []
+            with mock.patch.object(inv, "_try_follow", lambda *a: tried.append(a)):
+                inv._follow_moved("kitchen", "192.0.2.21", 8362, url)
+                for t in threading.enumerate():
+                    if t.name == "follow-kitchen":
+                        t.join(5)
+            self.assertEqual(len(tried), 1, what)
+            self.assertFalse(Handler._answers(SimpleNamespace(inv=inv), "kitchen"), what)
+            self.assertTrue(b.add(self.url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", code=auth.pairing_code(),
+                                  alive=lambda h: Handler._answers(SimpleNamespace(inv=inv), h))["paired"], what)
+            self.assertEqual(b.entries()[0]["url"], self.url)
+
+    def test_one_machine_by_its_name_and_by_its_address(self):
+        port = self.url.rsplit(":", 1)[1]
+        real = socket.getaddrinfo
+
+        def resolver(host, *a, **k):
+            if host == "kitchen.lan":                                            # an old address first, where nobody is
+                return real("127.0.0.9", *a, **k) + real("127.0.0.1", *a, **k)
+            return real(host, *a, **k)
+        with mock.patch.object(socket, "getaddrinfo", resolver):
+            b = nodes.NodeBook()
+            c = self.at(b, f"http://kitchen.lan:{port}")
+            self.assertTrue(self.works(c))
+            # set up again with the pasted line, which names the IP; the node may not know this hub's key any more
+            for forget in (False, True):
+                if forget:
+                    self.hold(key="x" * 43)
+                    with b.lock:
+                        b.nodes["kitchen"]["url"] = f"http://kitchen.lan:{port}"
+                self.assertTrue(b.add(self.url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", code=auth.pairing_code(), alive=lambda h: True)["paired"])
+                self.assertEqual(b.entries()[0]["url"], self.url)
+
+    def test_a_node_that_cannot_write_its_key_down(self):
+        b = nodes.NodeBook()
+        from owlnode.dsp import server
+        with mock.patch.object(server, "atomic_write", side_effect=OSError(28, "No space left on device")):
+            for _ in range(nodes.MAX_OFFERS + 5):
+                c = self.at(b, self.url)
+        self.assertLessEqual(len(b.entries()[0].get("pending") or []), 1)
+        self.assertEqual(c.access()[1], auth.house_key())                     # goes on with the key it has
+        self.assertTrue(self.works(self.at(b, self.url)))
+        self.assertNotEqual(auth.pairing()["key"], auth.house_key())           # there is room again
+
+    def test_calls_while_the_key_changes_hands(self):
+        import time
+        b, c = nodes.NodeBook(), SatClient("kitchen", self.url, trusted=True)
+        c._is_there(c._ask(2))
+        real, out, stop = nodes.NodeBook.pair, [], threading.Event()
+
+        def slow(*a, **k):
+            got = real(*a, **k)
+            time.sleep(0.4)                                                     # the node has it, the hub does not know yet
+            return got
+
+        def calls():
+            while not stop.is_set():
+                out.append(c.call("POST", "/api/dsp/clear", {})[0])
+        t = threading.Thread(target=calls)
+        with mock.patch.object(nodes.NodeBook, "pair", slow):
+            t.start()
+            b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None)
+            time.sleep(0.2)
+            stop.set()
+            t.join(10)
+        self.assertNotEqual(auth.pairing()["key"], auth.house_key())
+        self.assertFalse(t.is_alive())
+        n = len(out)
+        self.assertEqual(out, [200] * n)
+        self.assertEqual(c.call("POST", "/api/dsp/clear", {})[0], 200)
+
     def test_an_offered_key_does_not_move_the_node(self):
         """The key that another machine was offered at the node's address: it shows it later, from an address of its own."""
         from owlnode.dsp import inventory
@@ -405,6 +589,20 @@ class RealNode(Server):
         self.assertTrue(self.works(self.at(b, self.url)))
         self.assertTrue(b.add(self.url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361")["paired"])
         self.assertEqual(auth.pairing()["key"], key)
+
+    def test_a_node_from_before_keys_whose_place_was_taken(self):
+        """Another machine was offered a key first and shows it once the node has got its own: both said no more than 'paired before
+        keys', so the hub cannot tell who is who, but the node's key must not be forgotten."""
+        self.hold()
+        b, (fake, url) = nodes.NodeBook(), self.impostor((500, {}, {}), takes=False)
+        self.at(b, url)
+        self.assertTrue(self.works(self.at(b, self.url)))
+        fake.key, = self.offered(fake)
+        fake.status = dict(fake.status, auth="key", key_id=auth.key_id(fake.key))
+        self.at(b, url)
+        self.assertEqual(auth.node_key(b.entries()[0]["salt"]), fake.key)
+        self.at(b, self.url)
+        self.assertTrue(self.works(self.at(b, self.url)))
 
     def test_a_proof_is_asked_for_again_when_it_is_old(self):
         b = nodes.NodeBook()

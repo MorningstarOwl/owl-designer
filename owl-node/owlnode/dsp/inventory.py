@@ -324,7 +324,12 @@ class Inventory:
                 if c is None:
                     c = self._probes[e["host"]] = SatClient(e["host"], e["url"], trusted=True, salt=e.get("salt"))
                     c.start()
-                c.trusted, c.salt, c.sure = True, e.get("salt"), bool(e.get("trust"))   # added in the designer (a node found in the registry first, too)
+                c.trusted = True                          # added in the designer (a node found in the registry first, too)
+                if c.handover.acquire(blocking=False):    # (else it is being given another key: nodes.py sets it)
+                    try:
+                        c.salt, c.sure = book.holds(e["host"])
+                    finally:
+                        c.handover.release()
         for n in self.nmos.get("nodes", []):
             st = (self.nmos.get("status") or {}).get(n["id"])
             if not st or n["id"] == self.cfg.node_id:
@@ -351,9 +356,9 @@ class Inventory:
         url = f"http://{host}:{port}"
         now = time.time()
         c = self._probes.get(name)
-        if url == book_url.rstrip("/") or c is None or c.ok:
+        if url == book_url.rstrip("/") or c is None or getattr(c, "there", c.ok):
             return
-        if now - max(c.last_ok or 0, getattr(c, "started_at", 0)) < MOVE_AFTER_S:
+        if now - max(getattr(c, "last_own", c.last_ok) or 0, getattr(c, "started_at", 0)) < MOVE_AFTER_S:
             return
         if now - self._follow_tried.get(name, 0) < MOVE_RETRY_S:
             return

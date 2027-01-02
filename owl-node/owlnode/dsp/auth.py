@@ -237,7 +237,7 @@ def node_move_proof(nonce, local_addr, rec=None):
 
 def move_proof_ok(nonce, addr, proof, salt=None):
     """Hub: does `proof` show that the node reached at `addr` holds the key this hub gave it (node_key)?"""
-    if not house_key(create=False) or not isinstance(proof, str):
+    if not house_key(create=False) or not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof):
         return False
     key = node_key(salt)
     return hmac.compare_digest(proof, move_proof(key, nonce, addr))

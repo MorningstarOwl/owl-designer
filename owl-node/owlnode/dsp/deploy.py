@@ -489,29 +489,35 @@ class Deployer:
             return
         now = time.time()
         for host, sh in self.desired.shares.items():
-            c = self.sats.get(host)
-            if not c:
-                continue
-            want = sh.get("digest") or self._full_share(self.desired, host)["digest"]
-            if c.ok and c.share_digest() == want:
-                if host in self.share_pending:
-                    self.share_pending.pop(host, None)
-                    self.event(f"share on {host} is current again")
-                continue
-            if now < self.share_retry.get(host, 0):
-                continue
-            self.share_retry[host] = now + SHARE_RETRY
-            if not c.ok:
-                self.share_pending[host] = f"satellite {host} is unreachable ({c.error})"
-                continue
-            ok, r = c.put_share(self._full_share(self.desired, host))
-            if ok:
+            try:
+                self._reconcile_share(host, sh, now)
+            except Exception as e:                      # one odd machine must not stop the repairs of the others
+                self.share_pending[host] = f"satellite {host}: {type(e).__name__}: {e}"
+
+    def _reconcile_share(self, host, sh, now):
+        c = self.sats.get(host)
+        if not c:
+            return
+        want = sh.get("digest") or self._full_share(self.desired, host)["digest"]
+        if c.ok and c.share_digest() == want:
+            if host in self.share_pending:
                 self.share_pending.pop(host, None)
-                self.repairs += 1
-                self.event(f"share re-pushed to {host} (it had {c.share_digest() or 'none'})")
-            else:
-                self.share_pending[host] = f"satellite {host}: {r}"
-                self.event(f"share for {host} still not applied: {r}")
+                self.event(f"share on {host} is current again")
+            return
+        if now < self.share_retry.get(host, 0):
+            return
+        self.share_retry[host] = now + SHARE_RETRY
+        if not c.ok:
+            self.share_pending[host] = f"satellite {host} is unreachable ({c.error})"
+            return
+        ok, r = c.put_share(self._full_share(self.desired, host))
+        if ok:
+            self.share_pending.pop(host, None)
+            self.repairs += 1
+            self.event(f"share re-pushed to {host} (it had {c.share_digest() or 'none'})")
+        else:
+            self.share_pending[host] = f"satellite {host}: {r}"
+            self.event(f"share for {host} still not applied: {r}")
 
     def tap_stats(self):
         """Meter readings from the hub's taps and every satellite's (the satellite reports its share's taps)."""
