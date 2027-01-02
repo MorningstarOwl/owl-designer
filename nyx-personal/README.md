@@ -243,6 +243,12 @@ On both real phones and in the living room since 2027-01-01, checked without a s
 Known limits: a street with a name that isn't common, without a dot and with a capital after it ("Juniper St Cafe") is read as saint. A digit right before a closing quotation mark that was
 opened in an earlier piece of the reply is read as inches. On both real phones and in the living room since 2027-01-01; heard through Whisper only. Not tried: a listen on each, and `stay-exam.sh`.
 
+### 0.33.0: words with accents
+
+Her own voice spelled "café" out without its é, because the dictionary has only "cafe". `TextNorm.guard` now looks a word up without its accents, and about twenty common ones it lacks either way
+(jalapeño, résumé, fiancé, piñata, Beyoncé, über...) have syllables of their own. The other voices get the word as it is written. An accent typed as a loose mark is joined to its letter first.
+On both phones and in the living room since 2027-01-01; heard through Whisper only.
+
 ## History and memory (0.16.0)
 
 **The history** (`History`, `HistoryActivity`) is one encrypted file a day in `files/history`, with a key that stays in the phone's secure hardware (`Vault`).

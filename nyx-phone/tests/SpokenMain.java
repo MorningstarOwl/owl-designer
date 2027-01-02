@@ -50,6 +50,12 @@ public final class SpokenMain {
             String some = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ninth|twenty)";
             is("false", "" + String.join("|", said).matches(".*\\b" + some + ",?\\|" + some + "\\b.*"), "not inside a number: " + said);
         }
+        // words with accents, for the voice that needs every word in its dictionary
+        java.util.Set<String> has = java.util.Set.of("cafe", "naive", "resume", "rose", "jose", "the", "hah", "la", "pain", "yo", "rez", "uh", "may", "row", "say", "fee", "on", "z", "q");
+        for (String[] r : new String[][]{{"The café", "The cafe"}, {"Cafés", "cafe"}, {"cafe\u0301", "cafe"}, {"José", "Jose"}, {"naïve", "naive"}, {"jalapeño", "hah la pain yo"}, {"jalapen\u0303o", "hah la pain yo"},
+                {"jalapenos", "hah la pain yo"}, {"résumé", "rez uh may"}, {"resume", "resume"}, {"rosé", "row say"}, {"rose", "rose"}, {"fiancée", "fee on say"}, {"žq", "z q"}})
+            is(r[1], TextNorm.guard(TextNorm.normalize(r[0]), has, x -> { }), "dictionary: " + r[0]);
+        is("The café has jalapeño.", TextNorm.normalize("The cafe\u0301 has jalapeño."), "written as it is for the other voices");
         System.out.println(a[1] + ": " + (ok - was) + " of " + (n - of));
         System.exit(ok == n ? 0 : 1);
     }
