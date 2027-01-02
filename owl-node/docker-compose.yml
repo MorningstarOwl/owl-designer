@@ -128,6 +128,10 @@ services:
       OWL_ALLOWED_ORIGINS: ${OWL_ALLOWED_ORIGINS:-}
       # 0.14: addresses besides the one Home Assistant first connected from that may run the voice satellite
       OWL_VOICE_ALLOW: ${OWL_VOICE_ALLOW:-}
+      # Home Assistant's address and a long-lived token, for the list of rooms and the TVs (dsp/ha.py); both from .env,
+      # where install.sh keeps them on a re-run; empty = rooms are typed and TVs are not switched
+      OWL_HA_URL: ${OWL_HA_URL:-}
+      OWL_HA_TOKEN: ${OWL_HA_TOKEN:-}
 
   registry:
     profiles: ["hub"]

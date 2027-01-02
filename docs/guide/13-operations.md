@@ -86,6 +86,7 @@ The designs come back. Whether the nodes accept the new hub by themselves depend
 Then redo what the backup leaves out:
 
 - the MQTT password (`--mqtt …`);
+- Home Assistant's address and token, if you use them ([Rooms and TVs](10-home-assistant.md#rooms-and-tvs));
 - wires to the old hub's own sound devices, if the new machine's are different (they show as missing until re-wired);
 - in Home Assistant, the Wyoming satellite's address.
 

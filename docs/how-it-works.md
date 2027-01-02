@@ -675,13 +675,13 @@ Set them in `/opt/owl-node/.env`. Most have an `install.sh` option, which is the
 | `OWL_RESTART` | `unless-stopped` starts the containers at boot |
 | `OWL_PTP_DEV` | the clock device |
 | `OWL_MQTT_URL` | the broker. **Contains a password** |
-| `OWL_HA_URL`, `OWL_HA_TOKEN` | Home Assistant, for rooms and TVs. **The token is a secret**. The supplied Compose file does not pass these two on yet: add them under the `dsp` service's `environment` |
+| `OWL_HA_URL`, `OWL_HA_TOKEN` | Home Assistant, for rooms and TVs. **The token is a secret**. Set them by hand in `.env`; `install.sh` keeps them on a re-run |
 | `OWL_ALLOWED_HOSTS`, `OWL_ALLOWED_ORIGINS` | more names the designer may be opened by |
 | `OWL_VOICE_ALLOW` | more addresses that may use the voice satellites |
 | `OWL_STALL_HEAL` | `0`: report stuck streams, do not restart them |
 
 The engine also reads `OWL_SAP`, and `OWL_VOICE_*` for the wake word threshold, cues, timers and the spoken timer line. They are described in
-`dsp/voice.py`. Like the Home Assistant variables, they have to be added to the Compose file to reach the container.
+`dsp/voice.py`. They have to be added to the Compose file to reach the container.
 
 ---
 

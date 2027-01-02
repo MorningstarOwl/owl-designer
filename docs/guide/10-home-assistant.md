@@ -47,6 +47,20 @@ Deploying a new design updates the entities: new controls appear, those of remov
 - A night preset at 22:00: select *Evening* on the **Preset** select.
 - Tell someone when **Needs attention** stays on for 5 minutes.
 
+## Rooms and TVs
+
+With Home Assistant's address and a token, the designer offers your rooms in a list instead of a text field, and a
+**Screen** block can turn its TV on and pick its input. Make a long-lived access token in Home Assistant (your profile,
+**Security**), and on the hub put both into `/opt/owl-node/.env`:
+
+```
+OWL_HA_URL=http://192.0.2.5:8123
+OWL_HA_TOKEN=<the token>
+```
+
+Then run `owl-node/install.sh --hub` again. Every later run keeps the two lines, and `--dry-run` does not show the
+token. It is a secret: it can do in Home Assistant what its user can do. `install.sh --remove` deletes it with the file.
+
 ## The voice assistant
 
 The hub is a **Wyoming voice satellite**: Home Assistant's Assist hears you through the room's microphone, with the

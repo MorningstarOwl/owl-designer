@@ -4,6 +4,9 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+- **A re-run of `install.sh` keeps the Home Assistant address and token.** It wrote `.env` without `OWL_HA_URL` and `OWL_HA_TOKEN`, and the Compose
+  file did not hand them to the engine, so the list of rooms and switching TVs stopped working. A setting that is in `.env` twice is now read as
+  Compose reads it (the last line counts), and `--dry-run` does not show the token.
 - **One card for what the Nyx app casts.** *Phone cast* is now **Nyx cast** and has a picture beside its sound. Its picture goes into the new *Nyx cast*
   input of the Screen on the same machine, and that wire lets phones onto that TV (the switch *Phones may cast their screen here* still turns it off).
   Saved designs get the wire by themselves (design version 2), so casting goes on as before; nodes and the app need no update. An engine from before this
