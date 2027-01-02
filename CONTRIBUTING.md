@@ -43,7 +43,8 @@ One version, `X.Y.Z`, for the engine and the add-on. `.github/scripts/check-vers
 To release:
 
 1. Bump the version in those places (the check names any that were missed); add entries to `owl-node/CHANGELOG.md` and `owl_designer/CHANGELOG.md`.
-2. Open the pull request and wait until its checks are green.
+2. Open the pull request from a branch named `<something>/release-X.Y.Z` (then both images are built and installed, not
+   amd64 alone) and wait until its checks are green.
 3. **Tag `vX.Y.Z` on the tip of the branch, before merging.** CI installs, updates and removes the engine on clean amd64 and
    arm64 machines (`owl-node/tests/fresh-install.sh`), publishes it as `ghcr.io/morningstarowl/owl-node:X.Y.Z` and
    `:latest`, downloads it again without a login and writes the GitHub release from the changelog. It publishes the add-on

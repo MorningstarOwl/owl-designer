@@ -66,7 +66,8 @@ jobs:
       contents: read
       packages: write
     env:
-      BUILD: ${{ github.event_name != 'pull_request' || matrix.arch == 'amd64' }}
+      # a pull request builds and installs the amd64 image only; a release's (branch .../release-X.Y.Z) both
+      BUILD: ${{ github.event_name != 'pull_request' || matrix.arch == 'amd64' || contains(github.head_ref, '/release-') }}
       PUSH: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
