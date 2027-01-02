@@ -1,0 +1,108 @@
+# What she reads, a tab, how it has to sound (TextNorm.normalize). Run by spoken.sh. A new reading rule adds its lines here, with lookalikes that must stay as they are.
+# phone numbers
+Call 435-555-0106.	Call four three five, five five five, zero one zero six.
+Call (435) 555-0106.	Call four three five, five five five, zero one zero six.
+Call 435.555.0106.	Call four three five, five five five, zero one zero six.
+Call 435 555 0106 now.	Call four three five, five five five, zero one zero six now.
+Call 435–555–0106.	Call four three five, five five five, zero one zero six.
+Call 4355550106.	Call four three five, five five five, zero one zero six.
+Call +1 435-555-0106.	Call one, four three five, five five five, zero one zero six.
+Call +14355550106.	Call one, four three five, five five five, zero one zero six.
+Call 1-800-555-0199.	Call one, eight zero zero, five five five, zero one nine nine.
+Call 435-555-0106 ext. 12.	Call four three five, five five five, zero one zero six, extension one two.
+Her cell (435-555-0106) is off.	Her cell, four three five, five five five, zero one zero six, is off.
+Call 555-0123.	Call five five five, zero one two three.
+Call 555-1234 today.	Call five five five, one two three four today.
+Their number is 555-1234.	Their number is five five five, one two three four.
+Call +44 20 7946 0958.	Call plus four four, two zero, seven nine four six, zero nine five eight.
+Call 911.	Call nine one one.
+You can call or text 988 any time.	You can call or text nine eight eight any time.
+Text HOME to 741741.	Text HOME to seven four one seven four one.
+# codes
+Your code is 048213.	Your code is zero four eight two one three.
+Your code is 482913.	Your code is four eight two nine one three.
+The PIN is 1234.	The PIN is one two three four.
+The ZIP is 84720-1234.	The ZIP is eight four seven two zero, one two three four.
+The ZIP code is 84720.	The ZIP code is eight four seven two zero.
+Order number 114-3941689-8772232.	Order number one one four, three nine four one six eight nine, eight seven seven two two three two.
+# dates
+It was 2026-12-29.	It was December twenty ninth, twenty twenty six.
+The meeting is on 12/29/2026.	The meeting is on December twenty ninth, twenty twenty six.
+Born 5/12/90.	Born May twelfth, nineteen ninety.
+On 2026-10-30/31.	On October thirtieth, twenty twenty six thirty one.
+It was 12-29-2026.	It was December twenty ninth, twenty twenty six.
+It was 29/12/2026.	It was December twenty ninth, twenty twenty six.
+It's due 3/4.	It's due March fourth.
+See you on 12/29 at 5 PM.	See you on December twenty ninth at five p m.
+See you Friday, 1/8.	See you Friday, January eighth.
+See you on Jan. 5.	See you on January five.
+# money
+It costs $1.5 million.	It costs one point five million dollars.
+It costs $2.25 billion.	It costs two point two five billion dollars.
+It costs $1.5M.	It costs one point five million dollars.
+It costs $20k.	It costs twenty thousand dollars.
+It costs $1 million.	It costs one million dollars.
+It costs $3.50.	It costs three dollars fifty cents.
+It costs $0.99.	It costs ninety nine cents.
+It costs $0.	It costs zero dollars.
+It costs $1.	It costs one dollar.
+It costs $1,250.	It costs one thousand two hundred fifty dollars.
+Gas is $3.499 a gallon.	Gas is three point four nine nine dollars a gallon.
+It costs $3.50/mo.	It costs three dollars fifty cents a month.
+It pays $20/hr.	It pays twenty dollars an hour.
+That's $5-10.	That's five to ten dollars.
+That's $5-$10.	That's five to ten dollars.
+That's $1.5-2 million.	That's one point five to two million dollars.
+That's $5.50–$7.25.	That's five dollars fifty cents to seven dollars twenty five cents.
+It costs $435-523.	It costs four hundred thirty five to five hundred twenty three dollars.
+It costs £0.50.	It costs fifty pence.
+# slashes
+Open 24/7.	Open twenty four seven.
+Rated 4.5/5.	Rated four point five out of five.
+Rated 9/10.	Rated nine out of ten.
+At 44.1/48 kHz.	At forty four point one over forty eight kHz.
+Coffee w/ milk.	Coffee with milk.
+Add 1/2 cup.	Add one half cup.
+Add 3/4 cup.	Add three quarters cup.
+Add 2 1/2 cups.	Add two and one half cups.
+Cut it by 1/2.	Cut it by one half.
+It's on 3/4 of them.	It's on three quarters of them.
+# dots
+The IP is 192.168.1.240.	The IP is one nine two dot one six eight dot one dot two four zero.
+Open 192.168.1.240:10210 now.	Open one nine two dot one six eight dot one dot two four zero, port one zero two one zero now.
+Version 0.14.1 is out.	Version zero point fourteen point one is out.
+Linux 7.0.0-40 is out.	Linux seven point zero point zero dash forty is out.
+Version X.Y.Z of it.	Version X Y Z of it.
+Email me at jane.doe@example.com.	Email me at jane dot doe at example dot com.
+Write to sam_lee-2@mail.example.org today.	Write to sam underscore lee dash two at mail dot example dot org today.
+Go to example.com/help.	Go to example dot com slash help.
+Look at https://example.com/a?b=1 now.	Look at a link now.
+# number signs and abbreviations whose dot ends nothing
+No. 5 is #1.	number five is number one.
+He said no. 5 people left.	He said no. five people left.
+I was in the U.S. last year.	I was in the U S last year.
+We moved to the U.S. It was fun.	We moved to the U S. It was fun.
+It took 5 ms. That's fast.	It took five ms. That's fast.
+It sent 35 000 of them.	It sent thirty five thousand of them.
+# these are right and have to stay so
+It takes 10-15 minutes.	It takes ten to fifteen minutes.
+Open 2-3 pm.	Open two to three p m.
+From 2019-2024.	From twenty nineteen to twenty twenty four.
+They won 3-2.	They won three to two.
+About 500-1000 people.	About five hundred to one thousand people.
+Burn 200-1500 calories.	Burn two hundred to fifteen hundred calories.
+Temperatures of 65-72°F.	Temperatures of sixty five to seventy two degrees fahrenheit.
+It took 3.5-4.5 hours.	It took three point five to four point five hours.
+I have 211 photos.	I have two hundred eleven photos.
+I have to call 300 people.	I have to call three hundred people.
+It has 435,523,000 rows.	It has four hundred thirty five million five hundred twenty three thousand rows.
+There are 3000000000 stars.	There are three billion stars.
+It is 0.045 inches.	It is zero point zero four five inches.
+It's -5°F outside.	It's minus five degrees fahrenheit outside.
+It's 72°.	It's seventy two degrees.
+Set it for 7:05 AM.	Set it for seven oh five a m.
+I got 1st, 2nd and 23rd.	I got first, second and twenty third.
+It was built in 1905.	It was built in nineteen oh five.
+It weighs 5 kg.	It weighs five kilograms.
+That's 50%.	That's fifty percent.
+😀 **Great** job!	Great job!

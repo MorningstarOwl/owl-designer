@@ -1,0 +1,30 @@
+# A reply as it is written, a tab, the pieces she says with | between them (SpeechStream), after at most two sentences. Run by spoken.sh: whole, and letter by letter as a model writes it.
+# a dot that ends no sentence
+Your appointment is with Dr. Smith at St. George Regional.	Your appointment is with Dr. Smith at St. George Regional.
+I talked to Mr. Jones and Mrs. Lee. They said yes.	I talked to Mr. Jones and Mrs. Lee.|They said yes.
+Turn left on Main St. and go two blocks.	Turn left on Main St. and go two blocks.
+Turn left on Main St. Then go two blocks.	Turn left on Main St.|Then go two blocks.
+The meeting moved to 2 p.m. tomorrow.	The meeting moved to 2 p.m. tomorrow.
+Your meeting is at 2 p.m. Friday with Sam.	Your meeting is at 2 p.m. Friday|with Sam.
+The meeting is at 2 p.m. Bring the slides.	The meeting is at 2 p.m.|Bring the slides.
+I was in the U.S. last year.	I was in the U.S. last year.
+We moved to the U.S. It was fun.	We moved to the U.S.|It was fun.
+It was John F. Kennedy who said it.	It was John F. Kennedy who said it.
+Your flight is on Jan. 5 at noon.	Your flight is on Jan. 5 at noon.
+Take exit No. 5 on the right.	Take exit No. 5 on the right.
+Use a cold pack, e.g. frozen peas.	Use a cold pack,|e.g. frozen peas.
+# and dots that do
+No. I don't think so.	No.|I don't think so.
+The answer is no. Ask again later.	The answer is no.|Ask again later.
+You need vitamin C. Take one a day.	You need vitamin C.|Take one a day.
+It works. So do I. Let's go.	It works.|So do I.|Let's go.
+It is 3.5 miles away. That's close.	It is 3.5 miles away.|That's close.
+One is here. Two are here. Three are gone.	One is here.|Two are here.
+# never inside a number
+You can always reach the front desk of the clinic at (435) 555-0106 today.	You can always reach the front desk of the clinic at (435) 555-0106 today.
+You can always reach the front desk of the clinic at 435 555 0106 today.	You can always reach the front desk of the clinic at 435 555 0106 today.
+The very last total for the whole new house came to $1.5 million dollars.	The very last total for the whole new house came to $1.5 million|dollars.
+The party is on December 29, 2026.	The party is on December 29, 2026.
+# the first piece still comes early
+Well that sounds good, let me check the calendar for you.	Well that sounds good,|let me check the calendar for you.
+I love strong black coffee in bed and long naps until noon.	I love strong black coffee in bed|and long naps until noon.
