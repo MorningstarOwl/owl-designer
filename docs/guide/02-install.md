@@ -102,7 +102,7 @@ The designer then asks one thing, **Which TV is this?**, with the TVs that [Home
 You can also answer later: the machine has a **Set up …** button in the Devices tree until its TV is in the design. Not set up by the line:
 
 - pairing Moonlight with each computer (once, in Moonlight's own window on that machine);
-- casting a phone's screen (the [cast key](12-blocks.md#phone-cast) has to be copied there first) and Jellyfin
+- casting a phone's screen (the [cast key](12-blocks.md#nyx-cast) has to be copied there first) and Jellyfin
   (`~/.local/share/owl-node/kit/screen/install.sh --name "Kitchen TV" --jellyfin http://nas:30013`, then `owl-screen-signin`).
 
 ### By its address

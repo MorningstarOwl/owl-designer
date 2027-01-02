@@ -12,10 +12,10 @@ unless they say otherwise.
 | Dynamics | [Compressor](#compressor) · [Ducker](#ducker) · [Gain](#gain) · [Limiter](#limiter) |
 | EQ | [DJ EQ](#dj-eq) · [Parametric EQ](#parametric-eq) |
 | Routing | [Delay](#delay) · [Mixer 4x2](#mixer-4x2) · [Router 4:1](#router-41) |
-| Voice | [AEC](#aec) · [Voice assistant](#voice-assistant) |
+| Voice | [AEC](#aec) · [Nyx](#nyx) · [Nyx phone](#nyx-phone) · [Voice assistant](#voice-assistant) |
 | Metering | [Meter](#meter) |
 | Outputs | [Stream out](#stream-out) |
-| Interface | [Screen](#screen) |
+| Interface | [Nyx face](#nyx-face) · [Screen](#screen) |
 | Test | [Test Tone](#test-tone) |
 | Devices | [XVF3800 mic array](#xvf3800-mic-array) |
 
@@ -286,6 +286,45 @@ Removes from the microphone what the speakers and the TV play, so the voice assi
 | Reference delay (ms) | 0 to 500 | `0` | Extra delay on the reference before the canceller (buffer.play_delay). AEC3 estimates the rest itself. |
 | Mic channels | 1 to 2 | `1` | Match the mic wired into 'mic': 1 for a USB mic like the onn, 2 for a stereo or array capture. Deploy warns when they differ. |
 
+### Nyx
+
+A [Voice assistant](#voice-assistant) that knows its room. Wire it the same way: *listen* is its microphone (the AEC's clean mic), *reply* is its speaker
+(a ducker's sidechain). One per room, each with its own port. (`nyx` · runs on the hub)
+
+*Room* puts its device in that Home Assistant area, so "the lights" means the lights of the room you are in. *Other names* and *How far she may reach*
+are for the [Owl Router](../../ha/owl_router/README.md), a conversation agent for Home Assistant that gets them from the hub; without it they do nothing.
+The Deploy dialog warns when a Nyx has no room, when two are in the same room, and when one name means two rooms.
+
+- Inputs: **listen (clean mic)** (mono)
+- Outputs: **reply (spoken answers)** (mono)
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Wyoming port | 1024 to 65535 | `10700` | The TCP port Home Assistant's Wyoming integration connects to. Give each other room's Nyx or Voice assistant its own (10701, 10702, ...). |
+| Room | a Home Assistant area | empty | A list when the hub has a Home Assistant token ([Rooms and TVs](10-home-assistant.md#rooms-and-tvs)), else a text field. |
+| Other names for this room | text | empty | Comma-separated: `bedroom, our room`. "Here" and "in here" work without it. |
+| How far she may reach | room · house | `room` | room = "all the lights" said here means this room's. house = it reaches every light in the house. |
+
+### Nyx phone
+
+A phone as a room's microphone and speaker, for one conversation at a time. While none is connected, *mic* is silent and what is wired into *speaker* is
+dropped. Wire *mic* into the room's AEC, and the reply of the room's Nyx into *speaker*. (`nyx-phone` · runs on the hub)
+
+**Experimental:** no app in this repository opens this sound link yet. The kiosk app in `nyx-phone/` has the code for it
+([how it works](../../nyx-phone/docs/audio-link.md)) but does not start it. Announcements do work with that app: with the phone's address and its announce
+token set, **Say it** in the inspector makes the phone speak a sentence, and the inspector shows whether the phone answers.
+
+- Inputs: **speaker (what she says on the phone)** (stereo)
+- Outputs: **mic (the phone's microphone)** (stereo)
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Port | 1024 to 65535 | `10710` | The TCP port the phone connects to. Give each phone its own. |
+| Key file | path | `/etc/owl-node/phone.key` | On the hub: one line of 32 hex characters (`openssl rand -hex 16`), readable only by the user the engine runs as. The phone needs the same key. It crosses the network unencrypted. |
+| Latency (ms) | 20 to 500 | `80` | Reserved; it changes nothing yet. |
+| Phone address | host:port | empty | The phone's own API, port 8370 by default. Empty = no announcements. |
+| Announce token file | path | `/etc/owl-node/phone-announce.token` | On the hub: the phone's announce token, readable only by the same user. It can make the phone speak and nothing else. |
+
 ### Voice assistant
 
 Home Assistant voice satellite (wake word chosen in HA). Wire what it should hear into "listen" (the AEC's clean mic) and "reply" to where answers play (the ducker's sidechain). (`assist` · runs on the hub)
@@ -333,6 +372,21 @@ Serves its input as an endless WAV stream (48 kHz, 16-bit, stereo) at `http://<h
 | Buffer (ms) | 20 to 1000 | `80` | Audio held back before a listener gets it after a gap. Raise it if the source stutters; the player adds its own buffer on top. |
 
 ## Interface
+
+### Nyx face
+
+Settings for the animated face in [`owl-avatar/`](../../owl-avatar/README.md), a program on a machine with a small screen. The block has no sound and no
+wires. Put this block's id in the program's `OWL_AVATAR_BLOCK` setting: it then gets these settings from the hub when it starts, so restart it after a
+change. It reports every 30 seconds, and the inspector shows whether it is there. (`face`)
+
+- Inputs: none
+- Outputs: none
+
+| Parameter | Range | Default | |
+|---|---|---|---|
+| Nyx it follows | block id | empty | The [Nyx](#nyx) or [Voice assistant](#voice-assistant) whose state, timers and alarm the face shows, like `assist1`. Empty = the hub's original assistant, with a warning. |
+| Alarm block | block id | `alarm1` | The [Sound player](#sound-player) the alarm rings with. |
+| Mood entity | entity id | empty | Optional: a Home Assistant entity whose state colours her mood. |
 
 ### Screen
 
