@@ -38,9 +38,15 @@ class Issues(unittest.TestCase):
         self.assertTrue(HL.Health(dep, inv).check()["ok"])
 
     def test_ptp_problems(self):
-        for st in (status(port_state="LISTENING"), status(offset=50_000), status(port_state=None)):
+        for st in (status(port_state="LISTENING"), status(offset=500_000), status(port_state=None)):
             dep, inv = world(st)
             self.assertEqual(self.kinds(HL.Health(dep, inv).check()), ["ptp"], st)
+        dep, inv = world(status(offset=60_000))                            # a healthy clock swings this much
+        self.assertTrue(HL.Health(dep, inv).check()["ok"])
+        late = status(offset=90_000_000)                                   # one late message, the clock itself is fine
+        late["ptp"]["typical_ns"] = 8_000
+        dep, inv = world(late)
+        self.assertTrue(HL.Health(dep, inv).check()["ok"])
         dep, inv = world(status(port_state=None, ref="internal"))          # a system-clock test node: fine
         self.assertTrue(HL.Health(dep, inv).check()["ok"])
 

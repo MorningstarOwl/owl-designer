@@ -122,7 +122,7 @@
       const p = st.ptp || {};
       if (st.registered === false) add("not registered", "warn", "Its NMOS node is not in the registry");
       if (p.state === "MASTER") add("PTP GM", "ok", "This machine is the PTP grandmaster");
-      else if (p.state === "SLAVE") add(`PTP ${p.offset_ns} ns`, Math.abs(p.offset_ns == null ? 1e9 : p.offset_ns) < 1000 ? "ok" : "warn", "PTP locked; offset from the grandmaster");
+      else if (p.state === "SLAVE") add(`PTP ${p.offset_ns} ns`, p.ok === false ? "warn" : "ok", p.ok === false ? "The sound clock is off: rooms can play out of step" : "PTP locked; offset from the grandmaster");
       else if (p.state) add(`PTP ${p.state}`, "warn", "No PTP lock: streams to and from this machine drift");
       else if (st.clock === "internal") add("no PTP", "warn", "Runs on its own clock: streams to and from this machine drift");
     }

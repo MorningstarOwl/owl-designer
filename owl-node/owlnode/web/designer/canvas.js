@@ -37,7 +37,7 @@ function DeviceNode({ data, selected }) {
   if (run && b.source === "nmos") {
     if (!st) badge = h("span", { className: "badge b-none" }, "no status");
     else if (st.ptp && st.ptp.state === "MASTER") badge = h("span", { className: "badge b-ok" }, "PTP GM");
-    else if (st.ptp && st.ptp.state === "SLAVE") badge = h("span", { className: `badge ${Math.abs(st.ptp.offset_ns || 1e9) < 1000 ? "b-ok" : "b-warn"}` }, `PTP ${st.ptp.offset_ns} ns`);
+    else if (st.ptp && st.ptp.state === "SLAVE") badge = h("span", { className: `badge ${st.ptp.ok === false ? "b-warn" : "b-ok"}` }, `PTP ${st.ptp.offset_ns} ns`);
     else if (st.clock === "internal") badge = h("span", { className: "badge b-none" }, "sys clock");
     else badge = h("span", { className: "badge b-bad" }, "PTP ?");
   }

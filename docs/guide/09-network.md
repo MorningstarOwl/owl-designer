@@ -15,7 +15,7 @@ A card per machine: its name, address and owl-node version, and its clock:
 | Chip | Meaning |
 |---|---|
 | *PTP grandmaster* | This machine is the clock (normally the hub). |
-| *PTP locked · 84 ns* | Following the grandmaster, 84 nanoseconds off. Anything under a microsecond is excellent. |
+| *PTP locked · 84 ns* | Following the grandmaster, 84 nanoseconds off. Tiny swings are normal; the light turns yellow above 0.1 ms (100,000 ns). |
 | *PTP unlocked* | It has lost the clock: its streams drift, click or drop out. A red banner at the top of the page names it. |
 | *no PTP (system clock)* | On Wi-Fi or without a PTP hardware clock: fine for a mic, not for music in step. |
 
