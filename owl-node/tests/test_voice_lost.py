@@ -39,7 +39,7 @@ class Player:
 class FakeVoice:
     for _n in ("_handle", "_say_lost", "_speak_lost", "_lost_done", "_hush_lost", "_in_flight", "_speech", "_say_pcm", "_render_lines", "_start_play",
                "_abort_play", "_reply_done", "_reply_busy", "_finish_play", "_play_chunk", "cancel", "ptt", "_serve", "_take_over", "_link_dead",
-               "_release_play", "_away_listen", "_away_guard", "_ringing", "_tap_ok"):
+               "_release_play", "_away_listen", "_away_guard", "_ringing", "_tap_ok", "_lost_after_pause"):
         locals()[_n] = getattr(V.Voice, _n)
     _spawn = Player
 
@@ -203,6 +203,35 @@ class Lost(unittest.TestCase):
         v = FakeVoice()
         v._handle("pause-satellite", {}, b"")
         self.assertEqual(v.said(), [])
+        v.ha_connected = True                                                # unmuted: a new link within seconds
+        with mock.patch.object(V, "PAUSED_BACK_S", 0.0):
+            v._lost_after_pause(v.timings)
+        self.assertEqual(v.said(), [])
+
+    def test_a_cancel_before_the_late_answer_sounds(self):
+        v = FakeVoice()
+        v._say_lost("timeout")
+        v._handle("synthesize", {"text": "It is on."}, b"")
+        self.assertTrue(v.cancel("api")["cancelled"])
+        v._handle("audio-start", {}, b"")
+        self.assertIsNone(v._play, "the cancelled answer stays unspoken")
+
+    def test_off_and_on_again(self):
+        for connected in (True, False):                                     # muted in Home Assistant, and Home Assistant away
+            v = FakeVoice(state="idle")
+            v.ha_connected, v.ha_enabled, v.wake, v._was_linked, v.wake_model = connected, False, False, True, "hey_nyx"
+            v._remember = lambda on: setattr(v, "wake_wanted", on)
+            heard = threading.Event()
+            v._away_listen = heard.set
+            V.Voice.set_wake(v, False)
+            self.assertFalse(v.wake_wanted)
+            if connected:
+                with self.assertRaises(RuntimeError):
+                    V.Voice.set_wake(v, True)
+            else:
+                V.Voice.set_wake(v, True)
+                self.assertTrue(heard.wait(2), "she listens for her word again")
+            self.assertTrue(v.wake_wanted)
 
     def test_without_a_recording_she_stays_quiet_and_says_why_in_the_log(self):
         with mock.patch.object(V.config, "STATE_DIR", "/nonexistent"):
@@ -232,7 +261,9 @@ class Lost(unittest.TestCase):
         for events in ([("transcript", {"text": "what time is it"})], [("transcript", {"text": "what time is it"}), ("pause-satellite", {})]):
             v = FakeVoice(text="", state="listening")
             v._resume_if_wanted = lambda why: None
-            self.serve(v, events)
+            with mock.patch.object(V, "PAUSED_BACK_S", 0.05):
+                self.serve(v, events)
+                self.until(v.said, "she says so")
             self.assertEqual(v.said(), [V.LOST_SAY], events)
             self.assertTrue(getattr(v, "away", False), "she listens for her word, to say so")
 

@@ -182,6 +182,7 @@ MUTE_SAY = os.environ.get("OWL_VOICE_MUTE_SAY") or "I have an answer, but my voi
 # error codes of Home Assistant's pipeline that mean nothing was asked: a false wake, silence, another device took it
 NOTHING_ASKED = ("stt-no-text-recognized", "duplicate_wake_up_detected", "wake-word-timeout", "wake-word-trigger-timeout")
 AWAY_AFTER_S = 5.0             # Home Assistant gone this long: listen for the wake word just to say so
+PAUSED_BACK_S = 4.0            # paused, then hung up: an unmute is back within this, a restart is not
 AWAY_AGAIN_S = 8.0             # and not again within this
 TTS = os.environ.get("OWL_VOICE_TTS") or ""                                 # host:port of a Wyoming TTS ("" = say nothing)
 TTS_VOICE = os.environ.get("OWL_VOICE_TTS_VOICE") or ""
@@ -1126,7 +1127,8 @@ class Voice(threading.Thread):
             st, phase, playing = self.state, self._phase, self._play is not None
             playing_answer = playing and self._play is not getattr(self, "_lost", None)     # also one waiting behind the line
             idle = "wake" if self.wake else "idle"
-            if self._hush_lost(f"cancelled by {source}") and not playing_answer:
+            open_run = st != idle or phase not in (None, "wake")       # e.g. a late answer whose sound has not begun
+            if self._hush_lost(f"cancelled by {source}") and not playing_answer and not open_run:
                 return {"ok": True, "state": st, "cancelled": True}
             if st == idle and phase in (None, "wake") and not playing:
                 return {"ok": True, "state": st, "cancelled": False, "note": "nothing to cancel"}
@@ -1171,10 +1173,13 @@ class Voice(threading.Thread):
                 # switched on before Home Assistant has connected (a room's new assistant): remember the wish, so it
                 # listens the moment HA runs the satellite (the persisted switch resumes it), like an existing room
                 self._remember(True)
+                if getattr(self, "_was_linked", False):
+                    threading.Thread(target=self._away_listen, daemon=True, name="voice-away").start()
                 self._log(f"wake word wanted ({source}): it listens once Home Assistant connects to :{self.port}")
                 return {"ok": True, "wake": False, "wake_wanted": True,
                         "note": f"listens for {self.wake_model!r} once Home Assistant connects (Wyoming on :{self.port})"}
             if not self.ha_enabled:
+                self._remember(True)                   # so it listens again after the unmute
                 raise RuntimeError("the satellite is paused in Home Assistant (muted or disabled)")
             mic = self.mic_node()
             if not mic:
@@ -1706,7 +1711,11 @@ class Voice(threading.Thread):
                 with self.lock:
                     replaced = self._link is not None
                 if not replaced:
-                    self._say_lost("paused" if time.time() - getattr(self, "_paused_asked_at", 0.0) < 10 else "disconnected")
+                    self._was_linked = True
+                    if time.time() - getattr(self, "_paused_asked_at", 0.0) < 10:
+                        threading.Thread(target=self._lost_after_pause, args=(self.timings,), daemon=True, name="voice-lost").start()
+                    else:
+                        self._say_lost("disconnected")
                     # she was listening until now (a stop of Home Assistant pauses her first); muted or off stays off
                     listening = self.wake or time.time() - getattr(self, "_paused_on_at", 0.0) < 10
                     if self.wake:
@@ -2013,6 +2022,13 @@ class Voice(threading.Thread):
             tm["said_lost"] = time.time()
             line = MUTE_SAY if tm.get("synthesize") else LATE_SAY if code == "timeout" else LOST_SAY
         self._speak_lost(line, code)
+
+    def _lost_after_pause(self, tm):
+        """Home Assistant paused her in the middle of a question and then hung up: a restart, unless it is back at once (an
+        unmute does the same)."""
+        self._halt.wait(PAUSED_BACK_S)
+        if not self.ha_connected and self.timings is tm and not self._halt.is_set():
+            self._say_lost("paused")
 
     def _speak_lost(self, line, code):
         speech = self._speech(line, render=False) if line != "-" else None     # no asking the TTS now: it may be what is down
