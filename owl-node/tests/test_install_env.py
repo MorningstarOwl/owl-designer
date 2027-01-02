@@ -57,10 +57,10 @@ class InstallEnv(unittest.TestCase):
         self.assertEqual(self.values(text)["OWL_HA_TOKEN"], TOKEN)
 
     def test_a_dry_run_does_not_show_the_mqtt_password(self):
-        for pw in ("s3cret", "s3@cr:et"):
+        for pw in ("mqtt-secret", "mqtt-secret@cr:et"):
             for old in (f"OWL_MQTT_URL=mqtt://ha:{pw}@192.0.2.5:1883\n", f"OWL_MQTT_URL=mqtt://ha:{pw}@192.0.2.5:1883\nOWL_HA_TOKEN={TOKEN}\n"):
                 _, out = self.write_env(old, dry=1)
-                self.assertNotIn("s3", out)
+                self.assertNotIn("mqtt-secret", out)
                 self.assertNotIn("cr:et", out)
                 self.assertIn("(hidden)@192.0.2.5:1883", out)
 

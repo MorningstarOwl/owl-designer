@@ -18,6 +18,9 @@ know the key the node gets later.
 `pending`: the salts of keys that were sent and whose answer did not come: written down first, so when it is lost, or this hub
 stops in between, ensure_keys() finds out. None is dropped for lack of room: after MAX_OFFERS no more are sent.
 
+One name, two machines (NodeBook._taken): the one that shows more keeps or gets it (claim: the key the node held all along, before
+one that was offered to whoever was there, before none). A tie goes to the one where the book says, unless both are the same run.
+
 `removed` hides a node from registry discovery too (it may stay registered through its own node.yaml), until it is
 added again. Nodes found through the registry (D3) are shown, but only nodes added here are trusted with a key,
 shares and backups (auth.py).
@@ -95,6 +98,22 @@ def settled(n, salt, trust):
     return {"salt": salt, "trust": trust, "pending": [x for x in dict.fromkeys(had + (n.get("pending") or [])) if x != salt], "before": before(n)}
 
 
+def claim(url, n):
+    """What the machine at url can show for being the node of entry n: (2: it holds the key the node held all along, 1: one that was
+    sent to whoever was there, 0: nothing; its status), or None without an answer. Several nodes may still hold the house key, so
+    that one counts only under the node's name."""
+    try:
+        _, code, st, proved = ask(url)
+    except urllib.error.HTTPError:
+        return 0, {}
+    except Exception:
+        return None
+    if code != 200 or not isinstance(st, dict):
+        return 0, {}
+    rank = max((2 if x == before(n) else 1 for x in known_salts(n) if (x or st.get("host") == n["host"]) and proved(x)), default=0)
+    return rank, st
+
+
 def trust_in(n, salt):
     """How far to trust a machine that proved the key of `salt`, one of known_salts(n)."""
     if salt is None or salt == n.get("before") or n.get("trust") == "proved":
@@ -117,6 +136,7 @@ class NodeBook:
     def __init__(self):
         self.lock = threading.Lock()
         self.told = set()
+        self.unproved = {}          # host -> how many more short rounds: it took a key but did not prove it yet
         self._load()
 
     def _load(self):
@@ -255,11 +275,8 @@ class NodeBook:
         host = st["host"]
         with self.lock:
             was = self.nodes.get(host)
-        # the node is where the book says: then this is another one, even if it proves the same key (a copied memory card)
-        if was and alive and was["url"].rstrip("/") != url and not same_address(was["url"], url) and \
-                (alive(host) or proves(was["url"], known_salts(was))):
-            raise NodeError(f"another machine is called {host} already ({was['url']}): give this one a name of its own "
-                            "(install.sh --name)")
+        if was and alive and was["url"].rstrip("/") != url and not same_address(was["url"], url):
+            self._taken(was, url, alive)
         # a key of its own: the one it holds, if it proves that it does, else a new one (which the node takes with its
         # code, or from the hub it was paired with before nodes had keys). The name alone proves nothing.
         got = proves(url, known_salts(was)) if was and not code else None
@@ -296,6 +313,25 @@ class NodeBook:
         return {"ok": True, "host": host, "url": url, "label": st.get("label") or host, "version": st.get("version"),
                 "paired": paired, "pair_error": pair_error, "roles": st.get("roles")}
 
+    def _taken(self, was, url, alive):
+        """NodeError when the node `was` is where the book says, and the machine at `url` is another one of that name."""
+        there, here = claim(was["url"], was), claim(url, was) or (0, {})
+        if there is None:                               # no answer just now: what the last poll says
+            taken = alive(was["host"])
+        elif there[0]:                                  # one that shows less than this one only took its address
+            one = here[0] == there[0] and here[1].get("run") and here[1]["run"] == there[1].get("run")      # its cable and its Wi-Fi
+            taken = here[0] <= there[0] and not one
+        else:                                           # (a node from before keys can show nothing)
+            taken = here[0] < 2 and alive(was["host"])
+        if not taken:
+            return
+        now = (there or (0, {}))[1].get("host")
+        if there and there[0] and isinstance(now, str) and now != was["host"]:
+            raise NodeError(f"the machine this hub knows as {was['host']} is called {now[:60]} now ({was['url']}): remove {was['host']} in the "
+                            f"designer and add {now[:60]} by that address, then add this one")
+        raise NodeError(f"another machine is called {was['host']} already ({was['url']}): give this one a name of its own "
+                        f"(install.sh --name). If it is the same machine, remove {was['host']} in the designer first")
+
     def move(self, host, url):
         """A node of the book answers at another address now (DHCP gave it a new one, it went from its cable to
         Wi-Fi): keep its entry, point it there. The caller checked it is the same node (auth.move_proof_ok)."""
@@ -327,8 +363,11 @@ class NodeBook:
         the designer says so (_nodes, key_ok). -> True: one said it took a key but did not prove it yet, ask again soon."""
         soon = False
         for e in self.entries():
-            c = sats.get(e["host"])
-            if c is None or not c.ok:
+            c, left = sats.get(e["host"]), self.unproved.pop(e["host"], 0)
+            if left > 1:
+                self.unproved[e["host"]] = left - 1
+            if c is None or not c.ok:                                       # (busy still: it has not answered the poll either)
+                soon = soon or left > 1
                 continue
             kid = (c.status or {}).get("key_id") if (c.status or {}).get("auth") == "key" else None
             if kid is None and ((c.status or {}).get("auth") != "legacy" or e.get("trust")):
@@ -337,7 +376,9 @@ class NodeBook:
                 continue                                                    # nothing to do, as nearly always
             try:
                 with KEYS, c.handover:                                      # (calls to this node wait meanwhile)
-                    soon = self._ensure_key(e["host"], c, c.status, kid, hub_name, log) or soon
+                    if self._ensure_key(e["host"], c, c.status, kid, hub_name, log):
+                        self.unproved[e["host"]] = 10
+                soon = soon or e["host"] in self.unproved
             except Exception as err:                                        # one odd machine must not stop it for the others
                 log(f"dsp: node {e['host']}: its key: {type(err).__name__}: {err}")
         return soon
@@ -349,6 +390,7 @@ class NodeBook:
             return
 
         def done(salt, trust):
+            self.unproved.pop(host, None)
             if self._has(host, salt, trust):
                 if c.salt != salt:
                     log(f"dsp: node {host}: has a key of its own now ({auth.key_id(auth.node_key(salt))})")

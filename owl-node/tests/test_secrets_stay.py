@@ -550,34 +550,45 @@ class RealNode(Server):
         self.assertEqual(len(b.entries()), 1)
 
     def test_a_node_busy_while_it_gets_its_key(self):
-        """It took the key but could not prove it in time: the hub asks again soon, not half a minute later."""
+        """It took the key and then answers nothing for some seconds, not even the poll: as soon as it does, calls work again."""
         import time
         from owlnode.dsp import server
         self.hold()
+        busy, real = threading.Event(), server.SatHandler.sd.status
+
+        def status():
+            if (auth.pairing() or {}).get("key") and not busy.is_set():
+                time.sleep(4)
+                busy.set()
+            return real()
+        server.SatHandler.sd.status = status
         b, c = nodes.NodeBook(), SatClient("kitchen", self.url, trusted=True)
-        c._is_there(c._ask(2))
-        real, slow, said = nodes.ask, [1], []
-
-        def busy(*a, **k):
-            if auth.pairing().get("key") and slow:
-                slow.pop()
-                raise TimeoutError("busy")
-            return real(*a, **k)
-        rounds, stopping = [], []
+        said, stopping = [], []
+        c.start()
+        self.addCleanup(c.stop)
+        while not c.ok:
+            time.sleep(0.05)
         ensure = b.ensure_keys
-
-        def round_(*a, **k):
-            rounds.append(time.monotonic())
-            c._is_there(c._ask(2))
-            got = ensure(*a, log=said.append)
-            if len(rounds) == 2:
+        with mock.patch.object(b, "ensure_keys", lambda *a, **k: ensure(*a, log=said.append)):
+            t = threading.Thread(target=server.push_backups, args=(SimpleNamespace(name="hub"), SimpleNamespace(book=b, sats={"kitchen": c}), stopping))
+            t.start()
+            try:
+                busy.wait(10)
+                began = time.monotonic()
+                while c.control([])[1] and not c.salt and time.monotonic() - began < 25:
+                    time.sleep(0.1)
+                self.assertLess(time.monotonic() - began, 15)
+            finally:
                 stopping.append(1)
-            return got
-        with mock.patch.object(nodes, "ask", busy), mock.patch.object(b, "ensure_keys", round_), mock.patch.object(server.time, "sleep", lambda s: threading.Event().wait(s / 20)):
-            server.push_backups(SimpleNamespace(name="hub"), SimpleNamespace(book=b, sats={"kitchen": c}), stopping, 400)
-        self.assertLess(rounds[1] - rounds[0], 5)
+                t.join(10)
         self.assertIn("did not prove it yet", said[0])
-        self.assertTrue(self.works(c))
+        self.assertEqual(b.unproved, {})
+        self.assertTrue(self.works(SatClient("kitchen", self.url, trusted=True, salt=c.salt)))
+
+    def test_short_rounds_for_an_unproved_key_end(self):
+        b, c = nodes.NodeBook(), SatClient("kitchen", self.url, trusted=True)
+        b.unproved["kitchen"] = 10
+        self.assertEqual([b.ensure_keys({"kitchen": c}, "hub", log=lambda *a: None) for _ in range(12)], [True] * 9 + [False] * 3)
 
     def test_live_values_do_not_wait_for_a_node_that_hangs_on_its_key(self):
         import time
@@ -597,6 +608,60 @@ class RealNode(Server):
         self.assertLess(time.monotonic() - began, 4)
         go.set()
         t.join()
+
+    def test_its_own_other_address(self):
+        """A node on its cable and its Wi-Fi at once is one machine, also when the pasted line names the other address."""
+        port = self.url.rsplit(":", 1)[1]
+        from owlnode.dsp import server
+        srv = server.ThreadingHTTPServer(("127.0.0.3", int(port)), server.SatHandler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        other = f"http://127.0.0.3:{port}"
+        b = nodes.NodeBook()
+        self.at(b, self.url)
+        for url, code in ((other, None), (self.url, auth.pairing_code()), (other, auth.pairing_code())):
+            self.assertTrue(b.add(url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", code=code, alive=lambda h: True)["paired"])
+            self.assertEqual(b.entries()[0]["url"], url)
+            self.assertTrue(self.works(SatClient("kitchen", url, trusted=True, salt=b.holds("kitchen")[0])))
+
+    def test_the_node_is_added_again_while_a_stranger_has_its_old_address(self):
+        """What the node held all along counts for more than a key the stranger was offered, or than its word."""
+        for had in ("house", "own"):
+            for offered in (False, True):
+                for code in (False, True):
+                    salt = auth.new_salt() if had == "own" else None
+                    self.hold(key=auth.node_key(salt))
+                    config.atomic_write(nodes.NODES_FILE, {"nodes": [{"host": "kitchen", "url": self.url, **({"salt": salt} if salt else {})}]})
+                    b, (fake, url) = nodes.NodeBook(), self.impostor()
+                    if offered:
+                        self.at(b, url)
+                        self.assertEqual(b.entries()[0].get("trust"), "claimed")
+                    with b.lock:
+                        b.nodes["kitchen"]["url"] = url
+                    why = (had, offered, code)
+                    self.assertTrue(b.add(self.url, "hub", "http://192.0.2.1:8010", "http://192.0.2.1:8361", code=auth.pairing_code() if code else None,
+                                          alive=lambda h: True)["paired"], why)
+                    self.assertEqual((b.entries()[0]["url"], b.entries()[0]["trust"]), (self.url, "proved"), why)
+                    self.assertTrue(self.works(self.at(b, self.url)), why)
+                    self.assertNotIn(auth.pairing()["key"], self.offered(fake), why)
+
+    def test_another_node_or_a_renamed_one_at_the_old_address(self):
+        reg = ("http://192.0.2.1:8010", "http://192.0.2.1:8361")
+        b, (fake, url) = nodes.NodeBook(), self.impostor(auth_="key")
+        fake.status["host"], fake.key = "bedroom", auth.house_key()             # both nodes hold the house key still
+        with b.lock:
+            b.nodes["kitchen"]["url"] = url
+        self.assertTrue(b.add(self.url, "hub", *reg, code=auth.pairing_code(), alive=lambda h: False)["paired"])
+        fake.status["host"], fake.key = "den", auth.pairing()["key"]             # the node, called den now; a new kitchen comes
+        self.hold(key="x" * 43)
+        with b.lock:
+            b.nodes["kitchen"]["url"] = url
+        for code in (None, auth.pairing_code()):
+            with self.assertRaisesRegex(nodes.NodeError, "is called den now"):
+                b.add(self.url, "hub", *reg, code=code, alive=lambda h: True)
+        b.remove("kitchen")                                                      # what the message says
+        self.assertTrue(b.add(self.url, "hub", *reg, code=auth.pairing_code(), alive=lambda h: True)["paired"])
 
     def test_one_machine_by_its_name_and_by_its_address(self):
         port = self.url.rsplit(":", 1)[1]

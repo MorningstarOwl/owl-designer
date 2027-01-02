@@ -106,6 +106,9 @@ UNAUTHORIZED = ("this node takes that only from the hub it is paired with (house
 WEB_PORT = int(os.environ.get("OWL_CONTROLLER_PORT", "8361"))      # where the designer is served (controller.py)
 
 
+RUN = os.urandom(8).hex()               # this start of the program: one machine at two addresses shows the same, a copy of its card another
+
+
 class SatHandler(websec.Guard, BaseHTTPRequestHandler):
     """Satellite mode: the executor's API (no designer, no controls, no MQTT). See the module docstring for what needs
     the house key."""
@@ -172,7 +175,7 @@ class SatHandler(websec.Guard, BaseHTTPRequestHandler):
         rec = auth.pairing()
         return {"label": getattr(c, "label", None) or c.name, "area": getattr(c, "area", None), "roles": list(c.roles),
                 "paired": auth.public_pairing(rec), "auth": auth.state(rec), "key_id": auth.key_id((rec or {}).get("key")),
-                "registries": list(c.registries), "tv": self.tv.look() if self.tv else None}
+                "run": RUN, "registries": list(c.registries), "tv": self.tv.look() if self.tv else None}
 
     def _move_proof(self):
         """?challenge=<nonce>: the hub asks whether the node the registry shows at a new address is the one it paired
