@@ -12,10 +12,10 @@ not forgotten after a profile switch or a re-plug (2026-12-06: WiseOwl's three d
 ...hdmi-stereo.8, ...analog-stereo.39 and ...analog-stereo.38 while the layout still held them without suffixes). The
 block's id is the base name, its `node` the name PipeWire uses now (what links are made with), and `aliases` the ids it
 also answers to; Inventory.block() finds a device under any of them, so a design keeps the ids it was drawn with."""
-import re, secrets, threading, time
+import re, threading, time
 
-from . import auth, pw
-from .satellite import SatClient, http
+from . import pw
+from .satellite import SatClient, ask
 from .. import ptp
 from .. import VERSION, build_id
 from ..config import slug
@@ -324,7 +324,7 @@ class Inventory:
                 if c is None:
                     c = self._probes[e["host"]] = SatClient(e["host"], e["url"], trusted=True, salt=e.get("salt"))
                     c.start()
-                c.trusted, c.salt = True, e.get("salt")   # added in the designer (a node found in the registry first, too)
+                c.trusted, c.salt, c.sure = True, e.get("salt"), bool(e.get("trust"))   # added in the designer (a node found in the registry first, too)
         for n in self.nmos.get("nodes", []):
             st = (self.nmos.get("status") or {}).get(n["id"])
             if not st or n["id"] == self.cfg.node_id:
@@ -361,15 +361,14 @@ class Inventory:
         threading.Thread(target=self._try_follow, args=(name, host, url, book_url), daemon=True, name=f"follow-{name}").start()
 
     def _try_follow(self, name, host, url, old):
-        nonce = secrets.token_hex(16)
         try:
-            code, st = http("GET", f"{url}/api/dsp/status?challenge={nonce}", timeout=3)
+            _, code, st, proved = ask(url)
         except Exception as e:
             _log(f"dsp: node {name} is registered at {host} now, but its dsp role does not answer there ({type(e).__name__})")
             return
         if code != 200 or not isinstance(st, dict) or st.get("mode") != "satellite" or st.get("host") != name:
             return
-        if st.get("challenge") != nonce or not any(auth.move_proof_ok(nonce, host, st.get("proof"), s) for s in (self.book.salts(name) if self.book is not None else [None])):
+        if not any(proved(s) for s in (self.book.movers(name) if self.book is not None else [None])):
             _log(f"dsp: node {name} is registered at {host} now, but the machine there cannot prove it is the node paired "
                  f"here (an owl-node too old to answer, or another machine): + Add a machine... by its address ({host}) takes it")
             return

@@ -496,7 +496,8 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
                         "ok": bool(c and c.ok), "seen": bool(c and c.seen), "error": c.error if c else None,
                         # 0.14: auth = unpaired | legacy (paired before 0.14, the key is on its way) | key; key_ok: it
                         # holds this hub's key (False: a hub reinstalled without its backup: pair it again with its code)
-                        "auth": st.get("auth"), "key_ok": (st.get("key_id") == mine) if st.get("auth") == "key" else None,
+                        # (legacy from one that has proved a key before: not the same pairing any more, it needs its code)
+                        "auth": "unpaired" if st.get("auth") == "legacy" and (added.get(host) or {}).get("trust") else st.get("auth"), "key_ok": (st.get("key_id") == mine) if st.get("auth") == "key" else None,
                         "version": c.version if c else None, "build": c.build if c else None, "paired": st.get("paired"), "area": st.get("area"),
                         "devices": pw_n, "design_blocks": design_hosts.get(host, 0),
                         "tv": HDMI.reported(st) if c and c.ok else None, "screen": screens.get(host),
@@ -822,17 +823,16 @@ class Handler(websec.Guard, BaseHTTPRequestHandler):
         me = {self.dep.cfg.ip, self._public_host().rsplit(":", 1)[0], "127.0.0.1", "localhost", hub}
         paired = {}
         with KEYS:                                      # no key is on its way while the book changes
-            if self.inv.book is not None:
-                self.inv.book.retired = True
-            summary = BK.restore(bundle, hub, keep_names=keep_names)
-            book = NodeBook()
-            Handler.book = self.inv.book = book
+            book = self.inv.book
+            if book is None:
+                book = Handler.book = self.inv.book = NodeBook()
+            summary = book.replace(lambda: BK.restore(bundle, hub, keep_names=keep_names))
             for e in book.entries():
                 try:
                     r = book.add(e["url"], hub, self._registry_url(), self._hub_url(), me)
                     paired[e["host"]] = "paired" if r.get("paired") else f"added, not paired: {r.get('pair_error')}"
                 except NodeError as err:
-                    paired[e["host"]] = f"not reachable now: {err}"
+                    paired[e["host"]] = f"not paired now: {err}"
         summary["nodes"] = paired
         design = read_json(DESIGN, None)
         if design:

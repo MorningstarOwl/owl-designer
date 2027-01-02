@@ -114,15 +114,12 @@ def restore(bundle, hub_name, keep_names=False):
             if same and cur.get("password"):
                 v["password"] = cur["password"]         # a password set here stays, for the broker it was set for
         if k == "nodes" and isinstance(v, dict):
-            # the key a node was given since the copy was made stays the one it holds (pending: nodes.py)
+            # what this hub knows about a node's key now is newer than the copy (salt, trust, pending, before: nodes.py)
             now = {n.get("host"): n for n in (read_json(path, None) or {}).get("nodes") or []}
 
             def keys(n):
                 cur = now.get(n.get("host"))
-                if cur is None:
-                    return n
-                salts = [cur.get("salt"), *(cur.get("pending") or []), n.get("salt"), *(n.get("pending") or [])]
-                return dict(n, salt=salts[0], pending=[x for x in dict.fromkeys(salts[1:]) if x and x != salts[0]])
+                return n if cur is None else dict(n, **{x: cur.get(x) for x in ("salt", "trust", "pending", "before")})
             v = dict(v, nodes=[keys(n) for n in v.get("nodes") or [] if n.get("host") != hub_name])  # (this machine was a node)
         atomic_write(path, v)
         written.append(k)

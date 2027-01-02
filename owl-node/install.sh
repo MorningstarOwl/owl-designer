@@ -348,7 +348,7 @@ if [ -z "$PTP" ]; then
 fi
 case "$PTP" in keep|grandmaster|backup|follower|none) ;; *) echo "--ptp must be keep, grandmaster, backup, follower or none" >&2; exit 2;; esac
 if [ "$PTP" = none ] && [ "$PHC_IF" != none ]; then PHC_IF=none; PHC_DEV=/dev/null; fi
-if [ -z "$PTP_UDP" ]; then [ -e "$PTP_UDP_UNIT" ] && PTP_UDP=1 || PTP_UDP=0; fi        # keep what is installed
+if [ -z "$PTP_UDP" ]; then [ -e "$PTP_UDP_UNIT" ] && [ "$PHC_IF" != none ] && PTP_UDP=1 || PTP_UDP=0; fi        # keep what is installed
 if [ -n "$RESTORE_FROM" ]; then
   [ $HUB = 1 ] || { echo "--restore-from is for a hub (it restores the previous hub's designs and nodes)" >&2; exit 2; }
   [ "$START" = 1 ] || { echo "--restore-from needs the hub started (drop --no-start)" >&2; exit 2; }
@@ -643,6 +643,17 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+fi
+if [ "$NO_CLOCK" = 1 ]; then    # chosen: what an earlier install set up must not go on leading or following the network's time
+  for u in owl-ptp4l-udpv4 owl-node-ptpstat owl-ptp4l; do
+    f=/etc/systemd/system/$u.service
+    [ -e "$f" ] || continue
+    if ! grep -qs '^Description=owl-node PTP' "$f"; then say "$f is not from this installer: left running as it is"; continue; fi
+    say "turning off $u"
+    run sudo systemctl disable --now "$u.service" 2>/dev/null || true
+    run sudo rm -f "$f"
+  done
+  run sudo rm -f "$PTP_UDP_CFG" "$RUNDIR/ptp.json"
 fi
 put 0644 "$BOOT_UNIT" <<EOF
 [Unit]

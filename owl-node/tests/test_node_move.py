@@ -3,7 +3,7 @@ machine at the new address proves it holds the house key (auth.py: HMAC over a f
 reached, so the key never goes to an address the registry merely claims, and a relay cannot borrow the real node's
 proof). Runs the real SatHandler against a stub executor (no PipeWire)."""
 import json, os, sys, threading, time, unittest
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest import mock
 
@@ -98,8 +98,26 @@ class Follow(unittest.TestCase):
         self.assertEqual(self.book.entries()[0]["url"], "http://192.0.2.20:8362")
 
     def test_not_a_relay(self):
-        # the registry says 192.0.2.99; whatever answers proves only the address the request reached (127.0.0.1)
-        self.inv._try_follow("kitchen", "192.0.2.99", self.url, "http://192.0.2.20:8362")
+        # another machine passes the hub's question on to the real node: the proof names the address the node was asked at
+        node = self.url
+
+        class Relay(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                st = json.dumps(http("GET", node + self.path)[1]).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(st)))
+                self.end_headers()
+                self.wfile.write(st)
+        srv = ThreadingHTTPServer(("127.0.0.2", 0), Relay)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = f"http://127.0.0.2:{srv.server_address[1]}"
+        self.assertIn("proof", http("GET", f"{url}/api/dsp/status?challenge={NONCE}")[1])
+        self.inv._try_follow("kitchen", "127.0.0.2", url, "http://192.0.2.20:8362")
         self.assertEqual(self.book.entries()[0]["url"], "http://192.0.2.20:8362")
 
     def test_not_a_node_of_another_name(self):

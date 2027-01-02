@@ -512,7 +512,8 @@ They are experimental and separate from Screens. Their grid appears only when a 
 
 **Pairing.** A node belongs to one hub. The hub holds a random secret that never leaves it. Every node gets a key of its own, calculated from that secret and a
 random salt (HMAC-SHA256), and only the salt is stored on the hub. A node accepts its share, live controls, test signals and the hub's backup only with its key.
-A node therefore cannot pose as the hub to another node. Nodes that were added by older versions all hold one and the same *house key*; the hub gives each a key of its own as soon as it has proved that it holds it.
+A node therefore cannot pose as the hub to another node. Nodes that were added by older versions all hold one and the same *house key*; the hub gives each a key of its own as soon as it has proved that it holds it. The hub asks a node to prove its key,
+without showing it, all the time; a machine that cannot, at the address of a node that could, gets nothing and has to be added again with its pairing code.
 
 **Joining.** There are two ways to add a machine:
 

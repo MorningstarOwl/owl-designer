@@ -26,7 +26,9 @@ A node takes no code or config from the network (roadmap phase 1a): it renders e
 live controls, clear, the injector and the hub backup need the house key (auth.py); the hub sends it only to nodes
 added in the designer (`SatClient.trusted`), never to nodes it merely found in the registry.
 """
-import hashlib, json, math, os, re, threading, time, urllib.error, urllib.request
+import hashlib, json, math, os, re, secrets, socket, threading, time, urllib.error, urllib.request
+import http.client as http_client
+from urllib.parse import urlsplit
 
 from .. import VERSION, build_id, config
 from ..config import atomic_write, read_json
@@ -98,22 +100,82 @@ def checked_control(c):
 
 
 # ====================================================================== hub side
-def http(method, url, body=None, timeout=3, token=None):
+MAX_ANSWER = 32 << 20
+
+
+class _Timed(socket.socket):
+    """A socket whose whole answer has to be there by `until`: urllib's timeout starts again with every byte."""
+    until = 0
+
+    def recv_into(self, *a, **k):
+        left = self.until - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("timed out: the answer took too long")
+        self.settimeout(min(left, self.each))
+        return super().recv_into(*a, **k)
+
+
+class _Connection(http_client.HTTPConnection):
+    total = 10
+
+    def connect(self):
+        super().connect()
+        plain, each = self.sock, self.timeout
+        self.sock = _Timed(plain.family, plain.type, plain.proto, fileno=plain.detach())
+        self.sock.settimeout(each)
+        self.sock.each, self.sock.until = each, time.monotonic() + self.total
+
+
+class _Opener(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(type("C", (_Connection,), {"total": req.timeout + req.slack}), req)
+
+
+_open = urllib.request.build_opener(_Opener)
+
+
+def http(method, url, body=None, timeout=3, token=None, slack=10):
+    """-> (status, JSON). `timeout`: how long to wait for the next bytes; the whole answer may take `slack` s longer."""
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json"} if data else {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.status, json.loads(r.read() or b"null")
+    req.slack = slack
+    with _open.open(req, timeout=timeout) as r:
+        got = r.read(MAX_ANSWER + 1)
+        if len(got) > MAX_ANSWER:
+            raise ValueError("the answer is too long")
+        return r.status, json.loads(got or b"null")
+
+
+def ask(url, timeout=3, slack=2):
+    """A node's status, asked with a challenge. -> (the address (http://ip:port) that answered, HTTP code, status,
+    proved(salt)). proved: did the machine there just prove that it holds the key made with this salt (None: the house key)? It
+    does that without showing the key (auth.move_proof); the proof names the address it was asked at, so nobody can pass on
+    another's. Send what the proof was for to that address: a name may lead elsewhere next time."""
+    u = urlsplit(url)
+    ip = socket.getaddrinfo(u.hostname, None, socket.AF_INET)[0][4][0]
+    nonce = secrets.token_hex(16)
+    at = f"http://{ip}:{u.port or 8362}"
+    code, st = http("GET", f"{at}/api/dsp/status?challenge={nonce}", timeout=timeout, slack=slack)
+    good = code == 200 and isinstance(st, dict) and st.get("challenge") == nonce
+    return at, code, st, lambda salt: bool(good and auth.move_proof_ok(nonce, ip, st.get("proof"), salt))
 
 
 def http_error(e):
     """What a node said in its error answer (urllib raises HTTPError for 4xx/5xx)."""
     try:
-        return (json.loads(e.read() or b"{}") or {}).get("error") or f"HTTP {e.code}"
-    except ValueError:
+        return (json.loads(e.read(65536) or b"{}") or {}).get("error") or f"HTTP {e.code}"
+    except (ValueError, AttributeError, OSError):
         return f"HTTP {e.code}"
+
+
+PROOF_S = 3             # a proof counts this long: the poll brings a new one every half second
+
+
+class Unproved(Exception):
+    pass
 
 
 NOT_PAIRED = "not paired with this hub: add it with + Add a machine..."
@@ -132,13 +194,15 @@ class SatClient(threading.Thread):
         self.version = self.build = None
         self.trusted = trusted          # added in the designer (NodeBook): gets a key, shares and backups
         self.salt = salt                # of its own key (NodeBook); None: it holds the house key
+        self.sure = False               # it has proved its key before (NodeBook "trust"): then nothing goes to a machine that does not
+        self.proof = None               # (address, salt, when): the last time it did
         self._halt = threading.Event()
         self.lock = threading.Lock()
 
     def run(self):
         while not self._halt.is_set():
             try:
-                code, st = http("GET", f"{self.url}/api/dsp/status", timeout=1.5)
+                code, st = self._ask(1.5)
                 if code == 200 and isinstance(st, dict) and st.get("mode") == "satellite":
                     with self.lock:
                         self.status, self.ok, self.error, self.last_ok, self.seen = st, True, None, time.time(), True
@@ -163,17 +227,28 @@ class SatClient(threading.Thread):
     def stop(self):
         self._halt.set()
 
+    def _ask(self, timeout):
+        salt = self.salt
+        at, code, st, proved = ask(self.url, timeout)
+        self.proof = (at, salt, time.monotonic()) if self.trusted and proved(salt) else None
+        return code, st
+
     def access(self):
-        """-> (address, key) for a call to this node's protected endpoints; no key for a node not added in the designer. One that
-        has no key of its own yet (for the minute until ensure_keys gives it one) gets the house key, each time only at the
-        address where it just proved that it holds it (nodes.py)."""
+        """-> (address, key) for a call to this node's protected endpoints; no key for a node not added in the designer. The key
+        goes only to the address where a machine just proved that it holds it. One that cannot: a node paired before keys
+        gets the call without one (and takes it from this hub's address); under the name of a node that has proved its key
+        before, it gets nothing at all."""
         if not self.trusted:
             return self.url, None
-        if self.salt:
-            return self.url, auth.node_key(self.salt)
-        from .nodes import proves_key
-        at = proves_key(self.url)
-        return (at, auth.node_key()) if at else (self.url, None)
+        for fresh in (False, True):
+            if fresh:
+                self._ask(3)
+            p = self.proof
+            if p and p[1] == self.salt and time.monotonic() - p[2] < PROOF_S:
+                return p[0], auth.node_key(p[1])
+        if self.sure:
+            raise Unproved(f"the machine at {self.url} does not hold {self.host}'s key: if it is {self.host}, add it again with its pairing code")
+        return self.url, None
 
     def put_share(self, share, timeout=30):
         if not self.trusted:
@@ -187,6 +262,8 @@ class SatClient(threading.Thread):
             return False, (r.get("error") if isinstance(r, dict) else str(r)) or f"HTTP {code}"
         except urllib.error.HTTPError as e:
             return False, f"{self.host}: {http_error(e)}"
+        except Unproved as e:
+            return False, str(e)
         except Exception as e:
             return False, f"{self.host} unreachable: {type(e).__name__}: {str(e)[:80]}"
 
@@ -202,14 +279,16 @@ class SatClient(threading.Thread):
             return code == 200 and r.get("ok"), r
         except urllib.error.HTTPError as e:
             return False, f"{self.host}: {http_error(e)}"
+        except Unproved as e:
+            return False, str(e)
         except Exception as e:
             return False, f"{self.host} unreachable: {type(e).__name__}"
 
     def poke(self):
         """Refresh the status right away (after a push)."""
         try:
-            code, st = http("GET", f"{self.url}/api/dsp/status", timeout=2)
-            if code == 200:
+            code, st = self._ask(2)
+            if code == 200 and isinstance(st, dict):
                 with self.lock:
                     self.status, self.ok, self.last_ok = st, True, time.time()
         except Exception:

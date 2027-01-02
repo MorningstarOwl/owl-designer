@@ -31,14 +31,15 @@ In detail:
   sent to an address of its choice (Home Assistant's token among them; only in versions between 0.12.1 and this one). A machine that only said it
   was a node could be given the house key and the camera links. A made-up entry in the NMOS registry could make the hub read pages only it can reach.
   The house key is now never handed out, and used only towards a machine that has just proved it holds it. The nodes' new keys are made from another
-  secret, so a former node cannot work them out (`tests/test_secrets_stay.py`). Still open until there is a login: someone on your network can have
+  secret, so a former node cannot work them out (`tests/test_secrets_stay.py`). Once a node has proved its key, nothing goes to another machine at its
+  address: no key, no share, no backup; it has to be added again with its pairing code. Still open until there is a login: someone on your network can have
   the phone's announce token sent to them, which lets them make that phone speak, as the hub already does for anyone there.
 - **A node takes changes only from its own hub's page, not from any web page** (port 8360; other NMOS controllers in a browser: `OWL_ALLOWED_ORIGINS`).
   The names of SRT streams are checked before they get near a video pipeline.
 - **The pasted line also updates a machine** that runs another version than the hub, and keeps its name and streams.
 - **`install.sh` says more and guesses less:** the download shows its progress; when it fails for want of internet, it stops instead of compiling for half
   an hour; the sound server is checked first; `--dry-run` hides the MQTT password; the last version's settings stay in `.env.old`; a "no" to starting at
-  boot is kept, as are the network interface, a "no sound clock here" and names with a `#` or quotes in them; and `--remove` takes the sound clock's
+  boot is kept, as are the network interface, a "no sound clock here" (which now also turns off the one that ran) and names with a `#` or quotes in them; and `--remove` takes the sound clock's
   service with it and keeps your settings in one folder.
 - **The programs for a TV keep to two processors** away from the sound, showing a computer included, where the machine has four.
 - **Updates and restarts are 10 seconds quicker per machine:** the engine ends when asked instead of waiting to be killed.

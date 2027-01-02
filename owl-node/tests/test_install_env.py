@@ -161,6 +161,22 @@ class InstallKeeps(unittest.TestCase):
             self.assertEqual(got[0], want, (a, k))
             self.assertNotIn("ptp:", got[1], (a, k))
 
+    def test_no_sound_clock_turns_off_the_one_that_ran(self):
+        part = self.part('if [ "$NO_CLOCK" = 1 ]; then    # chosen', 'put 0644 "$BOOT_UNIT"')
+        for mine, chosen in ((True, 1), (False, 1), (True, 0)):
+            with tempfile.TemporaryDirectory() as d:
+                for u in ("owl-ptp4l", "owl-ptp4l-udpv4", "owl-node-ptpstat"):
+                    with open(os.path.join(d, u + ".service"), "w") as f:
+                        f.write(f"[Unit]\nDescription={'owl-node PTP' if mine else 'my clock'} x\n")
+                for x in ("udp.cfg", "ptp.json"):
+                    open(os.path.join(d, x), "w").close()
+                r = subprocess.run(["bash", "-c", 'set -euo pipefail\nsay() { :; }\nrun() { "$@"; }\nsudo() { if [ "$1" = systemctl ]; then echo "$*"; else "$@"; fi; }\n'
+                                    f'PTP_UDP_CFG={d}/udp.cfg RUNDIR={d} NO_CLOCK={chosen}\n' + part.replace("/etc/systemd/system", d)], capture_output=True, text=True, timeout=20)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                left = [x for x in os.listdir(d) if x.endswith(".service")]
+                self.assertEqual((len(left), r.stdout.count("disable --now")), (0, 3) if mine and chosen else (3, 0), (mine, chosen))
+                self.assertEqual(os.path.exists(os.path.join(d, "ptp.json")), not chosen)
+
     def test_remove_twice(self):
         part = self.part("  # what it keeps: designs", "  exit 0\nfi\n")
         with tempfile.TemporaryDirectory() as d:
