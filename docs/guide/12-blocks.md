@@ -80,7 +80,7 @@ the same key as `/etc/owl-node/cast.key` on this machine. (`cast` · runs on the
 
 A network camera or any RTSP stream. Its audio is a source you can wire anywhere; its video can be previewed and routed to video receivers. (`rtsp` · runs on the hub)
 
-Paste the camera's link; its audio and video become outputs. The link is a secret (masked, never logged). Video is relayed by the hub and can go to a node's video receiver; **▶ Preview** in the inspector plays it in the browser. Runs on the hub. See [Cameras](11-recipes.md#cameras).
+Paste the camera's link; its audio and video become outputs. The link is a secret: the designer hides it, but the hub's API and exported designs contain it ([Security](13-operations.md#security)). Video is relayed by the hub and can go to a node's video receiver; **▶ Preview** in the inspector plays it in the browser. Runs on the hub. See [Cameras](11-recipes.md#cameras).
 
 - Inputs: none
 - Outputs: **audio** (stereo), **video** (video)

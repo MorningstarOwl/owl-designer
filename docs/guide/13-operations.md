@@ -148,8 +148,11 @@ Do it in this order, so the house never has two hubs or two clocks:
   names, allow the name: `install.sh --hub --allowed-host owl.example.org`.
 - **The voice satellite answers only Home Assistant** (the first address that connects; `--voice-allow` adds
   another).
-- **Secrets stay put**: camera links are masked and never logged; the MQTT password is never shown or copied; state
-  files are readable by their owner only.
+- **Secrets**: the MQTT password is never shown or copied, and state files are readable by their owner only.
+- **Camera links are hidden, not protected.** The designer hides the link, and the engine's own log lines name only the
+  camera's address. But the link is part of the design: the API returns it in full, password included, to anyone on your
+  network who can reach the hub, and it is in exported designs and in the backup every paired node keeps. Give each
+  camera an account that can only watch.
 - **No login on the LAN yet.** Anyone on your network who can reach the hub's port 8361 or 8362 can change the design.
   Home Assistant's sidebar is behind Home Assistant's login; for anything more, keep the hub on a trusted network.
 
