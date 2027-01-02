@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
+- Needs the hub (owl-node) 0.15.0. **Update the hub first, then the other machines.** It is the first release since 0.12.1; if you still run that
+  or an older one, update: those let any machine or web page on your network change the house's audio (fixed in 0.14.0).
+- **Add a machine with one line.** Devices → ＋ Add a machine… shows a line to paste there; it installs, joins and sets up its TV.
+- **Pictures have wires.** Computers, cameras, phones and other TVs can be shown on any TV, on the canvas and in the Network tab.
+- **Nyx and the phone** are blocks, with a room picked from Home Assistant's list.
+- Every machine shows its build, and a machine that runs other code than the hub is named. The clock light is steady now.
+- A camera's link, which holds its password, is no longer shown to other devices on the network.
 - **Needs attention** now also says when an AES67 stream is stuck in PipeWire (`stalled`: it says "running" but sends
   nothing, like the bedroom's voice replies on 2026-12-05) and when a unicast stream to a Wi-Fi node gets nothing
   (`silent`). A stuck stream is restarted on its own after 30 s. The engine's changelog has the details.

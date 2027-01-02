@@ -266,7 +266,7 @@ function render() {
   $("nodes").innerHTML = machines.slice().sort((a, b) => a.label.localeCompare(b.label)).map((n) => {
     const st = G.status[n.id], ps = ptpState(st, n);
     const host = (n.api?.endpoints || [])[0]?.host || "";
-    return `<div class="node ${ps.cls === "bad" || ps.cls === "warn" ? ps.cls : ""}"><b>${esc(n.label)}</b><span class="sub">${esc(host)}${st && st.version ? " · owl-node " + esc(st.version) : ""}</span><br>${ptpBadge(st, n)}</div>`;
+    return `<div class="node ${ps.cls === "bad" || ps.cls === "warn" ? ps.cls : ""}"><b>${esc(n.label)}</b><span class="sub">${esc(host)}${st && st.version ? " · owl-node " + esc(st.version) + (st.build ? ", build " + esc(st.build) : "") : ""}</span><br>${ptpBadge(st, n)}</div>`;
   }).join("");
   const byNode = (list) => {
     const m = new Map();

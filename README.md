@@ -143,17 +143,17 @@ The details, and how to check your network card: [Installing](docs/guide/02-inst
 
 ## Quick start
 
-**1. The hub.** On the machine that will run the designer:
+**1. The hub.** On the machine that will run the designer, with [Docker](https://docs.docker.com/engine/install/) installed:
 
 ```bash
-git clone https://github.com/MorningstarOwl/owl-designer.git && cd owl-designer
+sudo apt-get install -y git
+git clone -q -b v0.15.0 https://github.com/MorningstarOwl/owl-designer.git && cd owl-designer
 owl-node/install.sh --hub
 ```
 
 Run it as your desktop user (it asks for sudo itself). It finds the wired interface and the PTP clock, gets the engine
 image, asks whether to start at boot, and ends with the designer's address. `--dry-run` shows every file it would write
-first. When no published image matches the version you checked out, it builds one on the spot: minutes on a PC, 20 to 40
-minutes on a Raspberry Pi.
+first. `v0.15.0` is the newest release: its image is a download, and nothing is built on your machine.
 
 **2. Every other machine.**
 
@@ -219,18 +219,18 @@ The parameters: [Block reference](docs/guide/12-blocks.md). Each block type is a
 - **Nodes obey only their hub.** Every node is paired and has its own key. The hub sends it block types and settings, never
   code or command lines.
 - **Web pages cannot drive the designer** through your browser, and in Home Assistant it is behind Home Assistant's login.
-- **There is no login on the local network yet.** Anyone who can reach the hub's ports 8361 and 8362 can change the design,
-  listen to the hub's sound with the probe, a room microphone included, watch a camera's preview and read the saved design.
-  Camera links, which hold passwords, stay on the hub.
-  Keep the hub on a network you trust and never forward its ports to the internet.
+- **There is no login on the local network yet.** Anyone on it can change the design, listen to the hub's sound with the
+  probe, a room microphone included, read the last words said to a voice assistant, watch a camera's preview, and connect or
+  disconnect a node's streams ([every open port](docs/how-it-works.md#network-ports)). Camera links, which hold passwords, and keys stay on the hub.
+  Use it on a network you trust, not one you share with guests, and never forward its ports to the internet.
 
 More: [what is protected and what is not](docs/how-it-works.md#15-security). Please report a vulnerability
 [privately](CONTRIBUTING.md#security).
 
 ## Updating
 
-`git pull`, then run the same `install.sh` command again: **the hub first, then the nodes** (a node of 0.14 or later
-cannot be paired by an older hub). A re-run keeps the machine's settings; `--dry-run` shows the difference first. Home
+On the hub: `git fetch --tags && git checkout v0.15.0`, then the same `install.sh --hub` command again. **The hub first, then
+the other machines**: paste a new line from **＋ Add a machine…** there, and it brings them up to the hub's version. A re-run keeps the machine's settings; `--dry-run` shows the difference first. Home
 Assistant offers add-on updates by itself. More: [Running the house](docs/guide/13-operations.md#updating).
 
 ## Help
@@ -272,4 +272,5 @@ Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Ho
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Some parts come from others, and the wake word models are **not for commercial use**: [third-party software and
+models](THIRD_PARTY_NOTICES.md).

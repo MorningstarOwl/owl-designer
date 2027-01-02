@@ -4,6 +4,45 @@ The engine (the `owl-node` image, `install.sh`, the designer pages). The Home As
 [owl_designer/CHANGELOG.md](../owl_designer/CHANGELOG.md). Versions are shared: one `X.Y.Z` for both.
 
 ## Unreleased
+
+## 0.15.0
+The first release since 0.12.1, and it holds everything below it down to 0.13.0 as well. **If you run 0.12.1 or older, update: those versions let
+any machine on your network, and any web page open in a browser there, change the house's audio** (fixed in 0.14.0). Update the hub first, then
+the other machines.
+
+What is new, in short:
+- **Installing is one download.** The image is ready-made for a PC and a Raspberry Pi; nothing is compiled on your machine.
+- **A new machine joins with one pasted line**, and sets up the TV on its HDMI too.
+- **Pictures as well as sound:** computers, cameras and phones on any TV, wired on the canvas like audio.
+- **Nyx**, a voice assistant with a room of her own, who says so when she can't answer.
+- **Steadier sound** when the network is busy, and a designer that shows the house machine by machine.
+- **Every machine shows its build**, and the designer says when one runs other code than the hub.
+
+**When you update:**
+- **The hub gives every older node a key of its own** within a minute. Nothing to do. (Going back to an older hub afterwards means adding the nodes again.)
+- **A hub's copy on its nodes no longer holds the house key and the cameras' links.** To replace a dead hub you add the nodes again (one pasted
+  line each) and paste the camera links again, unless you keep a copy of its `/var/lib/owl-node`.
+- **Restoring a backup through the API needs the hub's pairing code** (`install.sh` sends it by itself).
+- **The Nyx phone block's key and token files** must be in `/etc/owl-node` and end in `.key` and `.token`, as they are by default.
+
+In detail:
+- **Closed: ways for a machine on your network to get secrets out of the hub.** A design could name any file as the Nyx phone's token and have it
+  sent to an address of its choice (Home Assistant's token among them; only in versions between 0.12.1 and this one). A machine that only said it
+  was a node could be given the house key and the camera links. A made-up entry in the NMOS registry could make the hub read pages only it can reach.
+  The house key is now never handed out, and used only towards a machine that has just proved it holds it (`tests/test_secrets_stay.py`).
+- **A node takes changes only from its own hub's page, not from any web page** (port 8360; other NMOS controllers in a browser: `OWL_ALLOWED_ORIGINS`).
+  The names of SRT streams are checked before they get near a video pipeline.
+- **The pasted line also updates a machine** that runs another version than the hub, and keeps its name and streams.
+- **`install.sh` says more and guesses less:** the download shows its progress; when it fails for want of internet, it stops instead of compiling for half
+  an hour; the sound server is checked first; `--dry-run` hides the MQTT password; the last version's settings stay in `.env.old`; a "no" to starting at
+  boot is kept; and `--remove` takes the sound clock's service with it.
+- **Updates and restarts are 10 seconds quicker per machine:** the engine ends when asked instead of waiting to be killed.
+- **Licences of others** are listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md): the wake word models are not for commercial use.
+- **Each machine says which build it runs.** Two builds can carry one version number, such as a fix tried in one room. Every machine now reports a
+  short code made from the program itself (`build` in its status, in the Network page and in the inspector); the designer's card and the strip
+  under the toolbar say "another build" when a machine differs from the hub.
+- **A release is installed before it is published.** CI runs a newcomer's `install.sh --hub`, an update and a removal on clean amd64 and arm64
+  machines (`tests/fresh-install.sh`), and downloads the published image without a login.
 - **She says when she can't answer.** When something went wrong after a question, a room's Nyx only showed it on her face. She now says "I can't reach my
   brain right now. Give me a minute and ask me again." after an error, when Home Assistant goes away in the middle of a question, and at her wake word or a
   tap while it is away; "Sorry, I didn't get an answer in time." after 45 s; and "I have an answer, but my voice isn't working right now." when only the

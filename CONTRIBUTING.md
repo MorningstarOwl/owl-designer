@@ -42,11 +42,16 @@ One version, `X.Y.Z`, for the engine and the add-on. `.github/scripts/check-vers
 
 To release:
 
-1. Bump the version in those four places; add entries to `owl-node/CHANGELOG.md` and `owl_designer/CHANGELOG.md`.
-2. Merge to `main`: CI publishes the add-on image `:X.Y.Z` (Home Assistant offers the update) and the engine images
-   `:main`.
-3. Tag `vX.Y.Z` on that commit: CI publishes the engine as `ghcr.io/morningstarowl/owl-node:X.Y.Z` and `:latest`,
-   which `install.sh` pulls.
+1. Bump the version in those places (the check names any that were missed); add entries to `owl-node/CHANGELOG.md` and `owl_designer/CHANGELOG.md`.
+2. Open the pull request and wait until its checks are green.
+3. **Tag `vX.Y.Z` on the tip of the branch, before merging.** CI installs, updates and removes the engine on clean amd64 and
+   arm64 machines (`owl-node/tests/fresh-install.sh`), publishes it as `ghcr.io/morningstarowl/owl-node:X.Y.Z` and
+   `:latest`, downloads it again without a login and writes the GitHub release from the changelog.
+4. When that is done, merge with a merge commit (not squash: the tag has to be part of `main`). Now the README and the guide on
+   `main` name `vX.Y.Z`, whose image exists, and CI publishes the add-on image `:X.Y.Z`, which Home Assistant offers. A
+   version's add-on image is published once; later merges only move its `:main`.
+
+In this order nobody is ever told to install a version that cannot be downloaded yet.
 
 Do not reuse a version for different code: Home Assistant and `install.sh` cache by version.
 

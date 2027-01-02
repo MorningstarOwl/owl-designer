@@ -1,7 +1,7 @@
 # How Owl Designer works
 
 A technical description of the whole system: the engine, the designer, the network audio, voice, pictures, security and the parts around
-them. It describes the code of version 0.14.1 and the *Unreleased* section of the [changelog](../owl-node/CHANGELOG.md).
+them. It describes the code of version 0.15.0 ([changelog](../owl-node/CHANGELOG.md)).
 
 - To install and use it, read the [guide](guide/README.md).
 - For the development history and measurements, see [architecture.md](architecture.md) and [lab-notes.md](lab-notes.md).
@@ -512,7 +512,7 @@ They are experimental and separate from Screens. Their grid appears only when a 
 
 **Pairing.** A node belongs to one hub. The hub holds a random *house key*. Every node gets a key of its own, calculated from the house key and a random
 salt (HMAC-SHA256), and only the salt is stored on the hub. A node accepts its share, live controls, test signals and the hub's backup only with its key.
-A node therefore cannot pose as the hub to another node. Nodes that were added by older versions hold the house key itself until they are added again.
+A node therefore cannot pose as the hub to another node. Nodes that were added by older versions hold the house key itself; the hub gives each a key of its own as soon as it has proved that it holds it.
 
 **Joining.** There are two ways to add a machine:
 
@@ -537,7 +537,7 @@ sequenceDiagram
 
 - **By address.** You type the machine's address and the pairing code its installer showed.
 
-**Web pages.** Every server checks each request first. The name in the address bar must be an IP address, a local name or one you allowed, which defeats DNS
+**Web pages.** Every server checks each request first, the node's own API (8360) included: any page may read that one, as NMOS asks, but not change it. The name in the address bar must be an IP address, a local name or one you allowed, which defeats DNS
 rebinding. Changes and WebSockets from a browser must come from the same site. Request bodies are limited to 8 MiB.
 
 **Designs cannot run code.** Shares carry no configuration. Ids are checked, text is escaped, and a Screen can only start known services.
@@ -546,12 +546,15 @@ rebinding. Changes and WebSockets from a browser must come from the same site. R
 
 ### What is not protected
 
-**There is no login on the local network.** Anyone who can reach ports 8361 or 8362 on the hub can:
+**There is no login on the local network.** Anyone on it can use every port in [the list](#network-ports). On the hub (8361, 8362) that is enough to:
 
 - change the design, play sounds and use the controls;
 - listen to any point of the hub's sound with the probe, a room microphone included;
 - read the saved design and watch a camera's preview. The camera's link, which holds its password, is not given out: the API puts a stand-in in its place, and the hub turns that back into the link when the design is saved or deployed;
+- read the last words a voice assistant heard and answered (`GET /api/dsp/voice`);
 - make a join line.
+
+On a node (8360) it is enough to connect and disconnect its streams. Restoring a backup needs the hub's pairing code.
 
 Also worth knowing:
 
@@ -560,7 +563,7 @@ Also worth knowing:
 - The registry and the DLNA player accept anyone on the network.
 - The Nyx phone block sends its key unencrypted when it connects. Nyx cast does not.
 
-**So keep the hub on a network you trust**, never forward its ports to the internet, and use Home Assistant's sidebar or a VPN from outside. Give
+**So keep the hub on a network you trust**, not one you share with guests, never forward its ports to the internet, and use Home Assistant's sidebar or a VPN from outside. Give
 cameras an account that can only watch.
 
 ### Keeping secrets out of the repository
@@ -573,8 +576,8 @@ A design exported from the designer has no camera links in it. One exported by a
 The hub packs the design, the previous one, the draft, the list of nodes, the voice switches and the MQTT settings into a bundle, and gives every paired
 node a copy after each change. Left out are the MQTT password, the sound library and custom wake words.
 
-`install.sh --hub --restore-from <node or file>` builds a new hub from such a copy. Nodes with a key of their own have to be added again, because the
-house key is only in copies on nodes that already hold it. The [operations chapter](guide/13-operations.md#if-the-hub-fails) has the steps.
+`install.sh --hub --restore-from <node or file>` builds a new hub from such a copy. The nodes have to be added again, because the house key never
+leaves the hub, and the cameras' links typed again, for the same reason. The [operations chapter](guide/13-operations.md#if-the-hub-fails) has the steps.
 
 ## 17. Health and monitoring
 

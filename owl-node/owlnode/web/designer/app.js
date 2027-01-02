@@ -287,9 +287,9 @@ export function App() {
     });
   }, [blocks]);
   // the house by machine (devices.js): the Devices list, and the status of each machine
-  const hubVersion = useMemo(() => { const n = inv && inv.blocks.find((b) => b.source === "nmos" && b.is_hub); return n && n.status ? n.status.version : null; }, [inv]);
+  const hubRuns = useMemo(() => { const n = inv && inv.blocks.find((b) => b.source === "nmos" && b.is_hub); return (n && n.status) || {}; }, [inv]);
   const machines = useMemo(() => (inv && design ? OwlDevices.machines({ hub: inv.hub, devices: blocks.filter((b) => b.kind === "device").concat(drawer), designBlocks: design.blocks || [],
-    book: book && book.nodes, sats: inv.satellites, hubVersion }) : []), [blocks, drawer, design, book, inv, hubVersion]);
+    book: book && book.nodes, sats: inv.satellites, hubVersion: hubRuns.version || null, hubBuild: hubRuns.build || null }) : []), [blocks, drawer, design, book, inv, hubRuns]);
 
   const meterFor = useMemo(() => {
     const taps = (status && status.taps) || {};

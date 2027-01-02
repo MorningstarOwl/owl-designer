@@ -100,4 +100,15 @@ console.log("devices: ok");
   assert.strictEqual(net.kind, "streams");
   assert.ok(D.isTransport(devices[6]) && D.isTransport(devices[0]) && !D.isTransport(devices[5]));
 }
+// the same version is not the same code: a build of its own on one machine is named, in its card and in the strip
+{
+  const st = (version, build) => ({ kind: "node", isHub: false, sat: { ok: true, version, build }, node: null, book: null });
+  const chips = (m, v, b) => D.machineStatus(m, v, b).chips.map((c) => c.text);
+  assert.deepStrictEqual(chips(st("0.15.0", "aaaaaaaa"), "0.15.0", "aaaaaaaa"), ["0.15.0"]);
+  assert.deepStrictEqual(chips(st("0.15.0", "bbbbbbbb"), "0.15.0", "aaaaaaaa"), ["0.15.0, another build"]);
+  assert.strictEqual(D.machineStatus(st("0.15.0", "bbbbbbbb"), "0.15.0", "aaaaaaaa").level, "warn");
+  assert.deepStrictEqual(chips(st("0.15.0", undefined), "0.15.0", "aaaaaaaa"), ["0.15.0"]);      // does not say: no claim
+  assert.deepStrictEqual(chips(st("0.14.1", "bbbbbbbb"), "0.15.0", "aaaaaaaa"), ["owl-node 0.14.1"]);
+  assert.ok(!D.otherBuild("0.15.1", "bbbbbbbb", "0.15.0", "aaaaaaaa"));                          // another version: its own words
+}
 console.log("machines: ok");

@@ -11,7 +11,7 @@ import json, os, socket, sys, threading, time, traceback, urllib.error, urllib.r
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from . import VERSION, config, ptp, sdp
+from . import VERSION, build_id, config, ptp, sdp, websec
 from .config import new_version, read_json
 from .connection import Endpoint, PatchError
 from .rtpstat import Monitor
@@ -442,6 +442,8 @@ class Agent:
     def paired_registry(self):
         """The registry of the hub this node was paired with in a designer (config.HUB_FILE), or None."""
         from .config import HUB_FILE, read_json
+        if "hub" in self.n.roles:                # this machine is a hub now: its own registry, not its old hub's
+            return None
         try:
             r = (read_json(HUB_FILE, None) or {}).get("registry")
             return r.rstrip("/") if r else None
@@ -621,7 +623,7 @@ class Agent:
                             "process": ((video.get("dec") or {}).get("streams") or {}).get(r["key"])}
         return {"node_id": self.n.node_id, "name": self.n.name, "label": self.n.label, "area": self.n.area,
                 "roles": self.n.roles, "ip": self.n.ip, "link": media_link(self.n.media_if),
-                "version": VERSION, "time": time.time(), "registered": self.registered, "registry": self.registry,
+                "version": VERSION, "build": build_id(), "time": time.time(), "registered": self.registered, "registry": self.registry,
                 "ptp": self.ptp(), "clock": self.clock, "audio": {k: audio.get(k) for k in ("time", "stale", "base", "pipewire", "host_pipewire", "ts_direct")},
                 "senders": tx, "receivers": rx,
                 "video": {"supervisors": {k: {x: v.get(x) for x in ("time", "stale", "gst", "va", "decoders")}
@@ -674,16 +676,26 @@ class Agent:
             code, data = self._http("GET", href) if href else (0, b"")
             if code != 200:
                 raise PatchError(400, f"cannot fetch the sender's manifest {href}: HTTP {code}")
+            if not data.lstrip().startswith(b"v=0"):
+                raise PatchError(400, f"the sender's manifest {href} is not an SDP")
             patch = {"sender_id": body.get("id"), "master_enable": True, "activation": {"mode": "activate_immediate"},
                      "transport_file": {"data": data.decode(), "type": "application/sdp"}}
         ep.patch(patch, self.on_activate)
 
 
 # ==================================================================== HTTP
-class Handler(BaseHTTPRequestHandler):
+class Handler(websec.Guard, BaseHTTPRequestHandler):
+    """NMOS wants these APIs readable from any web page (CORS: *), and they have no login. What the guard adds: a page from
+    elsewhere cannot change anything, except the controller the registry itself serves (nmos-js); another browser-based
+    NMOS controller: OWL_ALLOWED_ORIGINS."""
     agent = None
     server_version = "owl-node/" + VERSION
     protocol_version = "HTTP/1.1"
+
+    def origin_allowed(self, origin):
+        reg = urlsplit((self.agent.registry if self.agent else None) or "")
+        host = self.agent.n.ip if reg.hostname in ("127.0.0.1", "localhost") else reg.hostname
+        return bool(host) and origin.lower() == f"http://{host}:{reg.port or 80}"
 
     def log_message(self, fmt, *args):
         if os.environ.get("OWL_NODE_HTTP_LOG"):
@@ -713,8 +725,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, {"code": code, "error": msg, "debug": None})
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(n) if n else b""
+        try:
+            raw = websec.read_body(self, 2**20)          # a transport file is a few KB
+        except websec.BodyError as e:
+            raise PatchError(e.code, str(e))
         if not raw:
             return None
         try:

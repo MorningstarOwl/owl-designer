@@ -53,7 +53,7 @@ export function AddMachineDialog({ preset, onClose, onAdded, onTv }) {
     err ? h("p", { className: "chip bad", style: { whiteSpace: "normal", display: "block", padding: 8 } }, err) : null,
     st === "joined" && state.tv ? h("p", { className: "help" }, state.tv === "ready" ? "A TV is on its HDMI. One question is left: which one is it?" : `The TV on its HDMI is not set up: ${state.tv}.`) : null,
     st === "joined" || st === "expired" ? null : [
-      h("p", { key: "p", className: "help" }, "Paste this line into a terminal on the new machine (Linux), as the user who plays sound there. It installs Owl, asks for that machine's password, and the machine appears here."),
+      h("p", { key: "p", className: "help" }, "Paste this line into a terminal on the new machine (Linux), as the user who plays sound there (it needs curl: sudo apt install curl). It installs Owl, or updates it, asks for that machine's password, and the machine appears here."),
       h("div", { key: "l", className: "joinline" }, h("code", { ref: line, "data-testid": "join-line" }, pass ? pass.line : "…"),
         h("button", { className: "btn primary", disabled: !pass, onClick: copy }, copied === "Copied" ? "Copied" : "Copy"))],
     copied && copied !== "Copied" ? h("p", { className: "help" }, copied) : null,

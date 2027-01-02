@@ -134,7 +134,7 @@ export function machineIssues(inv, nodes) {
   if (!inv) return [];
   const st = {}, label = {};
   for (const b of inv.blocks || []) if (b.source === "nmos") { st[b.host] = b.status || {}; label[b.host] = b.label; }
-  const hubV = (st[inv.hub] || {}).version || null, sats = inv.satellites || {};
+  const hubV = (st[inv.hub] || {}).version || null, hubB = (st[inv.hub] || {}).build || null, sats = inv.satellites || {};
   const ns = Object.fromEntries(((nodes && nodes.nodes) || []).filter((n) => n.added).map((n) => [n.host, n]));
   const out = [];
   for (const host of [...new Set([inv.hub, ...Object.keys(st), ...Object.keys(ns), ...Object.keys(sats)])].filter(Boolean)) {
@@ -157,9 +157,10 @@ export function machineIssues(inv, nodes) {
         const t = p.trouble;
         if (t && t.day && (p.state === "MASTER" || OwlDevices.clockOk(p))) add("note", `clock held up ${t.day}× in a day`, `Its clock messages came late or not at all, last at ${new Date(t.last * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, for up to ${t.longest_s} s. Usually a big download or copy that filled the network.`);
       }
-      const v = (s && s.version) || (n && n.version) || (sat && sat.version);
+      const from = [s, n, sat].find((x) => x && x.version), v = from && from.version;
       const mm = (x) => String(x).split(".").slice(0, 2).join(".");
       if (host !== inv.hub && hubV && v && v !== hubV) add(mm(v) === mm(hubV) ? "note" : "warn", `owl-node ${v}`, `The hub runs owl-node ${hubV}`);
+      else if (host !== inv.hub && v && OwlDevices.otherBuild(v, from.build, hubV, hubB)) add("warn", "another build", `It runs build ${from.build} of owl-node ${v}, the hub build ${hubB}: update this machine`);
     }
     if (items.length) out.push({ host, label: (n && n.label) || label[host] || host, items, level: LEVELS.find((l) => items.some((i) => i.level === l)) });
   }

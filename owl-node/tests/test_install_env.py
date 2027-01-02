@@ -56,6 +56,24 @@ class InstallEnv(unittest.TestCase):
         self.assertEqual(text.count("OWL_HA_TOKEN="), 1)
         self.assertEqual(self.values(text)["OWL_HA_TOKEN"], TOKEN)
 
+    def test_a_dry_run_does_not_show_the_mqtt_password(self):
+        for pw in ("s3cret", "s3@cr:et"):
+            for old in (f"OWL_MQTT_URL=mqtt://ha:{pw}@192.0.2.5:1883\n", f"OWL_MQTT_URL=mqtt://ha:{pw}@192.0.2.5:1883\nOWL_HA_TOKEN={TOKEN}\n"):
+                _, out = self.write_env(old, dry=1)
+                self.assertNotIn("s3", out)
+                self.assertNotIn("cr:et", out)
+                self.assertIn("(hidden)@192.0.2.5:1883", out)
+
+    def test_the_version_before_stays_beside_the_new_one(self):
+        src = read("install.sh")
+        line = next(l for l in src.splitlines() if ".env.old" in l and l.startswith("if "))
+        for old_image, kept in (("owl-node:0.1", True), ("owl-node:test", False), ("", False)):
+            with tempfile.TemporaryDirectory() as opt:
+                with open(os.path.join(opt, ".env"), "w") as f:
+                    f.write("x")
+                subprocess.run(["bash", "-euc", f'run() {{ "$@"; }}; sudo() {{ "$@"; }}; OPT={opt} IMAGE=owl-node:test OLD_IMAGE={old_image}\n{line}'], check=True)
+                self.assertEqual(os.path.exists(os.path.join(opt, ".env.old")), kept, old_image)
+
     def test_a_dry_run_does_not_show_the_token(self):
         for old in (f"OWL_HA_TOKEN={TOKEN}\n", f"OWL_HA_TOKEN={TOKEN}\nOWL_HA_URL=http://192.0.2.5:8123\n"):
             text, out = self.write_env(old, dry=1)
