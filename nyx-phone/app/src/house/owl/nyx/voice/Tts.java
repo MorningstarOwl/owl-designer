@@ -212,6 +212,14 @@ public final class Tts {
                 readWords(lexNyx, w);
                 lexicons += "," + lexNyx.getPath();
             }
+            File own = new File(ctx.getCacheDir(), "lexicon-sounds.txt");         // ours, made from the app itself
+            try {
+                java.nio.file.Files.write(own.toPath(), Sounds.lexicon(), StandardCharsets.UTF_8);
+                lexicons += "," + own.getPath();
+                w.addAll(Sounds.words());
+            } catch (java.io.IOException e) {
+                Log.w(TAG, "without our own sounds", e);
+            }
             OfflineTtsKokoroModelConfig k = OfflineTtsKokoroModelConfig.builder().setModel(model.getPath())
                     .setVoices(voices.getPath()).setTokens(tokens.getPath()).setLexicon(lexicons).setLang("en")
                     .setLengthScale(LENGTH_SCALE).build();

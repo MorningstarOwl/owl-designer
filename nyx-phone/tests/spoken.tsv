@@ -60,7 +60,7 @@ It costs £0.50.	It costs fifty pence.
 Open 24/7.	Open twenty four seven.
 Rated 4.5/5.	Rated four point five out of five.
 Rated 9/10.	Rated nine out of ten.
-At 44.1/48 kHz.	At forty four point one over forty eight kHz.
+At 44.1/48 kHz.	At forty four point one over forty eight kilohertz.
 Coffee w/ milk.	Coffee with milk.
 Add 1/2 cup.	Add one half cup.
 Add 3/4 cup.	Add three quarters cup.
@@ -82,8 +82,104 @@ No. 5 is #1.	number five is number one.
 He said no. 5 people left.	He said no. five people left.
 I was in the U.S. last year.	I was in the U S last year.
 We moved to the U.S. It was fun.	We moved to the U S. It was fun.
-It took 5 ms. That's fast.	It took five ms. That's fast.
+It took 5 ms. That's fast.	It took five milliseconds. That's fast.
 It sent 35 000 of them.	It sent thirty five thousand of them.
+# streets, towns and titles
+He lives at 12 Oak Dr. near St. George.	He lives at twelve Oak drive near saint George.
+Dr. Smith is at 1204 Main St.	doctor Smith is at twelve oh four Main street.
+Turn left on Main St. then go.	Turn left on Main street then go.
+Main St is closed.	Main street is closed.
+Ask Dr Lee about it.	Ask doctor Lee about it.
+The office is at 215 N. Bluff St, St. George, UT 84770.	The office is at two fifteen North Bluff street, saint George, Utah eight four seven seven zero.
+Go to 400 W 200 N.	Go to four hundred West two hundred North.
+Turn on N. 400 W. and stop.	Turn on North four hundred West and stop.
+It's at 300 5th Ave.	It's at three hundred fifth avenue.
+Take Sunset Blvd. to River Rd.	Take Sunset boulevard to River road.
+Take Hwy 89 to I-15.	Take highway eighty nine to I fifteen.
+Paris, TX is small.	Paris, Texas is small.
+Sure, OK.	Sure, okay.
+Come to Apt. 5B, Ste. 210.	Come to apartment five B, suite two ten.
+Sam Lee Jr. won.	Sam Lee junior won.
+Go without it, w/o sugar.	Go without it, without sugar.
+Main St. Cafe is on Oak St. near St. Mark's.	Main street Cafe is on Oak street near saint Mark's.
+He lives on Dr. Martin Luther King Jr. Blvd. now.	He lives on doctor Martin Luther King junior boulevard now.
+He moved to 55 S. 100 E. in Hurricane.	He moved to fifty five South one hundred East in Hurricane.
+# numbers that name a place
+Meet in Room 1204.	Meet in Room twelve oh four.
+Meet in Room 204.	Meet in Room two oh four.
+Meet in Room 12.	Meet in Room twelve.
+It's in suite 300.	It's in suite three hundred.
+Flight UA 2331 is late.	Flight UA twenty three thirty one is late.
+There is room for 1204 people.	There is room for one thousand two hundred four people.
+It has 2050 seats.	It has two thousand fifty seats.
+It was built in 2050.	It was built in twenty fifty.
+A Ford F-150 in mid-2026.	A Ford F one fifty in mid twenty twenty six.
+# units
+It has 32GB RAM and a 2 TB disk.	It has thirty two gigabytes RAM and a two terabyte disk.
+It has 1GB.	It has one gigabyte.
+That's 300 Mbps.	That's three hundred megabits per second.
+It copies 1.5 GB/s.	It copies one point five gigabytes per second.
+Add 2 tsp of salt and 1 tbsp of oil.	Add two teaspoons of salt and one tablespoon of oil.
+It draws 60W at 120V.	It draws sixty watts at one hundred twenty volts.
+It used 3.2 kWh.	It used three point two kilowatt hours.
+It runs at 60Hz or 2.4 GHz.	It runs at sixty hertz or two point four gigahertz.
+Take 500 mg.	Take five hundred milligrams.
+Add 250g of flour.	Add two hundred fifty grams of flour.
+Is there 5G here?	Is there five G here?
+A 4K TV.	A four K TV.
+It took 5 ms.	It took five milliseconds.
+It's 1,200 sq ft.	It's one thousand two hundred square feet.
+Use 5-10 GB.	Use five to ten gigabytes.
+It weighs 5 lbs. and 3 oz.	It weighs five pounds and three ounces.
+It's at -1 dB, then -0.5 dB.	It's at minus one decibel, then minus zero point five decibels.
+Walk 1/2 mi, add 1 1/2 tsp, run 3/4 mi.	Walk one half mile, add one and one half teaspoons, run three quarters of a mile.
+A 440/660 Hz tone.	A four hundred forty over six hundred sixty hertz tone.
+The Pi, SD card and AR Zone.	The Pi, SD card and AR Zone.
+Use owl-<id>-mic.	Use owl- id -mic.
+"Set it for 6:30", she said.	Set it for six thirty, she said.
+Set a 60s timer, wait 5s.	Set a sixty second timer, wait five seconds.
+Play the 80s mix from the 1980s.	Play the eighties mix from the nineteen eighties.
+It costs $5-10/mo.	It costs five to ten dollars a month.
+It draws 1500 W, about $0.12/kWh.	It draws one thousand five hundred watts, about twelve cents a kilowatt hour.
+A 1080p or 1440p TV.	A ten eighty p or fourteen forty p TV.
+Take 10 mg 2x/day.	Take ten milligrams two times a day.
+# inches and feet
+The TV is 65".	The TV is sixty five inches.
+He is 6'2" tall.	He is six feet two inches tall.
+He is 6’2”.	He is six feet two inches.
+It's 6 ft 2 in tall.	It's six feet two inches tall.
+It's 1' wide.	It's one foot wide.
+He said "take 5" and left.	He said take five and left.
+In the 1990's.	In the nineteen nineties.
+# symbols
+More if >50.	More if more than fifty.
+It took <5 min.	It took less than five minutes.
+Is 10 > 7?	Is ten greater than seven?
+Keep it ≥ 20%.	Keep it at least twenty percent.
+It's ±3%.	It's plus or minus three percent.
+It's ~50 people.	It's about fifty people.
+Open Settings > Voice.	Open Settings, Voice.
+> Quoted line.	Quoted line.
+5 x 3 = 15.	five times three equals fifteen.
+A 5x7 photo.	A five by seven photo.
+It's 1920×1080.	It's nineteen twenty by ten eighty.
+That's 4x faster.	That's four times faster.
+Add ½ cup and 2¼ cups.	Add one half cup and two and one quarter cups.
+It's −5°F.	It's minus five degrees fahrenheit.
+# times
+It's at 14:30.	It's at two thirty p m.
+It's at 14:00.	It's at two p m.
+Open 09:00-17:00.	Open nine o'clock to five p m.
+It's at 7:50.	It's at seven fifty.
+It's at 12:00.	It's at twelve o'clock.
+Open 10am-2pm.	Open ten a m to two p m.
+Open 10 AM – 2 PM.	Open ten a m to two p m.
+From Nov 3rd – Nov 5th.	From November third to November fifth.
+Open Mon-Fri 8am-5pm, Sat 10:00 AM - 2:00 PM.	Open Monday to Friday eight a m to five p m, Saturday ten a m to two p m.
+Your timer has 14:30 left.	Your timer has fourteen thirty left.
+Read John 14:16 and Psalm 23:1.	Read John fourteen sixteen and Psalm twenty three one.
+They won 21:14.	They won twenty one to fourteen.
+The ratio is 3:1.	The ratio is three to one.
 # these are right and have to stay so
 It takes 10-15 minutes.	It takes ten to fifteen minutes.
 Open 2-3 pm.	Open two to three p m.
